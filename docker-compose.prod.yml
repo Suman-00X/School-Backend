@@ -1,0 +1,246 @@
+# PRODUCTION-GRADE EXAMPLE: the whole platform on one host (a VM or an on-premises server).
+# NOT TESTED: Docker is not installed on the development machine; CI validates the file
+# (`docker compose -f docker-compose.prod.yml config`). docker-compose.yml is the DEV stack.
+#
+# What it adds over the dev stack: TLS at a reverse proxy (Caddy, automatic certificates),
+# no default passwords (every secret is required), MongoDB and Redis with authentication,
+# no database port published, the API reachable only through the proxy, restart policies,
+# resource limits, log rotation, and the scheduled backup job.
+#
+#   1. DNS: PUBLIC_HOST points at this host; ports 80 and 443 open.
+#   2. .env next to this file (never committed), with at least:
+#        PUBLIC_HOST=school.example.in   ACME_EMAIL=ops@example.in
+#        WEB_IMAGE=<registry>/school-frontend:<version>      (School-Frontend's Dockerfile)
+#        POSTGRES_PASSWORD, MONGO_ROOT_PASSWORD, REDIS_PASSWORD   (URL-safe: openssl rand -hex 24)
+#        JWT_SECRET, DATA_ENCRYPTION_KEY                        (openssl rand -hex 32)
+#        APP_URL=https://school.example.in  WEB_APP_URL=https://school.example.in  ALLOWED_ORIGINS=https://school.example.in
+#        SMTP_URL, EMAIL_FROM, SMS_*, METRICS_TOKEN, BACKUP_UPLOAD_COMMAND (off-site copy) …
+#   3. docker compose -f docker-compose.prod.yml up -d --build
+#   4. docker compose -f docker-compose.prod.yml run --rm migrate node scripts/create-school.js --name … --code …
+#
+# Managed databases instead of the three data services: delete postgres/mongo/redis and
+# point DATABASE_URL, POSTGRES_ADMIN_URL, MONGO_URI and REDIS_URL at them in .env.
+# Restore: docker compose -f docker-compose.prod.yml run --rm backup node scripts/restore.js /backups/<stamp>
+# (stop api and worker first). See docs/OPERATIONS.md.
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "50m", max-file: "5" }
+
+x-app-env: &app-env
+  NODE_ENV: production
+  # The runtime connection: the platform registry (each school: school_<code> on the same server)
+  DATABASE_URL: postgres://school_owner:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/school_platform
+  # Direct owner connection for migrations, school creation and backups
+  POSTGRES_ADMIN_URL: postgres://school_owner:${POSTGRES_PASSWORD}@postgres:5432/postgres
+  MONGO_URI: mongodb://school:${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD}@mongo:27017/school_platform?authSource=admin
+  REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379
+  JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (openssl rand -hex 32)}
+  DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?set DATA_ENCRYPTION_KEY (openssl rand -hex 32)}
+  APP_URL: ${APP_URL:?set APP_URL, e.g. https://school.example.in}
+  WEB_APP_URL: ${WEB_APP_URL:?set WEB_APP_URL}
+  ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?set ALLOWED_ORIGINS}
+  # One proxy (Caddy) in front of the API
+  TRUST_PROXY_HOPS: "1"
+  STORAGE_LOCAL_DIR: /app/storage
+  ACCESS_LOG: stdout
+  ACCESS_LOG_IGNORE: /health,/ready
+  # Chrome's sandbox needs user namespaces, which Docker's default seccomp profile blocks
+  PDF_BROWSER_NO_SANDBOX: "true"
+
+x-app: &app
+  build:
+    context: .
+    target: api
+    args: { APP_VERSION: "${APP_VERSION:-unknown}" }
+  image: school-backend:${APP_VERSION:-local}
+  # Everything else the API reads (SMTP_URL, EMAIL_FROM, SMS_*, METRICS_TOKEN, STORAGE_DRIVER=s3 + S3_*…)
+  env_file: .env
+  environment: *app-env
+  volumes:
+    - files:/app/storage
+  networks: [app, data]
+  restart: unless-stopped
+  logging: *logging
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+services:
+  proxy:
+    image: caddy:2.11.9-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?set PUBLIC_HOST}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL}
+    volumes:
+      - ./ops/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api: { condition: service_healthy }
+      web: { condition: service_started }
+    networks: [app]
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 256M }
+
+  # The web app (School-Frontend's image: static files + headers, no secrets)
+  web:
+    image: ${WEB_IMAGE:?set WEB_IMAGE to the School-Frontend image}
+    networks: [app]
+    restart: unless-stopped
+    logging: *logging
+    read_only: true
+    tmpfs: [/tmp]
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 128M }
+
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_USER: school_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: school_platform
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U school_owner -d school_platform"]
+      interval: 10s
+      retries: 20
+    # No ports: reachable only on the internal data network
+    networks: [data]
+    shm_size: 256m
+    restart: unless-stopped
+    stop_grace_period: 60s
+    logging: *logging
+    deploy:
+      resources:
+        limits: { cpus: "2", memory: 4G }
+
+  mongo:
+    image: mongo:8.0.38
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: school
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD}
+    volumes:
+      - mongo:/data/db
+    healthcheck:
+      # ping needs no authentication
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      retries: 20
+    networks: [data]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    logging: *logging
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 2G }
+
+  # Required (jobs, shared sign-in limits and revocations across processes)
+  redis:
+    image: redis:8.12.0-alpine
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    command:
+      [
+        "sh",
+        "-c",
+        'exec redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"'
+      ]
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      retries: 20
+    networks: [data]
+    restart: unless-stopped
+    logging: *logging
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 768M }
+
+  # One-off on every start: migrations (platform, then every school) and MongoDB indexes
+  migrate:
+    <<: *app
+    command: ["sh", "-c", "node scripts/migrate.js && node scripts/sync-mongo-indexes.js"]
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+      mongo: { condition: service_healthy }
+
+  api:
+    <<: *app
+    # Not published: only the proxy reaches it
+    expose: ["3000"]
+    stop_grace_period: 30s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    deploy:
+      resources:
+        limits: { cpus: "2", memory: 2G }
+
+  worker:
+    <<: *app
+    build:
+      context: .
+      target: worker
+      args: { APP_VERSION: "${APP_VERSION:-unknown}" }
+    image: school-backend-worker:${APP_VERSION:-local}
+    stop_grace_period: 30s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 1536M }
+
+  # Scheduled backups of every school (daily at BACKUP_SCHEDULE_UTC, default 20:30 UTC =
+  # 02:00 IST) into the backups volume, copied off-site by BACKUP_UPLOAD_COMMAND
+  backup:
+    <<: *app
+    build:
+      context: .
+      target: backup
+      args: { APP_VERSION: "${APP_VERSION:-unknown}" }
+    image: school-backend-backup:${APP_VERSION:-local}
+    environment:
+      <<: *app-env
+      BACKUP_DIR: /backups
+      BACKUP_SCHEDULE_UTC: ${BACKUP_SCHEDULE_UTC:-20:30}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - files:/app/storage
+      - backups:/backups
+    # Off-site copies and heartbeats need the internet; the data network has none
+    networks: [app, data]
+    stop_grace_period: 30m
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 1G }
+
+networks:
+  app: {}
+  # Databases: no route to the internet, not reachable from outside
+  data:
+    internal: true
+
+volumes:
+  postgres:
+  mongo:
+  redis:
+  files:
+  backups:
+  caddy-data:
+  caddy-config:

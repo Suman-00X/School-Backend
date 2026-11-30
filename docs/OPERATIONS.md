@@ -26,9 +26,18 @@ How to run, deploy, observe, back up and restore the backend. Decisions behind t
 |---|---|---|---|---|
 | Dev, zero install | `npm run dev:memory` | Embedded PostgreSQL 18 + in-memory MongoDB | In-process | Seeds a demo school and prints an admin token. Nothing persists |
 | Dev, persistent | `npm run dev` with `.env` | Your local PostgreSQL + MongoDB | In-process (no `REDIS_URL`) | |
-| Full stack, one machine | `docker compose up -d --build` | Containers | Separate `worker` container | Also good for demos and on-premises installs |
+| Full stack, dev | `docker compose up -d --build` (`docker-compose.yml`) | Containers with fixed passwords, no auth on MongoDB/Redis, plain HTTP, no backups | Separate `worker` container | **Development only**, never real data |
+| One server (VM, on-premises, small production) | `docker compose -f docker-compose.prod.yml up -d --build` | Containers on an internal network, authenticated | `worker` container, Redis required | Caddy with automatic TLS in front, scheduled backups, limits, log rotation (see below) |
 | Staging | Same image as production | Managed, separate instances | Worker container(s) | Production-like data volume; restore drills run here |
 | Production | Container platform (ECS, Cloud Run, Kubernetes, Fly…) | Managed PostgreSQL (PITR on), managed MongoDB (backups on), managed Redis | 1+ worker containers | `REDIS_URL` is **required** with more than one API instance |
+
+**`docker-compose.prod.yml`** (not run on the development machine: no Docker there; CI checks that it parses):
+- **Edge:** Caddy (`ops/caddy/Caddyfile`) terminates TLS with automatic certificates for `PUBLIC_HOST`, redirects HTTP, sends HSTS, compresses, limits bodies to 12 MB and routes `/api/*`, `/files/signed/*`, `/health`, `/ready` to the API and everything else to the web app's container (`WEB_IMAGE`, built from School-Frontend). One domain: no CORS, one certificate. `/metrics` is not exposed.
+- **Secrets are required**, never defaulted: compose refuses to start without `POSTGRES_PASSWORD`, `MONGO_ROOT_PASSWORD`, `REDIS_PASSWORD`, `JWT_SECRET`, `DATA_ENCRYPTION_KEY`, `APP_URL`, `WEB_APP_URL`, `ALLOWED_ORIGINS`, `PUBLIC_HOST`, `ACME_EMAIL`, `WEB_IMAGE`. Use URL-safe values (`openssl rand -hex 24`): they are placed inside connection strings.
+- **Data services** (PostgreSQL 18, MongoDB 8.0 with authentication, Redis with a password, append-only and `noeviction`) are on an internal network with no published port and no internet route. The API has no published port either; only the proxy reaches it.
+- **Every service:** `restart: unless-stopped`, CPU and memory limits, `json-file` logs rotated at 5 × 50 MB, `no-new-privileges`, all Linux capabilities dropped for the application containers.
+- **Backups:** the `backup` service (see [Backups](#backups-and-restore)).
+- **Migrations:** the `migrate` one-off runs before `api` and `worker` start, on every `up`.
 
 Configuration is environment variables only; see `.env.example`. Production must set at least: `NODE_ENV=production`, `DATABASE_URL`, `MONGO_URI`, `REDIS_URL`, `JWT_SECRET` (32+ random bytes), `DATA_ENCRYPTION_KEY` (32 bytes; keep it with the backups, encrypted fields are unreadable without it), `APP_URL`, `ALLOWED_ORIGINS`, `TRUST_PROXY_HOPS` (behind a load balancer), `STORAGE_DRIVER=s3` + bucket settings, email/SMS drivers, payment keys, `METRICS_TOKEN`.
 

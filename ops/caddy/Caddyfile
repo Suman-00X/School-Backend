@@ -1,0 +1,56 @@
+# Reverse proxy for docker-compose.prod.yml: TLS (automatic certificates), HTTP -> HTTPS,
+# HSTS, compression, body size and timeouts matched to the API. One domain serves the web
+# app and the API (/api, signed file downloads), so no CORS and one certificate.
+# The API trusts exactly this one hop: TRUST_PROXY_HOPS=1 (Caddy replaces any
+# X-Forwarded-For sent by the client with the client's address, since no upstream
+# proxy is listed in trusted_proxies). An nginx equivalent is in ops/nginx/school.conf.
+{
+	email {$ACME_EMAIL}
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 60s
+			# Exports and PDFs stream for a while; the API's own request timeout is 120 s
+			write 130s
+			idle 120s
+		}
+	}
+}
+
+{$PUBLIC_HOST} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	# Uploads are limited to 10 MB by the API (MAX_UPLOAD_BYTES); multipart overhead on top
+	request_body {
+		max_size 12MB
+	}
+
+	@api path /api/* /files/signed/* /health /ready
+	handle @api {
+		reverse_proxy api:3000 {
+			transport http {
+				# Idle upstream connections close before Node's keep-alive (65 s) does,
+				# so the proxy never reuses a socket the API is closing (502s)
+				keepalive 55s
+				response_header_timeout 125s
+			}
+		}
+	}
+
+	# /metrics is never public: Prometheus scrapes the API on the internal network
+	handle /metrics {
+		respond 404
+	}
+
+	handle {
+		reverse_proxy web:8080
+	}
+
+	# No proxy access log: it would record signed download tokens in /files/signed/<token>.
+	# The API's access log has every request, with tokens redacted.
+}

@@ -1,9 +1,10 @@
-# Full stack on one machine: API + worker + PostgreSQL + MongoDB + Redis.
+# DEVELOPMENT STACK ONLY: API + worker + PostgreSQL + MongoDB + Redis on one machine, with
+# fixed passwords (school/school), MongoDB and Redis without authentication, plain HTTP and
+# no backups. Never put real school data in it. For a server, use docker-compose.prod.yml.
 #   cp .env.example .env   # set JWT_SECRET at least
 #   docker compose up -d --build
 #   docker compose run --rm api node scripts/create-school.js --name "Demo School" --code DEMO \
 #     --admin-email admin@demo.school --admin-first Demo --admin-last Admin
-# For production use managed databases instead of the three data services below.
 
 x-app: &app
   build: .
@@ -69,8 +70,9 @@ services:
 
   api:
     <<: *app
+    # Published on this machine only
     ports:
-      - "${API_PORT:-3000}:3000"
+      - "127.0.0.1:${API_PORT:-3000}:3000"
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
