@@ -20,6 +20,9 @@ export const created = (res, data, message = "Created successfully") => {
 export const paginated = (res, result, message = "Request successful") =>
   send(res, 200, message, result.rows, result.meta);
 
+/* A report whose rows come a page at a time: its summary in `data`, the page in `meta` */
+export const okPage = (res, data, meta, message = "Request successful") => send(res, 200, message, data, meta);
+
 /* Soft deletes and other actions with nothing to return */
 export const done = (res, message) => send(res, 200, message, null);
 

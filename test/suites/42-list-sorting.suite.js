@@ -180,3 +180,39 @@ describe("People search", () => {
     assert.ok((await get(`${U}?search=${encodeURIComponent(one.firstName)}`)).data.some(a => a.id === one.id));
   });
 });
+
+/* The library's school-wide report lists come a page at a time as JSON (AUD-108); the totals
+   still count every row and the spreadsheet still has every row */
+describe("Report paging", () => {
+  it("pages current loans, overdue books, fines outstanding and inactive borrowers", async () => {
+    const R = "/api/v1/library/reports";
+    const today = new Date().toISOString().slice(0, 10);
+    for (const [path, rows] of [
+      ["current-loans", "loans"],
+      ["overdue", "loans"],
+      ["fines-outstanding", "borrowers"],
+      [`inactive-borrowers?since=${today}`, "borrowers"]
+    ]) {
+      const sep = path.includes("?") ? "&" : "?";
+      const whole = await get(`${R}/${path}${sep}limit=100`);
+      const total = whole.data[rows].length;
+      assert.equal(whole.meta.total, total, path);
+      assert.equal(whole.meta.limit, 100);
+      if (total < 2) continue;
+      const first = await get(`${R}/${path}${sep}limit=1`);
+      const second = await get(`${R}/${path}${sep}limit=1&page=2`);
+      assert.equal(first.data[rows].length, 1);
+      assert.equal(first.meta.totalPages, total);
+      assert.notDeepEqual(first.data[rows][0], second.data[rows][0]);
+      /* The summary still covers every row */
+      for (const key of ["count", "overdue", "total", "finesAccrued"])
+        if (key in whole.data) assert.deepEqual(first.data[key], whole.data[key], `${path} ${key}`);
+    }
+    const defaults = await get(`${R}/current-loans`);
+    assert.equal(defaults.meta.limit, 50);
+    await get(`${R}/current-loans?limit=101`, {}, 400);
+    const csv = await request("GET", `${R}/current-loans?format=csv&limit=1`);
+    const lines = csv.buffer.toString().trim().split("\n");
+    assert.equal(lines.length - 1, defaults.data.count, "the file has every loan");
+  });
+});
