@@ -1,5 +1,5 @@
 import { z } from "../../../../common/validation/zod.js";
-import { idParams, listQuery, optionalText, patchBody } from "../../../../common/validation/schemas.js";
+import { idParams, listQuery, optionalText, patchBody, searchParam } from "../../../../common/validation/schemas.js";
 import { ROLE_GROUPS } from "../../../../common/auth/roles.js";
 import { employmentSchema, personSchema } from "../../shared/validators/person.validator.js";
 
@@ -20,7 +20,8 @@ export const staffValidators = {
   },
   list: {
     query: listQuery(
-      { role: z.enum(ROLE_GROUPS.STAFF_ROLES).optional() },
+      /* search: name, email, phone or employee code */
+      { role: z.enum(ROLE_GROUPS.STAFF_ROLES).optional(), search: searchParam() },
       { sort: ["name", "employeeCode", "designation", "department", "joiningDate", "createdAt"] }
     )
   },

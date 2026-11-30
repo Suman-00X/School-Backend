@@ -1,5 +1,5 @@
 import { z } from "../../../../common/validation/zod.js";
-import { idParams, listQuery, patchBody } from "../../../../common/validation/schemas.js";
+import { idParams, listQuery, patchBody, searchParam } from "../../../../common/validation/schemas.js";
 import { ALL_ROLES } from "../../../../common/auth/roles.js";
 import { USER_STATUSES } from "../../shared/constants/user.constants.js";
 import { personSchema } from "../../shared/validators/person.validator.js";
@@ -12,7 +12,9 @@ export const accountValidators = {
     query: listQuery(
       {
         role: z.enum(ALL_ROLES).optional(),
-        status: z.enum(USER_STATUSES).optional()
+        status: z.enum(USER_STATUSES).optional(),
+        /* search: name, email or phone */
+        search: searchParam()
       },
       { sort: ["name", "email", "role", "status", "createdAt"] }
     )

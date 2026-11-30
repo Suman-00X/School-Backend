@@ -7,6 +7,7 @@ import { publish } from "../../../../common/events/events.js";
 import { AppError, ERROR_CODES, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { users } from "../models/user.schema.js";
 import { userRepository } from "../repositories/user.repository.js";
+import { accountMatches } from "../../shared/utils/search.util.js";
 import { accountDirectory } from "./accountDirectory.service.js";
 
 export const USER_EMAIL_CHANGED = "users.account.emailChanged";
@@ -46,17 +47,21 @@ const assertEmailNotDeactivated = async (ctx, email) => {
 
 export const accountService = {
   /* status=INACTIVE: the deactivated accounts (to restore one); otherwise active accounts */
-  list: (ctx, { page, limit, sort, role, status }) =>
+  list: (ctx, { page, limit, sort, search, role, status }) =>
     status === "INACTIVE"
       ? userRepository.listDeactivated(ctx.tenantId, {
           page,
           limit,
-          conditions: [role && eq(users.role, role)].filter(Boolean)
+          conditions: [role && eq(users.role, role), search && accountMatches(ctx.tenantId, search)].filter(Boolean)
         })
       : base.list(
           ctx,
           { page, limit, sort },
-          [role && eq(users.role, role), status && eq(users.status, status)].filter(Boolean)
+          [
+            role && eq(users.role, role),
+            status && eq(users.status, status),
+            search && accountMatches(ctx.tenantId, search)
+          ].filter(Boolean)
         ),
 
   /* An active account, or a deactivated one (isActive false) */

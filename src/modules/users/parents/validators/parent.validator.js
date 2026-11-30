@@ -1,5 +1,5 @@
 import { z } from "../../../../common/validation/zod.js";
-import { idParams, listQuery, optionalText, patchBody } from "../../../../common/validation/schemas.js";
+import { idParams, listQuery, optionalText, patchBody, searchParam } from "../../../../common/validation/schemas.js";
 import { personSchema } from "../../shared/validators/person.validator.js";
 
 export const parentProfileSchema = z.object({
@@ -12,7 +12,8 @@ const params = idParams("parentId");
 
 export const parentValidators = {
   create: { body: z.object({ user: personSchema, profile: parentProfileSchema.default({}) }) },
-  list: { query: listQuery({}, { sort: ["name", "parentCode", "createdAt"] }) },
+  /* search: name, email, phone or parent code */
+  list: { query: listQuery({ search: searchParam() }, { sort: ["name", "parentCode", "createdAt"] }) },
   getById: { params },
   update: { params, body: patchBody(parentProfileSchema) }
 };

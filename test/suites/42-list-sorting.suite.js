@@ -124,3 +124,59 @@ describe("List sorting", () => {
     );
   });
 });
+
+/* ?search= on the people lists the pickers query as people type (AUD-022): students already had
+   it; parents, staff, teachers and accounts now search the account's name, email and phone and
+   the profile's code, a page at a time, so no picker has to load a whole directory. */
+describe("People search", () => {
+  const firstOf = async path => (await get(`${path}?limit=1&sort=createdAt`)).data[0];
+  const ids = async (path, search, extra = "") =>
+    (await get(`${path}?limit=20&search=${encodeURIComponent(search)}${extra}`)).data.map(r => r.id);
+
+  it("finds parents, staff and teachers by part of the name, email, phone or code", async () => {
+    for (const [path, code] of [
+      [`${U}/parents`, "parentCode"],
+      [`${U}/staff`, "employeeCode"],
+      [`${U}/teachers`, "employeeCode"]
+    ]) {
+      const one = await firstOf(path);
+      const total = (await get(`${path}?limit=1`)).meta.total;
+      for (const search of [
+        one.user.lastName.slice(0, 4).toUpperCase(),
+        `${one.user.firstName} ${one.user.lastName}`,
+        one.user.email.split("@")[0],
+        one[code].toLowerCase()
+      ]) {
+        const found = await ids(path, search);
+        assert.ok(found.includes(one.id), `${path}?search=${search} misses ${one.id}`);
+        assert.ok(found.length <= 20);
+      }
+      const nobody = await get(`${path}?search=${encodeURIComponent("zz-nobody-zz")}`);
+      assert.equal(nobody.meta.total, 0);
+      assert.ok(total > 0);
+    }
+  });
+
+  it("keeps the staff role filter and the sort with a search, and treats % and _ literally", async () => {
+    const staff = (await get(`${U}/staff?limit=100`)).data;
+    const one = staff[0];
+    const role = one.user.role;
+    const found = (await get(`${U}/staff?search=${encodeURIComponent(one.user.firstName)}&role=${role}&sort=name`))
+      .data;
+    assert.ok(found.some(s => s.id === one.id));
+    assert.ok(found.every(s => s.user.role === role));
+    assert.equal((await get(`${U}/parents?search=%25`)).meta.total, 0);
+    assert.equal((await get(`${U}/teachers?search=_`)).meta.total, 0);
+  });
+
+  it("searches accounts by name or email", async () => {
+    const accounts = (await get(`${U}?limit=5&sort=email`)).data;
+    const one = accounts[accounts.length - 1];
+    const found = (await get(`${U}?search=${encodeURIComponent(one.email)}`)).data;
+    assert.deepEqual(
+      found.map(a => a.id),
+      [one.id]
+    );
+    assert.ok((await get(`${U}?search=${encodeURIComponent(one.firstName)}`)).data.some(a => a.id === one.id));
+  });
+});

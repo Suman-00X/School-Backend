@@ -27,10 +27,11 @@ const base = createProfileService({
 export const staffService = {
   ...base,
 
-  /* ?role=PRINCIPAL filters by the account's role. A staff member who became a teacher keeps
-     the profile (documents, HR) but is listed among teachers, not here (AR-C2A-3). */
-  list: (ctx, { page, limit, sort, role }) =>
-    base.list(ctx, { page, limit, sort }, [
+  /* ?role=PRINCIPAL filters by the account's role; ?search= the name, email, phone or code. A
+     staff member who became a teacher keeps the profile (documents, HR) but is listed among
+     teachers, not here (AR-C2A-3). */
+  list: (ctx, { page, limit, sort, search, role }) =>
+    base.list(ctx, { page, limit, sort, search }, [
       inArray(
         staffMembers.userId,
         db

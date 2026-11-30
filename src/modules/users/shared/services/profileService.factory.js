@@ -3,6 +3,7 @@ import { createCrudService } from "../../../../common/crud/crudService.js";
 import { transaction } from "../../../../common/database/postgres.js";
 import { accountService } from "../../accounts/index.js";
 import { USER_SUMMARY_COLUMNS, toUserSummary } from "../constants/user.constants.js";
+import { profileSearchCondition } from "../utils/search.util.js";
 
 /* Service for a person profile (staff member, teacher, parent, student) that
    sits on top of a user account:
@@ -14,10 +15,27 @@ import { USER_SUMMARY_COLUMNS, toUserSummary } from "../constants/user.constants
 export const createProfileService = ({ repository, entity, codeField, nextCode, sorts }) => {
   const withUser = { user: { columns: USER_SUMMARY_COLUMNS } };
   const base = createCrudService(repository, { entity, with: withUser, sorts });
+  const { table } = repository;
 
   return {
     ...base,
     withUser,
+
+    /* ?search=: the account's name, email or phone, or the profile's code (for pickers, which
+       search as people type instead of loading everyone); extra conditions from the module */
+    list: (ctx, { search, ...query } = {}, conditions = []) =>
+      base.list(
+        ctx,
+        query,
+        [
+          ...conditions,
+          search &&
+            profileSearchCondition(ctx.tenantId, search, {
+              userIdColumn: table.userId,
+              codeColumns: [table[codeField]]
+            })
+        ].filter(Boolean)
+      ),
 
     /* The profile behind a user account, or null */
     findByUserId: (ctx, userId) =>
