@@ -80,7 +80,11 @@ const listConditions = ({ status, userId, leaveTypeId, from, to }) =>
 /* "-days" -> days descending; ties go to the latest leave, then the latest application */
 const sortOrder = (sort = "-fromDate") => {
   const column = leaveRequests[sort.replace(/^-/, "")];
-  return [sort.startsWith("-") ? desc(column) : asc(column), desc(leaveRequests.fromDate), desc(leaveRequests.createdAt)];
+  return [
+    sort.startsWith("-") ? desc(column) : asc(column),
+    desc(leaveRequests.fromDate),
+    desc(leaveRequests.createdAt)
+  ];
 };
 
 export const leaveRequestService = {

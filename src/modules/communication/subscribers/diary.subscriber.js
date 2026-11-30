@@ -60,6 +60,11 @@ subscribe(DIARY_PARENT_NOTE, "communication.diaryParentNote", async ({ tenantId,
       date: signature.entryDate,
       preview: preview(signature.parentNote)
     }),
-    data: { diarySignatureId: signatureId, sectionId: signature.sectionId, studentId: signature.studentId, date: signature.entryDate }
+    data: {
+      diarySignatureId: signatureId,
+      sectionId: signature.sectionId,
+      studentId: signature.studentId,
+      date: signature.entryDate
+    }
   });
 });

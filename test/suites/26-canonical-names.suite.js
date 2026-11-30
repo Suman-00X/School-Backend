@@ -223,10 +223,7 @@ describe("canonical names", () => {
   it("upper-cases subject codes, tidies names and compares them ignoring case", async () => {
     const badCode = await request("POST", `${A}/subjects`, { body: { subjectName: "Art", subjectCode: "1ART" } });
     assert.equal(badCode.status, 400);
-    assert.equal(
-      badCode.body.message,
-      "Invalid request: subjectCode must be 2-6 letters"
-    );
+    assert.equal(badCode.body.message, "Invalid request: subjectCode must be 2-6 letters");
 
     const moral = (await post(`${A}/subjects`, { subjectName: "  Moral   Science ", subjectCode: " ms " })).data;
     assert.deepEqual([moral.subjectName, moral.subjectCode], ["Moral Science", "MS"]);

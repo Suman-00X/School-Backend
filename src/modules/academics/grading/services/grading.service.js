@@ -88,7 +88,8 @@ export const gradingService = {
     if (exams.length || policies.length) {
       const users = [
         exams.length && `${exams.length === 1 ? "the exam" : "the exams"} ${listNames(exams)}`,
-        policies.length && `${policies.length === 1 ? "the result policy" : "the result policies"} ${listNames(policies)}`
+        policies.length &&
+          `${policies.length === 1 ? "the result policy" : "the result policies"} ${listNames(policies)}`
       ].filter(Boolean);
       throw conflict(`${scale.name} is used by ${users.join(" and ")}. Pick another scale there before removing it.`);
     }

@@ -60,7 +60,9 @@ export const examService = {
     }
     const schemes = await examRepository.schemeNames(ctx.tenantId, examId);
     if (schemes.length) {
-      throw conflict(`${exam.examName} is part of ${schemes.join(", ")}. Take it out of the scheme before removing the exam.`);
+      throw conflict(
+        `${exam.examName} is part of ${schemes.join(", ")}. Take it out of the scheme before removing the exam.`
+      );
     }
     await transaction(async tx => {
       await examPaperRepository.softDeleteWhere(ctx.tenantId, [eq(examPapers.examId, examId)], { dbc: tx });

@@ -34,7 +34,12 @@ const params = idParams("schemeId");
 const version = () => z.coerce.number().int().positive();
 
 export const assessmentSchemeValidators = {
-  create: { body: fields.refine(body => weightTotal(body) === 10_000, { path: ["exams"], message: "weights must add up to 100" }) },
+  create: {
+    body: fields.refine(body => weightTotal(body) === 10_000, {
+      path: ["exams"],
+      message: "weights must add up to 100"
+    })
+  },
   list: { query: listQuery() },
   getById: { params },
   update: { params, body: patchBody(fields) },

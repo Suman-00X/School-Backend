@@ -6,7 +6,12 @@ import { forbidden, notFound, unprocessable } from "../../../../common/http/erro
 import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { enrollmentService } from "../../enrollments/index.js";
 import { teachingScope } from "../../teacher-assignments/index.js";
-import { ESCALATED_SEVERITIES, MAX_POINTS, NEGATIVE_KINDS, REMARK_KINDS } from "../constants/behaviourRemark.constants.js";
+import {
+  ESCALATED_SEVERITIES,
+  MAX_POINTS,
+  NEGATIVE_KINDS,
+  REMARK_KINDS
+} from "../constants/behaviourRemark.constants.js";
 import { behaviourFollowUps, behaviourNotes } from "../models/behaviourFollowUp.schema.js";
 import { behaviourRemarks } from "../models/behaviourRemark.schema.js";
 import { behaviourFollowUpRepository, behaviourNoteRepository } from "../repositories/behaviourFollowUp.repository.js";
@@ -20,7 +25,10 @@ export const BEHAVIOUR_REMARK_ESCALATED = "academics.behaviourRemark.escalated";
 const PERSON = { columns: { id: true, firstName: true, lastName: true, role: true } };
 const CATEGORY = { columns: { id: true, key: true, label: true, polarity: true, deactivatedAt: true } };
 const WITH = {
-  student: { columns: { id: true, admissionNumber: true, studentCode: true }, with: { user: { columns: { firstName: true, lastName: true } } } },
+  student: {
+    columns: { id: true, admissionNumber: true, studentCode: true },
+    with: { user: { columns: { firstName: true, lastName: true } } }
+  },
   category: CATEGORY,
   recorder: PERSON,
   acknowledger: PERSON
@@ -102,7 +110,8 @@ const loadVisible = async (ctx, remarkId) => {
 
 const loadForChange = async (ctx, remarkId) => {
   const remark = await loadVisible(ctx, remarkId);
-  if (!canChange(ctx, remark)) throw forbidden("Only the teacher who wrote this remark, the principal or an admin can change it");
+  if (!canChange(ctx, remark))
+    throw forbidden("Only the teacher who wrote this remark, the principal or an admin can change it");
   return remark;
 };
 
@@ -130,7 +139,10 @@ const summaryOf = rows => {
 
 /* Open follow-ups on each row of a page */
 const withOpenFollowUps = async (ctx, rows) => {
-  const open = await behaviourFollowUpRepository.openPerRemark(ctx.tenantId, rows.map(r => r.id));
+  const open = await behaviourFollowUpRepository.openPerRemark(
+    ctx.tenantId,
+    rows.map(r => r.id)
+  );
   return rows.map(r => ({ ...view(ctx, r), openFollowUps: open.get(r.id) ?? 0 }));
 };
 
@@ -151,7 +163,11 @@ export const behaviourRemarkService = {
     const where = await visibility(ctx);
     const rows = await behaviourRemarkRepository.summary(
       ctx.tenantId,
-      [eq(behaviourRemarks.academicYearId, ctx.academicYearId), eq(behaviourRemarks.studentId, studentId), where].filter(Boolean)
+      [
+        eq(behaviourRemarks.academicYearId, ctx.academicYearId),
+        eq(behaviourRemarks.studentId, studentId),
+        where
+      ].filter(Boolean)
     );
     return summaryOf(rows);
   },
@@ -159,7 +175,10 @@ export const behaviourRemarkService = {
   getById: async (ctx, remarkId) => view(ctx, await loadVisible(ctx, remarkId)),
 
   /* Recorded against the student's section in the year: they must be enrolled in it */
-  create: async (ctx, { studentId, occurredOn, kind, severity, categoryId, points, staffOnly = false, remark, actionTaken }) => {
+  create: async (
+    ctx,
+    { studentId, occurredOn, kind, severity, categoryId, points, staffOnly = false, remark, actionTaken }
+  ) => {
     const year = ctx.academicYear;
     const enrollment = await enrollmentService.findForStudent(ctx, studentId, year.id);
     if (!enrollment) throw unprocessable(`The student is not enrolled in ${year.yearName}`);
@@ -181,7 +200,8 @@ export const behaviourRemarkService = {
       recordedBy: ctx.userId
     });
     if (!staffOnly) await publish(BEHAVIOUR_REMARK_RECORDED, { tenantId: ctx.tenantId, remarkId: created.id });
-    if (isEscalated(shape.severity)) await publish(BEHAVIOUR_REMARK_ESCALATED, { tenantId: ctx.tenantId, remarkId: created.id });
+    if (isEscalated(shape.severity))
+      await publish(BEHAVIOUR_REMARK_ESCALATED, { tenantId: ctx.tenantId, remarkId: created.id });
     return behaviourRemarkService.getById(ctx, created.id);
   },
 
@@ -205,7 +225,11 @@ export const behaviourRemarkService = {
     const shape = {
       kind,
       /* Moving to appreciation or a note drops the severity */
-      severity: NEGATIVE_KINDS.includes(kind) ? (data.severity !== undefined ? data.severity : remark.severity) : (data.severity ?? null),
+      severity: NEGATIVE_KINDS.includes(kind)
+        ? data.severity !== undefined
+          ? data.severity
+          : remark.severity
+        : (data.severity ?? null),
       points: data.points ?? (reshaped && category ? defaultPoints(category, kind) : remark.points)
     };
     assertShape(shape);
@@ -225,7 +249,9 @@ export const behaviourRemarkService = {
     if (remark.academicYearId !== ctx.academicYearId)
       throw unprocessable("This remark belongs to another academic year; switch to that year to remove it");
     await transaction(async dbc => {
-      await behaviourFollowUpRepository.softDeleteWhere(ctx.tenantId, [eq(behaviourFollowUps.remarkId, remarkId)], { dbc });
+      await behaviourFollowUpRepository.softDeleteWhere(ctx.tenantId, [eq(behaviourFollowUps.remarkId, remarkId)], {
+        dbc
+      });
       await behaviourNoteRepository.softDeleteWhere(ctx.tenantId, [eq(behaviourNotes.remarkId, remarkId)], { dbc });
       await behaviourRemarkRepository.softDelete(ctx.tenantId, remarkId, { dbc });
     });
@@ -236,7 +262,12 @@ export const behaviourRemarkService = {
   forStudent: (ctx, studentId, query) =>
     listWhere(
       ctx,
-      [eq(behaviourRemarks.academicYearId, ctx.academicYearId), eq(behaviourRemarks.studentId, studentId), FAMILY, ...filters(query)],
+      [
+        eq(behaviourRemarks.academicYearId, ctx.academicYearId),
+        eq(behaviourRemarks.studentId, studentId),
+        FAMILY,
+        ...filters(query)
+      ],
       query
     ),
 
@@ -258,9 +289,14 @@ export const behaviourRemarkService = {
     ]);
     if (!remark) throw notFound("Behaviour remark");
     if (!remark.acknowledgedAt)
-      await behaviourRemarkRepository.update(ctx.tenantId, remarkId, { acknowledgedAt: new Date(), acknowledgedBy: ctx.userId }, {
-        conditions: [isNull(behaviourRemarks.acknowledgedAt)]
-      });
+      await behaviourRemarkRepository.update(
+        ctx.tenantId,
+        remarkId,
+        { acknowledgedAt: new Date(), acknowledgedBy: ctx.userId },
+        {
+          conditions: [isNull(behaviourRemarks.acknowledgedAt)]
+        }
+      );
     const row = await behaviourRemarkRepository.findById(ctx.tenantId, remarkId, { with: WITH });
     return { remark: row, already: Boolean(remark.acknowledgedAt) };
   },
@@ -274,5 +310,6 @@ export const behaviourRemarkService = {
   loadVisible,
 
   /* For the notification subscriber */
-  findById: (ctx, remarkId) => behaviourRemarkRepository.findOne(ctx.tenantId, [eq(behaviourRemarks.id, remarkId)], { with: WITH })
+  findById: (ctx, remarkId) =>
+    behaviourRemarkRepository.findOne(ctx.tenantId, [eq(behaviourRemarks.id, remarkId)], { with: WITH })
 };

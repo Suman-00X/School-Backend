@@ -6,7 +6,8 @@ import { PARENT_RELATIONS } from "../../shared/constants/user.constants.js";
 import { personSchema } from "../../shared/validators/person.validator.js";
 
 /* null or "" (an emptied field) clears an id entered by mistake */
-const clearable = schema => z.preprocess(v => (typeof v === "string" && !v.trim() ? null : v), schema.nullable().optional());
+const clearable = schema =>
+  z.preprocess(v => (typeof v === "string" && !v.trim() ? null : v), schema.nullable().optional());
 
 /* The admission number is generated on admission (ADM26-0001) and never changes;
    one sent by a client is ignored, like any unknown field */
@@ -15,8 +16,18 @@ const profileSchema = z.object({
   bloodGroup: optionalText(10),
   category: optionalText(50),
   religion: optionalText(50),
-  pen: clearable(z.string().trim().regex(/^\d{11}$/, "must be the 11-digit PEN from UDISE+")),
-  apaarId: clearable(z.string().trim().regex(/^\d{12}$/, "must be the 12-digit APAAR id")),
+  pen: clearable(
+    z
+      .string()
+      .trim()
+      .regex(/^\d{11}$/, "must be the 11-digit PEN from UDISE+")
+  ),
+  apaarId: clearable(
+    z
+      .string()
+      .trim()
+      .regex(/^\d{12}$/, "must be the 12-digit APAAR id")
+  ),
   apaarConsentOn: clearable(date()),
   motherTongue: optionalText(50),
   description: optionalText()

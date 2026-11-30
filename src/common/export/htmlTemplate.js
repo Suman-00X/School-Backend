@@ -31,7 +31,13 @@ const lookup = (scopes, path) => {
 
 /* {{#if}} is false for a missing value, "", false and an empty list */
 const present = value =>
-  !(value === undefined || value === null || value === "" || value === false || (Array.isArray(value) && !value.length));
+  !(
+    value === undefined ||
+    value === null ||
+    value === "" ||
+    value === false ||
+    (Array.isArray(value) && !value.length)
+  );
 
 /* Template -> tree of { text } | { path } | { block: "if" | "each", path, body, alt }
    nodes (alt: what follows {{else}}), or a readable error */

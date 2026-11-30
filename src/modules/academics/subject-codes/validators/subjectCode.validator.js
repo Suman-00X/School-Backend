@@ -13,7 +13,10 @@ export const subjectCodeValidators = {
         .min(1)
         .max(50)
         .refine(list => new Set(list.map(s => s.classId)).size === list.length, "each class may be sent once")
-        .refine(list => new Set(list.map(s => `${s.stage}-${s.position}`)).size === list.length, "two classes cannot share a place")
+        .refine(
+          list => new Set(list.map(s => `${s.stage}-${s.position}`)).size === list.length,
+          "two classes cannot share a place"
+        )
     })
   }
 };

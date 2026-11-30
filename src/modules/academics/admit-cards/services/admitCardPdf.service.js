@@ -54,7 +54,11 @@ const draw = (doc, { tenant, logo, card }) => {
     const x = left + (i % 2) * (width / 2) + 8;
     const y = top + 8 + Math.floor(i / 2) * 20;
     doc.font("Helvetica").fontSize(9).fillColor("#555").text(label, x, y, { width: 80 });
-    doc.font("Helvetica-Bold").fontSize(10).fillColor("#000").text(value, x + 82, y, { width: width / 2 - 100, lineBreak: false, ellipsis: true });
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(10)
+      .fillColor("#000")
+      .text(value, x + 82, y, { width: width / 2 - 100, lineBreak: false, ellipsis: true });
   });
   const boxHeight = 8 + Math.ceil(fields.length / 2) * 20 + 4;
   doc.rect(left, top, width, boxHeight).strokeColor("#999").stroke();
@@ -62,15 +66,25 @@ const draw = (doc, { tenant, logo, card }) => {
   let y = top + boxHeight + 18;
   const row = (values, bold) => {
     let x = left;
-    doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(9).fillColor("#000");
+    doc
+      .font(bold ? "Helvetica-Bold" : "Helvetica")
+      .fontSize(9)
+      .fillColor("#000");
     values.forEach((value, i) => {
       doc.text(dash(value), x + 4, y + 5, { width: COLUMNS[i].width - 8, lineBreak: false, ellipsis: true });
       x += COLUMNS[i].width;
     });
     y += 20;
-    doc.moveTo(left, y).lineTo(left + width, y).strokeColor("#cccccc").stroke();
+    doc
+      .moveTo(left, y)
+      .lineTo(left + width, y)
+      .strokeColor("#cccccc")
+      .stroke();
   };
-  row(COLUMNS.map(c => c.header), true);
+  row(
+    COLUMNS.map(c => c.header),
+    true
+  );
   for (const paper of card.papers) row(COLUMNS.map(c => c.value(paper)));
 
   doc

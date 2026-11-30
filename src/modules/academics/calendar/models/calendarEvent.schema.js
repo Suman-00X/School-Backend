@@ -37,7 +37,12 @@ export const calendarEvents = pgTable(
   t => [
     index("calendar_events_year_dates_idx").on(t.academicYearId, t.startDate, t.endDate),
     check("calendar_events_dates_chk", sql`${t.endDate} >= ${t.startDate}`),
-    check("calendar_events_times_chk", sql`${t.startTime} IS NULL OR ${t.endTime} IS NULL OR ${t.endTime} > ${t.startTime}`),
-    uniqueIndex("calendar_events_exam_uq").on(t.examId).where(sql`${t.examId} IS NOT NULL AND ${activeRows(t)}`)
+    check(
+      "calendar_events_times_chk",
+      sql`${t.startTime} IS NULL OR ${t.endTime} IS NULL OR ${t.endTime} > ${t.startTime}`
+    ),
+    uniqueIndex("calendar_events_exam_uq")
+      .on(t.examId)
+      .where(sql`${t.examId} IS NOT NULL AND ${activeRows(t)}`)
   ]
 );

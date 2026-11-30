@@ -708,7 +708,10 @@ describe("attendance modes: lock, reports and races", () => {
         as
       });
 
-    const taken = await record({ sectionId: t.s5A.id, date, records: marks(["a5", "b5"], ["LATE", "PRESENT"]) }, h.tokens.ct5);
+    const taken = await record(
+      { sectionId: t.s5A.id, date, records: marks(["a5", "b5"], ["LATE", "PRESENT"]) },
+      h.tokens.ct5
+    );
     assert.equal(taken.status, 201);
     assert.equal(taken.body.data.session.takenByName, "Fct5 Lct5");
 

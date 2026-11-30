@@ -43,7 +43,12 @@ export const sectionSubjectService = {
     }
 
     /* Subjects belong to the class first: one the class lacks becomes an optional subject of it */
-    const classSubject = await classSubjectService.ensureForClass(ctx, ctx.academicYearId, placement.section.classId, subject);
+    const classSubject = await classSubjectService.ensureForClass(
+      ctx,
+      ctx.academicYearId,
+      placement.section.classId,
+      subject
+    );
 
     return sectionSubjectRepository.create(ctx.tenantId, {
       academicYearId: ctx.academicYearId,
@@ -84,7 +89,9 @@ export const sectionSubjectService = {
     const missing = sectionIds.filter(sectionId => !taught.some(row => row.sectionId === sectionId));
     if (!missing.length) return [];
 
-    const placements = await Promise.all(missing.map(sectionId => sectionService.getPlacement(ctx, academicYearId, sectionId)));
+    const placements = await Promise.all(
+      missing.map(sectionId => sectionService.getPlacement(ctx, academicYearId, sectionId))
+    );
     return sectionSubjectRepository.createMany(
       ctx.tenantId,
       placements.map(placement => ({

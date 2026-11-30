@@ -13,5 +13,8 @@ export const ATTENDANCE_PERMISSIONS = definePermissions("academics.attendance", 
   manageFreePeriods: [ROLES.ADMIN, ROLES.PRINCIPAL, ROLES.TEACHER],
   managePolicy: [ROLES.ADMIN],
   /* Students under the low-attendance threshold: a teacher sees their own sections */
-  readLowAttendance: { roles: [ROLES.ADMIN, ROLES.PRINCIPAL, ROLES.TEACHER], label: "View students with low attendance" }
+  readLowAttendance: {
+    roles: [ROLES.ADMIN, ROLES.PRINCIPAL, ROLES.TEACHER],
+    label: "View students with low attendance"
+  }
 });

@@ -81,7 +81,9 @@ const scopeCondition = async ctx => {
     scope.classTeacherOf.size && inArray(assessments.sectionId, [...scope.classTeacherOf]),
     ...[...scope.subjectsBySection.entries()]
       .filter(([sectionId, subjects]) => !scope.classTeacherOf.has(sectionId) && subjects.size)
-      .map(([sectionId, subjects]) => and(eq(assessments.sectionId, sectionId), inArray(assessments.subjectId, [...subjects])))
+      .map(([sectionId, subjects]) =>
+        and(eq(assessments.sectionId, sectionId), inArray(assessments.subjectId, [...subjects]))
+      )
   ].filter(Boolean);
   return parts.length ? or(...parts) : sql`false`;
 };
@@ -130,7 +132,10 @@ export const assessmentService = {
 
   getById: async (ctx, assessmentId) => view(ctx, await load(ctx, assessmentId)),
 
-  create: async (ctx, { bucketId, sectionId, subjectId, assessmentType, title, assessedOn, maxMarks, counts, description }) => {
+  create: async (
+    ctx,
+    { bucketId, sectionId, subjectId, assessmentType, title, assessedOn, maxMarks, counts, description }
+  ) => {
     if (assessmentType === "HOMEWORK") {
       throw unprocessable("Homework counts through the homework itself: set its bucket when you give it");
     }
@@ -207,7 +212,9 @@ export const assessmentService = {
           lastName: enrollment.student?.user?.lastName,
           enrollmentStatus: enrollment.status,
           status: entry?.status ?? null,
-          marksObtained: item.homeworkId ? (gradedOf.get(enrollment.studentId) ?? null) : (entry?.marksObtained ?? null),
+          marksObtained: item.homeworkId
+            ? (gradedOf.get(enrollment.studentId) ?? null)
+            : (entry?.marksObtained ?? null),
           remarks: entry?.remarks ?? null,
           percentage: percent === null || percent === undefined ? null : round2(percent)
         };
@@ -323,7 +330,9 @@ export const assessmentService = {
   },
 
   forHomework: async (ctx, homeworkId) => {
-    const [item] = await assessmentRepository.findMany(ctx.tenantId, { conditions: [eq(assessments.homeworkId, homeworkId)] });
+    const [item] = await assessmentRepository.findMany(ctx.tenantId, {
+      conditions: [eq(assessments.homeworkId, homeworkId)]
+    });
     return item ? view(ctx, item) : null;
   },
 
@@ -349,7 +358,12 @@ export const assessmentService = {
     const target = bucketId ?? item.bucketId;
     assertUnlocked(await loadBucket(ctx, target, homework.academicYearId));
     if (item && item.bucketId !== target) assertUnlocked(await loadBucket(ctx, item.bucketId, item.academicYearId));
-    const values = { bucketId: target, title: homework.title, assessedOn: homework.dueDate, maxMarks: homework.maxMarks };
+    const values = {
+      bucketId: target,
+      title: homework.title,
+      assessedOn: homework.dueDate,
+      maxMarks: homework.maxMarks
+    };
     const saved = item
       ? await assessmentRepository.update(ctx.tenantId, item.id, values)
       : await assessmentRepository.create(ctx.tenantId, {

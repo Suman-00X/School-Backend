@@ -174,13 +174,23 @@ describe("exams and marks", () => {
     await del(`${A}/marks/${entry.id}`, {}, 404);
 
     /* Recording it again brings the entry back */
-    await post(`${A}/marks`, { studentId: world.s2.id, examPaperId: world.englishPaper.id, marksObtained: 12 }, {}, 200);
+    await post(
+      `${A}/marks`,
+      { studentId: world.s2.id, examPaperId: world.englishPaper.id, marksObtained: 12 },
+      {},
+      200
+    );
     assert.equal((await get(`${A}/marks?examPaperId=${world.englishPaper.id}`)).meta.total, 2);
   });
 
   it("clears an exam's type and dates, and a paper's date, times and room, with null", async () => {
     const exam = (
-      await post(`${A}/exams`, { examName: "Clearable", examType: "INTERNAL", startDate: "2026-09-01", endDate: "2026-09-04" })
+      await post(`${A}/exams`, {
+        examName: "Clearable",
+        examType: "INTERNAL",
+        startDate: "2026-09-01",
+        endDate: "2026-09-04"
+      })
     ).data;
     const cleared = await patch(`${A}/exams/${exam.id}`, { examType: null, startDate: null, endDate: null });
     assert.deepEqual([cleared.data.examType, cleared.data.startDate, cleared.data.endDate], [null, null, null]);

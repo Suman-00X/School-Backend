@@ -102,7 +102,11 @@ export const credentialService = {
           invited.push(user.id);
         } catch (err) {
           logger.warn({ err, userId: user.id, tenantId: ctx.tenantId }, "Invitation email not sent");
-          skipped.push({ userId: user.id, email: user.email, reason: `The email couldn't be sent: ${err.response ?? err.message}` });
+          skipped.push({
+            userId: user.id,
+            email: user.email,
+            reason: `The email couldn't be sent: ${err.response ?? err.message}`
+          });
         }
       }
     }

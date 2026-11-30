@@ -108,7 +108,10 @@ const collect = async (ctx, academicYear, { from, to, sectionId }) => {
     substitutionService.coverage(ctx, academicYear, range.from, range.to),
     attendancePolicyRepository.ensure(ctx.tenantId)
   ]);
-  const markers = await namesOf(ctx, freePeriods.map(row => row.markedBy));
+  const markers = await namesOf(
+    ctx,
+    freePeriods.map(row => row.markedBy)
+  );
   /* How an away teacher's lesson was covered: { away, plan } (a plan for a teacher who
      was not away after all is ignored) */
   const coverOf = (slot, date) => {
@@ -117,7 +120,9 @@ const collect = async (ctx, academicYear, { from, to, sectionId }) => {
   };
   const isLeisure = cover =>
     Boolean(cover) &&
-    (!cover.plan || cover.plan.kind === "LEISURE" || (cover.plan.kind === "ACTIVITY" && !cover.plan.substituteTeacherId));
+    (!cover.plan ||
+      cover.plan.kind === "LEISURE" ||
+      (cover.plan.kind === "ACTIVITY" && !cover.plan.substituteTeacherId));
 
   const taken = new Set(sessions.map(session => `${session.sectionId}|${session.date}|${registerKey(session)}`));
   const freeAt = new Map(

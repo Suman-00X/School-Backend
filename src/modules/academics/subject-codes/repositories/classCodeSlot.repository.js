@@ -32,7 +32,9 @@ export const classCodeSlotRepository = {
 
   /* Hard delete: a place is a setting, not a record */
   removeForClasses: (tenantId, classIds, { dbc = db } = {}) =>
-    dbc.delete(classCodeSlots).where(and(eq(classCodeSlots.tenantId, tenantId), inArray(classCodeSlots.classId, classIds))),
+    dbc
+      .delete(classCodeSlots)
+      .where(and(eq(classCodeSlots.tenantId, tenantId), inArray(classCodeSlots.classId, classIds))),
 
   /* Active class subjects matching -> rows with their subject's code and whether their year is archived */
   classSubjects: (tenantId, conditions, { dbc = db } = {}) =>
@@ -75,7 +77,13 @@ export const classCodeSlotRepository = {
           .selectDistinct({ classId: classSubjects.classId })
           .from(classSubjects)
           .innerJoin(academicYears, eq(academicYears.id, classSubjects.academicYearId))
-          .where(and(eq(classSubjects.tenantId, tenantId), eq(classSubjects.isActive, true), isNotNull(academicYears.archivedAt)))
+          .where(
+            and(
+              eq(classSubjects.tenantId, tenantId),
+              eq(classSubjects.isActive, true),
+              isNotNull(academicYears.archivedAt)
+            )
+          )
       ).map(r => r.classId)
     ),
 
@@ -89,11 +97,11 @@ export const classCodeSlotRepository = {
       .set({ code: sql`${classSubjects.code} || '~' || ${classSubjects.id}` })
       .where(and(eq(classSubjects.tenantId, tenantId), inArray(classSubjects.id, ids)));
     for (const { id, code } of changes) {
-      const [row] = await dbc
-        .update(classSubjects)
-        .set({ code })
-        .where(eq(classSubjects.id, id))
-        .returning({ academicYearId: classSubjects.academicYearId, classId: classSubjects.classId, subjectId: classSubjects.subjectId });
+      const [row] = await dbc.update(classSubjects).set({ code }).where(eq(classSubjects.id, id)).returning({
+        academicYearId: classSubjects.academicYearId,
+        classId: classSubjects.classId,
+        subjectId: classSubjects.subjectId
+      });
       await dbc.execute(sql`
         UPDATE section_subjects ss SET display_code = ${code} || '-' || s.section_name, updated_at = now()
         FROM sections s

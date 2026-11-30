@@ -24,7 +24,8 @@ const line = (extra = {}) => ({
 const write = (body, as, status) => post(`${D}/entries`, body, inYear(as), status);
 const attempt = (body, as) => request("POST", `${D}/entries`, { ...inYear(as), body });
 const day = (date = DAY, as) => get(`${D}/sections/${world.s1A.id}/day?date=${date}`, inYear(as));
-const familyDay = (date = DAY, as = h.tokens.mother) => get(`${ME}/students/${world.s1.id}/diary/day?date=${date}`, inYear(as));
+const familyDay = (date = DAY, as = h.tokens.mother) =>
+  get(`${ME}/students/${world.s1.id}/diary/day?date=${date}`, inYear(as));
 const sign = (body, as = h.tokens.mother) =>
   request("PUT", `${ME}/students/${world.s1.id}/diary/signature`, { ...inYear(as), body });
 
@@ -43,17 +44,26 @@ describe("Daily diary", () => {
     /* teacher2 doesn't teach Maths in 1-A, nor any section-wide line */
     const notTheirs = await attempt(line({ subjectId: world.math.id }), h.tokens.teacher2);
     assert.equal(notTheirs.status, 403);
-    const general = await attempt(line({ kind: "REMINDER", subjectId: undefined, body: "Bring crayons" }), h.tokens.teacher2);
+    const general = await attempt(
+      line({ kind: "REMINDER", subjectId: undefined, body: "Bring crayons" }),
+      h.tokens.teacher2
+    );
     assert.equal(general.status, 403);
     assert.match(general.body.message, /class teacher or the deputy/);
     /* No section of theirs at all */
-    assert.equal((await attempt(line({ sectionId: world.s2A.id, subjectId: world.english.id }), h.tokens.teacher)).status, 403);
+    assert.equal(
+      (await attempt(line({ sectionId: world.s2A.id, subjectId: world.english.id }), h.tokens.teacher)).status,
+      403
+    );
     assert.equal((await attempt(line(), h.tokens.mother)).status, 403);
   });
 
   it("lets the class teacher write reminders and notes, and checks the values", async () => {
     t.reminder = (
-      await write(line({ kind: "REMINDER", subjectId: undefined, body: "Bring crayons for art tomorrow" }), h.tokens.teacher)
+      await write(
+        line({ kind: "REMINDER", subjectId: undefined, body: "Bring crayons for art tomorrow" }),
+        h.tokens.teacher
+      )
     ).data;
     assert.equal(t.reminder.subjectId, null);
     t.personal = (
@@ -90,7 +100,10 @@ describe("Daily diary", () => {
     assert.ok(res.signatures.students >= 1);
     assert.ok(Array.isArray(res.homework));
     /* Not a section of teacher2's? 1-A is theirs; 2-A is not visible to the class teacher of 1-A */
-    assert.equal((await request("GET", `${D}/sections/${world.s2A.id}/day?date=${DAY}`, inYear(h.tokens.teacher))).status, 403);
+    assert.equal(
+      (await request("GET", `${D}/sections/${world.s2A.id}/day?date=${DAY}`, inYear(h.tokens.teacher))).status,
+      403
+    );
     const days = (await get(`${D}/sections/${world.s1A.id}/days?from=2026-07-01&to=2026-07-31`, inYear())).data;
     assert.deepEqual(days, [{ date: DAY, entries: 4, signed: 0 }]);
     const tooLong = await request("GET", `${D}/sections/${world.s1A.id}/days?from=2026-06-01&to=2026-12-31`, inYear());
@@ -98,19 +111,36 @@ describe("Daily diary", () => {
   });
 
   it("lets only the author, the principal or an admin change a line", async () => {
-    const other = await request("PATCH", `${D}/entries/${t.classwork.id}`, { ...inYear(h.tokens.teacher), body: { body: "x" } });
+    const other = await request("PATCH", `${D}/entries/${t.classwork.id}`, {
+      ...inYear(h.tokens.teacher),
+      body: { body: "x" }
+    });
     assert.equal(other.status, 403);
-    const own = await patch(`${D}/entries/${t.classwork.id}`, { body: "Read chapter 4 aloud in pairs" }, inYear(h.tokens.teacher2));
+    const own = await patch(
+      `${D}/entries/${t.classwork.id}`,
+      { body: "Read chapter 4 aloud in pairs" },
+      inYear(h.tokens.teacher2)
+    );
     assert.equal(own.data.body, "Read chapter 4 aloud in pairs");
     /* Classwork can't lose its subject */
-    const bare = await request("PATCH", `${D}/entries/${t.classwork.id}`, { ...inYear(h.tokens.teacher2), body: { subjectId: null } });
+    const bare = await request("PATCH", `${D}/entries/${t.classwork.id}`, {
+      ...inYear(h.tokens.teacher2),
+      body: { subjectId: null }
+    });
     assert.equal(bare.status, 422);
-    await patch(`${D}/entries/${t.reminder.id}`, { body: "Bring crayons and an old newspaper" }, inYear(h.tokens.principal));
+    await patch(
+      `${D}/entries/${t.reminder.id}`,
+      { body: "Bring crayons and an old newspaper" },
+      inYear(h.tokens.principal)
+    );
   });
 
   it("shows families their child's day, notes to other children left out", async () => {
     const other = (
-      await write(line({ kind: "NOTE", subjectId: undefined, studentId: world.s1.id, entryDate: NEXT, body: "Well done today" }), h.tokens.teacher)
+      await write(
+        line({ kind: "NOTE", subjectId: undefined, studentId: world.s1.id, entryDate: NEXT, body: "Well done today" }),
+        h.tokens.teacher
+      )
     ).data;
     t.next = other;
     const res = (await familyDay()).data;
@@ -121,8 +151,13 @@ describe("Daily diary", () => {
     assert.equal(res.signature, null);
     /* The student reads it too; another family's child is hidden */
     assert.equal((await familyDay(DAY, h.tokens.student1)).data.entries.length, 4);
-    assert.equal((await request("GET", `${ME}/students/${world.s3.id}/diary/day?date=${DAY}`, inYear(h.tokens.mother))).status, 404);
-    const days = (await get(`${ME}/students/${world.s1.id}/diary/days?from=2026-07-01&to=2026-07-31`, inYear(h.tokens.mother))).data;
+    assert.equal(
+      (await request("GET", `${ME}/students/${world.s3.id}/diary/day?date=${DAY}`, inYear(h.tokens.mother))).status,
+      404
+    );
+    const days = (
+      await get(`${ME}/students/${world.s1.id}/diary/days?from=2026-07-01&to=2026-07-31`, inYear(h.tokens.mother))
+    ).data;
     assert.deepEqual(
       days.map(d => [d.date, d.entries, d.signedAt]),
       [
@@ -152,9 +187,14 @@ describe("Daily diary", () => {
   });
 
   it("flags a day changed after it was signed, and signs again", async () => {
-    await patch(`${D}/entries/${t.homework.id}`, { body: "Write five sentences about honesty, in ink" }, inYear(h.tokens.teacher2));
+    await patch(
+      `${D}/entries/${t.homework.id}`,
+      { body: "Write five sentences about honesty, in ink" },
+      inYear(h.tokens.teacher2)
+    );
     assert.equal((await familyDay()).data.changedSinceSigned, true);
-    const days = (await get(`${ME}/students/${world.s1.id}/diary/days?from=${DAY}&to=${DAY}`, inYear(h.tokens.mother))).data;
+    const days = (await get(`${ME}/students/${world.s1.id}/diary/days?from=${DAY}&to=${DAY}`, inYear(h.tokens.mother)))
+      .data;
     assert.equal(days[0].changedSinceSigned, true);
 
     const again = await sign({ date: DAY });

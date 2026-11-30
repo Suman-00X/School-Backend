@@ -324,7 +324,9 @@ export const attendanceService = {
       const policy = await policyForWrite(ctx, policyId, date, today, tx);
       const mode = await attendanceModeService.modeOn(ctx, date, { dbc: tx });
       assertKindFits(mode, kind, date);
-      const subject = lesson ? await subjectOf(ctx, section, date, lesson, subjectId ?? plan?.subjectId ?? undefined) : null;
+      const subject = lesson
+        ? await subjectOf(ctx, section, date, lesson, subjectId ?? plan?.subjectId ?? undefined)
+        : null;
       /* A trigger holds the same line against a free period marked meanwhile */
       if (lesson) await assertNotFree(ctx, section, date, lesson.period, { dbc: tx });
       const substitute = lesson ? await isSubstitute(ctx, lesson) : false;

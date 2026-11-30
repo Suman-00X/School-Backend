@@ -14,7 +14,10 @@ export const governmentExportValidators = {
     query: z.object({
       format,
       sectionId: id().optional(),
-      pending: z.enum(["true", "false"]).transform(v => v === "true").default(false)
+      pending: z
+        .enum(["true", "false"])
+        .transform(v => v === "true")
+        .default(false)
     })
   }
 };

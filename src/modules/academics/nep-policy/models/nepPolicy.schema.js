@@ -26,9 +26,6 @@ export const nepPolicies = pgTable(
     uniqueIndex("nep_policies_tenant_uq").on(t.tenantId),
     check("nep_policies_udise_code_chk", sql`${t.udiseCode} IS NULL OR ${t.udiseCode} ~ '^[0-9]{11}$'`),
     check("nep_policies_udise_needs_code_chk", sql`NOT ${t.udiseExport} OR ${t.udiseCode} IS NOT NULL`),
-    check(
-      "nep_policies_hpc_stages_chk",
-      sql`NOT ${t.holisticProgressCard} OR cardinality(${t.hpcStages}) > 0`
-    )
+    check("nep_policies_hpc_stages_chk", sql`NOT ${t.holisticProgressCard} OR cardinality(${t.hpcStages}) > 0`)
   ]
 );

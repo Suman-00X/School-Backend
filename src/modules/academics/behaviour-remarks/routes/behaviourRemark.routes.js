@@ -24,7 +24,19 @@ router.patch("/:remarkId", authorize(can.record), validate(rules.update), inYear
 router.delete("/:remarkId", authorize(can.record), validate(rules.getById), inYear, controller.remove);
 /* Staff notes (never shown to the family) and follow-ups */
 router.post("/:remarkId/notes", authorize(can.record), validate(rules.addNote), inYear, controller.addNote);
-router.delete("/:remarkId/notes/:noteId", authorize(can.record), validate(rules.removeNote), inYear, controller.removeNote);
-router.post("/:remarkId/follow-ups", authorize(followUps.manage), validate(rules.addFollowUp), inYear, controller.addFollowUp);
+router.delete(
+  "/:remarkId/notes/:noteId",
+  authorize(can.record),
+  validate(rules.removeNote),
+  inYear,
+  controller.removeNote
+);
+router.post(
+  "/:remarkId/follow-ups",
+  authorize(followUps.manage),
+  validate(rules.addFollowUp),
+  inYear,
+  controller.addFollowUp
+);
 
 export default router;

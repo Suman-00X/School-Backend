@@ -1261,7 +1261,11 @@ describe("hostel: cancelling a transfer's booking", () => {
 
     /* Moved again, then cancelled without the old bed: the student keeps no bed from tomorrow */
     const moved = (
-      await post(`${HS}/allocations/${t.s3Current.id}/transfer`, { roomId: t.r103.id, bedNumber: 2, fromDate: tomorrow })
+      await post(`${HS}/allocations/${t.s3Current.id}/transfer`, {
+        roomId: t.r103.id,
+        bedNumber: 2,
+        fromDate: tomorrow
+      })
     ).data;
     const without = await post(`${HS}/allocations/${moved.id}/cancellation`, { restorePrevious: false }, {}, 200);
     assert.equal(

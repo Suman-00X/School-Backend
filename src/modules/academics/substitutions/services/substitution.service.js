@@ -26,7 +26,10 @@ import { AWAY_TEXT, absenceService, awayIn, teacherName } from "./absence.servic
 export const SUBSTITUTION_ASSIGNED = "academics.substitution.assigned";
 export const SUBSTITUTION_CANCELLED = "academics.substitution.cancelled";
 
-const person = { columns: { id: true, employeeCode: true }, with: { user: { columns: { firstName: true, lastName: true } } } };
+const person = {
+  columns: { id: true, employeeCode: true },
+  with: { user: { columns: { firstName: true, lastName: true } } }
+};
 const planDetails = {
   substituteTeacher: person,
   absentTeacher: person,
@@ -196,7 +199,8 @@ const unavailability = (day, lesson, teacherId) => {
 };
 
 const assertPlannable = (day, today) => {
-  if (day.date < today) throw unprocessable("Substitutions are planned for today or a later date: a past day's plan cannot change");
+  if (day.date < today)
+    throw unprocessable("Substitutions are planned for today or a later date: a past day's plan cannot change");
   if (day.closure) throw unprocessable(`There are no classes on ${day.date}: it is ${closureText(day.closure)}`);
 };
 
@@ -367,7 +371,8 @@ export const substitutionService = {
     if (substituteTeacherId) {
       const teacher = day.absence.teachers.get(substituteTeacherId);
       if (!teacher) throw unprocessable("substituteTeacherId does not refer to a teacher with an active account");
-      if (teacher.id === lesson.teacherId) throw unprocessable(`${teacherName(teacher)} is the absent teacher of ${when}`);
+      if (teacher.id === lesson.teacherId)
+        throw unprocessable(`${teacherName(teacher)} is the absent teacher of ${when}`);
       const reason = unavailability(day, lesson, teacher.id);
       if (reason) throw conflict(`${teacherName(teacher)} cannot take ${when}: ${reason}`);
       values.substituteTeacherId = teacher.id;

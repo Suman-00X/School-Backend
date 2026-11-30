@@ -44,7 +44,10 @@ const mobileOf = r => mobilesOf(r)[0] ?? "";
 
 const pincodeOf = r => String(r.address ?? "").match(/\b\d{6}\b(?!.*\b\d{6}\b)/s)?.[0] ?? "";
 
-const letters = text => String(text ?? "").toUpperCase().replace(/[^A-Z]/g, "");
+const letters = text =>
+  String(text ?? "")
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "");
 const codeIn = (table, text) => table.find(entry => entry.match.test(letters(text)))?.code ?? null;
 
 const categoryCode = r => (r.category ? codeIn(SOCIAL_CATEGORY, r.category) : null);
@@ -61,9 +64,12 @@ const levelBelow = level => CLASS_LEVELS[CLASS_LEVELS.findIndex(l => l.level ===
 
 /* 4.2.5: from last year's enrolment here, else from how the student came into this class */
 const previousYear = r => {
-  if (r.previousLevel || r.previousClassName) return { status: PREVIOUS_YEAR_SAME_SCHOOL, grade: gradeOf(r.previousLevel, r.previousClassName) };
-  if (r.admissionType === "REPEAT") return { status: PREVIOUS_YEAR_SAME_SCHOOL, grade: gradeOf(r.classLevel, r.className) };
-  if (r.admissionType === "PROMOTED") return { status: PREVIOUS_YEAR_SAME_SCHOOL, grade: UDISE_GRADE[levelBelow(r.classLevel)] ?? "" };
+  if (r.previousLevel || r.previousClassName)
+    return { status: PREVIOUS_YEAR_SAME_SCHOOL, grade: gradeOf(r.previousLevel, r.previousClassName) };
+  if (r.admissionType === "REPEAT")
+    return { status: PREVIOUS_YEAR_SAME_SCHOOL, grade: gradeOf(r.classLevel, r.className) };
+  if (r.admissionType === "PROMOTED")
+    return { status: PREVIOUS_YEAR_SAME_SCHOOL, grade: UDISE_GRADE[levelBelow(r.classLevel)] ?? "" };
   return { status: "", grade: "" };
 };
 
@@ -90,10 +96,11 @@ const apaarStatus = r =>
 const missingOf = (r, kind) => NEEDS[kind].filter(key => CHECKS[key].missing(r)).map(key => CHECKS[key].label);
 
 /* Values the school holds that have no code in the format, to pick on the portal */
-const uncoded = r => [
-  r.category && !categoryCode(r) && `Social category "${r.category}" has no UDISE+ code`,
-  r.motherTongue && !motherTongueCode(r) && `Mother tongue "${r.motherTongue}" has no UDISE+ code`
-].filter(Boolean);
+const uncoded = r =>
+  [
+    r.category && !categoryCode(r) && `Social category "${r.category}" has no UDISE+ code`,
+    r.motherTongue && !motherTongueCode(r) && `Mother tongue "${r.motherTongue}" has no UDISE+ code`
+  ].filter(Boolean);
 
 const yearOf = ctx => {
   if (!ctx.academicYear) throw unprocessable("No academic year for this export");
@@ -105,7 +112,8 @@ const studentsOf = async (ctx, { sectionId }) => {
   return governmentExportQueries.students(ctx.tenantId, yearOf(ctx).id, { sectionId });
 };
 
-const scopeName = rows => (rows[0] && rows.every(r => r.sectionId === rows[0].sectionId) ? `${rows[0].className}-${rows[0].sectionName}` : null);
+const scopeName = rows =>
+  rows[0] && rows.every(r => r.sectionId === rows[0].sectionId) ? `${rows[0].className}-${rows[0].sectionName}` : null;
 
 /* A column of the format the school system has no data for */
 const blank = header => ({ key: header, header, value: () => "" });
@@ -215,7 +223,9 @@ export const governmentExportService = {
     if (exam || scheme) {
       results = await resultsOf(ctx, rows, { exam, scheme });
       if (scheme && !results.publication)
-        throw conflict(`Results for ${scheme.name} are not published. The file takes a scheme's result once published; until then, pick an exam.`);
+        throw conflict(
+          `Results for ${scheme.name} are not published. The file takes a scheme's result once published; until then, pick an exam.`
+        );
       attended = await daysAttended(ctx, rows);
     }
     const { publication, resultOf, tampered } = results;
@@ -236,8 +246,17 @@ export const governmentExportService = {
         { key: "rollNumber", header: "Section Roll No." },
         { key: "pen", header: "Student National Code (PEN)", width: 16 },
         /* 4.1 General profile */
-        { key: "name", header: "4.1.1 Name of the Student (in Capital Letters)", width: 28, value: r => fullName(r).toUpperCase() },
-        { key: "gender", header: "4.1.2 Gender (1-Male, 2-Female, 3-Transgender)", value: r => UDISE_GENDER[r.gender] ?? "" },
+        {
+          key: "name",
+          header: "4.1.1 Name of the Student (in Capital Letters)",
+          width: 28,
+          value: r => fullName(r).toUpperCase()
+        },
+        {
+          key: "gender",
+          header: "4.1.2 Gender (1-Male, 2-Female, 3-Transgender)",
+          value: r => UDISE_GENDER[r.gender] ?? ""
+        },
         { key: "dob", header: "4.1.3 Date of Birth (DD/MM/YYYY)", width: 14, value: r => dmy(r.dob) },
         { key: "motherName", header: "4.1.4 Mother's Name", width: 22 },
         { key: "fatherName", header: "4.1.5 Father's Name", width: 22 },
@@ -247,18 +266,36 @@ export const governmentExportService = {
         { key: "address", header: "4.1.9 (a) Address", width: 30 },
         { key: "pincode", header: "4.1.9 (b) Pincode", value: pincodeOf },
         { key: "mobile", header: "4.1.10 (a) Mobile Number (of Student/Parent/Guardian)", width: 16, value: mobileOf },
-        { key: "alternateMobile", header: "4.1.10 (b) Alternate Mobile Number", width: 16, value: r => mobilesOf(r)[1] ?? "" },
+        {
+          key: "alternateMobile",
+          header: "4.1.10 (b) Alternate Mobile Number",
+          width: 16,
+          value: r => mobilesOf(r)[1] ?? ""
+        },
         { key: "email", header: "4.1.11 Contact email-id (of Student/Parent/Guardian)", width: 26 },
-        { key: "motherTongue", header: "4.1.12 Mother Tongue of the Student (language code)", value: r => motherTongueCode(r) ?? "" },
-        { key: "category", header: "4.1.13 Social Category (1-General, 2-SC, 3-ST, 4-OBC)", value: r => categoryCode(r) ?? "" },
+        {
+          key: "motherTongue",
+          header: "4.1.12 Mother Tongue of the Student (language code)",
+          value: r => motherTongueCode(r) ?? ""
+        },
+        {
+          key: "category",
+          header: "4.1.13 Social Category (1-General, 2-SC, 3-ST, 4-OBC)",
+          value: r => categoryCode(r) ?? ""
+        },
         {
           key: "minority",
-          header: "4.1.14 Minority Group (1-Muslim, 2-Christian, 3-Sikh, 4-Buddhist, 5-Parsi, 6-Jain, 7-Not Applicable)",
+          header:
+            "4.1.14 Minority Group (1-Muslim, 2-Christian, 3-Sikh, 4-Buddhist, 5-Parsi, 6-Jain, 7-Not Applicable)",
           value: r => minorityCode(r) ?? ""
         },
         blank("4.1.15 Whether BPL beneficiary? (1-Yes, 2-No)"),
         blank("4.1.15 (a) Whether AAY beneficiary? (1-Yes, 2-No)"),
-        { key: "ews", header: "4.1.16 Whether belongs to EWS / Disadvantaged Group? (1-Yes, 2-No)", value: r => (letters(r.category) === "EWS" ? 1 : "") },
+        {
+          key: "ews",
+          header: "4.1.16 Whether belongs to EWS / Disadvantaged Group? (1-Yes, 2-No)",
+          value: r => (letters(r.category) === "EWS" ? 1 : "")
+        },
         blank("4.1.17 Whether CWSN? (1-Yes, 2-No)"),
         blank("4.1.17 (a) Type of impairment (code)"),
         blank("4.1.17 (b) Whether having Disability Certificate (1-Yes, 2-No)"),
@@ -269,27 +306,46 @@ export const governmentExportService = {
         { key: "bloodGroup", header: "4.1.20 Blood Group" },
         /* 4.2 Enrolment in the present school */
         { key: "admissionNumber", header: "4.2.1 Admission Number in Present School", width: 16 },
-        { key: "admissionDate", header: "4.2.2 Admission Date (DD/MM/YYYY) in Present School", width: 14, value: r => dmy(r.admissionDate) },
+        {
+          key: "admissionDate",
+          header: "4.2.2 Admission Date (DD/MM/YYYY) in Present School",
+          width: 14,
+          value: r => dmy(r.admissionDate)
+        },
         blank("4.2.3 (a) Medium of Instruction of the Student"),
         blank("4.2.3 (b) Language Group Studied by the Student"),
         blank("4.2.4 Academic Stream (1-Arts, 2-Science, 3-Commerce, 4-Vocational, 5-Other)"),
         {
           key: "previousStatus",
-          header: "4.2.5 (a) Status in Previous Academic Year (1-Same School, 2-Other School, 3-Anganwadi/ECCE, 4-None)",
+          header:
+            "4.2.5 (a) Status in Previous Academic Year (1-Same School, 2-Other School, 3-Anganwadi/ECCE, 4-None)",
           value: r => previousYear(r).status
         },
-        { key: "previousGrade", header: "4.2.5 (b) Grade/Class Studied in the Previous Academic Year", value: r => previousYear(r).grade },
+        {
+          key: "previousGrade",
+          header: "4.2.5 (b) Grade/Class Studied in the Previous Academic Year",
+          value: r => previousYear(r).grade
+        },
         blank("4.2.6 (a) Whether Admitted under Section 12C of RTE Act? (1-Yes, 2-No)"),
         blank("4.2.6 (b) Amount Claimed from Government for RTE entitlement"),
         /* 4.5 Assessment and attendance, current year (with an exam) */
         {
           key: "result",
-          header: "4.5.1 (a) Result (1-Promoted/Passed, 3-Detained/Not Passed, 4-Promoted without Exam, 5-Dropout, 6-Repeater by Choice)",
+          header:
+            "4.5.1 (a) Result (1-Promoted/Passed, 3-Detained/Not Passed, 4-Promoted without Exam, 5-Dropout, 6-Repeater by Choice)",
           width: 18,
           value: r => UDISE_RESULT[resultOf.get(r.studentId)?.result] ?? ""
         },
-        { key: "percentage", header: "4.5.1 (b) % of Overall Marks Obtained", value: r => resultOf.get(r.studentId)?.percentage ?? "" },
-        { key: "daysAttended", header: "4.5.2 No. of Days Child Attended School", value: r => attended.get(r.studentId) ?? "" },
+        {
+          key: "percentage",
+          header: "4.5.1 (b) % of Overall Marks Obtained",
+          value: r => resultOf.get(r.studentId)?.percentage ?? ""
+        },
+        {
+          key: "daysAttended",
+          header: "4.5.2 No. of Days Child Attended School",
+          value: r => attended.get(r.studentId) ?? ""
+        },
         {
           key: "check",
           header: "To check before upload (not part of the format)",
@@ -300,9 +356,13 @@ export const governmentExportService = {
               ...uncoded(r),
               ...(resultPending(r) ? ["Result not decided yet"] : []),
               ...(provisional(r)
-                ? [`Result provisional: ${publication ? `not in the published results of ${resultName}` : `${resultName} is not published`}`]
+                ? [
+                    `Result provisional: ${publication ? `not in the published results of ${resultName}` : `${resultName} is not published`}`
+                  ]
                 : []),
-              ...(tampered.has(r.studentId) ? ["Published report card failed its integrity check: result left out"] : [])
+              ...(tampered.has(r.studentId)
+                ? ["Published report card failed its integrity check: result left out"]
+                : [])
             ].join("; ")
         }
       ]
@@ -322,7 +382,9 @@ export const governmentExportService = {
       title: `APAAR ${pending ? "pending " : ""}students: ${scope ? `${scope}, ` : ""}${year.yearName}`,
       rows,
       columns: [
-        ...(policy.udiseCode ? [{ key: "udiseCode", header: "UDISE Code of School", width: 14, value: () => policy.udiseCode }] : []),
+        ...(policy.udiseCode
+          ? [{ key: "udiseCode", header: "UDISE Code of School", width: 14, value: () => policy.udiseCode }]
+          : []),
         { key: "grade", header: "Grade/Class", value: r => gradeOf(r.classLevel, r.className) },
         { key: "sectionName", header: "Section" },
         { key: "rollNumber", header: "Roll No." },
@@ -336,15 +398,28 @@ export const governmentExportService = {
         { key: "fatherName", header: "Father's Name", width: 22 },
         blank("Name as per Aadhaar"),
         blank("Aadhaar Number"),
-        { key: "consent", header: "Parental Consent", width: 16, value: r => (r.apaarId || r.apaarConsentOn ? "Consent given" : "Consent pending") },
-        { key: "apaarConsentOn", header: "Consent Given On (DD/MM/YYYY)", width: 16, value: r => dmy(r.apaarConsentOn) },
+        {
+          key: "consent",
+          header: "Parental Consent",
+          width: 16,
+          value: r => (r.apaarId || r.apaarConsentOn ? "Consent given" : "Consent pending")
+        },
+        {
+          key: "apaarConsentOn",
+          header: "Consent Given On (DD/MM/YYYY)",
+          width: 16,
+          value: r => dmy(r.apaarConsentOn)
+        },
         { key: "apaarId", header: "APAAR ID", width: 16 },
         { key: "apaarStatus", header: "APAAR Status", width: 24, value: apaarStatus },
         {
           key: "check",
           header: "To check before generating (not part of the format)",
           width: 40,
-          value: r => missingOf(r, "apaar").map(label => `${label} missing`).join("; ")
+          value: r =>
+            missingOf(r, "apaar")
+              .map(label => `${label} missing`)
+              .join("; ")
         }
       ]
     };

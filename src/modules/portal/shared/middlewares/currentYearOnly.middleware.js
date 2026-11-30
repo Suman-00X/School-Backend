@@ -29,7 +29,8 @@ currentYearOnly.__openapi = {
       name: "X-Academic-Year-Id",
       in: "header",
       required: false,
-      description: "The year the family is looking at. Any year other than the current one is refused with 409 (read-only).",
+      description:
+        "The year the family is looking at. Any year other than the current one is refused with 409 (read-only).",
       schema: { type: "string", format: "uuid" }
     }
   ]

@@ -17,7 +17,11 @@ const draw = (doc, { tenant, logo, card }) => {
 
   drawLetterhead(doc, tenant, logo);
   if (card.school.udiseCode)
-    doc.fontSize(9).fillColor("#555").text(`UDISE code: ${card.school.udiseCode}`, { align: "center" }).fillColor("#000");
+    doc
+      .fontSize(9)
+      .fillColor("#555")
+      .text(`UDISE code: ${card.school.udiseCode}`, { align: "center" })
+      .fillColor("#000");
   doc.moveDown(0.3).fontSize(13).text(`Holistic Progress Card: ${card.stage.label} stage`, { align: "center" });
   doc.fontSize(10).text(card.exam.examName, { align: "center" });
   doc.moveDown();
@@ -31,8 +35,12 @@ const draw = (doc, { tenant, logo, card }) => {
   const s = card.student;
   heading("Part A: About me");
   doc.text(`Name: ${[s.firstName, s.middleName, s.lastName].filter(Boolean).join(" ")}`);
-  doc.text(`Class: ${dash(s.section?.name)}    Roll no.: ${dash(s.rollNumber)}    Admission no.: ${dash(s.admissionNumber)}`);
-  doc.text(`Date of birth: ${dash(s.dob)}    Gender: ${dash(GENDER[s.gender])}    Mother tongue: ${dash(s.motherTongue)}`);
+  doc.text(
+    `Class: ${dash(s.section?.name)}    Roll no.: ${dash(s.rollNumber)}    Admission no.: ${dash(s.admissionNumber)}`
+  );
+  doc.text(
+    `Date of birth: ${dash(s.dob)}    Gender: ${dash(GENDER[s.gender])}    Mother tongue: ${dash(s.motherTongue)}`
+  );
   doc.text(`APAAR id: ${dash(s.apaarId)}    PEN: ${dash(s.pen)}`);
   if (card.attendance)
     doc.text(
@@ -91,7 +99,9 @@ const draw = (doc, { tenant, logo, card }) => {
   if (card.academic) {
     heading(`Result of ${card.exam.examName}`);
     const parts = [
-      card.academic.percentage !== null && card.academic.percentage !== undefined && `Percentage: ${card.academic.percentage}%`,
+      card.academic.percentage !== null &&
+        card.academic.percentage !== undefined &&
+        `Percentage: ${card.academic.percentage}%`,
       card.academic.grade && `Grade: ${card.academic.grade}`,
       card.academic.result && `Result: ${RESULT[card.academic.result] ?? card.academic.result}`
     ].filter(Boolean);
@@ -121,6 +131,9 @@ export const holisticProgressPdfService = {
     const tenant = await getTenant(ctx.tenantId);
     const logo = await logoBytes(tenant);
     const buffer = await renderPdf(doc => draw(doc, { tenant, logo, card }));
-    return { buffer, fileName: `holistic-progress-card-${card.student.admissionNumber ?? studentId}-${card.exam.examName}` };
+    return {
+      buffer,
+      fileName: `holistic-progress-card-${card.student.admissionNumber ?? studentId}-${card.exam.examName}`
+    };
   }
 };

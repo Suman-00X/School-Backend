@@ -11,7 +11,10 @@ export const holisticProgressRepository = {
   ...base,
 
   findFor: (tenantId, examId, studentId) =>
-    base.findOne(tenantId, [eq(holisticProgressRecords.examId, examId), eq(holisticProgressRecords.studentId, studentId)]),
+    base.findOne(tenantId, [
+      eq(holisticProgressRecords.examId, examId),
+      eq(holisticProgressRecords.studentId, studentId)
+    ]),
 
   findForStudents: (tenantId, examId, studentIds) =>
     studentIds.length

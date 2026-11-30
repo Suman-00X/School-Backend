@@ -89,7 +89,10 @@ export const allocationValidators = {
         gender: z.enum(GENDERS).optional()
       })
       .refine(...ordered)
-      .refine(query => !(query.studentId && query.gender), { message: "send studentId or gender, not both", path: ["gender"] })
+      .refine(query => !(query.studentId && query.gender), {
+        message: "send studentId or gender, not both",
+        path: ["gender"]
+      })
   },
   rollover: {
     body: z.object({

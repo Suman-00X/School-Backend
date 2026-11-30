@@ -10,7 +10,13 @@ import { portalBehaviourValidators as rules } from "../validators/behaviour.vali
 /* /api/v1/me: the behaviour log book of the signed-in student or a parent's children */
 const router = createRouter();
 
-router.get("/students/:studentId/behaviour-remarks", authorize(can.read), validate(rules.list), inYear, controller.list);
+router.get(
+  "/students/:studentId/behaviour-remarks",
+  authorize(can.read),
+  validate(rules.list),
+  inYear,
+  controller.list
+);
 router.get(
   "/students/:studentId/behaviour-remarks/summary",
   authorize(can.read),

@@ -8,7 +8,11 @@ export const behaviourRemarkController = {
     created(res, await behaviourRemarkService.create(req.context, req.body), "Behaviour remark recorded"),
 
   list: async (req, res) =>
-    paginated(res, await behaviourRemarkService.list(req.context, req.query), "Behaviour remarks retrieved successfully"),
+    paginated(
+      res,
+      await behaviourRemarkService.list(req.context, req.query),
+      "Behaviour remarks retrieved successfully"
+    ),
 
   summary: async (req, res) =>
     ok(
@@ -19,7 +23,11 @@ export const behaviourRemarkController = {
 
   /* With its follow-ups and staff notes */
   getById: async (req, res) =>
-    ok(res, await behaviourFollowUpService.detail(req.context, req.params.remarkId), "Behaviour remark retrieved successfully"),
+    ok(
+      res,
+      await behaviourFollowUpService.detail(req.context, req.params.remarkId),
+      "Behaviour remark retrieved successfully"
+    ),
 
   update: async (req, res) =>
     ok(
@@ -37,10 +45,18 @@ export const behaviourRemarkController = {
     ok(res, await behaviourTrendsService.trends(req.context, req.query), "Behaviour trends retrieved successfully"),
 
   leaderboard: async (req, res) =>
-    ok(res, await behaviourTrendsService.leaderboard(req.context, req.query), "Merit points leaderboard retrieved successfully"),
+    ok(
+      res,
+      await behaviourTrendsService.leaderboard(req.context, req.query),
+      "Merit points leaderboard retrieved successfully"
+    ),
 
   addNote: async (req, res) =>
-    created(res, await behaviourFollowUpService.addNote(req.context, req.params.remarkId, req.body), "Staff note added"),
+    created(
+      res,
+      await behaviourFollowUpService.addNote(req.context, req.params.remarkId, req.body),
+      "Staff note added"
+    ),
 
   removeNote: async (req, res) => {
     await behaviourFollowUpService.removeNote(req.context, req.params.remarkId, req.params.noteId);

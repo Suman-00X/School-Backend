@@ -56,7 +56,10 @@ const statusOf = submission =>
           : "SUBMITTED";
 
 export const homeworkService = {
-  create: async (ctx, { sectionId, subjectId, title, description, dueDate, maxMarks, allowLateSubmission, bucketId }) => {
+  create: async (
+    ctx,
+    { sectionId, subjectId, title, description, dueDate, maxMarks, allowLateSubmission, bucketId }
+  ) => {
     const section = await sectionService.findById(ctx, sectionId);
     if (!section) throw unprocessable("sectionId does not refer to an existing section");
     await teachingScope.assertSection(ctx, sectionId, { subjectId });
@@ -65,7 +68,8 @@ export const homeworkService = {
     }
     const assignedOn = await tenantToday(ctx.tenantId);
     if (dueDate < assignedOn) throw unprocessable("dueDate cannot be in the past");
-    if (bucketId) await assessmentService.assertHomeworkBucket(ctx, bucketId, { academicYearId: section.academicYearId, maxMarks });
+    if (bucketId)
+      await assessmentService.assertHomeworkBucket(ctx, bucketId, { academicYearId: section.academicYearId, maxMarks });
 
     const homework = await homeworkRepository.create(ctx.tenantId, {
       academicYearId: section.academicYearId,
@@ -139,7 +143,8 @@ export const homeworkService = {
         eq(homeworkSubmissions.homeworkId, homeworkId),
         isNotNull(homeworkSubmissions.marksAwarded)
       ]);
-      if (marked) throw conflict(`${marked} submission(s) already have marks: the homework must stay marked out of maxMarks`);
+      if (marked)
+        throw conflict(`${marked} submission(s) already have marks: the homework must stay marked out of maxMarks`);
     }
     if (bucketId) {
       await assessmentService.assertHomeworkBucket(ctx, bucketId, {
@@ -147,7 +152,9 @@ export const homeworkService = {
         maxMarks: data.maxMarks ?? homework.maxMarks
       });
     }
-    const updated = Object.keys(data).length ? await homeworkRepository.update(ctx.tenantId, homeworkId, data) : homework;
+    const updated = Object.keys(data).length
+      ? await homeworkRepository.update(ctx.tenantId, homeworkId, data)
+      : homework;
     const assessment = await assessmentService.linkHomework(ctx, { ...homework, ...updated }, bucketId);
     return { ...updated, assessment };
   },

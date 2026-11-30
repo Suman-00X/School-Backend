@@ -93,7 +93,12 @@ describe("substitutions: setup", () => {
 
     /* Leave that needs no approval marks the target day LEAVE at once */
     t.leaveType = (
-      await post(`${HR}/leave-types`, { name: "Substitution test leave", code: "SBL", annualQuotaDays: 20, requiresApproval: false })
+      await post(`${HR}/leave-types`, {
+        name: "Substitution test leave",
+        code: "SBL",
+        annualQuotaDays: 20,
+        requiresApproval: false
+      })
     ).data;
     for (const key of ["tAbs", "tAbs2"]) {
       const leave = await request("POST", `${HR}/leave-requests`, {
@@ -158,7 +163,12 @@ describe("substitutions: the day's plan", () => {
 
 describe("substitutions: planning", () => {
   it("assigns a substitute, idempotently per lesson and date, and tells them", async () => {
-    const first = await put({ date: t.target, timetableSlotId: t.at.sP1.id, kind: "SUBSTITUTE", substituteTeacherId: t.tFree.id });
+    const first = await put({
+      date: t.target,
+      timetableSlotId: t.at.sP1.id,
+      kind: "SUBSTITUTE",
+      substituteTeacherId: t.tFree.id
+    });
     assert.equal(first.status, 201, JSON.stringify(first.body));
     assert.equal(first.body.data.status, "SUBSTITUTE");
     assert.equal(first.body.data.plan.substitute.id, t.tFree.id);
@@ -185,20 +195,40 @@ describe("substitutions: planning", () => {
   });
 
   it("refuses a teacher who is busy, away or already covering then", async () => {
-    const busy = await put({ date: t.target, timetableSlotId: t.at.sP2.id, kind: "SUBSTITUTE", substituteTeacherId: t.tBusy.id });
+    const busy = await put({
+      date: t.target,
+      timetableSlotId: t.at.sP2.id,
+      kind: "SUBSTITUTE",
+      substituteTeacherId: t.tBusy.id
+    });
     assert.equal(busy.status, 409);
     assert.match(busy.body.message, /cannot take Period 2 of Class 9-S on .*: they teach Subs Art in Class 9-T then$/);
 
-    const away = await put({ date: t.target, timetableSlotId: t.at.sP1.id, kind: "SUBSTITUTE", substituteTeacherId: t.tAbs2.id });
+    const away = await put({
+      date: t.target,
+      timetableSlotId: t.at.sP1.id,
+      kind: "SUBSTITUTE",
+      substituteTeacherId: t.tAbs2.id
+    });
     assert.equal(away.status, 409);
 
-    const twice = await put({ date: t.target, timetableSlotId: t.at.tP1.id, kind: "SUBSTITUTE", substituteTeacherId: t.tFree.id });
+    const twice = await put({
+      date: t.target,
+      timetableSlotId: t.at.tP1.id,
+      kind: "SUBSTITUTE",
+      substituteTeacherId: t.tFree.id
+    });
     assert.equal(twice.status, 409);
     assert.match(twice.body.message, /they already cover Class 9-S then$/);
   });
 
   it("gives the lesson to another teacher and tells the first one", async () => {
-    const moved = await put({ date: t.target, timetableSlotId: t.at.sP1.id, kind: "SUBSTITUTE", substituteTeacherId: t.tOther.id });
+    const moved = await put({
+      date: t.target,
+      timetableSlotId: t.at.sP1.id,
+      kind: "SUBSTITUTE",
+      substituteTeacherId: t.tOther.id
+    });
     assert.equal(moved.status, 200);
     await settleJobs();
     const notes = await inbox(h.tokens["subs-tFree"]);
@@ -206,7 +236,12 @@ describe("substitutions: planning", () => {
     assert.equal((await inbox(h.tokens["subs-tOther"])).length, 1);
 
     /* tFree is free in Period 1 again */
-    const ok = await put({ date: t.target, timetableSlotId: t.at.tP1.id, kind: "SUBSTITUTE", substituteTeacherId: t.tFree.id });
+    const ok = await put({
+      date: t.target,
+      timetableSlotId: t.at.tP1.id,
+      kind: "SUBSTITUTE",
+      substituteTeacherId: t.tFree.id
+    });
     assert.equal(ok.status, 201);
   });
 
@@ -239,7 +274,11 @@ describe("substitutions: planning", () => {
     await bad({ kind: "ACTIVITY", activity: "Games", subjectId: t.art.id }, 400, /subjectId/);
     await bad({ kind: "LEISURE", substituteTeacherId: t.tOther.id }, 400, /substituteTeacherId/);
     await bad({ kind: "SUBSTITUTE", substituteTeacherId: t.tAbs.id }, 422, /is the absent teacher/);
-    await bad({ kind: "SUBSTITUTE", substituteTeacherId: t.tOther.id, subjectId: world.english.id }, 422, /subject taught in Class 9-S/);
+    await bad(
+      { kind: "SUBSTITUTE", substituteTeacherId: t.tOther.id, subjectId: world.english.id },
+      422,
+      /subject taught in Class 9-S/
+    );
 
     const present = await put({ date: t.target, timetableSlotId: t.at.busyP2.id, kind: "LEISURE" });
     assert.equal(present.status, 422);
@@ -259,7 +298,14 @@ describe("substitutions: planning", () => {
 
     const mine = (await get(`${SUB}/mine`, { as: h.tokens["subs-tOther"] })).data;
     assert.deepEqual(
-      mine.duties.map(d => [d.date, d.period.name, d.section.name, d.kind, d.lessonSubject.subjectName, d.absentTeacher.id]),
+      mine.duties.map(d => [
+        d.date,
+        d.period.name,
+        d.section.name,
+        d.kind,
+        d.lessonSubject.subjectName,
+        d.absentTeacher.id
+      ]),
       [[t.target, "Period 1", "Class 9-S", "SUBSTITUTE", "Subs Maths", t.tAbs.id]]
     );
     await get(`${SUB}/mine`, {}, 403);
@@ -290,7 +336,12 @@ describe("substitutions: today's registers", () => {
     if (!t.todayWorking) return context.skip("today is not a working day");
     const today = t.slots[isoWeekday(t.today)];
     await post(`${HR}/staff-attendance`, { date: t.today, records: [{ userId: t.tAbs.userId, status: "ABSENT" }] });
-    const planned = await put({ date: t.today, timetableSlotId: today.sP1.id, kind: "SUBSTITUTE", substituteTeacherId: t.tOther.id });
+    const planned = await put({
+      date: t.today,
+      timetableSlotId: today.sP1.id,
+      kind: "SUBSTITUTE",
+      substituteTeacherId: t.tOther.id
+    });
     assert.equal(planned.status, 201, JSON.stringify(planned.body));
 
     const as = h.tokens["subs-tOther"];
@@ -313,7 +364,8 @@ describe("substitutions: today's registers", () => {
     });
     assert.equal(p2.status, 403, "not planned for Period 2");
 
-    const missing = (await get(`${A}/attendance/missing-registers?sectionId=${t.s9S.id}&from=${t.today}&to=${t.today}`)).data;
+    const missing = (await get(`${A}/attendance/missing-registers?sectionId=${t.s9S.id}&from=${t.today}&to=${t.today}`))
+      .data;
     assert.equal(missing.registers.filter(r => r.periodNumber <= 2).length, 0);
     const leisure = missing.freePeriods.find(r => r.periodNumber === 2);
     assert.equal(leisure.free.leisure, true);
@@ -332,10 +384,21 @@ describe("substitutions: today's registers", () => {
       subjectId: t.art.id
     });
     assert.equal(art.status, 200, JSON.stringify(art.body));
-    await post(`${HR}/staff-attendance`, { date: t.today, records: [{ userId: t.tAbs.userId, status: "PRESENT" }] }, {}, 200);
+    await post(
+      `${HR}/staff-attendance`,
+      { date: t.today, records: [{ userId: t.tAbs.userId, status: "PRESENT" }] },
+      {},
+      200
+    );
     assert.ok((await planOn(t.today)).noLongerNeeded.some(row => row.timetableSlotId === today.sP1.id));
 
-    const body = { sectionId: t.s9S.id, date: t.today, kind: "PERIOD", periodNumber: 1, records: [{ studentId: t.student.id, status: "PRESENT" }] };
+    const body = {
+      sectionId: t.s9S.id,
+      date: t.today,
+      kind: "PERIOD",
+      periodNumber: 1,
+      records: [{ studentId: t.student.id, status: "PRESENT" }]
+    };
     const stale = await request("POST", `${A}/attendance`, { as, body });
     assert.equal(stale.status, 403, "the plan no longer lets the substitute take it");
     const cover = (await get(`${A}/attendance/cover`, { as })).data;
@@ -378,7 +441,10 @@ describe("substitutions: when the timetable changes", () => {
       "SELECT date::text AS date FROM substitutions WHERE timetable_slot_id = $1 AND is_active",
       [t.at.sP1.id]
     );
-    assert.deepEqual(rows.map(row => row.date), [past]);
+    assert.deepEqual(
+      rows.map(row => row.date),
+      [past]
+    );
 
     /* The lesson put back: the same teacher can cover it */
     t.sP1Again = (
@@ -390,7 +456,12 @@ describe("substitutions: when the timetable changes", () => {
         teacherId: t.tAbs.id
       })
     ).data;
-    const again = await put({ date: t.target, timetableSlotId: t.sP1Again.id, kind: "SUBSTITUTE", substituteTeacherId: t.tOther.id });
+    const again = await put({
+      date: t.target,
+      timetableSlotId: t.sP1Again.id,
+      kind: "SUBSTITUTE",
+      substituteTeacherId: t.tOther.id
+    });
     assert.equal(again.status, 201, JSON.stringify(again.body));
   });
 

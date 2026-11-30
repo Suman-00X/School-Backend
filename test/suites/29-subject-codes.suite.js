@@ -27,7 +27,10 @@ describe("subject codes", () => {
       [3, 1, 3, 1, false]
     );
     const slots = (await get(SLOTS, { as: h.tokens.teacher })).data;
-    assert.ok(slots.every((s, i) => i === 0 || slots[i - 1].classOrder < s.classOrder), "classes in order");
+    assert.ok(
+      slots.every((s, i) => i === 0 || slots[i - 1].classOrder < s.classOrder),
+      "classes in order"
+    );
   });
 
   it("codes a class subject and its sections: subject, stage, position, required or optional", async () => {
@@ -96,7 +99,10 @@ describe("subject codes", () => {
 
     const noPlace = await request("POST", `${A}/class-subjects`, { body: { classId: t.c9.id, subjectId: t.geo.id } });
     assert.equal(noPlace.status, 422);
-    assert.equal(noPlace.body.message, "Class 9 has no place in the subject codes yet: set it under Policy › Subject codes");
+    assert.equal(
+      noPlace.body.message,
+      "Class 9 has no place in the subject codes yet: set it under Policy › Subject codes"
+    );
 
     await request("PUT", SLOTS, { body: { slots: [{ classId: t.c9.id, stage: 4, position: 8 }] } });
     const added = await post(`${A}/class-subjects`, { classId: t.c9.id, subjectId: t.geo.id });
@@ -123,6 +129,9 @@ describe("subject codes", () => {
 
     const rename = await request("PATCH", `${A}/subjects/${world.math.id}`, { body: { subjectCode: "MAT" } });
     assert.equal(rename.status, 409);
-    assert.match(rename.body.message, /^Mathematics's code cannot change: .*already used by exam papers or assessments$/);
+    assert.match(
+      rename.body.message,
+      /^Mathematics's code cannot change: .*already used by exam papers or assessments$/
+    );
   });
 });

@@ -56,10 +56,7 @@ export const behaviourRemarks = pgTable(
     index("behaviour_remarks_student_idx").on(t.tenantId, t.studentId, t.occurredOn),
     index("behaviour_remarks_section_idx").on(t.tenantId, t.sectionId, t.occurredOn),
     index("behaviour_remarks_category_idx").on(t.tenantId, t.categoryId),
-    check(
-      "behaviour_remarks_severity_chk",
-      sql`(${t.kind} IN ('CONCERN', 'INCIDENT')) = (${t.severity} IS NOT NULL)`
-    ),
+    check("behaviour_remarks_severity_chk", sql`(${t.kind} IN ('CONCERN', 'INCIDENT')) = (${t.severity} IS NOT NULL)`),
     check(
       "behaviour_remarks_points_chk",
       sql`CASE ${t.kind} WHEN 'APPRECIATION' THEN ${t.points} BETWEEN 0 AND ${MAX} WHEN 'NOTE' THEN ${t.points} = 0 ELSE ${t.points} BETWEEN -${MAX} AND 0 END`
@@ -70,7 +67,11 @@ export const behaviourRemarks = pgTable(
 export const behaviourRemarksRelations = relations(behaviourRemarks, ({ one }) => ({
   student: one(students, { fields: [behaviourRemarks.studentId], references: [students.id] }),
   category: one(behaviourCategories, { fields: [behaviourRemarks.categoryId], references: [behaviourCategories.id] }),
-  recorder: one(users, { fields: [behaviourRemarks.recordedBy], references: [users.id], relationName: "behaviourRecorder" }),
+  recorder: one(users, {
+    fields: [behaviourRemarks.recordedBy],
+    references: [users.id],
+    relationName: "behaviourRecorder"
+  }),
   acknowledger: one(users, {
     fields: [behaviourRemarks.acknowledgedBy],
     references: [users.id],

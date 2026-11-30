@@ -13,7 +13,13 @@ router.get("/students", authorize(can.students), controller.students);
 /* Children (or the student) under the school's low-attendance threshold, for the home warning */
 router.get("/attendance-alerts", authorize(can.students), controller.attendanceAlerts);
 /* Year-bound pages: the year in X-Academic-Year-Id (one the student was enrolled in), else the current one */
-router.get("/students/:studentId/timetable", authorize(can.students), validate(rules.student), inYear, controller.timetable);
+router.get(
+  "/students/:studentId/timetable",
+  authorize(can.students),
+  validate(rules.student),
+  inYear,
+  controller.timetable
+);
 router.get(
   "/students/:studentId/attendance",
   authorize(can.students),

@@ -37,9 +37,11 @@ const bucketQuery = (tenantId, ...conditions) =>
 export const assessmentRepository = {
   ...base,
 
-  bucketsInYear: (tenantId, academicYearId) => bucketQuery(tenantId, eq(assessmentSchemes.academicYearId, academicYearId)),
+  bucketsInYear: (tenantId, academicYearId) =>
+    bucketQuery(tenantId, eq(assessmentSchemes.academicYearId, academicYearId)),
 
-  findBucket: async (tenantId, bucketId) => (await bucketQuery(tenantId, eq(assessmentSchemeBuckets.id, bucketId)))[0] ?? null,
+  findBucket: async (tenantId, bucketId) =>
+    (await bucketQuery(tenantId, eq(assessmentSchemeBuckets.id, bucketId)))[0] ?? null,
 
   /* bucketId -> active items */
   countByBucket: async (tenantId, bucketIds) => {
@@ -65,7 +67,10 @@ export const assessmentRepository = {
 
   marksFor: (tenantId, itemIds, { dbc = db } = {}) =>
     itemIds.length
-      ? dbc.select().from(assessmentMarks).where(scoped(assessmentMarks, tenantId, inArray(assessmentMarks.assessmentId, itemIds)))
+      ? dbc
+          .select()
+          .from(assessmentMarks)
+          .where(scoped(assessmentMarks, tenantId, inArray(assessmentMarks.assessmentId, itemIds)))
       : [],
 
   /* Graded homework marks of the items' homework */

@@ -63,7 +63,9 @@ export const assessmentSchemeBuckets = pgTable(
     sortOrder: integer("sort_order").notNull().default(0)
   },
   t => [
-    uniqueIndex("assessment_scheme_buckets_name_uq").on(t.schemeId, sql`lower(${t.name})`).where(activeRows(t)),
+    uniqueIndex("assessment_scheme_buckets_name_uq")
+      .on(t.schemeId, sql`lower(${t.name})`)
+      .where(activeRows(t)),
     check("assessment_scheme_buckets_weight_chk", sql`${t.weight} > 0 AND ${t.weight} <= 100`)
   ]
 );

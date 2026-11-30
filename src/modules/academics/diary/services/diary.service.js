@@ -19,7 +19,10 @@ export const DIARY_PARENT_NOTE = "academics.diary.parentNote";
 const PERSON = { columns: { id: true, firstName: true, lastName: true, role: true } };
 const ENTRY_WITH = {
   subject: { columns: { id: true, subjectName: true, subjectCode: true } },
-  student: { columns: { id: true, admissionNumber: true }, with: { user: { columns: { firstName: true, lastName: true } } } },
+  student: {
+    columns: { id: true, admissionNumber: true },
+    with: { user: { columns: { firstName: true, lastName: true } } }
+  },
   writer: PERSON
 };
 const SIGNATURE_WITH = { signer: PERSON };
@@ -39,7 +42,8 @@ const assertInYear = (date, year) => {
 /* The diary is written on the day (or later, to catch up), never ahead */
 const assertWritableDate = async (ctx, date) => {
   assertInYear(date, ctx.academicYear);
-  if (date > (await tenantToday(ctx.tenantId))) throw unprocessable("The diary can't be written for a day that hasn't come yet");
+  if (date > (await tenantToday(ctx.tenantId)))
+    throw unprocessable("The diary can't be written for a day that hasn't come yet");
 };
 
 /* from..to, kept inside the year */
@@ -70,7 +74,9 @@ const assertCanWrite = async (ctx, section, subjectId) => {
   }
   await teachingScope.assertSection(ctx, section.id);
   if (!(await teachingScope.leadsSection(ctx, section.id)))
-    throw forbidden("Only the class teacher or the deputy can write a line without a subject; pick the subject you teach");
+    throw forbidden(
+      "Only the class teacher or the deputy can write a line without a subject; pick the subject you teach"
+    );
 };
 
 const findEntry = (ctx, entryId) => diaryEntryRepository.findById(ctx.tenantId, entryId, { with: ENTRY_WITH });
@@ -86,14 +92,14 @@ const loadVisible = async (ctx, entryId) => {
 
 const loadForChange = async (ctx, entryId) => {
   const entry = await loadVisible(ctx, entryId);
-  if (!canChange(ctx, entry)) throw forbidden("Only the teacher who wrote this line, the principal or an admin can change it");
+  if (!canChange(ctx, entry))
+    throw forbidden("Only the teacher who wrote this line, the principal or an admin can change it");
   if (entry.academicYearId !== ctx.academicYearId)
     throw unprocessable("This line belongs to another academic year; switch to that year to change it");
   return entry;
 };
 
-const entriesWhere = (ctx, conditions) =>
-  diaryEntryRepository.findMany(ctx.tenantId, { conditions, with: ENTRY_WITH });
+const entriesWhere = (ctx, conditions) => diaryEntryRepository.findMany(ctx.tenantId, { conditions, with: ENTRY_WITH });
 
 /* What one family reads: the section's lines plus the notes to their child */
 const familyLines = (sectionId, studentId) => [
@@ -107,7 +113,8 @@ const latest = dates => dates.filter(Boolean).reduce((a, b) => (new Date(a) > ne
 const isStale = (signature, lastChangedAt) =>
   Boolean(signature && lastChangedAt && new Date(lastChangedAt) > new Date(signature.signedAt));
 
-const byRoll = (a, b) => String(a.rollNumber ?? "").localeCompare(String(b.rollNumber ?? ""), undefined, { numeric: true });
+const byRoll = (a, b) =>
+  String(a.rollNumber ?? "").localeCompare(String(b.rollNumber ?? ""), undefined, { numeric: true });
 
 /* The student's enrollment in the header's year; families read their child's section diary */
 const enrollmentOf = async (ctx, studentId) => {
@@ -128,7 +135,9 @@ export const diaryService = {
     await assertCanWrite(ctx, section, subjectId);
     if (
       studentId &&
-      !(await enrollmentService.isStudentInSection(ctx, studentId, sectionId, section.academicYearId, { activeOnly: true }))
+      !(await enrollmentService.isStudentInSection(ctx, studentId, sectionId, section.academicYearId, {
+        activeOnly: true
+      }))
     )
       throw unprocessable("The student is not in this section");
     const created = await diaryEntryRepository.create(ctx.tenantId, {
@@ -154,7 +163,8 @@ export const diaryService = {
       studentId: entry.studentId
     };
     assertShape(next);
-    if (next.subjectId !== entry.subjectId) await assertCanWrite(ctx, await sectionService.findById(ctx, entry.sectionId), next.subjectId);
+    if (next.subjectId !== entry.subjectId)
+      await assertCanWrite(ctx, await sectionService.findById(ctx, entry.sectionId), next.subjectId);
     await diaryEntryRepository.update(ctx.tenantId, entryId, { ...data, subjectId: next.subjectId });
     return view(ctx, await findEntry(ctx, entryId));
   },
@@ -232,10 +242,14 @@ export const diaryService = {
     const inRange = table => [gte(table.entryDate, from), lte(table.entryDate, to)];
     const [written, signed] = await Promise.all([
       diaryEntryRepository.perDay(ctx.tenantId, [eq(diaryEntries.sectionId, sectionId), ...inRange(diaryEntries)]),
-      diarySignatureRepository.perDay(ctx.tenantId, [eq(diarySignatures.sectionId, sectionId), ...inRange(diarySignatures)])
+      diarySignatureRepository.perDay(ctx.tenantId, [
+        eq(diarySignatures.sectionId, sectionId),
+        ...inRange(diarySignatures)
+      ])
     ]);
     const days = new Map(written.map(d => [d.date, { date: d.date, entries: d.entries, signed: 0 }]));
-    for (const d of signed) days.set(d.date, { date: d.date, entries: days.get(d.date)?.entries ?? 0, signed: d.signed });
+    for (const d of signed)
+      days.set(d.date, { date: d.date, entries: days.get(d.date)?.entries ?? 0, signed: d.signed });
     return [...days.values()].sort((a, b) => b.date.localeCompare(a.date));
   },
 
@@ -254,7 +268,11 @@ export const diaryService = {
         lte(diaryEntries.entryDate, to)
       ]),
       diarySignatureRepository.findMany(ctx.tenantId, {
-        conditions: [eq(diarySignatures.studentId, studentId), gte(diarySignatures.entryDate, from), lte(diarySignatures.entryDate, to)]
+        conditions: [
+          eq(diarySignatures.studentId, studentId),
+          gte(diarySignatures.entryDate, from),
+          lte(diarySignatures.entryDate, to)
+        ]
       })
     ]);
     const signatureOn = new Map(signatures.map(s => [s.entryDate, s]));
@@ -327,12 +345,17 @@ export const diaryService = {
 
   findSignature: (ctx, signatureId) =>
     diarySignatureRepository.findById(ctx.tenantId, signatureId, {
-      with: { ...SIGNATURE_WITH, student: { columns: { id: true }, with: { user: { columns: { firstName: true, lastName: true } } } } }
+      with: {
+        ...SIGNATURE_WITH,
+        student: { columns: { id: true }, with: { user: { columns: { firstName: true, lastName: true } } } }
+      }
     }),
 
   /* Students who read a line: the one it is for, or everyone in the section */
   readersOf: async (ctx, entry) =>
-    entry.studentId ? [entry.studentId] : (await enrollmentService.findRoster(ctx, entry.sectionId)).map(e => e.studentId),
+    entry.studentId
+      ? [entry.studentId]
+      : (await enrollmentService.findRoster(ctx, entry.sectionId)).map(e => e.studentId),
 
   /* Teachers who wrote notes to this student on the day (a parent's note may answer them) */
   noteWritersFor: async (ctx, studentId, date) =>

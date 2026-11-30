@@ -43,7 +43,11 @@ const periodNames = async (ctx, rows) => {
 };
 
 /* The names behind the rows (who marked, who overrode) -> Map(userId -> name) */
-const peopleOf = (ctx, rows) => namesOf(ctx, rows.flatMap(row => [row.markedBy, row.lockOverriddenBy]));
+const peopleOf = (ctx, rows) =>
+  namesOf(
+    ctx,
+    rows.flatMap(row => [row.markedBy, row.lockOverriddenBy])
+  );
 
 /* -> { id, section, date, periodNumber, label, reason, markedBy, markedByName, markedAt, lockOverride } */
 const view = (row, section, names, people) => ({

@@ -73,7 +73,15 @@ describe("portal (/me)", () => {
   it("opens only years the child was enrolled in, and keeps other years read-only", async () => {
     const as = h.tokens.mother;
     const next = { as, headers: { "x-academic-year-id": world.y2.id } };
-    for (const page of ["timetable", "attendance", "report-cards", "admit-cards", "homework", "behaviour-remarks", "leave-requests"]) {
+    for (const page of [
+      "timetable",
+      "attendance",
+      "report-cards",
+      "admit-cards",
+      "homework",
+      "behaviour-remarks",
+      "leave-requests"
+    ]) {
       const res = await request("GET", `${ME}/students/${world.s1.id}/${page}`, next);
       assert.equal(res.status, 404, page);
       assert.equal(res.body.message, "Enrollment for this student in the academic year not found", page);
@@ -81,13 +89,21 @@ describe("portal (/me)", () => {
     await get(`${ME}/students/${world.s1.id}/diary/days?from=2027-07-01&to=2027-07-31`, next, 404);
     /* The current year, named or not */
     await get(`${ME}/students/${world.s1.id}/homework`, { as, headers: { "x-academic-year-id": world.y1.id } });
-    const refused = await request("PUT", `${ME}/students/${world.s1.id}/diary/signature`, { ...next, body: { date: "2026-07-06" } });
+    const refused = await request("PUT", `${ME}/students/${world.s1.id}/diary/signature`, {
+      ...next,
+      body: { date: "2026-07-06" }
+    });
     assert.equal(refused.status, 409);
     assert.equal(refused.body.message, "Academic year 2027-28 is read-only here: only the current year can be changed");
     /* Every family write is refused while another year is named, whatever the record */
     const nextYear = token => ({ as: token, headers: { "x-academic-year-id": world.y2.id } });
     const writes = [
-      ["POST", `${ME}/students/${world.s1.id}/leave-requests`, as, { fromDate: "2026-07-06", reasonCategory: "ILLNESS", reason: "Fever" }],
+      [
+        "POST",
+        `${ME}/students/${world.s1.id}/leave-requests`,
+        as,
+        { fromDate: "2026-07-06", reasonCategory: "ILLNESS", reason: "Fever" }
+      ],
       ["POST", `${ME}/students/${world.s1.id}/leave-requests/${uuid()}/cancellation`, as, {}],
       ["POST", `${ME}/students/${world.s1.id}/behaviour-remarks/${uuid()}/acknowledgement`, as, undefined],
       ["POST", `${ME}/homework/${uuid()}/submission`, h.tokens.student1, { content: "My answer" }]

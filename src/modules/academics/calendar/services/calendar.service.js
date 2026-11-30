@@ -64,7 +64,8 @@ const shape = async (ctx, academicYear, event, { uncategorised = false } = {}) =
 
   if (categories) {
     if (!row.category && !uncategorised) throw unprocessable(`Pick what kind of ${eventType.toLowerCase()} it is`);
-    if (row.category && !categories.includes(row.category)) throw unprocessable(`${row.category} is not a kind of ${eventType.toLowerCase()}`);
+    if (row.category && !categories.includes(row.category))
+      throw unprocessable(`${row.category} is not a kind of ${eventType.toLowerCase()}`);
   } else row.category = null;
   if (eventType !== "EXAM" && !row.title) throw unprocessable("Give the event a title");
 
@@ -82,7 +83,8 @@ const shape = async (ctx, academicYear, event, { uncategorised = false } = {}) =
       if (eventType === "HOLIDAY" && days > MAX_HOLIDAY_DAYS) {
         throw unprocessable(`A holiday is at most ${MAX_HOLIDAY_DAYS} days; add a longer break as a vacation`);
       }
-      if (eventType === "VACATION" && days < 2) throw unprocessable("A vacation is two days or more; add a single day off as a holiday");
+      if (eventType === "VACATION" && days < 2)
+        throw unprocessable("A vacation is two days or more; add a single day off as a holiday");
       Object.assign(row, { isHoliday: true, classIds: null, venue: null });
       break;
     }
@@ -102,7 +104,8 @@ const shape = async (ctx, academicYear, event, { uncategorised = false } = {}) =
       Object.assign(row, { isHoliday: row.isHoliday ?? NON_WORKING_EVENT_TYPES.includes(eventType), classIds });
   }
 
-  if (classIds && !(await classService.allExist(ctx, classIds))) throw unprocessable("classIds refers to a class that does not exist");
+  if (classIds && !(await classService.allExist(ctx, classIds)))
+    throw unprocessable("classIds refers to a class that does not exist");
   assertInYear(academicYear, row);
   row.startTime = toTime(row.startTime) ?? null;
   row.endTime = toTime(row.endTime) ?? null;
@@ -116,12 +119,15 @@ const checkTimetable = async (ctx, academicYear, timetable) => {
   const from = dates[0];
   const to = dates.at(-1);
   if (from < academicYear.startDate || to > academicYear.endDate) {
-    throw unprocessable(`Exam papers must be sat within the academic year (${academicYear.startDate} to ${academicYear.endDate})`);
+    throw unprocessable(
+      `Exam papers must be sat within the academic year (${academicYear.startDate} to ${academicYear.endDate})`
+    );
   }
   const { closedDays } = await calendarService.workingDays(ctx, academicYear, from, to);
   const closed = closedDays.find(c => dates.includes(c.date));
   if (closed) {
-    const why = closed.reason === "WEEKLY_OFF" ? "a weekly off day" : `closed (${closed.title ?? closed.reason.toLowerCase()})`;
+    const why =
+      closed.reason === "WEEKLY_OFF" ? "a weekly off day" : `closed (${closed.title ?? closed.reason.toLowerCase()})`;
     throw unprocessable(`${closed.date} is ${why}: no exam paper can be sat that day`);
   }
   return { startDate: from, endDate: to };
@@ -129,13 +135,15 @@ const checkTimetable = async (ctx, academicYear, timetable) => {
 
 const loadExam = async (ctx, academicYear, examId) => {
   const exam = await examService.findById(ctx, examId);
-  if (!exam || exam.academicYearId !== academicYear.id) throw unprocessable("examId does not refer to an exam of this academic year");
+  if (!exam || exam.academicYearId !== academicYear.id)
+    throw unprocessable("examId does not refer to an exam of this academic year");
   return exam;
 };
 
 /* The exam's own dates follow its timetable */
 const syncExamDates = async (ctx, exam, window) => {
-  if (exam.startDate !== window.startDate || exam.endDate !== window.endDate) await examService.update(ctx, exam.id, window);
+  if (exam.startDate !== window.startDate || exam.endDate !== window.endDate)
+    await examService.update(ctx, exam.id, window);
 };
 
 /* The stored event, in a year that can still be changed (create checks the same through
@@ -208,7 +216,8 @@ export const calendarService = {
     }
 
     /* EXAM: its dates and title follow the exam; a new timetable reschedules the papers */
-    if (data.startDate || data.endDate) throw unprocessable("An exam's dates come from its timetable: change the papers' dates instead");
+    if (data.startDate || data.endDate)
+      throw unprocessable("An exam's dates come from its timetable: change the papers' dates instead");
     const exam = await loadExam(ctx, year, existing.examId);
     const window = timetable ? await checkTimetable(ctx, year, timetable) : {};
     const row = editable(await shape(ctx, year, { ...merged, ...window, title: exam.examName }));
@@ -230,7 +239,10 @@ export const calendarService = {
     if (!event) return;
     const exam = await examService.findById(ctx, examId);
     if (!exam) return calendarEventRepository.softDelete(ctx.tenantId, event.id);
-    const dates = (await examPaperService.findForExam(ctx, examId)).map(p => p.examDate).filter(Boolean).sort();
+    const dates = (await examPaperService.findForExam(ctx, examId))
+      .map(p => p.examDate)
+      .filter(Boolean)
+      .sort();
     if (!dates.length) return;
     const window = { startDate: dates[0], endDate: dates.at(-1) };
     await syncExamDates(ctx, exam, window);
@@ -277,7 +289,18 @@ export const calendarService = {
 
 /* The stored fields an update writes (all of them: the type rules may reset ones not sent,
    e.g. a holiday's isHoliday); an emptied venue is cleared */
-const EDITABLE = ["title", "category", "startDate", "endDate", "isHoliday", "startTime", "endTime", "venue", "classIds", "description"];
+const EDITABLE = [
+  "title",
+  "category",
+  "startDate",
+  "endDate",
+  "isHoliday",
+  "startTime",
+  "endTime",
+  "venue",
+  "classIds",
+  "description"
+];
 function editable(row) {
   const out = Object.fromEntries(EDITABLE.map(key => [key, row[key] ?? null]));
   if (out.venue === "") out.venue = null;

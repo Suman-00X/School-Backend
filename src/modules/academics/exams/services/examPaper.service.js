@@ -43,14 +43,22 @@ const assertNoScheduleClash = async (ctx, { sectionId, examDate, startTime, endT
 
 const scheduleChanged = (ctx, examId) => publish(EXAM_SCHEDULE_CHANGED, { tenantId: ctx.tenantId, examId });
 
-const CLOSED = { WEEKLY_OFF: "a weekly off day", HOLIDAY: "a holiday", VACATION: "in a vacation", OUTSIDE_ACADEMIC_YEAR: "outside the academic year" };
+const CLOSED = {
+  WEEKLY_OFF: "a weekly off day",
+  HOLIDAY: "a holiday",
+  VACATION: "in a vacation",
+  OUTSIDE_ACADEMIC_YEAR: "outside the academic year"
+};
 
 /* A paper is sat on a school day of its exam's year */
 const assertSchoolDay = async (ctx, academicYearId, examDate) => {
   if (!examDate) return;
   const year = await academicYearService.findById(ctx, academicYearId);
   const closure = await calendarService.closureOn(ctx, year, examDate);
-  if (closure) throw unprocessable(`${examDate} is ${CLOSED[closure] ?? "a day the school is closed"}: no exam paper can be sat that day`);
+  if (closure)
+    throw unprocessable(
+      `${examDate} is ${CLOSED[closure] ?? "a day the school is closed"}: no exam paper can be sat that day`
+    );
 };
 
 const overlaps = (a, b) => a.startTime < b.endTime && a.endTime > b.startTime;
@@ -180,7 +188,8 @@ export const examPaperService = {
       ...(data.startTime && { startTime: merged.startTime }),
       ...(data.endTime && { endTime: merged.endTime })
     });
-    if (["examDate", "startTime", "endTime", "room"].some(key => data[key] !== undefined)) await scheduleChanged(ctx, examId);
+    if (["examDate", "startTime", "endTime", "room"].some(key => data[key] !== undefined))
+      await scheduleChanged(ctx, examId);
     return updated;
   },
 
@@ -210,11 +219,20 @@ export const examPaperService = {
     const missing = papers.filter(p => !seen.has(p.id));
     if (missing.length) {
       const names = missing.slice(0, 3).map(p => `${p.subject.subjectName} (${p.section.sectionName})`);
-      throw unprocessable(`Every paper needs a date and time: ${names.join(", ")}${missing.length > 3 ? ` and ${missing.length - 3} more` : ""}`);
+      throw unprocessable(
+        `Every paper needs a date and time: ${names.join(", ")}${missing.length > 3 ? ` and ${missing.length - 3} more` : ""}`
+      );
     }
 
-    const slots = rows.map(row => ({ ...row, startTime: toTime(row.startTime), endTime: toTime(row.endTime), paper: byId.get(row.paperId) }));
-    for (const slot of slots) if (slot.endTime <= slot.startTime) throw unprocessable(`${slot.paper.subject.subjectName}: the end time must be after the start`);
+    const slots = rows.map(row => ({
+      ...row,
+      startTime: toTime(row.startTime),
+      endTime: toTime(row.endTime),
+      paper: byId.get(row.paperId)
+    }));
+    for (const slot of slots)
+      if (slot.endTime <= slot.startTime)
+        throw unprocessable(`${slot.paper.subject.subjectName}: the end time must be after the start`);
 
     /* Within the exam */
     for (let i = 0; i < slots.length; i++) {
@@ -222,7 +240,9 @@ export const examPaperService = {
         const a = slots[i];
         const b = slots[j];
         if (a.paper.sectionId === b.paper.sectionId && a.examDate === b.examDate && overlaps(a, b)) {
-          throw conflict(`Section ${a.paper.section.sectionName} would sit ${a.paper.subject.subjectName} and ${b.paper.subject.subjectName} at the same time on ${a.examDate}`);
+          throw conflict(
+            `Section ${a.paper.section.sectionName} would sit ${a.paper.subject.subjectName} and ${b.paper.subject.subjectName} at the same time on ${a.examDate}`
+          );
         }
       }
     }
@@ -237,7 +257,14 @@ export const examPaperService = {
       dbc
     });
     for (const slot of slots) {
-      const clash = others.find(o => o.sectionId === slot.paper.sectionId && o.examDate === slot.examDate && o.startTime && o.endTime && overlaps(slot, o));
+      const clash = others.find(
+        o =>
+          o.sectionId === slot.paper.sectionId &&
+          o.examDate === slot.examDate &&
+          o.startTime &&
+          o.endTime &&
+          overlaps(slot, o)
+      );
       if (clash) {
         throw conflict(
           `Section ${slot.paper.section.sectionName} already sits ${clash.subject.subjectName} (${clash.displayCode}) of another exam on ${slot.examDate} from ${clash.startTime.slice(0, 5)} to ${clash.endTime.slice(0, 5)}`
@@ -251,7 +278,12 @@ export const examPaperService = {
         await examPaperRepository.update(
           ctx.tenantId,
           slot.paperId,
-          { examDate: slot.examDate, startTime: slot.startTime, endTime: slot.endTime, ...(slot.room ? { room: slot.room } : {}) },
+          {
+            examDate: slot.examDate,
+            startTime: slot.startTime,
+            endTime: slot.endTime,
+            ...(slot.room ? { room: slot.room } : {})
+          },
           { dbc, conditions: [eq(examPapers.examId, examId)] }
         )
       );
@@ -265,7 +297,10 @@ export const examPaperService = {
   /* Papers of the year sat between from and to (inclusive), e.g. under a new holiday */
   findScheduledBetween: (ctx, academicYearId, from, to) =>
     examPaperRepository.findMany(ctx.tenantId, {
-      conditions: [eq(examPapers.academicYearId, academicYearId), and(gte(examPapers.examDate, from), lte(examPapers.examDate, to))],
+      conditions: [
+        eq(examPapers.academicYearId, academicYearId),
+        and(gte(examPapers.examDate, from), lte(examPapers.examDate, to))
+      ],
       with: withDetails
     }),
 

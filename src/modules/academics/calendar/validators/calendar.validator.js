@@ -43,7 +43,10 @@ const dateWindow = (from, to) => !from || !to || to >= from;
 
 const params = idParams("eventId");
 
-const timesInOrder = [e => !e.startTime || !e.endTime || e.endTime > e.startTime, { path: ["endTime"], message: "must be after startTime" }];
+const timesInOrder = [
+  e => !e.startTime || !e.endTime || e.endTime > e.startTime,
+  { path: ["endTime"], message: "must be after startTime" }
+];
 
 export const calendarValidators = {
   create: {

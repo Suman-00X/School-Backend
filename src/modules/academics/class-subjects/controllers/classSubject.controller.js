@@ -14,12 +14,17 @@ export const classSubjectController = {
 
   update: async (req, res) => {
     const row = await classSubjectService.update(req.context, req.params.classSubjectId, req.body);
-    const added = row.sectionsAdded ? `; added to ${row.sectionsAdded} more section${row.sectionsAdded === 1 ? "" : "s"}` : "";
+    const added = row.sectionsAdded
+      ? `; added to ${row.sectionsAdded} more section${row.sectionsAdded === 1 ? "" : "s"}`
+      : "";
     return ok(res, row, `${row.subject.subjectName} in ${row.className} updated${added}`);
   },
 
   remove: async (req, res) => {
     const row = await classSubjectService.remove(req.context, req.params.classSubjectId);
-    return done(res, `${row.subject.subjectName} removed from ${row.class.className}${sectionsNote(row.sectionsRemoved)}`);
+    return done(
+      res,
+      `${row.subject.subjectName} removed from ${row.class.className}${sectionsNote(row.sectionsRemoved)}`
+    );
   }
 };

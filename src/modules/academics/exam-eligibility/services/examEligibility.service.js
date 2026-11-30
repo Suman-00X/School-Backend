@@ -38,17 +38,24 @@ const judgedOn = (exam, today) => ({
 /* One student against the policy. attendance: the summary's percentage (null when no
    working day has passed yet, which never blocks); overdue: amount owed past due */
 const judge = (policy, { percentage, overdue, exemption }) => {
-  const attendanceMet = !policy.attendanceRuleEnabled || percentage === null || percentage >= policy.minAttendancePercentage;
+  const attendanceMet =
+    !policy.attendanceRuleEnabled || percentage === null || percentage >= policy.minAttendancePercentage;
   const duesMet = !policy.duesRuleEnabled || toMinor(overdue) <= toMinor(policy.maxOverdueAmount);
   const reasons = [
     !attendanceMet && `Attendance ${percentage}% is below the required ${policy.minAttendancePercentage}%`,
     !duesMet && `Overdue fees of ${overdue} are above the allowed ${policy.maxOverdueAmount}`
   ].filter(Boolean);
   return {
-    attendance: { percentage, required: policy.attendanceRuleEnabled ? policy.minAttendancePercentage : null, met: attendanceMet },
+    attendance: {
+      percentage,
+      required: policy.attendanceRuleEnabled ? policy.minAttendancePercentage : null,
+      met: attendanceMet
+    },
     dues: { overdue, allowed: policy.duesRuleEnabled ? policy.maxOverdueAmount : null, met: duesMet },
     meetsRules: attendanceMet && duesMet,
-    exemption: exemption ? { reason: exemption.reason, grantedBy: exemption.grantedBy, grantedAt: exemption.createdAt } : null,
+    exemption: exemption
+      ? { reason: exemption.reason, grantedBy: exemption.grantedBy, grantedAt: exemption.createdAt }
+      : null,
     eligible: (attendanceMet && duesMet) || Boolean(exemption),
     reasons
   };
@@ -87,7 +94,9 @@ export const examEligibilityService = {
     const ordered = sectionIds
       .map(id => sectionOf.get(id))
       .filter(Boolean)
-      .sort((a, b) => (a.class?.classOrder ?? 0) - (b.class?.classOrder ?? 0) || a.sectionName.localeCompare(b.sectionName));
+      .sort(
+        (a, b) => (a.class?.classOrder ?? 0) - (b.class?.classOrder ?? 0) || a.sectionName.localeCompare(b.sectionName)
+      );
 
     const perSection = await Promise.all(
       ordered.map(async section => {
@@ -123,7 +132,13 @@ export const examEligibilityService = {
     const students = result.flatMap(s => s.students);
 
     return {
-      exam: { id: exam.id, examName: exam.examName, startDate: exam.startDate, endDate: exam.endDate, academicYearId: exam.academicYearId },
+      exam: {
+        id: exam.id,
+        examName: exam.examName,
+        startDate: exam.startDate,
+        endDate: exam.endDate,
+        academicYearId: exam.academicYearId
+      },
       policy: policyView(policy),
       ...dates,
       totals: {
@@ -164,5 +179,7 @@ export const examEligibilityService = {
 
   /* The exam is being removed: its exemptions go with it */
   releaseExam: (ctx, examId, { dbc }) =>
-    examEligibilityExemptionRepository.softDeleteWhere(ctx.tenantId, [eq(examEligibilityExemptions.examId, examId)], { dbc })
+    examEligibilityExemptionRepository.softDeleteWhere(ctx.tenantId, [eq(examEligibilityExemptions.examId, examId)], {
+      dbc
+    })
 };

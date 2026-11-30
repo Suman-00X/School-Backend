@@ -51,7 +51,12 @@ subscribe(ATTENDANCE_RECORDED, "communication.absenceAlerts", async payload => {
   const ctx = { tenantId: payload.tenantId, role: "SYSTEM" };
   const tenant = await getTenant(payload.tenantId);
   /* The parents asked for the leave: no need to tell them the child is away */
-  const onLeave = await studentLeaveService.excusedOn(ctx, payload.absentStudentIds, payload.date, payload.kind ?? "DAY");
+  const onLeave = await studentLeaveService.excusedOn(
+    ctx,
+    payload.absentStudentIds,
+    payload.date,
+    payload.kind ?? "DAY"
+  );
   const absentIds = payload.absentStudentIds.filter(id => !onLeave.has(id));
 
   for (const student of await studentService.findManyByIds(ctx, absentIds)) {

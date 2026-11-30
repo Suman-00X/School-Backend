@@ -82,7 +82,12 @@ describe("inventory: catalogue", () => {
 
     /* null clears the phone, email and tax id; the tax id is then free for another vendor */
     const spare = (
-      await post(`${I}/vendors`, { name: "Spare Co", phone: "080 1234 5678", email: "a@spare.example", taxId: "29PQRST6789K1Z2" })
+      await post(`${I}/vendors`, {
+        name: "Spare Co",
+        phone: "080 1234 5678",
+        email: "a@spare.example",
+        taxId: "29PQRST6789K1Z2"
+      })
     ).data;
     const cleared = await patch(`${I}/vendors/${spare.id}`, { phone: null, email: null, taxId: null });
     assert.deepEqual([cleared.data.phone, cleared.data.email, cleared.data.taxId], [null, null, null]);

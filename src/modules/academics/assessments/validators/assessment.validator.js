@@ -1,5 +1,14 @@
 import { z } from "../../../../common/validation/zod.js";
-import { bulkBody, date, id, idParams, listQuery, name, optionalText, patchBody } from "../../../../common/validation/schemas.js";
+import {
+  bulkBody,
+  date,
+  id,
+  idParams,
+  listQuery,
+  name,
+  optionalText,
+  patchBody
+} from "../../../../common/validation/schemas.js";
 import { ASSESSMENT_MARK_STATUSES, ASSESSMENT_TYPES } from "../../shared/constants/academic.constants.js";
 
 const marks = () => z.coerce.number().min(0).max(1000);
@@ -44,7 +53,12 @@ export const assessmentValidators = {
   },
   getById: { params },
   /* Section and subject are fixed once the item exists */
-  update: { params, body: patchBody(fields.omit({ sectionId: true, subjectId: true, assessmentType: true }).extend({ counts: z.boolean() })) },
+  update: {
+    params,
+    body: patchBody(
+      fields.omit({ sectionId: true, subjectId: true, assessmentType: true }).extend({ counts: z.boolean() })
+    )
+  },
   remove: { params },
   marks: { params },
   recordMarks: {

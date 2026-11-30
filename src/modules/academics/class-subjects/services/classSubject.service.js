@@ -70,7 +70,10 @@ export const classSubjectService = {
 
   /* An existing subject (subjectId) or a new one (subject) for the class. A required one is
      added to every section of the class; an optional one to none (they are given it one by one). */
-  create: async (ctx, { classId, subjectId, subject: newSubject, isOptional = false, weeklyNoOfClasses, description }) => {
+  create: async (
+    ctx,
+    { classId, subjectId, subject: newSubject, isOptional = false, weeklyNoOfClasses, description }
+  ) => {
     const schoolClass = await classService.findById(ctx, classId);
     if (!schoolClass) throw unprocessable("classId does not refer to an existing class");
     const academicYearId = ctx.academicYearId;
@@ -97,7 +100,9 @@ export const classSubjectService = {
         { academicYearId, classId, subjectId: subject.id, isOptional, code, weeklyNoOfClasses, description },
         { dbc }
       );
-      const added = await sectionSubjectService.addToSections(ctx, academicYearId, sectionIds, subject, copied(row), { dbc });
+      const added = await sectionSubjectService.addToSections(ctx, academicYearId, sectionIds, subject, copied(row), {
+        dbc
+      });
       return { ...row, subject, className: schoolClass.className, sectionsAdded: added.length };
     });
   },
@@ -129,7 +134,14 @@ export const classSubjectService = {
       await sectionSubjectService.updateInSections(ctx, sectionIds, row.subjectId, values, { dbc });
       const added =
         before.isOptional && isOptional === false
-          ? await sectionSubjectService.addToSections(ctx, row.academicYearId, sectionIds, before.subject, copied(row), { dbc })
+          ? await sectionSubjectService.addToSections(
+              ctx,
+              row.academicYearId,
+              sectionIds,
+              before.subject,
+              copied(row),
+              { dbc }
+            )
           : [];
       return { ...row, subject: before.subject, className: before.class.className, sectionsAdded: added.length };
     });
@@ -152,7 +164,13 @@ export const classSubjectService = {
     const existing = await classSubjectRepository.findOne(ctx.tenantId, inClass(academicYearId, classId, subject.id));
     if (existing) return existing;
     const code = await subjectCodeService.codeFor(ctx, { classId, subjectCode: subject.subjectCode, isOptional: true });
-    return classSubjectRepository.create(ctx.tenantId, { academicYearId, classId, subjectId: subject.id, isOptional: true, code });
+    return classSubjectRepository.create(ctx.tenantId, {
+      academicYearId,
+      classId,
+      subjectId: subject.id,
+      isOptional: true,
+      code
+    });
   },
 
   /* For sections: a newly created section gets its class's required subjects */

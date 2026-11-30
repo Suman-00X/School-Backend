@@ -55,7 +55,13 @@ describe("NEP policy", () => {
   it("opts in, by the principal", async () => {
     const res = await patch(
       POLICY,
-      { holisticProgressCard: true, hpcStages: ["MIDDLE", "PREPARATORY"], udiseExport: true, apaarExport: true, udiseCode: "09123456789" },
+      {
+        holisticProgressCard: true,
+        hpcStages: ["MIDDLE", "PREPARATORY"],
+        udiseExport: true,
+        apaarExport: true,
+        udiseCode: "09123456789"
+      },
       { as: h.tokens.principal }
     );
     /* Stored in school order */
@@ -91,7 +97,15 @@ describe("Holistic Progress Card", () => {
   it("saves a student's card and shows it beside the result and attendance", async () => {
     const body = {
       subjects: [
-        { subjectId: world.math.id, awareness: "PROFICIENT", sensitivity: "BEGINNER", creativity: "ADVANCED", selfAssessment: "PROFICIENT", peerAssessment: "PROFICIENT", remark: "Counts confidently to 100" },
+        {
+          subjectId: world.math.id,
+          awareness: "PROFICIENT",
+          sensitivity: "BEGINNER",
+          creativity: "ADVANCED",
+          selfAssessment: "PROFICIENT",
+          peerAssessment: "PROFICIENT",
+          remark: "Counts confidently to 100"
+        },
         ...t.subjects
           .filter(s => s.id !== world.math.id)
           .map(s => ({ subjectId: s.id, awareness: "BEGINNER", sensitivity: "BEGINNER", creativity: "BEGINNER" }))
@@ -131,7 +145,9 @@ describe("Holistic Progress Card", () => {
       body: { subjects: [{ subjectId: world.math.id }, { subjectId: world.math.id }] }
     });
     assert.equal(twice.status, 400);
-    const level = await request("PUT", card(), { body: { subjects: [{ subjectId: world.math.id, awareness: "EXPERT" }] } });
+    const level = await request("PUT", card(), {
+      body: { subjects: [{ subjectId: world.math.id, awareness: "EXPERT" }] }
+    });
     assert.equal(level.status, 400);
   });
 
@@ -186,11 +202,18 @@ describe("UDISE+ and APAAR files", () => {
   });
 
   it("downloads the UDISE+ file with the exam's result, and the APAAR pending list", async () => {
-    const udise = await request("GET", `${GOV}/udise?format=csv&sectionId=${world.s1A.id}&examId=${world.exam.id}`, inYear());
+    const udise = await request(
+      "GET",
+      `${GOV}/udise?format=csv&sectionId=${world.s1A.id}&examId=${world.exam.id}`,
+      inYear()
+    );
     assert.equal(udise.status, 200, udise.buffer.toString().slice(0, 300));
     const csv = udise.buffer.toString();
     /* The DCF 2025-26 layout: field numbers as headers, codes as values */
-    assert.match(csv, /^\uFEFFAcademic Year,UDISE Code of School,Grade\/Class,Section,Section Roll No\.,Student National Code \(PEN\),4\.1\.1 Name of the Student/);
+    assert.match(
+      csv,
+      /^\uFEFFAcademic Year,UDISE Code of School,Grade\/Class,Section,Section Roll No\.,Student National Code \(PEN\),4\.1\.1 Name of the Student/
+    );
     assert.match(csv, /4\.5\.1 \(a\) Result/);
     assert.match(csv, /4\.5\.2 No\. of Days Child Attended School/);
     assert.match(csv, /09123456789/);
@@ -204,11 +227,16 @@ describe("UDISE+ and APAAR files", () => {
     assert.equal(xlsx.status, 200);
     assert.equal(xlsx.buffer.subarray(0, 2).toString(), "PK");
 
-    const pending = (await request("GET", `${GOV}/apaar?format=csv&pending=true&sectionId=${world.s1A.id}`, inYear())).buffer.toString();
+    const pending = (
+      await request("GET", `${GOV}/apaar?format=csv&pending=true&sectionId=${world.s1A.id}`, inYear())
+    ).buffer.toString();
     assert.doesNotMatch(pending, /123456789012/);
     assert.match(pending, /Consent given, id pending|Consent pending/);
     /* The APAAR portal's mandatory fields, in its order */
-    assert.match(pending, /PEN \(UDISE\+ Student ID\),Student Name \(as in UDISE\+\),Date of Birth \(DD\/MM\/YYYY\),Gender,Mobile Number,Mother's Name,Father's Name,Name as per Aadhaar,Aadhaar Number/);
+    assert.match(
+      pending,
+      /PEN \(UDISE\+ Student ID\),Student Name \(as in UDISE\+\),Date of Birth \(DD\/MM\/YYYY\),Gender,Mobile Number,Mother's Name,Father's Name,Name as per Aadhaar,Aadhaar Number/
+    );
     const all = (await request("GET", `${GOV}/apaar?format=csv&sectionId=${world.s1A.id}`, inYear())).buffer.toString();
     assert.match(all, /APAAR id generated/);
   });
@@ -222,7 +250,8 @@ describe("UDISE+ and APAAR files", () => {
 /* The Mid Term is published (suite 05): the card and the file take the published report card,
    not live marks; withdrawn, they follow the marks and say PROVISIONAL. Restores it after. */
 describe("HPC and UDISE+ results: the published report card, else provisional", () => {
-  const RESULT = "4.5.1 (a) Result (1-Promoted/Passed, 3-Detained/Not Passed, 4-Promoted without Exam, 5-Dropout, 6-Repeater by Choice)";
+  const RESULT =
+    "4.5.1 (a) Result (1-Promoted/Passed, 3-Detained/Not Passed, 4-Promoted without Exam, 5-Dropout, 6-Repeater by Choice)";
   const PERCENT = "4.5.1 (b) % of Overall Marks Obtained";
   const CHECK = "To check before upload (not part of the format)";
   const publication = () => `${A}/exams/${world.exam.id}/result-publication`;
@@ -233,7 +262,7 @@ describe("HPC and UDISE+ results: the published report card, else provisional", 
     let quoted = false;
     for (let i = 0; i < line.length; i++) {
       const c = line[i];
-      if (quoted && c === '"' && line[i + 1] === '"') (out[out.length - 1] += '"'), i++;
+      if (quoted && c === '"' && line[i + 1] === '"') ((out[out.length - 1] += '"'), i++);
       else if (c === '"') quoted = !quoted;
       else if (c === "," && !quoted) out.push("");
       else out[out.length - 1] += c;
@@ -249,10 +278,14 @@ describe("HPC and UDISE+ results: the published report card, else provisional", 
   };
   /* s1's line (PEN 20240000001, set above) */
   const udiseOfS1 = async () =>
-    (await udiseRows(`sectionId=${world.s1A.id}&examId=${world.exam.id}`)).find(r => r["Student National Code (PEN)"] === "20240000001");
+    (await udiseRows(`sectionId=${world.s1A.id}&examId=${world.exam.id}`)).find(
+      r => r["Student National Code (PEN)"] === "20240000001"
+    );
   const familyCard = async () =>
-    (await get(`/api/v1/me/students/${world.s1.id}/report-cards?examId=${world.exam.id}`, { as: h.tokens.student1 })).data.reports[0];
-  const liveCard = async () => (await get(`${A}/report-cards/students/${world.s1.id}?examId=${world.exam.id}`)).data.reports[0];
+    (await get(`/api/v1/me/students/${world.s1.id}/report-cards?examId=${world.exam.id}`, { as: h.tokens.student1 }))
+      .data.reports[0];
+  const liveCard = async () =>
+    (await get(`${A}/report-cards/students/${world.s1.id}?examId=${world.exam.id}`)).data.reports[0];
   const setEnglish = marksObtained =>
     post(`${A}/marks`, { studentId: world.s1.id, examPaperId: world.englishPaper.id, marksObtained }, {}, 200);
 
@@ -310,9 +343,17 @@ describe("HPC and UDISE+ results: the published report card, else provisional", 
   });
 
   it("takes an assessment scheme's published weighted result with schemeId", async () => {
-    const both = await request("GET", `${GOV}/udise?format=csv&examId=${world.exam.id}&schemeId=${world.exam.id}`, inYear());
+    const both = await request(
+      "GET",
+      `${GOV}/udise?format=csv&examId=${world.exam.id}&schemeId=${world.exam.id}`,
+      inYear()
+    );
     assert.equal(both.status, 400);
-    const unknown = await request("GET", `${GOV}/udise?format=csv&schemeId=7d0e5f3c-3b1a-4c2e-9f4d-2a6b8c1d0e9f`, inYear());
+    const unknown = await request(
+      "GET",
+      `${GOV}/udise?format=csv&schemeId=7d0e5f3c-3b1a-4c2e-9f4d-2a6b8c1d0e9f`,
+      inYear()
+    );
     assert.equal(unknown.status, 404);
 
     /* The annual scheme of suite 15 (published there) */

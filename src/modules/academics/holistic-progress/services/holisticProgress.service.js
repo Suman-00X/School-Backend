@@ -72,7 +72,15 @@ const academicOf = async (ctx, studentId, examId) => {
     publishedAt: published.publication.publishedAt
   };
   if (published?.tampered.has(studentId))
-    return { ...source, integrity: "TAMPERED", policy: null, percentage: null, grade: null, result: null, subjects: [] };
+    return {
+      ...source,
+      integrity: "TAMPERED",
+      policy: null,
+      percentage: null,
+      grade: null,
+      result: null,
+      subjects: []
+    };
   const frozen = published?.reports.get(studentId);
   const report = frozen ?? (await reportCardService.forStudent(ctx, studentId, { examId })).reports[0];
   if (!report) return null;
@@ -190,7 +198,9 @@ export const holisticProgressService = {
     const known = new Set(subjects.map(s => s.id));
     for (const entry of body.subjects) {
       if (!known.has(entry.subjectId))
-        throw unprocessable(`subjects: ${entry.subjectId} is not a subject ${reportCardService.sectionLabel(section)} sits in ${exam.examName}`);
+        throw unprocessable(
+          `subjects: ${entry.subjectId} is not a subject ${reportCardService.sectionLabel(section)} sits in ${exam.examName}`
+        );
     }
     const values = {
       sectionId: section.id,

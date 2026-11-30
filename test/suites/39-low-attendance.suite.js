@@ -26,8 +26,7 @@ const isLow = (totals, { threshold, minDays }) => {
   const percentage = markedPercentage(totals);
   return percentage !== null && totals.countableDays - totals.unmarked >= minDays && percentage < threshold;
 };
-const alerts = async token =>
-  (await get(`${ME}/notifications?limit=100&type=ATTENDANCE_LOW`, { as: token })).data;
+const alerts = async token => (await get(`${ME}/notifications?limit=100&type=ATTENDANCE_LOW`, { as: token })).data;
 const runAlerts = async () => {
   await h.modules.jobs.enqueue("communication.lowAttendance", { tenantId: h.tenant.id });
   await settleJobs();
@@ -75,7 +74,10 @@ describe("Low attendance", () => {
       assert.equal(student.countedDays, Math.round((totals.countableDays - totals.unmarked) * 100) / 100);
     }
     const percentages = own.students.map(s => s.percentage);
-    assert.deepEqual(percentages, [...percentages].sort((a, b) => a - b));
+    assert.deepEqual(
+      percentages,
+      [...percentages].sort((a, b) => a - b)
+    );
     assert.equal(mine.data.sections[0].role, "CLASS_TEACHER");
     /* Everyone low in the sections teacher leads: their digest covers these */
     t.ledLow = mine.data.sections.filter(s => s.role !== "SUBJECT").flatMap(s => s.students);
@@ -86,7 +88,10 @@ describe("Low attendance", () => {
     assert.equal(subject.data.sections.find(s => s.section.id === world.s1A.id).role, "SUBJECT");
 
     const school = await get(`${LOW}?sectionId=${world.s1A.id}`, { as: h.tokens.principal });
-    assert.deepEqual(school.data.sections.map(s => [s.section.id, s.role]), [[world.s1A.id, null]]);
+    assert.deepEqual(
+      school.data.sections.map(s => [s.section.id, s.role]),
+      [[world.s1A.id, null]]
+    );
 
     await get(LOW, { as: h.tokens.student1 }, 403);
     await get(LOW, { as: h.tokens.mother }, 403);

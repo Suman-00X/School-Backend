@@ -166,7 +166,11 @@ export const attendanceRecordRepository = {
   excuseAbsences: (tenantId, { studentId, dates, kinds, remarks }, { dbc = db } = {}) =>
     dbc
       .update(attendanceRecords)
-      .set({ status: "EXCUSED", remarks: sql`coalesce(${attendanceRecords.remarks}, ${remarks})`, updatedAt: new Date() })
+      .set({
+        status: "EXCUSED",
+        remarks: sql`coalesce(${attendanceRecords.remarks}, ${remarks})`,
+        updatedAt: new Date()
+      })
       .where(
         scoped(
           attendanceRecords,
@@ -177,7 +181,11 @@ export const attendanceRecordRepository = {
           eq(attendanceRecords.status, "ABSENT")
         )
       )
-      .returning({ date: attendanceRecords.date, kind: attendanceRecords.kind, periodNumber: attendanceRecords.periodNumber })
+      .returning({
+        date: attendanceRecords.date,
+        kind: attendanceRecords.kind,
+        periodNumber: attendanceRecords.periodNumber
+      })
 };
 
 export const attendancePolicyRepository = {

@@ -9,7 +9,8 @@ import { messages } from "../shared/templates/messages.js";
 const nameOf = student => `${student.firstName ?? ""} ${student.lastName ?? ""}`.trim();
 
 const recoverText = toRecover =>
-  toRecover && `${toRecover.count} ${toRecover.unit === "PERIODS" ? "period" : "school day"}${toRecover.count === 1 ? "" : "s"}`;
+  toRecover &&
+  `${toRecover.count} ${toRecover.unit === "PERIODS" ? "period" : "school day"}${toRecover.count === 1 ? "" : "s"}`;
 
 /* Evening, every school (D-85): students whose attendance for the year fell under the
    threshold since the last run. Their parents hear once (in-app and SMS); each class teacher

@@ -64,12 +64,20 @@ describe("Student leave", () => {
     t.pending = leave;
 
     /* One day: toDate defaults to fromDate; a half day is for one date */
-    const half = await apply({ fromDate: monday(4), session: "AFTERNOON", reasonCategory: "MEDICAL", reason: "Dentist" });
+    const half = await apply({
+      fromDate: monday(4),
+      session: "AFTERNOON",
+      reasonCategory: "MEDICAL",
+      reason: "Dentist"
+    });
     assert.equal(half.status, 201);
     assert.equal(half.body.data.toDate, monday(4));
     assert.equal(half.body.data.days, 0.5);
     t.half = half.body.data;
-    assert.equal((await apply({ fromDate: monday(5), toDate: addDays(monday(5), 1), session: "FORENOON" })).status, 400);
+    assert.equal(
+      (await apply({ fromDate: monday(5), toDate: addDays(monday(5), 1), session: "FORENOON" })).status,
+      400
+    );
     assert.equal((await apply({ fromDate: monday(5), toDate: addDays(monday(5), -1) })).status, 400);
     assert.equal((await apply({ fromDate: monday(5), reasonCategory: "BORED" })).status, 400);
     assert.equal((await apply({ fromDate: monday(5), reason: " " })).status, 400);
@@ -125,7 +133,11 @@ describe("Student leave", () => {
 
     const noReason = await decide(t.otherHalf.id, { decision: "REJECTED" });
     assert.equal(noReason.status, 400);
-    const rejected = await decide(t.otherHalf.id, { decision: "REJECTED", note: "Exam that morning" }, h.tokens.principal);
+    const rejected = await decide(
+      t.otherHalf.id,
+      { decision: "REJECTED", note: "Exam that morning" },
+      h.tokens.principal
+    );
     assert.equal(rejected.status, 200);
     assert.equal(rejected.body.data.status, "REJECTED");
     assert.ok(rejected.body.data.decider.firstName);
@@ -144,7 +156,9 @@ describe("Student leave", () => {
     await settleJobs();
     const notes = (await inbox(h.tokens.mother)).filter(n => n.data?.leaveRequestId);
     assert.ok(notes.some(n => n.title === "Leave approved for Fstudent1 Lstudent1" && /Get well soon/.test(n.body)));
-    assert.ok(notes.some(n => n.title === "Leave not approved for Fstudent1 Lstudent1" && /Exam that morning/.test(n.body)));
+    assert.ok(
+      notes.some(n => n.title === "Leave not approved for Fstudent1 Lstudent1" && /Exam that morning/.test(n.body))
+    );
   });
 
   it("excuses absences already marked, flags the register and skips the absence alert", async () => {
@@ -155,7 +169,14 @@ describe("Student leave", () => {
     const register = await recordS1(marked, "ABSENT");
     if (!register) return;
 
-    t.past = (await apply({ fromDate: marked, toDate: later, reasonCategory: "FAMILY", reason: "Grandmother's wedding anniversary" })).body.data;
+    t.past = (
+      await apply({
+        fromDate: marked,
+        toDate: later,
+        reasonCategory: "FAMILY",
+        reason: "Grandmother's wedding anniversary"
+      })
+    ).body.data;
     const approved = await decide(t.past.id, { decision: "APPROVED" });
     assert.equal(approved.body.message, "Leave approved; 1 absence mark changed to excused");
     const query = `sectionId=${world.s1A.id}&date=${marked}&kind=${register.kind}${register.periodNumber ? `&periodNumber=${register.periodNumber}` : ""}`;
@@ -164,8 +185,14 @@ describe("Student leave", () => {
     assert.equal(after.remarks, "On approved leave");
 
     const onLeave = (await get(`${L}/on-leave?sectionId=${world.s1A.id}&date=${later}`, { as: h.tokens.teacher })).data;
-    assert.deepEqual(onLeave.map(l => [l.studentId, l.status, l.session]), [[world.s1.id, "APPROVED", "FULL_DAY"]]);
-    assert.equal((await request("GET", `${L}/on-leave?sectionId=${world.s2A.id}&date=${later}`, { as: h.tokens.teacher })).status, 403);
+    assert.deepEqual(
+      onLeave.map(l => [l.studentId, l.status, l.session]),
+      [[world.s1.id, "APPROVED", "FULL_DAY"]]
+    );
+    assert.equal(
+      (await request("GET", `${L}/on-leave?sectionId=${world.s2A.id}&date=${later}`, { as: h.tokens.teacher })).status,
+      403
+    );
 
     /* Marked absent on a day of approved leave: the parents asked for it, so no alert */
     await recordS1(later, "ABSENT");
@@ -176,7 +203,10 @@ describe("Student leave", () => {
 
   it("lets the parent cancel pending leave, and approved leave before it starts", async () => {
     const cancel = (id, as = h.tokens.mother) =>
-      request("POST", `${ME}/students/${world.s1.id}/leave-requests/${id}/cancellation`, { as, body: { reason: "Plans changed" } });
+      request("POST", `${ME}/students/${world.s1.id}/leave-requests/${id}/cancellation`, {
+        as,
+        body: { reason: "Plans changed" }
+      });
     assert.equal((await cancel(t.half.id, h.tokens.student1)).status, 403);
     const pending = await cancel(t.half.id);
     assert.equal(pending.status, 200);
@@ -204,8 +234,14 @@ describe("Student leave", () => {
     assert.ok(list.data.every((r, i) => i === 0 || list.data[i - 1].fromDate >= r.fromDate));
     assert.equal(list.data.find(r => r.status === "REJECTED").canCancel, false);
     const filtered = await get(`${ME}/students/${world.s1.id}/leave-requests?status=REJECTED`, { as: h.tokens.mother });
-    assert.deepEqual(filtered.data.map(r => r.id), [t.otherHalf.id]);
-    assert.equal((await request("GET", `${ME}/students/${world.s3.id}/leave-requests`, { as: h.tokens.mother })).status, 404);
+    assert.deepEqual(
+      filtered.data.map(r => r.id),
+      [t.otherHalf.id]
+    );
+    assert.equal(
+      (await request("GET", `${ME}/students/${world.s3.id}/leave-requests`, { as: h.tokens.mother })).status,
+      404
+    );
 
     /* One left pending for the API matrix */
     t.open = (await apply({ fromDate: monday(8) })).body.data;

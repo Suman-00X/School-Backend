@@ -2,7 +2,11 @@ import { describeDuplicates } from "../../../../common/database/duplicates.js";
 import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { createRepository, scoped } from "../../../../common/database/repository.js";
 import { db } from "../../../../common/database/postgres.js";
-import { assessmentSchemeBuckets, assessmentSchemeExams, assessmentSchemes } from "../models/assessmentScheme.schema.js";
+import {
+  assessmentSchemeBuckets,
+  assessmentSchemeExams,
+  assessmentSchemes
+} from "../models/assessmentScheme.schema.js";
 
 const base = createRepository({
   table: assessmentSchemes,

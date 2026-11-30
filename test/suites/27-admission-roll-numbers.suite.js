@@ -388,7 +388,10 @@ describe("roll numbers", () => {
     assert.equal((await get(`${ME}/timetable`, next)).data.section.name, "Class 12-A");
     assert.equal((await get(`${ME}/attendance`, next)).data.academicYearId, world.y2.id);
     const cards = (await get(`${ME}/report-cards`, next)).data;
-    assert.deepEqual([cards.academicYearId, cards.student.section.name, cards.reports.length], [world.y2.id, "Class 12-A", 0]);
+    assert.deepEqual(
+      [cards.academicYearId, cards.student.section.name, cards.reports.length],
+      [world.y2.id, "Class 12-A", 0]
+    );
     assert.equal((await get(`${ME}/homework`, next)).meta.total, 0);
     /* The current year still shows last year's section and its published result */
     const current = (await get(`${ME}/report-cards`, { as })).data;

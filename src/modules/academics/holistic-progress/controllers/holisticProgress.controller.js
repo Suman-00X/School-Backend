@@ -14,10 +14,18 @@ export const holisticProgressController = {
   },
 
   student: async (req, res) =>
-    ok(res, await holisticProgressService.forStudent(req.context, req.params), "Holistic Progress Card retrieved successfully"),
+    ok(
+      res,
+      await holisticProgressService.forStudent(req.context, req.params),
+      "Holistic Progress Card retrieved successfully"
+    ),
 
   save: async (req, res) =>
-    ok(res, await holisticProgressService.save(req.context, req.params, req.body), "Holistic Progress Card saved successfully"),
+    ok(
+      res,
+      await holisticProgressService.save(req.context, req.params, req.body),
+      "Holistic Progress Card saved successfully"
+    ),
 
   pdf: async (req, res) => {
     const { buffer, fileName } = await holisticProgressPdfService.render(req.context, req.params);

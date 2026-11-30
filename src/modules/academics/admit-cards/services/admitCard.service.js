@@ -108,7 +108,13 @@ export const admitCardService = {
           if (!card) {
             await admitCardRepository.create(
               ctx.tenantId,
-              { ...values, academicYearId: exam.academicYearId, examId, studentId: student.studentId, issuedBy: ctx.userId ?? null },
+              {
+                ...values,
+                academicYearId: exam.academicYearId,
+                examId,
+                studentId: student.studentId,
+                issuedBy: ctx.userId ?? null
+              },
               { dbc: tx }
             );
             counts.issued++;
@@ -144,7 +150,8 @@ export const admitCardService = {
     });
 
     const { newlyIssued, ...counts } = summary;
-    if (newlyIssued.length) await publish(ADMIT_CARDS_ISSUED, { tenantId: ctx.tenantId, examId, studentIds: newlyIssued });
+    if (newlyIssued.length)
+      await publish(ADMIT_CARDS_ISSUED, { tenantId: ctx.tenantId, examId, studentIds: newlyIssued });
     return { exam: { id: exam.id, examName: exam.examName }, ...counts };
   },
 
@@ -164,8 +171,15 @@ export const admitCardService = {
     for (const paper of papers) linesOf.set(paper.sectionId, [...(linesOf.get(paper.sectionId) ?? []), paper]);
     for (const [sectionId, sectionPapers] of linesOf) linesOf.set(sectionId, paperLines(sectionPapers));
     /* The exam's own dates follow the papers in a separate job: take them from the papers */
-    const dates = papers.map(p => p.examDate).filter(Boolean).sort();
-    const examDetails = { examName: exam.examName, startDate: dates[0] ?? exam.startDate, endDate: dates.at(-1) ?? exam.endDate };
+    const dates = papers
+      .map(p => p.examDate)
+      .filter(Boolean)
+      .sort();
+    const examDetails = {
+      examName: exam.examName,
+      startDate: dates[0] ?? exam.startDate,
+      endDate: dates.at(-1) ?? exam.endDate
+    };
     await transaction(async tx => {
       for (const card of cards) {
         const details = { ...card.details, exam: examDetails, papers: linesOf.get(card.sectionId) ?? [] };
@@ -196,7 +210,9 @@ export const admitCardService = {
   issuedInSection: async (ctx, examId, sectionId) => {
     const cards = (await admitCardService.list(ctx, examId, { sectionId })).filter(card => card.status === "ISSUED");
     if (!cards.length) throw notFound("Issued admit cards for this section");
-    return cards.sort((a, b) => String(a.student.rollNumber ?? "").localeCompare(String(b.student.rollNumber ?? ""), undefined, { numeric: true }));
+    return cards.sort((a, b) =>
+      String(a.student.rollNumber ?? "").localeCompare(String(b.student.rollNumber ?? ""), undefined, { numeric: true })
+    );
   },
 
   /* Issued cards of a student in a year (the current one by default), for the portal */

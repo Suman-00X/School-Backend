@@ -3,7 +3,11 @@ import { createRepository, scoped } from "../../../../common/database/repository
 import { db } from "../../../../common/database/postgres.js";
 import { diaryEntries, diarySignatures } from "../models/diary.schema.js";
 
-const entries = createRepository({ table: diaryEntries, queryKey: "diaryEntries", orderBy: asc(diaryEntries.createdAt) });
+const entries = createRepository({
+  table: diaryEntries,
+  queryKey: "diaryEntries",
+  orderBy: asc(diaryEntries.createdAt)
+});
 const signatures = createRepository({ table: diarySignatures, queryKey: "diarySignatures" });
 
 export const diaryEntryRepository = {

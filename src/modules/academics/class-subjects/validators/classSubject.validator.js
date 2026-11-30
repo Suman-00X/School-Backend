@@ -1,5 +1,12 @@
 import { z } from "../../../../common/validation/zod.js";
-import { id, idParams, listQuery, optionalText, patchBody, positiveInt } from "../../../../common/validation/schemas.js";
+import {
+  id,
+  idParams,
+  listQuery,
+  optionalText,
+  patchBody,
+  positiveInt
+} from "../../../../common/validation/schemas.js";
 import { subjectFields } from "../../subjects/index.js";
 
 const fields = z.object({

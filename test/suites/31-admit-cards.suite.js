@@ -13,7 +13,9 @@ const t = {};
 
 /* The paper's line on the student's card (codes may have been renamed since: read it now) */
 const paperLine = async studentId => {
-  const card = (await get(`${A}/exams/${world.exam.id}/admit-cards`, inYear())).data.find(c => c.studentId === studentId);
+  const card = (await get(`${A}/exams/${world.exam.id}/admit-cards`, inYear())).data.find(
+    c => c.studentId === studentId
+  );
   return card?.papers.find(p => p.displayCode === t.paper.displayCode);
 };
 

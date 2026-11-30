@@ -302,7 +302,11 @@ export const seedDemoSchool = async ({ baseUrl, schoolCode, adminEmail, password
   step("subjects of each class (its sections get them) and teacher assignments");
   for (const classId of new Set(sectionList.map(section => section.classId)))
     for (const s of SUBJECTS)
-      await principal.post("/academics/class-subjects", { classId, subjectId: subjects[s.code].id, weeklyNoOfClasses: 5 });
+      await principal.post("/academics/class-subjects", {
+        classId,
+        subjectId: subjects[s.code].id,
+        weeklyNoOfClasses: 5
+      });
   for (const section of sectionList)
     for (const s of SUBJECTS) {
       await principal.post("/academics/teacher-assignments", {
@@ -646,7 +650,6 @@ export const seedDemoSchool = async ({ baseUrl, schoolCode, adminEmail, password
       }
     }
 
-
   /* Teachers' own assessments in Term 1's bucket: a maths class test and a science project */
   step("teacher assessments");
   const itemPlans = [
@@ -669,7 +672,8 @@ export const seedDemoSchool = async ({ baseUrl, schoolCode, adminEmail, password
       ).data;
       const marks = studentsIn(section.key).map((student, i) => {
         if (i === 1) return { studentId: student.id, status: "ABSENT" };
-        if (i === 2 && plan.code === "SCI") return { studentId: student.id, status: "EXEMPT", remarks: "Joined after the project was set" };
+        if (i === 2 && plan.code === "SCI")
+          return { studentId: student.id, status: "EXEMPT", remarks: "Joined after the project was set" };
         const score = Math.min(1, Math.max(0.2, ability[student.student.key] + (rand() - 0.5) * 0.3));
         return { studentId: student.id, status: "MARKED", marksObtained: Math.round(score * plan.maxMarks) };
       });

@@ -12,6 +12,12 @@ export const CERTIFICATE_PERMISSIONS = definePermissions("academics.certificates
 });
 
 export const CERTIFICATE_FORMAT_PERMISSIONS = definePermissions("academics.certificateFormats", {
-  read: { roles: [ROLES.ADMIN, ROLES.PRINCIPAL, ROLES.STAFF], label: "View certificate and report card formats and their versions" },
-  manage: { roles: ROLE_GROUPS.MANAGEMENT, label: "Edit certificate and report card formats (each save is a new version)" }
+  read: {
+    roles: [ROLES.ADMIN, ROLES.PRINCIPAL, ROLES.STAFF],
+    label: "View certificate and report card formats and their versions"
+  },
+  manage: {
+    roles: ROLE_GROUPS.MANAGEMENT,
+    label: "Edit certificate and report card formats (each save is a new version)"
+  }
 });

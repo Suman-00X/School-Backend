@@ -198,9 +198,10 @@ export const marksService = {
       if (paper) await teachingScope.assertSection(ctx, paper.sectionId);
       if (sectionId) await teachingScope.assertSection(ctx, sectionId);
     }
-    const papersWhere = [examId && eq(examPapers.examId, examId), sectionId && eq(examPapers.sectionId, sectionId)].filter(
-      Boolean
-    );
+    const papersWhere = [
+      examId && eq(examPapers.examId, examId),
+      sectionId && eq(examPapers.sectionId, sectionId)
+    ].filter(Boolean);
     return marksRepository.list(ctx.tenantId, {
       page,
       limit,
@@ -251,7 +252,9 @@ export const marksService = {
         db
           .select({ id: examPapers.id })
           .from(examPapers)
-          .where(and(eq(examPapers.tenantId, ctx.tenantId), eq(examPapers.examId, examId), eq(examPapers.isActive, true)))
+          .where(
+            and(eq(examPapers.tenantId, ctx.tenantId), eq(examPapers.examId, examId), eq(examPapers.isActive, true))
+          )
       )
     ]),
 

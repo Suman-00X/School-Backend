@@ -4,7 +4,11 @@ import { AppError, ERROR_CODES, conflict, notFound, unprocessable } from "../../
 import { assessmentService } from "../../assessments/index.js";
 import { examService } from "../../exams/index.js";
 import { resultPolicyService } from "../../result-policies/index.js";
-import { assessmentSchemeBuckets, assessmentSchemeExams, assessmentSchemes } from "../models/assessmentScheme.schema.js";
+import {
+  assessmentSchemeBuckets,
+  assessmentSchemeExams,
+  assessmentSchemes
+} from "../models/assessmentScheme.schema.js";
 import { assessmentSchemeRepository } from "../repositories/assessmentScheme.repository.js";
 import { weightTotal } from "../validators/assessmentScheme.validator.js";
 
@@ -23,9 +27,10 @@ const withExams = {
 
 /* "Term 1 40% + Term 2 60%" */
 export const weightsLabel = scheme =>
-  [...scheme.exams.map(e => `${e.exam.examName} ${e.weight}%`), ...(scheme.buckets ?? []).map(b => `${b.name} ${b.weight}%`)].join(
-    " + "
-  );
+  [
+    ...scheme.exams.map(e => `${e.exam.examName} ${e.weight}%`),
+    ...(scheme.buckets ?? []).map(b => `${b.name} ${b.weight}%`)
+  ].join(" + ");
 
 /* A bucket that teachers have filled cannot go; an unknown id is not one of the scheme's */
 const assertBuckets = async (ctx, scheme, buckets) => {
@@ -39,7 +44,9 @@ const assertBuckets = async (ctx, scheme, buckets) => {
   );
   const busy = removed.find(b => used.get(b.id));
   if (busy) {
-    throw conflict(`${busy.name} has ${used.get(busy.id)} teacher assessment(s). Move or delete them before removing the bucket.`);
+    throw conflict(
+      `${busy.name} has ${used.get(busy.id)} teacher assessment(s). Move or delete them before removing the bucket.`
+    );
   }
 };
 
@@ -84,7 +91,8 @@ export const assessmentSchemeService = {
         { dbc: tx }
       );
       await assessmentSchemeRepository.replaceExams(ctx.tenantId, scheme.id, exams, { dbc: tx });
-      if (buckets?.length) await assessmentSchemeRepository.replaceBuckets(ctx.tenantId, scheme.id, buckets, { dbc: tx });
+      if (buckets?.length)
+        await assessmentSchemeRepository.replaceBuckets(ctx.tenantId, scheme.id, buckets, { dbc: tx });
       return scheme.id;
     });
     return load(ctx, id);
@@ -98,9 +106,12 @@ export const assessmentSchemeService = {
       const total = weightTotal({ exams: exams ?? scheme.exams, buckets: buckets ?? scheme.buckets });
       if (total !== 10_000) {
         /* Names the field sent, as the create validator does */
-        throw new AppError(422, ERROR_CODES.UNPROCESSABLE_ENTITY, `Exam and bucket weights must add up to 100 (they add up to ${total / 100})`, [
-          { location: "body", field: exams ? "exams" : "buckets", message: "weights must add up to 100" }
-        ]);
+        throw new AppError(
+          422,
+          ERROR_CODES.UNPROCESSABLE_ENTITY,
+          `Exam and bucket weights must add up to 100 (they add up to ${total / 100})`,
+          [{ location: "body", field: exams ? "exams" : "buckets", message: "weights must add up to 100" }]
+        );
       }
     }
     if (buckets) await assertBuckets(ctx, scheme, buckets);

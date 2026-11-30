@@ -9,12 +9,22 @@ import { examEligibilityValidators as rules } from "../validators/examEligibilit
 export const examEligibilityRoutes = createRouter();
 
 examEligibilityRoutes.get("/policy", authorize(can.readPolicy), controller.getPolicy);
-examEligibilityRoutes.patch("/policy", authorize(can.managePolicy), validate(rules.updatePolicy), controller.updatePolicy);
+examEligibilityRoutes.patch(
+  "/policy",
+  authorize(can.managePolicy),
+  validate(rules.updatePolicy),
+  controller.updatePolicy
+);
 
 /* Mounted at /api/v1/academics/exams: who may sit one exam, and exemptions from the rules */
 export const examEligibilityExamRoutes = createRouter();
 
-examEligibilityExamRoutes.get("/:examId/eligibility", authorize(can.read), validate(rules.evaluate), controller.evaluate);
+examEligibilityExamRoutes.get(
+  "/:examId/eligibility",
+  authorize(can.read),
+  validate(rules.evaluate),
+  controller.evaluate
+);
 examEligibilityExamRoutes.post(
   "/:examId/eligibility-exemptions",
   authorize(can.exempt),

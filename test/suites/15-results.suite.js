@@ -667,11 +667,7 @@ describe("results: publication and report snapshots", () => {
     await post(`${A}/marks`, { studentId: t.bo.id, examPaperId: t.p1.A.CS.id, marksObtained: 34 }, {}, 200);
 
     const portal = await get(`${ME}/students/${t.bo.id}/report-cards?examId=${t.term1.id}`, { as: h.tokens.rbo });
-    assert.equal(
-      portal.data.reports[0].subjects.find(s => s.subject.subjectCode === "CS").marksObtained,
-      30,
-      "frozen"
-    );
+    assert.equal(portal.data.reports[0].subjects.find(s => s.subject.subjectCode === "CS").marksObtained, 30, "frozen");
 
     const comparison = await get(`${A}/exams/${t.term1.id}/result-publication/comparison`);
     assert.equal(comparison.message, "Live results compared with version 1: 1 changed, 6 unchanged");
@@ -1166,7 +1162,9 @@ describe("results: teacher assessment buckets", () => {
     const test = await post(AS, body, by());
     assert.equal(test.message, "Class test 1 added to Teacher assessments");
     t.test1 = test.data;
-    t.assignment = (await post(AS, { ...body, assessmentType: "ASSIGNMENT", title: "Assignment 1", maxMarks: 10 }, by())).data;
+    t.assignment = (
+      await post(AS, { ...body, assessmentType: "ASSIGNMENT", title: "Assignment 1", maxMarks: 10 }, by())
+    ).data;
 
     await record(t.test1.id, [{ studentId: t.ana.id, marksObtained: 21 }], 422);
     await record(t.test1.id, [{ studentId: t.ed.id, marksObtained: 5 }], 422);
@@ -1237,7 +1235,12 @@ describe("results: teacher assessment buckets", () => {
     form.append("content", "My lab report");
     const submitted = await request("POST", `${ME}/homework/${given.id}/submission`, { as: h.tokens.rana, form });
     assert.equal(submitted.status, 201, JSON.stringify(submitted.body));
-    await post(`${A}/homework/${given.id}/submissions/${submitted.body.data.id}/grading`, { marksAwarded: 5 }, by(), 200);
+    await post(
+      `${A}/homework/${given.id}/submissions/${submitted.body.data.id}/grading`,
+      { marksAwarded: 5 },
+      by(),
+      200
+    );
 
     await record(t.labItem.id, [{ studentId: t.bo.id, marksObtained: 5 }], 422);
     await record(t.labItem.id, [{ studentId: t.bo.id, status: "EXEMPT" }]);
@@ -1300,7 +1303,10 @@ describe("results: teacher assessment buckets", () => {
       ],
       buckets: [{ id: t.bucket.id, name: "Internal assessment", weight: 30 }]
     });
-    assert.equal(renamed.message, "Assessment scheme With teachers updated: Term 1 30% + Term 2 40% + Internal assessment 30%");
+    assert.equal(
+      renamed.message,
+      "Assessment scheme With teachers updated: Term 1 30% + Term 2 40% + Internal assessment 30%"
+    );
     assert.equal(renamed.data.buckets[0].id, t.bucket.id);
     assert.equal((await get(`${AS}?bucketId=${t.bucket.id}`, by())).meta.total, 3);
     assert.equal((await get(AS, { as: h.tokens.teacher })).meta.total, 0);
@@ -1311,7 +1317,10 @@ describe("results: teacher assessment buckets", () => {
       body: { marks: [{ studentId: t.ana.id, marksObtained: 20 }] }
     });
     assert.equal(locked.status, 409);
-    assert.equal(locked.body.message, "With teachers results are published. Withdraw them to change its teacher assessments.");
+    assert.equal(
+      locked.body.message,
+      "With teachers results are published. Withdraw them to change its teacher assessments."
+    );
     assert.ok((await get(`${AS}/buckets`, by())).data.find(b => b.id === t.bucket.id).locked);
 
     await del(`${scheme()}/result-publication`);
@@ -1319,4 +1328,3 @@ describe("results: teacher assessment buckets", () => {
     assert.equal(removed.message, "Assignment 1 removed");
   });
 });
-

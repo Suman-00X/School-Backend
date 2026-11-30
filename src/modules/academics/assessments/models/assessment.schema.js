@@ -48,7 +48,9 @@ export const assessments = pgTable(
   },
   t => [
     index("assessments_bucket_section_subject_idx").on(t.bucketId, t.sectionId, t.subjectId),
-    uniqueIndex("assessments_homework_uq").on(t.homeworkId).where(sql`${t.homeworkId} IS NOT NULL AND ${t.isActive} = true`),
+    uniqueIndex("assessments_homework_uq")
+      .on(t.homeworkId)
+      .where(sql`${t.homeworkId} IS NOT NULL AND ${t.isActive} = true`),
     check("assessments_max_marks_chk", sql`${t.maxMarks} > 0`)
   ]
 );
@@ -75,10 +77,7 @@ export const assessmentMarks = pgTable(
   t => [
     /* One row per student and item; clearing an entry deactivates it (upserts reactivate) */
     uniqueIndex("assessment_marks_item_student_uq").on(t.assessmentId, t.studentId),
-    check(
-      "assessment_marks_marks_chk",
-      sql`${t.marksObtained} IS NULL OR ${t.marksObtained} >= 0`
-    )
+    check("assessment_marks_marks_chk", sql`${t.marksObtained} IS NULL OR ${t.marksObtained} >= 0`)
   ]
 );
 

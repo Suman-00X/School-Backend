@@ -320,7 +320,9 @@ const GROUPS = [
       IN_LIST("report.subjects", "graceMarks", "Grace marks"),
       LIST("components", "Repeat for each part (theory, practical…)"),
       IN_LIST("report.subjects[].components", "name", "Part"),
-      ...CELL_FIELDS.map(([field, label]) => IN_LIST("report.subjects[].components", field, `Part: ${label.toLowerCase()}`)),
+      ...CELL_FIELDS.map(([field, label]) =>
+        IN_LIST("report.subjects[].components", field, `Part: ${label.toLowerCase()}`)
+      ),
       LIST("exams", "Repeat for each exam of a weighted card"),
       IN_LIST("report.subjects[].exams", "percentage", "Exam percentage")
     ]
@@ -345,7 +347,8 @@ const GROUPS = [
 ];
 
 /* The key a list field is checked under: report.subjects[].components[].name */
-const keyOf = field => (field.key === "components" || field.key === "exams" ? `report.subjects[].${field.key}` : field.key);
+const keyOf = field =>
+  field.key === "components" || field.key === "exams" ? `report.subjects[].${field.key}` : field.key;
 
 /* The sample's value of a placeholder (a list's first item), for the editor */
 const sampleOf = (values, key) => {
@@ -381,7 +384,8 @@ const studentValues = async (ctx, studentId) => {
   const exams = year ? await examService.findInYear(ctx, year.id) : [];
   const started = exam => !exam.startDate || String(exam.startDate) <= today;
   exams.sort(
-    (a, b) => Number(started(b)) - Number(started(a)) || String(b.startDate ?? "").localeCompare(String(a.startDate ?? ""))
+    (a, b) =>
+      Number(started(b)) - Number(started(a)) || String(b.startDate ?? "").localeCompare(String(a.startDate ?? ""))
   );
   for (const exam of exams) {
     const card = await reportCardService.forStudent(ctx, studentId, { examId: exam.id }).catch(() => null);

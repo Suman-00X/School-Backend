@@ -30,7 +30,10 @@ const dayDiff = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 8
 export const dayRange = z
   .object({ from: date(), to: date() })
   .refine(r => r.from <= r.to, { message: "from must be on or before to", path: ["from"] })
-  .refine(r => dayDiff(r.from, r.to) < MAX_DAYS, { message: `The range can be at most ${MAX_DAYS} days`, path: ["to"] });
+  .refine(r => dayDiff(r.from, r.to) < MAX_DAYS, {
+    message: `The range can be at most ${MAX_DAYS} days`,
+    path: ["to"]
+  });
 
 export const dayQuery = z.object({ date: date() });
 

@@ -50,11 +50,20 @@ const assertUnused = async (ctx, rows, what, { dbc } = {}) => {
 const recode = async (ctx, rows, overrides = {}, { dbc } = {}) => {
   if (!rows.length) return [];
   const classPlaces = new Map(
-    (await slots.findMany(ctx.tenantId, { conditions: [inArray(slots.table.classId, [...new Set(rows.map(r => r.classId))])], dbc })).map(
-      s => [s.classId, s]
-    )
+    (
+      await slots.findMany(ctx.tenantId, {
+        conditions: [inArray(slots.table.classId, [...new Set(rows.map(r => r.classId))])],
+        dbc
+      })
+    ).map(s => [s.classId, s])
   );
-  const codes = overrides.subjectCode ? null : await subjectCodes(ctx, rows.map(r => r.subjectId), dbc);
+  const codes = overrides.subjectCode
+    ? null
+    : await subjectCodes(
+        ctx,
+        rows.map(r => r.subjectId),
+        dbc
+      );
   const changes = rows
     .map(row => {
       const slot = classPlaces.get(row.classId);
@@ -107,7 +116,8 @@ export const subjectCodeService = {
     const merged = new Map(current.filter(s => byId.has(s.classId)).map(s => [s.classId, s]));
     for (const s of input) merged.set(s.classId, s);
     const byPlace = new Map();
-    for (const [classId, s] of merged) byPlace.set(place(s), [...(byPlace.get(place(s)) ?? []), byId.get(classId).className]);
+    for (const [classId, s] of merged)
+      byPlace.set(place(s), [...(byPlace.get(place(s)) ?? []), byId.get(classId).className]);
     const shared = [...byPlace].find(([, names]) => names.length > 1);
     if (shared) throw unprocessable(`${listNames(shared[1])} cannot share place ${shared[0]}`);
 
@@ -117,7 +127,10 @@ export const subjectCodeService = {
     });
     if (!moved.length) return { slots: await subjectCodeService.getSlots(ctx), recoded: 0 };
 
-    const [used, archived] = await Promise.all([slots.usedClassIds(ctx.tenantId), slots.archivedClassIds(ctx.tenantId)]);
+    const [used, archived] = await Promise.all([
+      slots.usedClassIds(ctx.tenantId),
+      slots.archivedClassIds(ctx.tenantId)
+    ]);
     const locked = moved.filter(s => used.has(s.classId) || archived.has(s.classId));
     if (locked.length) {
       const names = locked.map(s => byId.get(s.classId).className);
@@ -160,7 +173,14 @@ export const subjectCodeService = {
     const before = defaultOf(previousLevel);
     const after = defaultOf(klass.level);
     if (slot && (!before || place(slot) !== place(before))) return;
-    if (!after || (await slots.exists(ctx.tenantId, [eq(slots.table.stage, after.stage), eq(slots.table.position, after.position)], { dbc })))
+    if (
+      !after ||
+      (await slots.exists(
+        ctx.tenantId,
+        [eq(slots.table.stage, after.stage), eq(slots.table.position, after.position)],
+        { dbc }
+      ))
+    )
       return;
     if (slot) await slots.removeForClasses(ctx.tenantId, [klass.id], { dbc });
     await slots.create(ctx.tenantId, { classId: klass.id, ...after }, { dbc });
@@ -173,7 +193,9 @@ export const subjectCodeService = {
     const slot = await slots.findOne(ctx.tenantId, [eq(slots.table.classId, classId)], { dbc });
     if (!slot) {
       const klass = await (dbc ?? db).query.classes.findFirst({ where: eq(classes.id, classId) });
-      throw unprocessable(`${klass?.className ?? "The class"} has no place in the subject codes yet: set it under Policy › Subject codes`);
+      throw unprocessable(
+        `${klass?.className ?? "The class"} has no place in the subject codes yet: set it under Policy › Subject codes`
+      );
     }
     return classSubjectCode({ subjectCode, ...slot, isOptional });
   },
@@ -181,7 +203,12 @@ export const subjectCodeService = {
   /* For class subjects: required <-> optional changes the last digit, only while the code is unused */
   changeOptional: async (ctx, { id, subjectName, className }, isOptional, { dbc } = {}) => {
     const rows = await slots.classSubjects(ctx.tenantId, [eq(classSubjects.id, id)], { dbc });
-    await assertUnused(ctx, rows, `${subjectName} in ${className} cannot become ${isOptional ? "optional" : "required"}`, { dbc });
+    await assertUnused(
+      ctx,
+      rows,
+      `${subjectName} in ${className} cannot become ${isOptional ? "optional" : "required"}`,
+      { dbc }
+    );
     return recode(ctx, rows, { isOptional }, { dbc });
   },
 

@@ -1,4 +1,8 @@
-import { behaviourFollowUpService, behaviourRemarkService, behaviourTrendsService } from "../../../academics/behaviour-remarks/index.js";
+import {
+  behaviourFollowUpService,
+  behaviourRemarkService,
+  behaviourTrendsService
+} from "../../../academics/behaviour-remarks/index.js";
 import { studentAccess } from "../../shared/services/studentAccess.service.js";
 
 /* Families never see staff-only entries, staff notes, or follow-ups not shared with them */
@@ -8,7 +12,10 @@ export const portalBehaviourService = {
   list: async (ctx, studentId, query) => {
     await studentAccess.assertYear(ctx, studentId);
     const result = await behaviourRemarkService.forStudent(ctx, studentId, query);
-    const shared = await behaviourFollowUpService.sharedFor(ctx, result.rows.map(r => r.id));
+    const shared = await behaviourFollowUpService.sharedFor(
+      ctx,
+      result.rows.map(r => r.id)
+    );
     return { ...result, rows: result.rows.map(r => ({ ...r, followUps: shared.get(r.id) ?? [] })) };
   },
 

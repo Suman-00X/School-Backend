@@ -94,7 +94,10 @@ export const coverService = {
       substitutionService.forSectionOn(ctx, sectionId, date)
     ]);
     const [subjects, names] = await Promise.all([
-      subjectService.findManyByIds(ctx, taught.map(row => row.subjectId)),
+      subjectService.findManyByIds(
+        ctx,
+        taught.map(row => row.subjectId)
+      ),
       namesOf(ctx, [...sessions.map(session => session.takenBy), ...free.map(row => row.markedBy)])
     ]);
     return {
