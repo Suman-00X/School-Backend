@@ -3,6 +3,7 @@ import { accessLabel, assignmentService, fullName, period } from "../services/as
 import { catalogueService } from "../services/catalogue.service.js";
 import { handoverService } from "../services/handover.service.js";
 import { operatorRoleService } from "../services/operatorRole.service.js";
+import { rolePolicyService } from "../services/rolePolicy.service.js";
 import { userAccessService } from "../services/userAccess.service.js";
 
 const plural = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -114,6 +115,31 @@ export const handoverController = {
       res,
       handover,
       `${handover.moduleLabel} work of ${handover.from.name} handed over to ${handover.to.name}: ${parts.join("; ")}`
+    );
+  }
+};
+
+export const rolePolicyController = {
+  list: async (req, res) => {
+    const policies = await rolePolicyService.list(req.context);
+    const changed = policies.filter(p => p.removed.length || p.added.length).length;
+    return ok(res, policies, `${plural(changed, "role")} changed from the built-in defaults`);
+  },
+
+  getById: async (req, res) =>
+    ok(res, await rolePolicyService.get(req.context, req.params.role), `Role policy of ${req.params.role}`),
+
+  /* The message lists the keys, so the audit trail says what changed */
+  set: async (req, res) => {
+    const policy = await rolePolicyService.set(req.context, req.params.role, req.body);
+    const parts = [
+      policy.removed.length ? `removed ${policy.removed.join(", ")}` : null,
+      policy.added.length ? `added ${policy.added.join(", ")}` : null
+    ].filter(Boolean);
+    return ok(
+      res,
+      policy,
+      `Role policy of ${policy.role}: ${parts.length ? parts.join("; ") : "back to the built-in permissions"}`
     );
   }
 };

@@ -16,6 +16,31 @@ export const registerGrantsResolver = fn => {
   resolver = fn;
 };
 
+/* A school's changes to the built-in role of the signed-in user: permission keys taken from
+   the role and keys added to it (role policies, administration/access, AR-C2A-4). Registered
+   at start-up like the grants resolver: ctx => ({ removed: [keys], added: [keys] }). */
+let policyResolver = null;
+const NO_POLICY = Object.freeze({ removed: NONE, added: NONE });
+const policies = new WeakMap();
+
+export const registerRolePolicyResolver = fn => {
+  policyResolver = fn;
+};
+
+/* -> Promise<{ removed: Set, added: Set }>, memoised on the request context */
+export const rolePolicyOf = ctx => {
+  if (!policyResolver || !ctx?.tenantId || !ctx?.role) return Promise.resolve(NO_POLICY);
+  let policy = policies.get(ctx);
+  if (!policy) {
+    policy = Promise.resolve(policyResolver(ctx)).then(({ removed = [], added = [] } = {}) => ({
+      removed: new Set(removed),
+      added: new Set(added)
+    }));
+    policies.set(ctx, policy);
+  }
+  return policy;
+};
+
 /* -> Promise<Set<permission key>>, memoised on the request context */
 export const grantsOf = ctx => {
   if (!resolver || !ctx?.tenantId || !ctx?.userId) return Promise.resolve(NONE);
@@ -27,12 +52,15 @@ export const grantsOf = ctx => {
   return grants;
 };
 
-/* Whether the user may do this: their role is in the permission's list, or a grant gives it.
+/* Whether the user may do this: their role holds it (its built-in list, less what the school's
+   role policy takes away, plus what the policy adds), or a grant gives it (an operator role or
+   module ownership is given to a person on purpose, so a policy does not take it away).
    Self-service permissions follow the role only. Takes a permission or its key. */
 export const hasPermission = async (ctx, permission) => {
   const entry = typeof permission === "string" ? findPermission(permission) : permission;
   if (!entry?.key) throw new Error(`hasPermission(): unknown permission ${permission}`);
-  if (entry.roles.includes(ctx?.role)) return true;
-  if (entry.selfService) return false;
+  if (entry.selfService) return entry.roles.includes(ctx?.role);
+  const policy = await rolePolicyOf(ctx);
+  if (entry.roles.includes(ctx?.role) ? !policy.removed.has(entry.key) : policy.added.has(entry.key)) return true;
   return (await grantsOf(ctx)).has(entry.key);
 };

@@ -2,7 +2,7 @@ import { createRouter } from "./common/http/router.js";
 import { authenticate } from "./common/auth/authenticate.middleware.js";
 import { auditTrail, registerAuditActor } from "./common/audit/audit.middleware.js";
 import { tenantContext } from "./common/tenancy/tenantContext.middleware.js";
-import { registerGrantsResolver } from "./common/auth/grants.js";
+import { registerGrantsResolver, registerRolePolicyResolver } from "./common/auth/grants.js";
 import { registerHandover } from "./common/handover/handovers.js";
 import usersModule from "./modules/users/index.js";
 import academicsModule from "./modules/academics/index.js";
@@ -20,7 +20,7 @@ import inventoryModule from "./modules/inventory/index.js";
 import helpdeskModule from "./modules/helpdesk/index.js";
 import { authRoutes, publicAuthRoutes } from "./modules/auth/index.js";
 import { paymentWebhookRoutes } from "./modules/finance/payments/index.js";
-import { accessGrants } from "./modules/administration/access/index.js";
+import { accessGrants, rolePolicyService } from "./modules/administration/access/index.js";
 import { accountService } from "./modules/users/accounts/index.js";
 import { wardenHandover } from "./modules/hostel/hostels/index.js";
 import agentToolRoutes from "./common/agent-tools/agentTools.routes.js";
@@ -30,6 +30,8 @@ import "./agentTools.js";
 
 /* authorize() also honours operator roles and module ownership (administration/access) */
 registerGrantsResolver(accessGrants.resolve);
+/* ...and the school's role policies (what it took from or added to a built-in role) */
+registerRolePolicyResolver(rolePolicyService.resolve);
 
 /* Handovers (administration/access) also pass on the records a person is responsible for */
 registerHandover("hostel", wardenHandover);

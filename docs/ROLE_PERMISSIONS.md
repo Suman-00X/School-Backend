@@ -54,3 +54,13 @@ Teachers, transport and the hostel reach a child's guardians through the student
 ## Official documents
 
 Certificates (bonafide, character, transfer) and the Holistic Progress Card print the fields the government format needs (category, religion, PEN, APAAR). They are produced by the roles that hold those modules' own permissions (certificates: the office and management; the card: management and the class teacher), whatever `readSensitive` says: issuing the document is the purpose.
+
+## Role policies (per school)
+
+A school's administrator can change the built-in employee roles for their school: **Administration › Access › Role policies** (`GET/PUT /api/v1/administration/access/role-policies/:role`, permissions `administration.access.readPolicies` / `managePolicies`, ADMIN only).
+
+- **Roles:** PRINCIPAL, ACCOUNTANT, STAFF, TEACHER and the six module managers. ADMIN cannot be changed (it always holds everything); students and parents have no policy.
+- **Take away:** any permission the role holds by default, except self-service ones, those every role holds (sign-in, own profile) and those of the add-on module the role owns (the librarian runs the library whole).
+- **Add (allowlist):** a permission of a core module that another non-administrator role holds by default, and that is not owner-only, admin-only or self-service, and does not administer access, accounts, settings or the platform. Add-on modules give their permissions through operator roles instead. Example: `users.students.readSensitive` for TEACHER (still limited to their own sections).
+- **Applied everywhere:** every route guard (`authorize`) and every check in the services (`hasPermission`), and the access view the web app builds its menus from (`/administration/access/me/access`, source `POLICY` for an added permission). A change applies to the next request of everyone with that role. Operator roles and module ownership given to a person are not affected by a policy.
+- **Audited:** each change is in the audit trail with the keys taken and added.

@@ -6,6 +6,7 @@ import {
   catalogueController,
   handoverController,
   operatorRoleController,
+  rolePolicyController,
   userAccessController
 } from "../controllers/access.controller.js";
 import { ACCESS_PERMISSIONS as can, MANAGE_OWNERS_REFUSAL } from "../permissions/access.permissions.js";
@@ -85,6 +86,21 @@ router.post(
   validate(rules.handovers.create),
   guardOwnership,
   handoverController.create
+);
+
+/* Role policies: what the school took from or added to each built-in employee role */
+router.get("/role-policies", authorize(can.readPolicies), rolePolicyController.list);
+router.get(
+  "/role-policies/:role",
+  authorize(can.readPolicies),
+  validate(rules.rolePolicies.getById),
+  rolePolicyController.getById
+);
+router.put(
+  "/role-policies/:role",
+  authorize(can.managePolicies),
+  validate(rules.rolePolicies.set),
+  rolePolicyController.set
 );
 
 router.get("/users/:userId/access", authorize(can.read), validate(rules.userAccess), userAccessController.forUser);

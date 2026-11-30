@@ -18,7 +18,10 @@ export const ACCESS_PERMISSIONS = definePermissions("administration.access", {
   manageOwners: { roles: [ROLES.ADMIN], label: "Make staff members owners of a module" },
   /* Anyone's access in every module (others see the modules they own) */
   readAll: { roles: [ROLES.ADMIN], label: "View anyone's access in every module" },
-  readOwn: { roles: ALL_ROLES, selfService: true, label: "View own access" }
+  readOwn: { roles: ALL_ROLES, selfService: true, label: "View own access" },
+  /* The school's changes to built-in roles (AR-C2A-4): the administrator's alone */
+  readPolicies: { roles: [ROLES.ADMIN], label: "View the school's role policies" },
+  managePolicies: { roles: [ROLES.ADMIN], label: "Take permissions from or add them to a built-in role" }
 });
 
 /* "<module>.access.manage" per add-on module: managing that module's operator roles and

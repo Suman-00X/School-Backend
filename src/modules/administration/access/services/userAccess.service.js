@@ -16,6 +16,7 @@ import {
   ownerPermissions,
   statusOf
 } from "./grants.service.js";
+import { rolePolicyService } from "./rolePolicy.service.js";
 import { accessScope } from "./scope.service.js";
 
 /* Where a grant comes from */
@@ -31,9 +32,10 @@ const sourceOf = assignment => ({
 });
 
 /* Effective permissions of an account, per module, each with its sources:
-   ROLE (the account's role), OPERATOR (an operator role) or OWNER (module ownership: by an
-   assignment, or { type: "OWNER", role } for what a built-in owner role holds beyond its list).
-   `modules`: the modules to show (null = all). */
+   ROLE (the account's role, less what the school's role policy takes away), POLICY (added to
+   the role by the school's role policy), OPERATOR (an operator role) or OWNER (module ownership:
+   by an assignment, or { type: "OWNER", role } for what a built-in owner role holds beyond its
+   list). `modules`: the modules to show (null = all). */
 const effectiveAccess = async (ctx, user, modules) => {
   const today = await tenantToday(ctx.tenantId);
   const shown = module => !modules || modules.includes(module);
@@ -43,9 +45,12 @@ const effectiveAccess = async (ctx, user, modules) => {
 
   const sources = new Map();
   const add = (key, source) => sources.set(key, [...(sources.get(key) ?? []), source]);
+  const policy = await rolePolicyService.forRole(ctx.tenantId, user.role);
+  const removed = new Set(policy.removed);
   for (const entry of listPermissions()) {
-    if (entry.roles.includes(user.role)) add(entry.key, { type: "ROLE", role: user.role });
+    if (entry.roles.includes(user.role) && !removed.has(entry.key)) add(entry.key, { type: "ROLE", role: user.role });
   }
+  for (const key of policy.added) add(key, { type: "POLICY", role: user.role });
   for (const module of modulesOwnedByRole(user.role)) {
     for (const entry of ownerPermissions(module)) {
       if (!entry.roles.includes(user.role)) add(entry.key, { type: "OWNER", role: user.role });

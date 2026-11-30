@@ -95,5 +95,8 @@ export const accessGrants = {
   },
 
   /* Call after the change has committed */
-  invalidate: tenantId => cache.increment(versionKey(tenantId), VERSION_TTL_SECONDS)
+  invalidate: tenantId => cache.increment(versionKey(tenantId), VERSION_TTL_SECONDS),
+
+  /* The school's access version key: caches of anything access-related (role policies) live under it */
+  versionKey
 };

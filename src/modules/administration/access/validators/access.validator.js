@@ -7,6 +7,7 @@ import {
   ASSIGNMENT_STATUSES,
   MAX_ROLE_PERMISSIONS
 } from "../../shared/constants/access.constants.js";
+import { POLICY_ROLES } from "../services/rolePolicy.service.js";
 
 /* Any module in the catalogue (read when the request arrives: every module has registered by then) */
 const catalogueModule = () =>
@@ -122,5 +123,17 @@ export const accessValidators = {
   },
 
   userAccess: { params: idParams("userId"), query: z.object({ module: catalogueModule().optional() }) },
-  myAccess: { query: z.object({ module: catalogueModule().optional() }) }
+  myAccess: { query: z.object({ module: catalogueModule().optional() }) },
+
+  /* Role policies: an employee role other than ADMIN (the service checks each key) */
+  rolePolicies: {
+    getById: { params: z.object({ role: z.enum(POLICY_ROLES) }) },
+    set: {
+      params: z.object({ role: z.enum(POLICY_ROLES) }),
+      body: z.object({
+        removed: z.array(permissionKey()).max(300).default([]),
+        added: z.array(permissionKey()).max(200).default([])
+      })
+    }
+  }
 };

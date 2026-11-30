@@ -49,6 +49,7 @@ await import("./suites/40-helpdesk.suite.js");
 await import("./suites/42-need-to-know.suite.js");
 await import("./suites/43-account-lifecycle.suite.js");
 await import("./suites/44-marks-scope.suite.js");
+await import("./suites/45-role-policies.suite.js");
 await import("./suites/41-operations.suite.js");
 
 await import("./suites/41-database-resilience.suite.js");

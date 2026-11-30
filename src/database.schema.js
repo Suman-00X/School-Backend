@@ -107,6 +107,7 @@ export * from "./modules/helpdesk/faqs/models/faq.schema.js";
 /* administration */
 export * from "./modules/administration/access/models/operatorRole.schema.js";
 export * from "./modules/administration/access/models/accessAssignment.schema.js";
+export * from "./modules/administration/access/models/rolePolicy.schema.js";
 
 /* auth */
 export * from "./modules/auth/sessions/models/authSession.schema.js";
