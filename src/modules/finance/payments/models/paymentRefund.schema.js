@@ -18,7 +18,9 @@ export const refundSource = pgEnum("refund_source", REFUND_SOURCES);
    refund is approved at once, by them. An accountant's refund within the school's approval
    limit is approved at once too (auto_approved). Gateway-dashboard refunds already happened, so
    they skip approval. The refund number is given when it is executed, so rejected requests
-   leave no gaps.
+   leave no gaps. A refund through the gateway is approved as SUBMITTING, the gateway is asked
+   outside any transaction (the refund's id as idempotency key), and its answer is recorded
+   in a second one: numbered and booked once accepted, back to REQUESTED if refused.
    The amount is taken from the payment's leftover credit first (an overpayment kept for the
    student), then from what the payment put on its invoice. Until approval, from_credit and
    from_invoice are the planned split; the approval recomputes them. A refund reported by the
@@ -48,6 +50,8 @@ export const paymentRefunds = pgTable(
     reference: text("reference"),
     gatewayProvider: text("gateway_provider"),
     gatewayRefundId: text("gateway_refund_id"),
+    /* The gateway's last refusal (the request waits for approval again) */
+    gatewayError: text("gateway_error"),
     requestedBy: uuid("requested_by").references(() => users.id),
     approvedBy: uuid("approved_by").references(() => users.id),
     approvedAt: timestamp("approved_at", { withTimezone: true }),
@@ -74,7 +78,7 @@ export const paymentRefunds = pgTable(
     /* Statuses compared as text: new enum values cannot be used in the migration that adds them */
     check(
       "payment_refunds_gateway_chk",
-      sql`${t.method} <> 'ORIGINAL' OR ${t.status}::text IN ('REQUESTED', 'REJECTED') OR ${t.gatewayRefundId} IS NOT NULL`
+      sql`${t.method} <> 'ORIGINAL' OR ${t.status}::text IN ('REQUESTED', 'REJECTED', 'SUBMITTING') OR ${t.gatewayRefundId} IS NOT NULL`
     ),
     /* Maker-checker: money moves only on a recorded approval (gateway refunds aside) */
     check(
@@ -84,7 +88,7 @@ export const paymentRefunds = pgTable(
     check("payment_refunds_auto_chk", sql`NOT ${t.autoApproved} OR ${t.source} = 'STAFF'`),
     check(
       "payment_refunds_number_chk",
-      sql`(${t.refundNumber} IS NULL) = (${t.status}::text IN ('REQUESTED', 'REJECTED'))`
+      sql`(${t.refundNumber} IS NULL) = (${t.status}::text IN ('REQUESTED', 'REJECTED', 'SUBMITTING'))`
     ),
     /* A credit refund: no payment, no invoice, nothing off an invoice, paid back by hand */
     check(

@@ -10,13 +10,22 @@ import env from "../config/env.config.js";
    gateway.verifyPayment(credentials, { orderId, paymentId, signature })      -> boolean (checkout callback)
    gateway.verifyWebhook(credentials, rawBody, signatureHeader)               -> boolean
    gateway.parseWebhook(body)                     -> { event, orderId, paymentId, amountMinor, captured } |
-                                                     { event, refund: { refundId, paymentId, amountMinor, status } } | null
-   gateway.refund(credentials, { paymentId, amountMinor, notes }) -> { refundId, amountMinor, status: "PENDING" | "PROCESSED" | "FAILED" }
+                                                     { event, refund: { refundId, paymentId, amountMinor, status, reference } } | null
+   gateway.refund(credentials, { paymentId, amountMinor, notes, idempotencyKey })
+                                                  -> { refundId, amountMinor, status: "PENDING" | "PROCESSED" | "FAILED" }
+                                                     (the same idempotencyKey again returns the same refund, never a
+                                                     second one; it comes back as the refund's `reference` in webhooks).
+                                                     Throws; error.refused = true when the gateway answered that it did
+                                                     not refund (4xx); otherwise (timeout, 5xx) the outcome is unknown.
    gateway.settlements(credentials, { from, to }) -> [{ settlementId, amountMinor, feesMinor, taxMinor, utr, status, settledAt }]
                                                      (payouts to the school's bank between two Dates; amount is
                                                      what reached the bank, fees include tax)
    gateway.testConnection(credentials)            -> { ok, status? }  (are the keys accepted?)
    gateway.modeOf(keyId)                          -> "test" | "live" */
+
+/* Every call to the gateway gives up after this long; the caller decides what an unanswered
+   call means (a refund stays SUBMITTING until the gateway is asked again) */
+export const GATEWAY_TIMEOUT_MS = 10_000;
 
 const hmacHex = (secret, data) => createHmac("sha256", secret).update(data).digest("hex");
 
@@ -67,7 +76,9 @@ const parseRazorpayWebhook = body => {
         paymentId: refund.payment_id,
         amountMinor: refund.amount,
         currency: refund.currency,
-        status: REFUND_STATUSES[refund.status] ?? (body.event === "refund.failed" ? "FAILED" : "PENDING")
+        status: REFUND_STATUSES[refund.status] ?? (body.event === "refund.failed" ? "FAILED" : "PENDING"),
+        /* Ours, for a refund made here: the idempotency key it was submitted with */
+        reference: refund.receipt ?? refund.notes?.refundId ?? null
       }
     };
   }
@@ -87,13 +98,16 @@ const RAZORPAY_API = "https://api.razorpay.com/v1";
 
 const basicAuth = ({ keyId, keySecret }) => `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`;
 
+/* fetch with the gateway timeout */
+const call = (url, init = {}) => fetch(url, { ...init, signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS) });
+
 export const razorpayGateway = {
   name: "razorpay",
   modeOf,
 
   createOrder: async (credentials, { amountMinor, currency, receipt, notes }) => {
     requireKeys(credentials);
-    const response = await fetch(`${RAZORPAY_API}/orders`, {
+    const response = await call(`${RAZORPAY_API}/orders`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: basicAuth(credentials) },
       body: JSON.stringify({ amount: amountMinor, currency, receipt, notes })
@@ -107,18 +121,25 @@ export const razorpayGateway = {
   verifyWebhook: verifyBody,
   parseWebhook: parseRazorpayWebhook,
 
-  /* Refund (part of) a captured payment back to the payer's original method */
-  refund: async (credentials, { paymentId, amountMinor, notes }) => {
+  /* Refund (part of) a captured payment back to the payer's original method. The
+     idempotency key goes as Razorpay's refund idempotency header and as the refund's receipt. */
+  refund: async (credentials, { paymentId, amountMinor, notes, idempotencyKey }) => {
     requireKeys(credentials);
-    const response = await fetch(`${RAZORPAY_API}/payments/${encodeURIComponent(paymentId)}/refund`, {
+    const response = await call(`${RAZORPAY_API}/payments/${encodeURIComponent(paymentId)}/refund`, {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: basicAuth(credentials) },
-      body: JSON.stringify({ amount: amountMinor, speed: "normal", notes })
+      headers: {
+        "content-type": "application/json",
+        authorization: basicAuth(credentials),
+        ...(idempotencyKey && { "X-Refund-Idempotency": idempotencyKey })
+      },
+      body: JSON.stringify({ amount: amountMinor, speed: "normal", notes, receipt: idempotencyKey })
     });
     if (!response.ok) {
       const detail = await response.json().catch(() => null);
       const error = new Error(`Razorpay refund failed (${response.status})`);
       error.gatewayMessage = detail?.error?.description ?? null;
+      /* A 4xx answer: the gateway did not refund. A 5xx: it may have. */
+      error.refused = response.status >= 400 && response.status < 500;
       throw error;
     }
     const refund = await response.json();
@@ -136,7 +157,7 @@ export const razorpayGateway = {
         count: "100",
         skip: String(skip)
       });
-      const response = await fetch(`${RAZORPAY_API}/settlements?${query}`, {
+      const response = await call(`${RAZORPAY_API}/settlements?${query}`, {
         headers: { authorization: basicAuth(credentials) }
       });
       if (!response.ok) throw new Error(`Razorpay settlements could not be read (${response.status})`);
@@ -150,7 +171,7 @@ export const razorpayGateway = {
   testConnection: async credentials => {
     requireKeys(credentials);
     try {
-      const response = await fetch(`${RAZORPAY_API}/orders?count=1`, {
+      const response = await call(`${RAZORPAY_API}/orders?count=1`, {
         headers: { authorization: basicAuth(credentials) }
       });
       return { ok: response.ok, status: response.status };
@@ -159,6 +180,9 @@ export const razorpayGateway = {
     }
   }
 };
+
+/* The mock's refunds by idempotency key */
+const mockRefunds = new Map();
 
 /* Development/test gateway with the same contract and the same signature checks
    (HMAC with the account's own secrets), but no network: orders are made up and
@@ -178,10 +202,17 @@ export const mockGateway = {
     const event = parseRazorpayWebhook(body);
     return event?.refund ? event : event && { ...event, captured: body.event === "payment.captured" };
   },
-  /* Processed at once, like most real refunds */
-  refund: async (credentials, { amountMinor }) => {
+  /* Processed at once, like most real refunds; the same idempotency key, the same refund */
+  refund: async (credentials, { amountMinor, idempotencyKey }) => {
     requireKeys(credentials);
-    return { refundId: `rfnd_mock_${randomUUID().replaceAll("-", "").slice(0, 14)}`, amountMinor, status: "PROCESSED" };
+    if (idempotencyKey && mockRefunds.has(idempotencyKey)) return mockRefunds.get(idempotencyKey);
+    const refund = {
+      refundId: `rfnd_mock_${randomUUID().replaceAll("-", "").slice(0, 14)}`,
+      amountMinor,
+      status: "PROCESSED"
+    };
+    if (idempotencyKey) mockRefunds.set(idempotencyKey, refund);
+    return refund;
   },
   /* None by default; tests replace this to simulate payouts */
   settlements: async credentials => {

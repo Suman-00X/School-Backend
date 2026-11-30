@@ -19,7 +19,10 @@ const source = refund => (refund.payment ? `for receipt ${refund.payment.receipt
 const refundMessage = (refund, { approved = false } = {}) =>
   refund.status === "REQUESTED"
     ? `Refund of ${Number(refund.amount).toFixed(2)} requested ${source(refund)}. An administrator must approve it before any money is paid back`
-    : `Refund ${refund.refundNumber} of ${Number(refund.amount).toFixed(2)} ${approved ? "approved and " : refund.autoApproved ? "(within the approval limit) " : ""}${outcome(refund)} ${source(refund)}`;
+    : refund.status === "SUBMITTING"
+      ? `Refund of ${Number(refund.amount).toFixed(2)} ${approved ? "approved and " : ""}sent to the payment gateway ${source(refund)}. ` +
+        "The gateway has not answered yet; the refund is recorded as soon as it does"
+      : `Refund ${refund.refundNumber} of ${Number(refund.amount).toFixed(2)} ${approved ? "approved and " : refund.autoApproved ? "(within the approval limit) " : ""}${outcome(refund)} ${source(refund)}`;
 
 /* "Payment confirmed. Receipt RCPT26-000004. 200.00 more than the balance is kept as credit" */
 const confirmedMessage = payment =>

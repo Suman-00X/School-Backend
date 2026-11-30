@@ -1,6 +1,6 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { createRepository, scoped } from "../../../../common/database/repository.js";
-import { EXECUTED_REFUND_STATUSES } from "../../shared/constants/finance.constants.js";
+import { APPROVED_REFUND_STATUSES, EXECUTED_REFUND_STATUSES } from "../../shared/constants/finance.constants.js";
 import { payments } from "../models/payment.schema.js";
 import { paymentRefunds } from "../models/paymentRefund.schema.js";
 
@@ -94,7 +94,7 @@ export const paymentRefundRepository = {
           paymentRefunds,
           tenantId,
           eq(paymentRefunds.autoApproved, true),
-          inArray(paymentRefunds.status, EXECUTED_REFUND_STATUSES),
+          inArray(paymentRefunds.status, APPROVED_REFUND_STATUSES),
           paymentId
             ? eq(paymentRefunds.paymentId, paymentId)
             : and(isNull(paymentRefunds.paymentId), eq(paymentRefunds.studentId, studentId))
@@ -103,8 +103,9 @@ export const paymentRefundRepository = {
     return Math.round(row.amount * 100);
   },
 
-  /* Requests of a payment still waiting for approval, in paise */
-  awaitingApproval: async (tenantId, paymentId, { dbc }) => {
+  /* Refunds of a payment set aside but not booked yet, in paise: requests waiting for
+     approval, and (statuses) approved ones waiting for the gateway's answer */
+  awaitingApproval: async (tenantId, paymentId, { dbc, statuses = ["REQUESTED", "SUBMITTING"] }) => {
     const [row] = await dbc
       .select({ amount: sql`coalesce(sum(${paymentRefunds.amount}), 0)`.mapWith(Number) })
       .from(paymentRefunds)
@@ -113,11 +114,36 @@ export const paymentRefundRepository = {
           paymentRefunds,
           tenantId,
           eq(paymentRefunds.paymentId, paymentId),
-          eq(paymentRefunds.status, "REQUESTED")
+          inArray(paymentRefunds.status, statuses)
         )
       );
     return Math.round(row.amount * 100);
   },
+
+  /* A payment's refund waiting for the gateway's answer, locked (after the payment) */
+  lockSubmitting: async (tenantId, paymentId, refundId, { dbc }) => {
+    const [row] = await dbc
+      .select()
+      .from(paymentRefunds)
+      .where(
+        scoped(
+          paymentRefunds,
+          tenantId,
+          eq(paymentRefunds.id, refundId),
+          eq(paymentRefunds.paymentId, paymentId),
+          eq(paymentRefunds.status, "SUBMITTING")
+        )
+      )
+      .for("update");
+    return row ?? null;
+  },
+
+  /* Refunds still waiting for the gateway's answer since before `before`, oldest first */
+  submittingSince: (tenantId, before) =>
+    base.findMany(tenantId, {
+      conditions: [eq(paymentRefunds.status, "SUBMITTING"), lt(paymentRefunds.updatedAt, before)],
+      orderBy: asc(paymentRefunds.updatedAt)
+    }),
 
   /* What a payment's executed refunds (processed or pending) took from its invoice and its credit, in paise */
   takenSoFar: async (tenantId, paymentId, { dbc }) => {

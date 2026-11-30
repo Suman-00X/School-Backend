@@ -29,7 +29,9 @@ export const refundReceiptService = {
       throw unprocessable(
         refund.status === "REQUESTED"
           ? `${refundLabel(refund)} is waiting for approval; its receipt is available once it is processed`
-          : `${refundLabel(refund)} was ${refund.status === "REJECTED" ? "rejected" : "reversed after the gateway failed to pay it"}; it has no receipt`
+          : refund.status === "SUBMITTING"
+            ? `${refundLabel(refund)} is waiting for the payment gateway's answer; its receipt is available once the gateway accepts it`
+            : `${refundLabel(refund)} was ${refund.status === "REJECTED" ? "rejected" : "reversed after the gateway failed to pay it"}; it has no receipt`
       );
     }
     const tenant = await getTenant(ctx.tenantId);

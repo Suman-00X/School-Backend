@@ -1,17 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { addDays, todayIn } from "../../src/common/utils/date.util.js";
-import { h, world, request, get, post, uuid } from "../helpers/harness.js";
+import { h, world, request, get, post, settleJobs, uuid } from "../helpers/harness.js";
 import { pdfText } from "../helpers/pdf.js";
 
 /* Controls on money coming in: idempotent payment and refund requests, duplicate counter
    payments, voiding a payment recorded by mistake (AUD-012); the dates a counter payment may
-   carry (AUD-014) */
+   carry (AUD-014); gateway refunds asked outside any transaction, once (AUD-009) */
 
 const F = "/api/v1/finance";
 const ME = "/api/v1/me";
 const L = "/api/v1/finance/ledger";
 const KEY_SECRET = "school-one-key-secret-7Hq2";
+const WEBHOOK_SECRET = "school-one-webhook-secret-Zp4";
 
 /* Values shared by the tests below */
 const c = {};
@@ -358,5 +359,168 @@ describe("finance: counter payment dates", () => {
     assert.match(todays, /Receipt book entry from the trip/);
     /* Not again on the day it is dated */
     assert.ok(!(await csvFor(addDays(today, -3))).includes(c.backdated.receiptNumber));
+  });
+});
+
+describe("finance: gateway refunds outside the transaction", () => {
+  const gateway = () => h.modules.gateway.paymentGateway();
+  /* Replace the (mock) gateway's refund for one test */
+  const withRefund = async (replacement, fn) => {
+    const real = gateway().refund;
+    gateway().refund = (credentials, args) => replacement(real, credentials, args);
+    try {
+      return await fn();
+    } finally {
+      gateway().refund = real;
+    }
+  };
+  const refundOf = (amount, reason) =>
+    request("POST", `${F}/payments/${c.online.id}/refunds`, { body: { amount, reason } });
+  const journalCount = async refundId => (await journalOf("REFUND", refundId)).length;
+
+  it("asks the gateway with no row locked, then numbers and books the refund", async () => {
+    const keys = [];
+    let release;
+    const held = new Promise(resolve => (release = resolve));
+    const res = await withRefund(
+      async (real, credentials, args) => {
+        keys.push(args.idempotencyKey);
+        await held;
+        return real(credentials, args);
+      },
+      async () => {
+        const pending = refundOf(100, "Gateway slow");
+        for (let i = 0; i < 300 && !keys.length; i++) await new Promise(resolve => setTimeout(resolve, 10));
+        assert.equal(keys.length, 1, "the gateway was asked");
+        /* Nothing is locked meanwhile: the payment row is free */
+        const client = await h.pool.connect();
+        try {
+          await client.query("BEGIN");
+          await client.query("SELECT id FROM payments WHERE id = $1 FOR UPDATE NOWAIT", [c.online.id]);
+          await client.query("ROLLBACK");
+        } finally {
+          client.release();
+        }
+        const waiting = await get(`${F}/refunds?paymentId=${c.online.id}&status=SUBMITTING`);
+        assert.equal(waiting.meta.total, 1);
+        assert.equal(waiting.data[0].refundNumber, null, "numbered only once the gateway accepts it");
+        release();
+        return pending;
+      }
+    );
+    assert.equal(res.status, 201);
+    assert.equal(res.body.data.status, "PROCESSED");
+    assert.match(res.body.data.refundNumber, /^RFND26-\d{6}$/);
+    assert.deepEqual(keys, [res.body.data.id], "the refund's id is the idempotency key");
+    assert.equal(await journalCount(res.body.data.id), 1);
+    assert.equal((await get(`${F}/payments/${c.online.id}`)).data.refundedAmount, 100);
+  });
+
+  it("asks again about a refund whose answer was lost, with the same key, and books it once", async () => {
+    const keys = [];
+    const first = await withRefund(
+      async (real, credentials, args) => {
+        keys.push(args.idempotencyKey);
+        await real(credentials, args);
+        throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+      },
+      () => post(`${F}/payments/${c.online.id}/refunds`, { amount: 50, reason: "Answer lost" })
+    );
+    assert.equal(first.data.status, "SUBMITTING");
+    assert.equal(first.data.refundNumber, null);
+    assert.match(first.message, /sent to the payment gateway .* The gateway has not answered yet/);
+    /* Not in the books yet, and it cannot be approved (paid) a second time */
+    assert.equal((await get(`${F}/payments/${c.online.id}`)).data.refundedAmount, 100);
+    const again = await request("POST", `${F}/refunds/${first.data.id}/approval`, {});
+    assert.equal(again.status, 409);
+    assert.match(again.body.message, /waiting for the payment gateway's answer/);
+    /* While it waits, its amount is set aside: at most 850 more can be asked for */
+    const tooMuch = await refundOf(900, "Too much");
+    assert.equal(tooMuch.status, 422);
+
+    /* The reconciliation job leaves recent ones alone, then asks the gateway again */
+    await h.modules.jobs.enqueue("finance.reconcilePayments", { tenantId: h.tenant.id });
+    await settleJobs();
+    assert.equal((await get(`${F}/refunds/${first.data.id}`)).data.status, "SUBMITTING");
+    await h.pool.query("UPDATE payment_refunds SET updated_at = now() - interval '1 hour' WHERE id = $1", [
+      first.data.id
+    ]);
+    await withRefund(
+      async (real, credentials, args) => {
+        keys.push(args.idempotencyKey);
+        return real(credentials, args);
+      },
+      async () => {
+        await h.modules.jobs.enqueue("finance.reconcilePayments", { tenantId: h.tenant.id });
+        await settleJobs();
+      }
+    );
+    const settled = (await get(`${F}/refunds/${first.data.id}`)).data;
+    assert.equal(settled.status, "PROCESSED");
+    assert.match(settled.refundNumber, /^RFND26-\d{6}$/);
+    assert.deepEqual(keys, [first.data.id, first.data.id], "asked twice with one key: one refund at the gateway");
+    assert.equal(await journalCount(first.data.id), 1);
+    assert.equal((await get(`${F}/payments/${c.online.id}`)).data.refundedAmount, 150);
+  });
+
+  it("records a refund whose answer came by webhook as that refund, not a second one", async () => {
+    let made;
+    const first = await withRefund(
+      async (real, credentials, args) => {
+        made = await real(credentials, args);
+        throw new Error("socket hang up");
+      },
+      () => post(`${F}/payments/${c.online.id}/refunds`, { amount: 30, reason: "Webhook answers" })
+    );
+    assert.equal(first.data.status, "SUBMITTING");
+    const before = (await get(`${F}/refunds?paymentId=${c.online.id}`)).meta.total;
+    const body = JSON.stringify({
+      event: "refund.processed",
+      payload: {
+        refund: {
+          entity: {
+            id: made.refundId,
+            payment_id: "pay_ctrl_1",
+            amount: 3000,
+            status: "processed",
+            receipt: first.data.id
+          }
+        }
+      }
+    });
+    const hook = await request("POST", `/api/v1/public/payments/razorpay/${h.tenant.id}/webhook`, {
+      as: null,
+      raw: body,
+      headers: { "x-razorpay-signature": h.modules.gateway.gatewaySignature(WEBHOOK_SECRET, body) }
+    });
+    assert.equal(hook.body.data.handled, true);
+    const refund = (await get(`${F}/refunds/${first.data.id}`)).data;
+    assert.deepEqual([refund.status, refund.gatewayRefundId], ["PROCESSED", made.refundId]);
+    assert.equal((await get(`${F}/refunds?paymentId=${c.online.id}`)).meta.total, before, "no dashboard refund");
+    assert.equal(await journalCount(first.data.id), 1);
+    assert.equal((await get(`${F}/payments/${c.online.id}`)).data.refundedAmount, 180);
+  });
+
+  it("leaves a refund the gateway refused waiting for approval, with the gateway's reason", async () => {
+    const refused = await withRefund(
+      async () => {
+        throw Object.assign(new Error("Razorpay refund failed (400)"), {
+          refused: true,
+          gatewayMessage: "The balance is not enough"
+        });
+      },
+      () => refundOf(20, "Refused")
+    );
+    assert.equal(refused.status, 422);
+    assert.match(refused.body.message, /^The payment gateway did not accept the refund: The balance is not enough\./);
+    const [waiting] = (await get(`${F}/refunds?paymentId=${c.online.id}&status=REQUESTED`)).data;
+    assert.equal(waiting.refundNumber, null);
+    assert.equal(waiting.approvedBy, null);
+    assert.equal(waiting.gatewayError, "The payment gateway did not accept the refund: The balance is not enough");
+    assert.equal((await get(`${F}/payments/${c.online.id}`)).data.refundedAmount, 180);
+    /* Approved again later, the gateway pays it */
+    const approved = await post(`${F}/refunds/${waiting.id}/approval`, {}, {}, 200);
+    assert.equal(approved.data.status, "PROCESSED");
+    assert.equal(approved.data.gatewayError, null);
   });
 });

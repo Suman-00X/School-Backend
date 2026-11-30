@@ -19,10 +19,14 @@ export const CREDIT_ENTRY_TYPES = ["OVERPAYMENT", "APPLIED", "REFUNDED", "REFUND
 export const REFUND_METHODS = ["ORIGINAL", "CASH", "CHEQUE", "UPI", "BANK_TRANSFER"];
 /* REQUESTED: waiting for an administrator (no money has moved); REJECTED: declined.
    Approval executes it: PROCESSED, or PENDING while the gateway completes it.
-   FAILED: the gateway could not pay it out, so it was reversed. */
-export const REFUND_STATUSES = ["REQUESTED", "PENDING", "PROCESSED", "FAILED", "REJECTED"];
+   SUBMITTING: approved, a refund through the gateway whose answer is not recorded yet (the
+   books do not show it until the gateway accepts it; asked again with the same idempotency
+   key, never paid twice). FAILED: the gateway could not pay it out, so it was reversed. */
+export const REFUND_STATUSES = ["REQUESTED", "PENDING", "PROCESSED", "FAILED", "REJECTED", "SUBMITTING"];
 /* Refunds whose money has left, or is leaving, the school */
 export const EXECUTED_REFUND_STATUSES = ["PENDING", "PROCESSED"];
+/* Approved: executed, or waiting for the gateway's answer */
+export const APPROVED_REFUND_STATUSES = ["SUBMITTING", ...EXECUTED_REFUND_STATUSES];
 /* STAFF: issued in this system; GATEWAY: issued in the gateway's dashboard and reported by webhook */
 export const REFUND_SOURCES = ["STAFF", "GATEWAY"];
 

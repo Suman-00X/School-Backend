@@ -28,6 +28,8 @@ export const REFUND_DECIDED = "finance.refund.decided";
 
 const money = minor => (minor / 100).toFixed(2);
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /* How a refund is named in messages: its number once executed, else what it is */
 export const refundLabel = refund =>
   refund.refundNumber
@@ -108,13 +110,17 @@ const applyEffects = async (ctx, tx, { payment, invoice, refundNumber, amountMin
 
 /* Execute an approved request, under its payment's row lock: re-check what can still go
    back (other refunds, a dashboard refund or spent credit may have changed it since the
-   request), pay it out (through the gateway for ORIGINAL), move the money, post it to the
-   ledger. A gateway refusal rolls everything back and leaves the request waiting. */
+   request), move the money, post it to the ledger. A refund through the gateway (ORIGINAL)
+   only becomes SUBMITTING here, with its approval: the gateway is never called while rows
+   are locked. submitToGateway() asks it after the commit and records its answer. */
 const execute = async (ctx, tx, { refund, payment }, approval) => {
   if (!payment) return executeCredit(ctx, tx, refund, approval);
   if (payment.status !== "SUCCEEDED") throw unprocessable("Only a successful payment can be refunded");
   const amountMinor = toMinor(refund.amount);
-  const refundableMinor = refundableOf(payment);
+  /* Others approved and waiting for the gateway's answer are set aside too */
+  const refundableMinor =
+    refundableOf(payment) -
+    (await refunds.awaitingApproval(ctx.tenantId, payment.id, { dbc: tx, statuses: ["SUBMITTING"] }));
   if (amountMinor > refundableMinor) {
     throw unprocessable(
       (refundableMinor > 0
@@ -126,28 +132,64 @@ const execute = async (ctx, tx, { refund, payment }, approval) => {
   const invoice = await invoiceService.lockForUpdate(ctx.tenantId, payment.invoiceId, { dbc: tx });
   const split = await allocate(ctx, tx, payment, invoice, amountMinor);
   coverable(split, amountMinor);
-  /* Numbered now, so rejected requests leave no gaps; a gateway refusal rolls the number back too */
-  const refundNumber = await refundNumberFor(ctx, invoice, tx);
-
-  let gateway = null;
+  const now = new Date();
   if (refund.method === "ORIGINAL") {
-    const credentials = await paymentSettingsService.credentialsFor(ctx);
-    try {
-      gateway = await paymentGateway().refund(credentials, {
-        paymentId: payment.gatewayPaymentId,
-        amountMinor,
-        notes: { refundNumber, reason: refund.reason ?? "" }
-      });
-    } catch (error) {
-      logger.warn({ err: error, refundId: refund.id }, "Gateway refund failed");
-      throw unprocessable(
-        `The payment gateway did not accept the refund${error.gatewayMessage ? `: ${error.gatewayMessage}` : ""}`
-      );
-    }
-    if (gateway.status === "FAILED") throw unprocessable("The payment gateway rejected the refund");
+    return refunds.update(
+      ctx.tenantId,
+      refund.id,
+      {
+        status: "SUBMITTING",
+        fromInvoice: fromMinor(split.fromInvoice),
+        fromCredit: fromMinor(split.fromCredit),
+        unallocated: 0,
+        gatewayProvider: paymentGateway().name,
+        gatewayError: null,
+        ...approvalOf(ctx, approval, now)
+      },
+      { dbc: tx }
+    );
   }
+  /* Numbered now, so rejected requests leave no gaps */
+  const refundNumber = await refundNumberFor(ctx, invoice, tx);
+  const executed = await refunds.update(
+    ctx.tenantId,
+    refund.id,
+    {
+      status: "PROCESSED",
+      refundNumber,
+      fromInvoice: fromMinor(split.fromInvoice),
+      fromCredit: fromMinor(split.fromCredit),
+      unallocated: 0,
+      ...approvalOf(ctx, approval, now),
+      processedAt: now
+    },
+    { dbc: tx }
+  );
+  await applyEffects(ctx, tx, { payment, invoice, refundNumber, amountMinor, split });
+  await financePostings.refundExecuted(ctx, { refund: executed, receiptNumber: payment.receiptNumber }, { dbc: tx });
+  return executed;
+};
 
-  const status = gateway?.status ?? "PROCESSED";
+/* The gateway accepted a SUBMITTING refund (its answer, a webhook, or the reconciliation
+   job): number it, move the money and book it, under the payment's lock, once. The money
+   has left, so all of it is booked: any part the payment's credit and invoice no longer cover
+   (spent meanwhile) is kept as `unallocated` for the accountant (needsReview).
+   -> { refund, fresh } (fresh: false when it was already recorded) */
+const settleSubmittedIn = async (ctx, tx, refundId, { provider, gatewayRefundId, status }) => {
+  const found = await refunds.findById(ctx.tenantId, refundId, { dbc: tx });
+  const payment = found && (await refunds.lockPayment(ctx.tenantId, found.paymentId, { dbc: tx }));
+  const refund = payment && (await refunds.lockSubmitting(ctx.tenantId, payment.id, refundId, { dbc: tx }));
+  if (!refund) return { refund: found, fresh: false };
+  const amountMinor = toMinor(refund.amount);
+  const invoice = await invoiceService.lockForUpdate(ctx.tenantId, payment.invoiceId, { dbc: tx });
+  const split = await allocate(ctx, tx, payment, invoice, amountMinor);
+  if (split.unallocated > 0) {
+    logger.warn(
+      { tenantId: ctx.tenantId, refundId, unallocated: split.unallocated },
+      "Gateway refund larger than the books can cover"
+    );
+  }
+  const refundNumber = await refundNumberFor(ctx, invoice, tx);
   const now = new Date();
   const executed = await refunds.update(
     ctx.tenantId,
@@ -157,17 +199,81 @@ const execute = async (ctx, tx, { refund, payment }, approval) => {
       refundNumber,
       fromInvoice: fromMinor(split.fromInvoice),
       fromCredit: fromMinor(split.fromCredit),
-      unallocated: 0,
-      gatewayProvider: gateway ? paymentGateway().name : null,
-      gatewayRefundId: gateway?.refundId ?? null,
-      ...approvalOf(ctx, approval, now),
+      unallocated: fromMinor(split.unallocated),
+      gatewayProvider: provider,
+      gatewayRefundId,
+      gatewayError: null,
       processedAt: status === "PROCESSED" ? now : null
     },
     { dbc: tx }
   );
   await applyEffects(ctx, tx, { payment, invoice, refundNumber, amountMinor, split });
   await financePostings.refundExecuted(ctx, { refund: executed, receiptNumber: payment.receiptNumber }, { dbc: tx });
-  return executed;
+  return { refund: executed, fresh: true };
+};
+
+/* The gateway refused a SUBMITTING refund (nothing was paid): it waits for approval again,
+   with the gateway's reason. Nothing was booked, so nothing is reversed. */
+const refuseSubmittedIn = async (ctx, tx, refundId, reason) => {
+  const found = await refunds.findById(ctx.tenantId, refundId, { dbc: tx });
+  const payment = found && (await refunds.lockPayment(ctx.tenantId, found.paymentId, { dbc: tx }));
+  const refund = payment && (await refunds.lockSubmitting(ctx.tenantId, payment.id, refundId, { dbc: tx }));
+  if (!refund) return found;
+  return refunds.update(
+    ctx.tenantId,
+    refund.id,
+    {
+      status: "REQUESTED",
+      approvedBy: null,
+      approvedAt: null,
+      autoApproved: false,
+      gatewayError: reason
+    },
+    { dbc: tx }
+  );
+};
+
+/* Ask the gateway to pay a SUBMITTING refund out, outside any transaction (with its timeout,
+   and the refund's id as idempotency key, so asking again never pays twice), then record the
+   answer. -> the refund, settled (PROCESSED / PENDING) or still SUBMITTING when the answer
+   is unknown (timeout, gateway error: the webhook or the reconciliation job records it).
+   A refusal puts the request back to waiting for approval and throws 422. */
+const submitToGateway = async (ctx, refund) => {
+  const { payment } = await refunds.findById(ctx.tenantId, refund.id, {
+    with: { payment: { columns: { gatewayPaymentId: true } } }
+  });
+  const gateway = paymentGateway();
+  let answer;
+  try {
+    answer = await gateway.refund(await paymentSettingsService.credentialsFor(ctx), {
+      paymentId: payment.gatewayPaymentId,
+      amountMinor: toMinor(refund.amount),
+      notes: { refundId: refund.id, reason: refund.reason ?? "" },
+      idempotencyKey: refund.id
+    });
+  } catch (error) {
+    if (!error.refused) {
+      logger.warn({ err: error, refundId: refund.id }, "No answer from the gateway to a refund; left SUBMITTING");
+      return refunds.findById(ctx.tenantId, refund.id);
+    }
+    answer = { status: "FAILED", message: error.gatewayMessage };
+  }
+  if (answer.status === "FAILED") {
+    const reason = `The payment gateway did not accept the refund${answer.message ? `: ${answer.message}` : ""}`;
+    logger.warn({ refundId: refund.id, reason }, "Gateway refused a refund");
+    await transaction(tx => refuseSubmittedIn(ctx, tx, refund.id, reason));
+    throw unprocessable(
+      `${reason}. Nothing was paid back; the request waits for approval (approve it to try again, or reject it)`
+    );
+  }
+  const { refund: settled, fresh } = await transaction(tx =>
+    settleSubmittedIn(ctx, tx, refund.id, {
+      provider: gateway.name,
+      gatewayRefundId: answer.refundId,
+      status: answer.status
+    })
+  );
+  return fresh || settled.status !== "SUBMITTING" ? settled : refunds.findById(ctx.tenantId, refund.id);
 };
 
 const approvalOf = (ctx, approval, now) => ({
@@ -284,10 +390,18 @@ const lockRequest = async (ctx, refundId, tx) => {
     throw conflict(
       refund.status === "REJECTED"
         ? `${refundLabel(refund)} was rejected`
-        : `${refundLabel(refund)} was already approved (${refund.status.toLowerCase()})`
+        : refund.status === "SUBMITTING"
+          ? `${refundLabel(refund)} was already approved and is waiting for the payment gateway's answer`
+          : `${refundLabel(refund)} was already approved (${refund.status.toLowerCase()})`
     );
   }
   return { refund, payment };
+};
+
+/* A refund the gateway confirmed later (job or webhook): tell the family, and the requester */
+const afterSettle = async refund => {
+  if (refund.requestedBy && refund.approvedBy !== refund.requestedBy) await publish(REFUND_DECIDED, notice(refund));
+  if (refund.status === "PROCESSED") await announce(refund);
 };
 
 const afterCreate = async refund => {
@@ -357,7 +471,8 @@ export const refundService = {
       return settleRequest(ctx, tx, { refund: requested, payment, amountMinor });
     });
     if (refund.replayOf) return refundService.getById(ctx, refund.replayOf);
-    await afterCreate(refund);
+    const outcome = refund.status === "SUBMITTING" ? await submitToGateway(ctx, refund) : refund;
+    await afterCreate(outcome);
     return refundService.getById(ctx, refund.id);
   },
 
@@ -414,10 +529,32 @@ export const refundService = {
 
   /* Administrator: approve a request, which executes it (exactly once, under the payment's lock) */
   approve: async (ctx, refundId) => {
-    const refund = await transaction(async tx => execute(ctx, tx, await lockRequest(ctx, refundId, tx)));
-    await publish(REFUND_DECIDED, notice(refund));
+    const approved = await transaction(async tx => execute(ctx, tx, await lockRequest(ctx, refundId, tx)));
+    const refund = approved.status === "SUBMITTING" ? await submitToGateway(ctx, approved) : approved;
+    if (refund.status !== "SUBMITTING") await publish(REFUND_DECIDED, notice(refund));
     if (refund.status === "PROCESSED") await announce(refund);
     return refundService.getById(ctx, refundId);
+  },
+
+  /* Reconciliation (job): ask the gateway again about refunds still SUBMITTING after
+     `olderThanMinutes` (same idempotency key: the gateway answers with the refund it made, if
+     any) and record the answers. -> { settled, refused, unknown } */
+  resubmitStale: async (ctx, { olderThanMinutes = 10 } = {}) => {
+    const counts = { settled: 0, refused: 0, unknown: 0 };
+    for (const stale of await refunds.submittingSince(ctx.tenantId, new Date(Date.now() - olderThanMinutes * 60_000))) {
+      try {
+        const refund = await submitToGateway(ctx, stale);
+        if (refund.status === "SUBMITTING") counts.unknown++;
+        else {
+          counts.settled++;
+          await afterSettle(refund);
+        }
+      } catch (error) {
+        if (error.status !== 422) throw error;
+        counts.refused++;
+      }
+    }
+    return counts;
   },
 
   /* Administrator: decline a request; no money moves */
@@ -436,13 +573,32 @@ export const refundService = {
   },
 
   /* Webhook: a refund the gateway reports (made here, or in the gateway's dashboard).
-     Dashboard refunds already happened, so they are recorded without approval. */
-  fromGateway: async (tenantId, provider, { refundId, paymentId, amountMinor, status }) => {
+     Dashboard refunds already happened, so they are recorded without approval. One made
+     here whose answer was lost (still SUBMITTING) comes back with its id as `reference`
+     and is recorded as that refund, never as a second one. */
+  fromGateway: async (tenantId, provider, { refundId, paymentId, amountMinor, status, reference }) => {
     const ctx = { tenantId, role: "SYSTEM" };
     const outcome = await transaction(async tx => {
       const payment = await refunds.lockPaymentByGatewayId(tenantId, provider, paymentId, { dbc: tx });
       if (!payment) return { handled: false };
       const existing = await refunds.lockByGatewayRefundId(tenantId, provider, refundId, { dbc: tx });
+
+      const submitted =
+        !existing &&
+        UUID.test(reference ?? "") &&
+        (await refunds.lockSubmitting(tenantId, payment.id, reference, { dbc: tx }));
+      if (submitted) {
+        if (status === "FAILED") {
+          await refuseSubmittedIn(ctx, tx, submitted.id, "The payment gateway could not pay the refund out");
+          return { handled: true };
+        }
+        const { refund } = await settleSubmittedIn(ctx, tx, submitted.id, {
+          provider,
+          gatewayRefundId: refundId,
+          status
+        });
+        return { handled: true, refund, settled: true };
+      }
 
       if (existing) {
         if (status === "FAILED" && EXECUTED_REFUND_STATUSES.includes(existing.status))
@@ -495,7 +651,8 @@ export const refundService = {
       await financePostings.refundExecuted(ctx, { refund, receiptNumber: payment.receiptNumber }, { dbc: tx });
       return { handled: true, refund, announce: status === "PROCESSED" };
     });
-    if (outcome.announce) await announce(outcome.refund);
+    if (outcome.settled) await afterSettle(outcome.refund);
+    else if (outcome.announce) await announce(outcome.refund);
     return { handled: outcome.handled };
   },
 
@@ -509,7 +666,7 @@ export const refundService = {
         paymentId && eq(paymentRefunds.paymentId, paymentId),
         creditOnly && isNull(paymentRefunds.paymentId),
         status && eq(paymentRefunds.status, status),
-        needsReview && and(eq(paymentRefunds.source, "GATEWAY"), sql`${paymentRefunds.unallocated} > 0`),
+        needsReview && sql`${paymentRefunds.unallocated} > 0`,
         from && to && between(paymentRefunds.createdAt, new Date(from), new Date(`${to}T23:59:59.999Z`))
       ].filter(Boolean)
     }),
