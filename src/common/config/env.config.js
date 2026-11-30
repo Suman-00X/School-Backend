@@ -129,7 +129,11 @@ export default {
     timeoutsVia: oneOf("PG_TIMEOUTS_VIA", ["auto", "connection", "transaction"], "auto"),
     /* A school whose requests wait this long for a connection is reported as saturated
        (a warning log line, GET /ready, school_pg_pools_saturated) */
-    saturationMs: nonNegative("PG_POOL_SATURATION_MS", 2000)
+    saturationMs: nonNegative("PG_POOL_SATURATION_MS", 2000),
+    /* The most PostgreSQL connections one process should open: its share of the server's
+       max_connections (or of the pooler's limit). Start-up warns when the pools allow more:
+       TENANT_MAX_OPEN x TENANT_POOL_MAX + PG_POOL_MAX. 0 turns the warning off. */
+    connectionCeiling: nonNegative("PG_CONNECTION_CEILING", 100)
   },
   /* The MongoDB server (cluster) the schools' databases live on */
   mongoUri: str("MONGO_URI"),

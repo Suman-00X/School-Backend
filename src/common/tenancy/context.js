@@ -404,6 +404,34 @@ export const tenantDb = () => {
 export const inTransaction = () => Boolean(storage.getStore()?.tx?.open);
 export const tenantMongo = () => store().mongo;
 
+/* The most PostgreSQL connections this process can open: every open school's pool full,
+   plus the platform pool. Over the cap a busy school is not closed, so the real peak can
+   pass it for a while (see evictIdle). */
+export const connectionBudget = () => {
+  const { maxOpenTenants, poolMaxPerTenant } = env.tenancy;
+  return {
+    perProcess: maxOpenTenants * poolMaxPerTenant + env.pgPoolMax,
+    schools: maxOpenTenants,
+    perSchool: poolMaxPerTenant,
+    platform: env.pgPoolMax,
+    ceiling: env.postgres.connectionCeiling
+  };
+};
+
+/* At start-up: the budget, and a warning when it is above PG_CONNECTION_CEILING */
+export const logConnectionBudget = () => {
+  const budget = connectionBudget();
+  if (budget.ceiling && budget.perProcess > budget.ceiling) {
+    logger.warn(
+      budget,
+      `This process may open ${budget.perProcess} PostgreSQL connections (TENANT_MAX_OPEN ${budget.schools} x TENANT_POOL_MAX ${budget.perSchool} + PG_POOL_MAX ${budget.platform}), above PG_CONNECTION_CEILING ${budget.ceiling}: lower them, or use a pooler (see OPERATIONS.md, connection budget)`
+    );
+  } else {
+    logger.info(budget, "PostgreSQL connection budget");
+  }
+  return budget;
+};
+
 /* Schools whose requests have waited for a connection longer than PG_POOL_SATURATION_MS
    (still waiting now) -> [{ tenantId, waiting, longestWaitMs, connections, max }] */
 export const saturatedSchools = () => {

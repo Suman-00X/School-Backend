@@ -1,7 +1,15 @@
 import { sql } from "drizzle-orm";
 import { logger } from "../logging/logger.js";
 import { gauge } from "../observability/metrics.js";
-import { closeTenancy, initTenancy, platformDb, poolStats, runTransaction, tenantDb } from "../tenancy/context.js";
+import {
+  closeTenancy,
+  initTenancy,
+  logConnectionBudget,
+  platformDb,
+  poolStats,
+  runTransaction,
+  tenantDb
+} from "../tenancy/context.js";
 
 /* PostgreSQL. `db` is the CURRENT SCHOOL's database: a proxy that resolves, on each use,
    to the database of the school whose context the code runs in (see tenancy/context.js).
@@ -42,6 +50,7 @@ gauge(
 export const connectPostgres = async () => {
   await platformDb().execute(sql`select 1`);
   logger.info("Platform database connected");
+  logConnectionBudget();
 };
 
 export const closePostgres = () => closeTenancy();

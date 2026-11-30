@@ -119,6 +119,26 @@ Refresh tokens and password links carry the school id, so they never need the di
 
 Raise `PG_STATEMENT_TIMEOUT_MS` / `PG_IDLE_IN_TRANSACTION_TIMEOUT_MS` for a one-off script that runs long statements (data migrations run through the same pools; `npm run db:migrate` does not). The migrator's own connections have no limits.
 
+### Connection budget and sizing
+
+Each API and worker process keeps a pool for every school it has served recently. The most PostgreSQL connections one process can open:
+
+```
+per process = TENANT_MAX_OPEN x TENANT_POOL_MAX + PG_POOL_MAX        defaults: 50 x 5 + 10 = 260
+all processes = per process x (API processes + worker processes)     3 processes: 780
+```
+
+It is logged at start-up (`PostgreSQL connection budget`), as a warning when it is above `PG_CONNECTION_CEILING` (default 100, `0` = no warning). Set the ceiling to this process's share of what the database accepts: the server's `max_connections` minus reserved and other clients, divided by the number of processes (a default PostgreSQL server allows 100 in all). Busy schools are never closed to stay under `TENANT_MAX_OPEN` (see above), so the real peak can pass the budget for a while; `school_tenant_databases_open` above `TENANT_MAX_OPEN` shows it.
+
+Options, cheapest first (none changes the database-per-school design):
+
+1. **Smaller pools.** A transaction now uses a single connection, so `TENANT_POOL_MAX=2` or `3` serves an ordinary school; raise it only for a school that runs heavy reports at the same time as daily work. Set `TENANT_MAX_OPEN` to the number of schools a process serves at the same time, not to the number of schools.
+2. **A pooler in transaction mode** (Neon's `-pooler` host, PgBouncer). Clients may open many connections; the server keeps a small pool per database and user. It does not share server connections between schools' databases, so the server-side count still grows with the number of schools active at the same moment, but idle pools cost nothing on the server. `PG_TIMEOUTS_VIA=auto` sets the time limits per transaction there.
+3. **Fewer schools per process.** Route requests by school to a group of API processes (a consistent hash on the school id at the load balancer or a thin gateway), so each process holds pools for a subset of schools. Run workers per group as well.
+4. **Several database servers (sharding).** A school's registry row can carry its own connection strings (`--database-url` / `--mongo-url` at creation, or a moved school): place new schools on a second server when the first is full. Migrations, backups and the index sync already loop over every registered school.
+
+Before going past a few dozen active schools per database server, load-test the chosen sizes (one request per school across many schools at once, as at morning attendance) and record the measured limits here.
+
 ## Processes
 
 One Dockerfile, three image targets (`docker build --target …`; built by CI, see [Deployment pipeline](#deployment-pipeline)):

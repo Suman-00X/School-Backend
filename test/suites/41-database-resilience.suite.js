@@ -793,3 +793,35 @@ describe("provisioning: checks before creating anything, and a run that can be f
     }
   });
 });
+
+/* AUD-079: the connections a process may open grow with the schools it serves; the number is
+   now computed and logged at start-up, with a warning above PG_CONNECTION_CEILING. */
+describe("database: the connection budget is logged at start-up (AUD-079)", () => {
+  it("computes TENANT_MAX_OPEN x TENANT_POOL_MAX + PG_POOL_MAX and warns above the ceiling", async () => {
+    await load();
+    const { logger } = await import("../../src/common/logging/logger.js");
+    const lines = [];
+    const saved = { warn: logger.warn, info: logger.info, ceiling: env.postgres.connectionCeiling };
+    logger.warn = (fields, message) => lines.push(["warn", fields, message]);
+    logger.info = (fields, message) => lines.push(["info", fields, message]);
+    try {
+      const budget = tenancy().logConnectionBudget();
+      assert.deepEqual(budget, { perProcess: 260, schools: 50, perSchool: 5, platform: 10, ceiling: 100 });
+      env.postgres.connectionCeiling = 300;
+      tenancy().logConnectionBudget();
+    } finally {
+      Object.assign(logger, { warn: saved.warn, info: saved.info });
+      env.postgres.connectionCeiling = saved.ceiling;
+    }
+    assert.deepEqual(
+      lines.map(([level, , message]) => [level, message.split(":")[0]]),
+      [
+        [
+          "warn",
+          "This process may open 260 PostgreSQL connections (TENANT_MAX_OPEN 50 x TENANT_POOL_MAX 5 + PG_POOL_MAX 10), above PG_CONNECTION_CEILING 100"
+        ],
+        ["info", "PostgreSQL connection budget"]
+      ]
+    );
+  });
+});
