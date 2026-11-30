@@ -10,7 +10,7 @@ const params = idParams("teacherId");
 
 export const teacherValidators = {
   create: { body: z.object({ user: personSchema, profile: profileSchema.default({}) }) },
-  list: { query: listQuery() },
+  list: { query: listQuery({}, { sort: ["name", "employeeCode", "qualification", "joiningDate", "createdAt"] }) },
   getById: { params },
   update: { params, body: patchBody(profileSchema) }
 };

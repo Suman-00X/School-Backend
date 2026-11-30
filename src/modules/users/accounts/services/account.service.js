@@ -1,5 +1,6 @@
 import { eq, inArray } from "drizzle-orm";
 import { createCrudService } from "../../../../common/crud/crudService.js";
+import { lowerOf } from "../../../../common/database/sorting.js";
 import { revokeUserTokens } from "../../../../common/auth/revocation.js";
 import { forgetAccountState } from "../../../../common/auth/accountState.js";
 import { publish } from "../../../../common/events/events.js";
@@ -10,7 +11,16 @@ import { accountDirectory } from "./accountDirectory.service.js";
 
 export const USER_EMAIL_CHANGED = "users.account.emailChanged";
 
-const base = createCrudService(userRepository, { entity: "User" });
+const base = createCrudService(userRepository, {
+  entity: "User",
+  sorts: {
+    name: [lowerOf(users.firstName), lowerOf(users.lastName)],
+    email: lowerOf(users.email),
+    role: users.role,
+    status: users.status,
+    createdAt: users.createdAt
+  }
+});
 
 /* An email held by a deactivated account cannot be given to a new one (one account per email
    in a school): 409 naming the account, so the caller can offer to restore it instead (AR-C2A-3) */
@@ -36,7 +46,7 @@ const assertEmailNotDeactivated = async (ctx, email) => {
 
 export const accountService = {
   /* status=INACTIVE: the deactivated accounts (to restore one); otherwise active accounts */
-  list: (ctx, { page, limit, role, status }) =>
+  list: (ctx, { page, limit, sort, role, status }) =>
     status === "INACTIVE"
       ? userRepository.listDeactivated(ctx.tenantId, {
           page,
@@ -45,7 +55,7 @@ export const accountService = {
         })
       : base.list(
           ctx,
-          { page, limit },
+          { page, limit, sort },
           [role && eq(users.role, role), status && eq(users.status, status)].filter(Boolean)
         ),
 

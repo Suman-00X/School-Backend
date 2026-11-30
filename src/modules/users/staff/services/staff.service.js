@@ -6,12 +6,22 @@ import { createProfileService } from "../../shared/services/profileService.facto
 import { nextStaffCode } from "../../shared/utils/codes.util.js";
 import { staffMembers } from "../models/staffMember.schema.js";
 import { staffMemberRepository } from "../repositories/staffMember.repository.js";
+import { personNameSort } from "../../shared/utils/sort.util.js";
+import { lowerOf } from "../../../../common/database/sorting.js";
 
 const base = createProfileService({
   repository: staffMemberRepository,
   entity: "Staff member",
   codeField: "employeeCode",
-  nextCode: (ctx, profile, options) => nextStaffCode(ctx.tenantId, profile.joiningDate, options)
+  nextCode: (ctx, profile, options) => nextStaffCode(ctx.tenantId, profile.joiningDate, options),
+  sorts: {
+    name: personNameSort(staffMembers.userId),
+    employeeCode: lowerOf(staffMembers.employeeCode),
+    designation: lowerOf(staffMembers.designation),
+    department: lowerOf(staffMembers.department),
+    joiningDate: staffMembers.joiningDate,
+    createdAt: staffMembers.createdAt
+  }
 });
 
 export const staffService = {
@@ -19,8 +29,8 @@ export const staffService = {
 
   /* ?role=PRINCIPAL filters by the account's role. A staff member who became a teacher keeps
      the profile (documents, HR) but is listed among teachers, not here (AR-C2A-3). */
-  list: (ctx, { page, limit, role }) =>
-    base.list(ctx, { page, limit }, [
+  list: (ctx, { page, limit, sort, role }) =>
+    base.list(ctx, { page, limit, sort }, [
       inArray(
         staffMembers.userId,
         db

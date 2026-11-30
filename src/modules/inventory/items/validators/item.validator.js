@@ -31,13 +31,18 @@ const params = idParams("itemId");
 export const itemValidators = {
   create: { body: fields.extend(readOnlyFields) },
   list: {
-    query: listQuery({
-      q: searchText(),
-      categoryId: id().optional(),
-      /* stockOnHand <= reorderLevel */
-      lowStock: booleanQuery(),
-      discontinued: booleanQuery()
-    })
+    query: listQuery(
+      {
+        /* SKU or name (`q` is the older name of the same filter) */
+        search: searchText(),
+        q: searchText(),
+        categoryId: id().optional(),
+        /* stockOnHand <= reorderLevel */
+        lowStock: booleanQuery(),
+        discontinued: booleanQuery()
+      },
+      { sort: ["name", "sku", "stockOnHand", "reorderLevel", "averageUnitCost", "createdAt"] }
+    )
   },
   getById: { params },
   update: {

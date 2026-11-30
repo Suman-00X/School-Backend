@@ -18,7 +18,12 @@ export const staffValidators = {
       profile: profileSchema.default({})
     })
   },
-  list: { query: listQuery({ role: z.enum(ROLE_GROUPS.STAFF_ROLES).optional() }) },
+  list: {
+    query: listQuery(
+      { role: z.enum(ROLE_GROUPS.STAFF_ROLES).optional() },
+      { sort: ["name", "employeeCode", "designation", "department", "joiningDate", "createdAt"] }
+    )
+  },
   getById: { params },
   update: { params, body: patchBody(profileSchema) }
 };

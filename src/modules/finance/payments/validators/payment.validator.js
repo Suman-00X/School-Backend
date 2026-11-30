@@ -35,21 +35,24 @@ export const paymentValidators = {
   createOrder: { params: idParams("invoiceId"), body: z.object({ amount: amount().optional() }) },
   confirm: { body: z.object({ orderId: text(100), paymentId: text(100), signature: text(256) }) },
   list: {
-    query: listQuery({
-      studentId: id().optional(),
-      invoiceId: id().optional(),
-      /* The user who received it */
-      receivedBy: id().optional(),
-      method: z.enum(PAYMENT_METHODS).optional(),
-      status: z.enum(PAYMENT_STATUSES).optional(),
-      /* Online payments the gateway reported differently from their order */
-      needsReview: z
-        .enum(["true", "false"])
-        .transform(v => v === "true")
-        .optional(),
-      from: date().optional(),
-      to: date().optional()
-    })
+    query: listQuery(
+      {
+        studentId: id().optional(),
+        invoiceId: id().optional(),
+        /* The user who received it */
+        receivedBy: id().optional(),
+        method: z.enum(PAYMENT_METHODS).optional(),
+        status: z.enum(PAYMENT_STATUSES).optional(),
+        /* Online payments the gateway reported differently from their order */
+        needsReview: z
+          .enum(["true", "false"])
+          .transform(v => v === "true")
+          .optional(),
+        from: date().optional(),
+        to: date().optional()
+      },
+      { sort: ["paidAt", "receiptNumber", "student", "amount", "method", "status", "createdAt"] }
+    )
   },
   getById: { params: idParams("paymentId") },
   /* A counter payment recorded by mistake */

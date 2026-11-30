@@ -7,12 +7,21 @@ import { createProfileService } from "../../shared/services/profileService.facto
 import { nextTeacherCode } from "../../shared/utils/codes.util.js";
 import { teachers } from "../models/teacher.schema.js";
 import { teacherRepository } from "../repositories/teacher.repository.js";
+import { personNameSort } from "../../shared/utils/sort.util.js";
+import { lowerOf } from "../../../../common/database/sorting.js";
 
 const base = createProfileService({
   repository: teacherRepository,
   entity: "Teacher",
   codeField: "employeeCode",
-  nextCode: (ctx, profile, options) => nextTeacherCode(ctx.tenantId, profile.joiningDate, options)
+  nextCode: (ctx, profile, options) => nextTeacherCode(ctx.tenantId, profile.joiningDate, options),
+  sorts: {
+    name: personNameSort(teachers.userId),
+    employeeCode: lowerOf(teachers.employeeCode),
+    qualification: lowerOf(teachers.qualification),
+    joiningDate: teachers.joiningDate,
+    createdAt: teachers.createdAt
+  }
 });
 
 /* A teacher whose account changed to a staff role keeps the profile (the history it carries)

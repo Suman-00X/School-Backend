@@ -1,3 +1,4 @@
+import { sortOrder } from "../database/sorting.js";
 import { notFound } from "../http/errors.js";
 
 /* Standard service over a repository. Modules spread it and add their own logic:
@@ -5,10 +6,11 @@ import { notFound } from "../http/errors.js";
      const base = createCrudService(classRepository, { entity: "Class" });
      export const classService = { ...base, createMany: ... };
 
-   Every method takes the request context first ({ tenantId, userId, role, ... }). */
-export const createCrudService = (repository, { entity, with: relations } = {}) => ({
-  list: (ctx, { page, limit } = {}, conditions = []) =>
-    repository.list(ctx.tenantId, { page, limit, conditions, with: relations }),
+   Every method takes the request context first ({ tenantId, userId, role, ... }).
+   sorts: { field: column or SQL } for ?sort= (the validator allowlists the same fields). */
+export const createCrudService = (repository, { entity, with: relations, sorts = {} } = {}) => ({
+  list: (ctx, { page, limit, sort } = {}, conditions = []) =>
+    repository.list(ctx.tenantId, { page, limit, conditions, with: relations, orderBy: sortOrder(sort, sorts) }),
 
   getById: async (ctx, id) => {
     const row = await repository.findById(ctx.tenantId, id, { with: relations });

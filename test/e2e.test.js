@@ -52,6 +52,7 @@ await import("./suites/44-marks-scope.suite.js");
 await import("./suites/45-role-policies.suite.js");
 await import("./suites/46-read-audit.suite.js");
 await import("./suites/47-format-safety.suite.js");
+await import("./suites/42-list-sorting.suite.js");
 await import("./suites/41-operations.suite.js");
 await import("./suites/42-privacy.suite.js");
 

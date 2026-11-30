@@ -33,13 +33,18 @@ const fields = z.object({
 
 const params = idParams("bookId");
 
-const search = listQuery({
-  q: z.string().trim().min(1).max(100).optional(),
-  category: z.string().trim().min(1).max(100).optional(),
-  subjectId: id().optional(),
-  itemType: z.enum(ITEM_TYPES).optional(),
-  available: booleanQuery()
-});
+/* search: title, author, ISBN… (`q` is the older name of the same filter) */
+const search = listQuery(
+  {
+    search: z.string().trim().min(1).max(100).optional(),
+    q: z.string().trim().min(1).max(100).optional(),
+    category: z.string().trim().min(1).max(100).optional(),
+    subjectId: id().optional(),
+    itemType: z.enum(ITEM_TYPES).optional(),
+    available: booleanQuery()
+  },
+  { sort: ["title", "author", "category", "publishedYear", "createdAt"] }
+);
 
 export const bookValidators = {
   create: { body: fields },

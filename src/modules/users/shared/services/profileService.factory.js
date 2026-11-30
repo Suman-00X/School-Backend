@@ -9,10 +9,11 @@ import { USER_SUMMARY_COLUMNS, toUserSummary } from "../constants/user.constants
    - reads include the account summary as `user`
    - createWithAccount creates account + generated code + profile atomically
 
-   nextCode(ctx, profile, { dbc }) returns the profile's generated code. */
-export const createProfileService = ({ repository, entity, codeField, nextCode }) => {
+   nextCode(ctx, profile, { dbc }) returns the profile's generated code.
+   sorts: the ?sort= fields of its list (createCrudService). */
+export const createProfileService = ({ repository, entity, codeField, nextCode, sorts }) => {
   const withUser = { user: { columns: USER_SUMMARY_COLUMNS } };
-  const base = createCrudService(repository, { entity, with: withUser });
+  const base = createCrudService(repository, { entity, with: withUser, sorts });
 
   return {
     ...base,

@@ -17,10 +17,22 @@ import { students } from "../models/student.schema.js";
 import { studentRepository } from "../repositories/student.repository.js";
 import { studentParentRepository } from "../repositories/studentParent.repository.js";
 import { studentFields } from "./studentFields.service.js";
+import { personNameSort } from "../../shared/utils/sort.util.js";
+import { lowerOf } from "../../../../common/database/sorting.js";
+
+/* ?sort= fields (the validator lists the same) */
+export const STUDENT_SORTS = {
+  name: personNameSort(students.userId),
+  admissionNumber: lowerOf(students.admissionNumber),
+  studentCode: lowerOf(students.studentCode),
+  admissionDate: students.admissionDate,
+  createdAt: students.createdAt
+};
 
 const base = createCrudService(studentRepository, {
   entity: "Student",
-  with: { user: { columns: USER_SUMMARY_COLUMNS } }
+  with: { user: { columns: USER_SUMMARY_COLUMNS } },
+  sorts: STUDENT_SORTS
 });
 
 /* The next admission number of the admitting year. A number already held (data from

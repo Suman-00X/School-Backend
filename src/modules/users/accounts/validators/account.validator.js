@@ -9,10 +9,13 @@ const params = idParams("userId");
 export const accountValidators = {
   /* status=INACTIVE lists the deactivated accounts */
   list: {
-    query: listQuery({
-      role: z.enum(ALL_ROLES).optional(),
-      status: z.enum(USER_STATUSES).optional()
-    })
+    query: listQuery(
+      {
+        role: z.enum(ALL_ROLES).optional(),
+        status: z.enum(USER_STATUSES).optional()
+      },
+      { sort: ["name", "email", "role", "status", "createdAt"] }
+    )
   },
   getById: { params },
   update: { params, body: patchBody(personSchema) },

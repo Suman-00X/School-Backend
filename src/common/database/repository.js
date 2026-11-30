@@ -1,4 +1,4 @@
-import { and, desc, eq, getTableColumns, gt, lt } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gt, lt } from "drizzle-orm";
 import { db } from "./postgres.js";
 import { staleVersion } from "../http/errors.js";
 import { buildPageMeta } from "../utils/pagination.util.js";
@@ -51,6 +51,12 @@ export const createRepository = ({ table, queryKey, hiddenColumns = [], orderBy 
   const columnFilter = hiddenColumns.length ? Object.fromEntries(hiddenColumns.map(name => [name, false])) : undefined;
   const defaultOrder = orderBy ?? desc(table.createdAt);
   const relational = dbc => dbc.query[queryKey];
+  /* Pages of a list are stable: rows that tie on the order (same date, same name) keep one
+     order, by id, so paging never repeats or skips a row */
+  const stableOrder = order =>
+    typeof order === "function"
+      ? (fields, operators) => [...[order(fields, operators)].flat(), asc(table.id)]
+      : [...[order].flat(), asc(table.id)];
 
   const findFirst = async (dbc, where, relations) =>
     (await relational(dbc).findFirst({ where, columns: columnFilter, with: relations })) ?? null;
@@ -87,7 +93,9 @@ export const createRepository = ({ table, queryKey, hiddenColumns = [], orderBy 
         orderBy: order ?? defaultOrder
       }),
 
-    /* -> { rows, meta: { page, limit, total, totalPages } } */
+    /* -> { rows, meta: { page, limit, total, totalPages } }
+       orderBy: the list's order (sortOrder(sort, columns) for a ?sort= the person chose);
+       the row id is always the last tie-breaker */
     list: async (
       tenantId,
       { conditions = [], page = 1, limit = 20, orderBy: order, with: relations, dbc = db } = {}
@@ -98,7 +106,7 @@ export const createRepository = ({ table, queryKey, hiddenColumns = [], orderBy 
           where,
           columns: columnFilter,
           with: relations,
-          orderBy: order ?? defaultOrder,
+          orderBy: stableOrder(order ?? defaultOrder),
           limit,
           offset: (page - 1) * limit
         }),

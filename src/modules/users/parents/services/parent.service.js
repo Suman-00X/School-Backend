@@ -5,12 +5,20 @@ import { nextParentCode } from "../../shared/utils/codes.util.js";
 import { parents } from "../models/parent.schema.js";
 import { parentRepository } from "../repositories/parent.repository.js";
 import { parentFields } from "./parentFields.service.js";
+import { personNameSort } from "../../shared/utils/sort.util.js";
+import { lowerOf } from "../../../../common/database/sorting.js";
 
 const base = createProfileService({
   repository: parentRepository,
   entity: "Parent",
   codeField: "parentCode",
-  nextCode: (ctx, profile, options) => nextParentCode(ctx.tenantId, undefined, options)
+  nextCode: (ctx, profile, options) => nextParentCode(ctx.tenantId, undefined, options),
+  sorts: {
+    name: personNameSort(parents.userId),
+    parentCode: lowerOf(parents.parentCode),
+    occupation: lowerOf(parents.occupation),
+    createdAt: parents.createdAt
+  }
 });
 
 /* Reads answer with the fields the caller may see (parentFields, AR-C2A-1) */

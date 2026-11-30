@@ -28,16 +28,31 @@ export const invoiceValidators = {
       })
   },
   list: {
-    query: listQuery({
-      status: z.enum(INVOICE_STATUSES).optional(),
-      studentId: id().optional(),
-      feeStructureId: id().optional(),
-      installmentPlanId: id().optional(),
-      overdue: z
-        .enum(["true", "false"])
-        .transform(v => v === "true")
-        .optional()
-    })
+    query: listQuery(
+      {
+        status: z.enum(INVOICE_STATUSES).optional(),
+        studentId: id().optional(),
+        feeStructureId: id().optional(),
+        installmentPlanId: id().optional(),
+        overdue: z
+          .enum(["true", "false"])
+          .transform(v => v === "true")
+          .optional()
+      },
+      {
+        sort: [
+          "invoiceNumber",
+          "student",
+          "issueDate",
+          "dueDate",
+          "total",
+          "amountPaid",
+          "balance",
+          "status",
+          "createdAt"
+        ]
+      }
+    )
   },
   getById: { params },
   cancel: { params, body: z.object({ reason: text(500) }) },

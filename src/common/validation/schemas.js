@@ -50,8 +50,22 @@ export const paginationQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20)
 });
 
-/* List query with extra filters */
-export const listQuery = (filters = {}) => paginationQuery.extend(filters);
+/* ?sort=field or field:asc / field:desc, one of `fields` (the service maps each to a column
+   with sortOrder, common/database/sorting.js). An unknown field is refused, not ignored. */
+export const sortParam = fields =>
+  z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z][A-Za-z0-9]*(:(asc|desc))?$/, "must be a field name, optionally followed by :asc or :desc")
+    .refine(value => fields.includes(value.split(":")[0]), { message: `can sort by ${fields.join(", ")}` })
+    .optional();
+
+/* Free-text search (one name for it everywhere: `search`) */
+export const searchParam = (max = 100) => z.string().trim().max(max).optional();
+
+/* List query with extra filters; { sort: [fields] } adds ?sort= */
+export const listQuery = (filters = {}, { sort } = {}) =>
+  paginationQuery.extend(sort?.length ? { ...filters, sort: sortParam(sort) } : filters);
 
 /* PATCH bodies: all fields optional, but at least one must be sent */
 export const patchBody = schema =>

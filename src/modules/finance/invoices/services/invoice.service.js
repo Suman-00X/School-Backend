@@ -13,6 +13,8 @@ import { statusFor } from "../../shared/utils/invoiceMath.util.js";
 import { withUserName } from "../../shared/utils/userNames.util.js";
 import { invoices } from "../models/invoice.schema.js";
 import { invoiceRepository } from "../repositories/invoice.repository.js";
+import { lowerOf, sortOrder } from "../../../../common/database/sorting.js";
+import { studentNameSort } from "../../../users/shared/utils/sort.util.js";
 import { postInvoice } from "./invoicePosting.service.js";
 
 export const INVOICES_ISSUED = "finance.invoices.issued";
@@ -62,13 +64,27 @@ const view = (invoice, today) =>
       : null
   };
 
+/* ?sort= fields (the validator lists the same) */
+const INVOICE_SORTS = {
+  invoiceNumber: lowerOf(invoices.invoiceNumber),
+  student: studentNameSort(invoices.studentId),
+  issueDate: invoices.issueDate,
+  dueDate: invoices.dueDate,
+  total: invoices.total,
+  amountPaid: invoices.amountPaid,
+  balance: invoices.balance,
+  status: invoices.status,
+  createdAt: invoices.createdAt
+};
+
 export const invoiceService = {
   /* Year-scoped list */
-  list: async (ctx, { page, limit, status, studentId, feeStructureId, installmentPlanId, overdue }) => {
+  list: async (ctx, { page, limit, sort, status, studentId, feeStructureId, installmentPlanId, overdue }) => {
     const today = await tenantToday(ctx.tenantId);
     const result = await invoiceRepository.list(ctx.tenantId, {
       page,
       limit,
+      orderBy: sortOrder(sort, INVOICE_SORTS),
       with: withDetails,
       conditions: [
         eq(invoices.academicYearId, ctx.academicYearId),

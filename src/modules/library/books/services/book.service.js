@@ -1,4 +1,4 @@
-import { eq, ne } from "drizzle-orm";
+import { eq, ne, sql } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { subjectService } from "../../../academics/subjects/index.js";
@@ -6,6 +6,7 @@ import { copyService } from "../../copies/index.js";
 import { COPY_STATUSES } from "../../shared/constants/library.constants.js";
 import { libraryBooks } from "../models/book.schema.js";
 import { bookRepository } from "../repositories/book.repository.js";
+import { lowerOf, sortOrder } from "../../../../common/database/sorting.js";
 
 const withSubject = { subject: { columns: { id: true, subjectName: true, subjectCode: true } } };
 
@@ -82,9 +83,19 @@ const checkIsbn = async (ctx, isbn, exceptBookId) => {
   if (existing) throw conflict(`A book with ISBN ${isbn} is already in the catalogue: ${existing.title}`);
 };
 
-const listConditions = (ctx, { q, category, subjectId, itemType, available }) =>
+/* ?sort= fields (the validator lists the same) */
+const BOOK_SORTS = {
+  title: lowerOf(libraryBooks.title),
+  /* The first author */
+  author: lowerOf(sql`${libraryBooks.authors}[1]`),
+  category: lowerOf(libraryBooks.category),
+  publishedYear: libraryBooks.publishedYear,
+  createdAt: libraryBooks.createdAt
+};
+
+const listConditions = (ctx, { search, q, category, subjectId, itemType, available }) =>
   [
-    q && bookRepository.searchCondition(q),
+    (search ?? q) && bookRepository.searchCondition(search ?? q),
     category && eq(libraryBooks.category, category),
     subjectId && eq(libraryBooks.subjectId, subjectId),
     itemType && eq(libraryBooks.itemType, itemType),
@@ -92,10 +103,11 @@ const listConditions = (ctx, { q, category, subjectId, itemType, available }) =>
   ].filter(Boolean);
 
 export const bookService = {
-  list: async (ctx, { page, limit, ...filters }) => {
+  list: async (ctx, { page, limit, sort, ...filters }) => {
     const result = await bookRepository.list(ctx.tenantId, {
       page,
       limit,
+      orderBy: sortOrder(sort, BOOK_SORTS),
       with: withSubject,
       conditions: listConditions(ctx, filters)
     });

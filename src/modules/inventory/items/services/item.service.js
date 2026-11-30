@@ -6,6 +6,7 @@ import { matchesText } from "../../shared/utils/search.util.js";
 import { formatQuantity, isWhole, lineValue, toMilli } from "../../shared/utils/stockMath.util.js";
 import { inventoryItems } from "../models/item.schema.js";
 import { itemRepository } from "../repositories/item.repository.js";
+import { lowerOf, sortOrder } from "../../../../common/database/sorting.js";
 
 const withCategory = { category: { columns: { id: true, name: true } } };
 
@@ -53,14 +54,25 @@ const findOrFail = async (ctx, itemId) => {
   return item;
 };
 
+/* ?sort= fields (the validator lists the same) */
+const ITEM_SORTS = {
+  name: lowerOf(inventoryItems.name),
+  sku: lowerOf(inventoryItems.sku),
+  stockOnHand: inventoryItems.stockOnHand,
+  reorderLevel: inventoryItems.reorderLevel,
+  averageUnitCost: inventoryItems.averageUnitCost,
+  createdAt: inventoryItems.createdAt
+};
+
 export const itemService = {
-  list: async (ctx, { page, limit, q, categoryId, lowStock, discontinued }) => {
+  list: async (ctx, { page, limit, sort, search, q, categoryId, lowStock, discontinued }) => {
     const result = await itemRepository.list(ctx.tenantId, {
       page,
       limit,
+      orderBy: sortOrder(sort, ITEM_SORTS),
       with: withCategory,
       conditions: [
-        matchesText(q, [inventoryItems.sku, inventoryItems.name]),
+        matchesText(search ?? q, [inventoryItems.sku, inventoryItems.name]),
         categoryId && eq(inventoryItems.categoryId, categoryId),
         lowStock === true && lowStockCondition,
         lowStock === false && not(lowStockCondition),

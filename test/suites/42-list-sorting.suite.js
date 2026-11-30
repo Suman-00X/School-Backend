@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { get, request } from "../helpers/harness.js";
+
+/* ?sort=field[:asc|desc] on the main staff lists (AUD-108): allowlisted fields, empty values
+   last, the row id as the final tie-breaker (pages never repeat or skip a row), unknown fields
+   refused; `search` as the one name of the free-text filter (`q` kept as an alias). */
+
+const U = "/api/v1/users";
+const collate = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const lower = value => (value ?? "").toLowerCase();
+const nameOf = row => lower(`${row.user.firstName} ${row.user.lastName}`);
+const studentNameOf = row => lower(`${row.student.user.firstName} ${row.student.user.lastName}`);
+
+/* Asserts rows come in `key` order (ascending, or descending with dir "desc"), empty values last */
+const assertOrdered = (rows, key, dir = "asc", label = "") => {
+  assert.ok(rows.length > 1, `${label}: need at least two rows to check an order`);
+  for (let i = 1; i < rows.length; i++) {
+    const [a, b] = [key(rows[i - 1]), key(rows[i])];
+    if (b === null || b === undefined) continue;
+    assert.ok(a !== null && a !== undefined, `${label}: an empty value came before a filled one at ${i}`);
+    const cmp = typeof a === "number" ? a - b : collate(a, b);
+    assert.ok(
+      dir === "asc" ? cmp <= 0 : cmp >= 0,
+      `${label}: ${JSON.stringify(a)} before ${JSON.stringify(b)} (${dir})`
+    );
+  }
+};
+const list = async (path, query) => (await get(`${path}${path.includes("?") ? "&" : "?"}limit=100&${query}`)).data;
+
+describe("List sorting", () => {
+  it("sorts the people lists by name, both ways, and by their other fields", async () => {
+    for (const [path, extra] of [
+      [`${U}/students`, ["admissionNumber", r => lower(r.admissionNumber)]],
+      [`${U}/parents`, ["parentCode", r => lower(r.parentCode)]],
+      [`${U}/staff`, ["employeeCode", r => lower(r.employeeCode)]],
+      [`${U}/teachers`, ["employeeCode", r => lower(r.employeeCode)]]
+    ]) {
+      assertOrdered(await list(path, "sort=name"), nameOf, "asc", `${path} name`);
+      assertOrdered(await list(path, "sort=name:desc"), nameOf, "desc", `${path} name:desc`);
+      assertOrdered(await list(path, `sort=${extra[0]}:desc`), extra[1], "desc", `${path} ${extra[0]}`);
+    }
+    assertOrdered(await list(U, "sort=email"), r => lower(r.email), "asc", "accounts email");
+    assertOrdered(await list(`${U}/teachers`, "sort=joiningDate"), r => r.joiningDate, "asc", "teachers joiningDate");
+  });
+
+  it("sorts invoices, payments, books and stock items by their columns", async () => {
+    const invoices = await list("/api/v1/finance/invoices", "sort=balance:desc");
+    assertOrdered(invoices, r => Number(r.balance), "desc", "invoices balance");
+    assertOrdered(await list("/api/v1/finance/invoices", "sort=dueDate"), r => r.dueDate, "asc", "invoices dueDate");
+    assertOrdered(await list("/api/v1/finance/invoices", "sort=student"), studentNameOf, "asc", "invoices student");
+    assertOrdered(
+      await list("/api/v1/finance/payments", "sort=amount"),
+      r => Number(r.amount),
+      "asc",
+      "payments amount"
+    );
+    assertOrdered(await list("/api/v1/library/books", "sort=title:desc"), r => lower(r.title), "desc", "books title");
+    assertOrdered(
+      await list("/api/v1/library/books", "sort=author"),
+      r => lower(r.authors[0] ?? null) || null,
+      "asc",
+      "books author"
+    );
+    assertOrdered(
+      await list("/api/v1/inventory/items", "sort=stockOnHand:desc"),
+      r => Number(r.stockOnHand),
+      "desc",
+      "items stock"
+    );
+    assertOrdered(await list("/api/v1/inventory/items", "sort=sku"), r => lower(r.sku), "asc", "items sku");
+  });
+
+  it("pages through ties without repeating or skipping a row (the id breaks ties)", async () => {
+    /* Many students share an admission date: walk the whole list two at a time */
+    const all = await list(`${U}/students`, "sort=admissionDate");
+    const seen = [];
+    for (let page = 1; ; page++) {
+      const body = await get(`${U}/students?sort=admissionDate&limit=2&page=${page}`);
+      seen.push(...body.data.map(r => r.id));
+      if (page >= body.meta.totalPages) break;
+    }
+    assert.equal(new Set(seen).size, seen.length, "a row came twice");
+    assert.deepEqual(
+      seen,
+      all.map(r => r.id)
+    );
+    /* The default order is stable too */
+    const first = (await get(`${U}/students?limit=100`)).data.map(r => r.id);
+    const again = (await get(`${U}/students?limit=100`)).data.map(r => r.id);
+    assert.deepEqual(again, first);
+  });
+
+  it("refuses a field the list cannot sort by, or a malformed sort", async () => {
+    for (const sort of ["firstName", "passwordHash", "name:sideways", "name;drop", ":asc"]) {
+      const res = await request("GET", `${U}/students?sort=${encodeURIComponent(sort)}`);
+      assert.equal(res.status, 400, `${sort}: ${JSON.stringify(res.body)}`);
+      assert.equal(res.body.error.code, "VALIDATION_ERROR");
+      assert.equal(res.body.error.details[0].field, "sort");
+    }
+    const res = await request("GET", "/api/v1/finance/invoices?sort=nothing");
+    assert.match(res.body.error.details[0].message, /can sort by invoiceNumber, student, issueDate, dueDate/);
+  });
+
+  it("names the free-text filter `search` on books and stock items, keeping `q` as an alias", async () => {
+    const books = await list("/api/v1/library/books", "");
+    const word = books[0].title.split(" ")[0];
+    const bySearch = await list("/api/v1/library/books", `search=${encodeURIComponent(word)}`);
+    const byQ = await list("/api/v1/library/books", `q=${encodeURIComponent(word)}`);
+    assert.ok(bySearch.length > 0 && bySearch.length < books.length + 1);
+    assert.deepEqual(
+      bySearch.map(b => b.id),
+      byQ.map(b => b.id)
+    );
+
+    const items = await list("/api/v1/inventory/items", "");
+    const sku = items[0].sku;
+    const itemSearch = await list("/api/v1/inventory/items", `search=${encodeURIComponent(sku)}`);
+    assert.ok(itemSearch.some(i => i.id === items[0].id));
+    assert.ok(itemSearch.length < items.length || items.length === 1);
+    assert.deepEqual(
+      itemSearch.map(i => i.id),
+      (await list("/api/v1/inventory/items", `q=${encodeURIComponent(sku)}`)).map(i => i.id)
+    );
+  });
+});

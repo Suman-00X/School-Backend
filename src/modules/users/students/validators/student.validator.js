@@ -75,7 +75,12 @@ export const studentValidators = {
     })
   },
   /* search: name, admission number, student code, email, phone or current roll number */
-  list: { query: listQuery({ search: z.string().trim().max(100).optional() }) },
+  list: {
+    query: listQuery(
+      { search: z.string().trim().max(100).optional() },
+      { sort: ["name", "admissionNumber", "studentCode", "admissionDate", "createdAt"] }
+    )
+  },
   getById: { params },
   update: { params, body: patchBody(profileSchema) },
 

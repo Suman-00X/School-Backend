@@ -24,6 +24,19 @@ import { payments } from "../models/payment.schema.js";
 import { paymentRepository } from "../repositories/payment.repository.js";
 import { paymentRefundRepository } from "../repositories/paymentRefund.repository.js";
 import { refundService } from "./refund.service.js";
+import { lowerOf, sortOrder } from "../../../../common/database/sorting.js";
+import { studentNameSort } from "../../../users/shared/utils/sort.util.js";
+
+/* ?sort= fields of the payments list (the validator lists the same) */
+const PAYMENT_SORTS = {
+  paidAt: payments.paidAt,
+  receiptNumber: lowerOf(payments.receiptNumber),
+  student: studentNameSort(payments.studentId),
+  amount: payments.amount,
+  method: payments.method,
+  status: payments.status,
+  createdAt: payments.createdAt
+};
 
 export const PAYMENT_RECEIVED = "finance.payment.received";
 /* The gateway reported an online payment that does not match its order: finance staff check it */
@@ -528,12 +541,12 @@ export const paymentService = {
   },
 
   /* receivedBy: who recorded it at the counter (or started the online payment) */
-  list: async (ctx, { page, limit, studentId, invoiceId, receivedBy, method, status, needsReview, from, to }) => {
+  list: async (ctx, { page, limit, sort, studentId, invoiceId, receivedBy, method, status, needsReview, from, to }) => {
     const result = await paymentRepository.list(ctx.tenantId, {
       page,
       limit,
       with: withDetails,
-      orderBy: desc(payments.paidAt),
+      orderBy: sortOrder(sort, PAYMENT_SORTS) ?? desc(payments.paidAt),
       conditions: [
         studentId && eq(payments.studentId, studentId),
         invoiceId && eq(payments.invoiceId, invoiceId),
