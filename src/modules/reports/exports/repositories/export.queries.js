@@ -44,7 +44,8 @@ export const exportQueries = {
     rows(sql`
       SELECT p.receipt_number AS "receiptNumber", (p.paid_at AT TIME ZONE ${timezone})::date::text AS "paidOn",
              (${RECORDED_AT} AT TIME ZONE ${timezone})::date::text AS "recordedOn",
-             p.amount::float AS amount, p.excess_amount::float AS "keptAsCredit", p.method, p.reference, i.invoice_number AS "invoiceNumber",
+             p.amount::float AS amount, p.excess_amount::float AS "keptAsCredit",
+             p.refunded_amount::float AS refunded, p.method, p.reference, i.invoice_number AS "invoiceNumber",
              st.admission_number AS "admissionNumber", u.first_name || ' ' || u.last_name AS "studentName",
              p.backdate_reason AS "backdateReason"
       FROM payments p

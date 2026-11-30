@@ -8,7 +8,7 @@ import { pdfText, pdfTextRuns } from "../helpers/pdf.js";
    payments, voiding a payment recorded by mistake (AUD-012); the dates a counter payment may
    carry (AUD-014); gateway refunds asked outside any transaction, once (AUD-009); online
    payments checked with the gateway, flagged or reconciled (AUD-051); the receipt's fee table
-   (AUD-058) */
+   (AUD-058); gross and net figures on the fee dashboards (AUD-063) */
 
 const F = "/api/v1/finance";
 const ME = "/api/v1/me";
@@ -706,5 +706,59 @@ describe("finance: fee receipt layout", () => {
       rows.some(row => row.text.trim() === "Merit 30.1"),
       "the last concession is printed"
     );
+  });
+});
+
+describe("finance: received, refunded and net on the fee dashboards", () => {
+  const today = todayIn("Asia/Kolkata");
+  const overview = async () => (await get("/api/v1/reports/dashboards/overview")).data.fees;
+  const thisMonth = async () =>
+    (
+      await get(`/api/v1/reports/dashboards/fees?from=${today.slice(0, 8)}01&to=${today}`)
+    ).data.collections.byMonth.find(m => m.month === today.slice(0, 7));
+
+  it("bounds this month's receipts to the month and shows what was refunded in it", async () => {
+    const before = await overview();
+    assert.equal(before.collectedThisMonth, before.receivedThisMonth, "the older name is the gross figure");
+    assert.equal(
+      before.netCollectedThisMonth,
+      Math.round((before.receivedThisMonth - before.refundedThisMonth) * 100) / 100
+    );
+
+    /* A receipt dated next month (written directly: the API refuses future dates) is not this month's */
+    const later = await payWith(c.invoice.id, { amount: 70, method: "CASH" });
+    assert.equal(later.status, 201);
+    await h.pool.query("UPDATE payments SET paid_at = paid_at + interval '40 days' WHERE id = $1", [
+      later.body.data.id
+    ]);
+    const after = await overview();
+    assert.equal(after.receivedThisMonth, before.receivedThisMonth);
+    assert.equal(after.receivedThisYear, before.receivedThisYear + 70, "the year counts it");
+
+    const monthBefore = await thisMonth();
+    await post(`${F}/payments/${c.third.id}/refunds`, { amount: 100, method: "CASH", reason: "Dashboard check" });
+    const refunded = await overview();
+    assert.equal(refunded.refundedThisMonth, before.refundedThisMonth + 100);
+    assert.equal(refunded.netCollectedThisMonth, Math.round((before.netCollectedThisMonth - 100) * 100) / 100);
+    const month = await thisMonth();
+    assert.equal(month.refunded, monthBefore.refunded + 100);
+    assert.equal(month.received, month.amount);
+    assert.equal(month.net, Math.round((month.received - month.refunded) * 100) / 100);
+    const { byClass } = (await get("/api/v1/reports/dashboards/fees")).data;
+    assert.ok(byClass.every(row => row.netCollected === row.collected));
+  });
+
+  it("shows what was refunded from each receipt in the collections export", async () => {
+    const csv = (
+      await request("GET", `/api/v1/reports/exports/fee-collections?format=csv&from=${today}&to=${today}`, {
+        as: h.tokens.accountant
+      })
+    ).buffer.toString();
+    const [header, ...rows] = csv.split("\r\n");
+    const columns = header.replace(/^\uFEFF/, "").split(",");
+    const refunded = columns.indexOf("Refunded since");
+    assert.ok(refunded > columns.indexOf("Amount"));
+    const row = rows.find(r => r.includes(c.third.receiptNumber)).split(",");
+    assert.equal(Number(row[refunded]), 100);
   });
 });

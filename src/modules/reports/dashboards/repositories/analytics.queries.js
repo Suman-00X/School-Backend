@@ -8,6 +8,9 @@ const rows = async query => (await db.execute(query)).rows;
 const first = async query => (await rows(query))[0] ?? {};
 const num = value => (value === null || value === undefined ? 0 : Number(value));
 
+/* When a refund's money went out: executed (approved), else reported by the gateway */
+const REFUNDED_AT = sql.raw("coalesce(approved_at, processed_at, created_at)");
+
 /* Attended weight per status (same rule as academics: LATE = 1, HALF_DAY = 0.5, EXCUSED not counted) */
 const WEIGHT = sql.raw("CASE r.status WHEN 'PRESENT' THEN 1 WHEN 'LATE' THEN 1 WHEN 'HALF_DAY' THEN 0.5 ELSE 0 END");
 const percent = (attended, countable) =>
@@ -76,14 +79,21 @@ export const analyticsQueries = {
     };
   },
 
+  /* received*: receipts (gross); refunded*: money paid back (processed, or pending at the
+     gateway); the month is [monthStart, monthStart + 1 month) at the school */
   feeSummary: async (tenantId, academicYearId, { today, monthStart, timezone }) => {
     const row = await first(sql`
       SELECT
         (SELECT coalesce(sum(amount), 0) FROM payments
           WHERE tenant_id = ${tenantId} AND status = 'SUCCEEDED' AND is_active
-            AND (paid_at AT TIME ZONE ${timezone})::date >= ${monthStart}::date) AS "collectedThisMonth",
+            AND (paid_at AT TIME ZONE ${timezone})::date >= ${monthStart}::date
+            AND (paid_at AT TIME ZONE ${timezone})::date < (${monthStart}::date + interval '1 month')) AS "receivedThisMonth",
+        (SELECT coalesce(sum(amount), 0) FROM payment_refunds
+          WHERE tenant_id = ${tenantId} AND status IN ('PROCESSED', 'PENDING') AND is_active
+            AND (${REFUNDED_AT} AT TIME ZONE ${timezone})::date >= ${monthStart}::date
+            AND (${REFUNDED_AT} AT TIME ZONE ${timezone})::date < (${monthStart}::date + interval '1 month')) AS "refundedThisMonth",
         (SELECT coalesce(sum(p.amount), 0) FROM payments p JOIN invoices i ON i.id = p.invoice_id
-          WHERE p.tenant_id = ${tenantId} AND p.status = 'SUCCEEDED' AND p.is_active AND i.academic_year_id = ${academicYearId}) AS "collectedThisYear",
+          WHERE p.tenant_id = ${tenantId} AND p.status = 'SUCCEEDED' AND p.is_active AND i.academic_year_id = ${academicYearId}) AS "receivedThisYear",
         (SELECT coalesce(sum(r.amount), 0) FROM payment_refunds r LEFT JOIN invoices i ON i.id = r.invoice_id
           WHERE r.tenant_id = ${tenantId} AND r.status IN ('PROCESSED', 'PENDING') AND r.is_active
             AND (i.academic_year_id = ${academicYearId}
@@ -171,15 +181,36 @@ export const analyticsQueries = {
       .filter(r => r.percentage !== null && r.percentage < threshold)
       .sort((a, b) => a.percentage - b.percentage),
 
+  /* Per month: receipts (gross) and money paid back that month; net = received - refunded.
+     amount is received (kept for older clients). */
   collectionsByMonth: async (tenantId, from, to, timezone) =>
     (
       await rows(sql`
-        SELECT to_char(paid_at AT TIME ZONE ${timezone}, 'YYYY-MM') AS month, sum(amount) AS amount, count(*) AS payments
-        FROM payments
-        WHERE tenant_id = ${tenantId} AND status = 'SUCCEEDED' AND is_active
-          AND (paid_at AT TIME ZONE ${timezone})::date BETWEEN ${from}::date AND ${to}::date
-        GROUP BY 1 ORDER BY 1`)
-    ).map(r => ({ month: r.month, amount: num(r.amount), payments: num(r.payments) })),
+        WITH received AS (
+          SELECT to_char(paid_at AT TIME ZONE ${timezone}, 'YYYY-MM') AS month, sum(amount) AS amount, count(*) AS payments
+          FROM payments
+          WHERE tenant_id = ${tenantId} AND status = 'SUCCEEDED' AND is_active
+            AND (paid_at AT TIME ZONE ${timezone})::date BETWEEN ${from}::date AND ${to}::date
+          GROUP BY 1
+        ), refunded AS (
+          SELECT to_char(${REFUNDED_AT} AT TIME ZONE ${timezone}, 'YYYY-MM') AS month, sum(amount) AS amount
+          FROM payment_refunds
+          WHERE tenant_id = ${tenantId} AND status IN ('PROCESSED', 'PENDING') AND is_active
+            AND (${REFUNDED_AT} AT TIME ZONE ${timezone})::date BETWEEN ${from}::date AND ${to}::date
+          GROUP BY 1
+        )
+        SELECT coalesce(received.month, refunded.month) AS month, received.amount AS received,
+               received.payments, refunded.amount AS refunded
+        FROM received FULL JOIN refunded ON refunded.month = received.month
+        ORDER BY 1`)
+    ).map(r => ({
+      month: r.month,
+      amount: num(r.received),
+      received: num(r.received),
+      refunded: num(r.refunded),
+      net: Math.round((num(r.received) - num(r.refunded)) * 100) / 100,
+      payments: num(r.payments)
+    })),
 
   collectionsByMethod: async (tenantId, from, to, timezone) =>
     (
@@ -191,7 +222,8 @@ export const analyticsQueries = {
         GROUP BY method ORDER BY amount DESC`)
     ).map(r => ({ method: r.method, amount: num(r.amount), payments: num(r.payments) })),
 
-  /* Billed vs collected per class for a year */
+  /* Billed vs collected per class for a year. collected is what the invoices hold as paid,
+     so net of refunds (netCollected; collected kept for older clients) */
   feesByClass: async (tenantId, academicYearId) =>
     (
       await rows(sql`
@@ -209,6 +241,7 @@ export const analyticsQueries = {
       billed: num(r.billed),
       concessions: num(r.concessions),
       collected: num(r.collected),
+      netCollected: num(r.collected),
       outstanding: num(r.outstanding)
     })),
 

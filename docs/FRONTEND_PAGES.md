@@ -2512,7 +2512,7 @@ Reports gives management read-only dashboards and spreadsheet exports. Dashboard
   - Header: `academicYear.yearName`, `today`, `currency`
   - Headcounts: `headcounts.students`, `teachers`, `staff`, `sections`, `classes`, `admissionsLast30Days`
   - Attendance today: `attendanceToday.presentPercentage`, `absent`, `partlyAbsent`, `sectionsTaken` of `sectionsTotal`
-  - Fees: `fees.collectedThisMonth`, `collectedThisYear`, `refundedThisYear`, `netCollectedThisYear`, `billed`, `outstanding`, `overdue`, `overdueInvoices`, `collectionRate`, `concessions`, `lateFees`, `lateFeesWaived`, `creditHeld`
+  - Fees: `fees.receivedThisMonth` / `receivedThisYear` (gross receipts; the month is the calendar month at the school), `refundedThisMonth` / `refundedThisYear`, `netCollectedThisMonth` / `netCollectedThisYear` (received less refunded), `billed`, `outstanding`, `overdue`, `overdueInvoices`, `collectionRate`, `concessions`, `lateFees`, `lateFeesWaived`, `creditHeld`; `collectedThisMonth` / `collectedThisYear` are older names of the received figures
   - Exams: `exams.papersInNext14Days`
 - **Attendance tab**
   - `from`, `to`, `threshold`, `modes[] { mode, from, to }`
@@ -2520,9 +2520,9 @@ Reports gives management read-only dashboards and spreadsheet exports. Dashboard
   - By section: `bySection[] { section, daysRecorded, percentage, periodPercentage }`
   - Low attendance: `lowAttendance[] { studentId, firstName, lastName, section, percentage }`
 - **Fees tab**
-  - `collections.byMonth[] { month, amount, payments }`
+  - `collections.byMonth[] { month, received, refunded, net, payments }` (gross receipts, money paid back that month, net; `amount` = `received`, older name)
   - `collections.byMethod[] { method, amount, payments }`
-  - `byClass[] { className, billed, concessions, collected, outstanding }`
+  - `byClass[] { className, billed, concessions, netCollected, outstanding }` (`netCollected`: paid on the invoices, net of refunds; `collected` = the same, older name)
   - `concessions.byCategory[] { category, amount, students }`
   - `defaulters[] { studentId, admissionNumber, firstName, lastName, section, overdue, invoices, oldestDueDate }`
 - **Academics tab** (one exam)
@@ -2565,7 +2565,7 @@ Reports gives management read-only dashboards and spreadsheet exports. Dashboard
   - Show the mode segments (`modes`) as a band above the chart when the school changed attendance mode during the range.
 - **Fees:**
   - Date range for collections.
-  - Column chart of `byMonth.amount`, a bar or donut of `byMethod`, and a grouped bar of `byClass` (billed, collected, outstanding).
+  - Column chart of `byMonth.received` and `.refunded`, a bar or donut of `byMethod` (received), and a grouped bar of `byClass` (billed, collected net of refunds, outstanding).
   - Concessions table by category.
   - Defaulters table: admission no., name, section, invoices, oldest due date, overdue amount. Rows link to the student's fee statement. An "Export" button calls the defaulters export.
 - **Academics:**

@@ -138,6 +138,8 @@ export const exportService = {
         { key: "reference", header: "Reference", width: 18 },
         { key: "amount", header: "Amount" },
         { key: "keptAsCredit", header: "Kept as credit", width: 14 },
+        /* Paid back from the receipt so far (its refunds have their own receipts and dates) */
+        { key: "refunded", header: "Refunded since", width: 14 },
         { key: "backdateReason", header: "Why dated earlier", width: 24 }
       ]
     };
