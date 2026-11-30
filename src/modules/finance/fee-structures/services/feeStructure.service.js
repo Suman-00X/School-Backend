@@ -107,6 +107,7 @@ export const feeStructureService = {
   },
 
   create: async (ctx, { items, installmentPlanIds, defaultInstallmentPlanId, ...data }) => {
+    await academicYearService.assertWritable(ctx, ctx.academicYearId, "its fee structures");
     const plans = await planRows(ctx, ctx.academicYear, installmentPlanIds, defaultInstallmentPlanId);
     await checkReferences(ctx, { classId: data.classId, items, lateFeeRuleId: data.lateFeeRuleId });
     const id = await transaction(async tx => {
@@ -130,6 +131,7 @@ export const feeStructureService = {
     { expectedVersion } = {}
   ) => {
     const existing = await feeStructureService.getById(ctx, structureId);
+    await academicYearService.assertWritable(ctx, existing.academicYearId, "its fee structures");
     if (items && (await invoiceService.existsForStructure(ctx, structureId))) {
       throw conflict("Invoices have been issued from this structure; its items can no longer change");
     }
@@ -170,7 +172,8 @@ export const feeStructureService = {
   },
 
   remove: async (ctx, structureId) => {
-    await feeStructureService.getById(ctx, structureId);
+    const structure = await feeStructureService.getById(ctx, structureId);
+    await academicYearService.assertWritable(ctx, structure.academicYearId, "its fee structures");
     if (await invoiceService.existsForStructure(ctx, structureId)) {
       throw conflict("Invoices have been issued from this structure; cancel them before removing it");
     }

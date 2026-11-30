@@ -523,11 +523,12 @@ On real infrastructure, monthly and after any change to the backup set-up: resto
 
 - **Archive:** `POST /api/v1/academics/academic-years/:id/archival` (ADMIN).
   - Only a year that has ended and is not current can be archived.
-  - Archiving makes its academic records read-only: sections, subjects, teachers, enrollments, exams, marks, attendance, timetable, calendar and homework.
+  - Archiving makes its academic records read-only: sections, subjects, teachers, enrollments, exams, marks, class tests, attendance, timetable, calendar and homework, and its fee set-up: fee structures, installment plans, students' plans, concession grants, and transport assignments.
   - The read-only rule is enforced by database triggers, so jobs, imports and future modules obey it too.
   - Reads keep working.
 - **Restore:** `DELETE …/archival` makes the year editable again, for example to correct a mark.
-- **Fees are not frozen:** arrears from an archived year stay payable.
+- **Collecting is not frozen:** the year's existing invoices stay payable (payments, refunds, cancellations, late fees), but no new invoices are issued for it.
+- **Certificates:** one about an archived year can still be issued (an alumnus' TC years later); an issued certificate, in any year, is never edited or deleted, only cancelled.
 
 ## Privacy: audit trail, retention and erasure
 

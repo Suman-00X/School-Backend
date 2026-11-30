@@ -2,6 +2,7 @@ import { eq, isNotNull } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
 import { publish } from "../../../../common/events/events.js";
 import { unprocessable } from "../../../../common/http/errors.js";
+import { academicYearService } from "../../../academics/academic-years/index.js";
 import { enrollmentService } from "../../../academics/enrollments/index.js";
 import { sectionService } from "../../../academics/sections/index.js";
 import { studentService } from "../../../users/students/index.js";
@@ -133,6 +134,7 @@ export const planAssignmentService = {
   /* One student's plan for the year. Unpaid invoices issued under the old plan are
      cancelled and re-issued under the new one; once anything is paid it is refused. */
   assign: async (ctx, { studentId, installmentPlanId }) => {
+    await academicYearService.assertWritable(ctx, ctx.academicYearId, "its students' installment plans");
     const [student] = await studentService.findManyByIds(ctx, [studentId]);
     if (!student) throw unprocessable("studentId does not refer to an existing student");
     const plan = await loadPlan(ctx, installmentPlanId);
@@ -151,6 +153,7 @@ export const planAssignmentService = {
 
   /* The same plan for a whole section, a class, or a list of students (all or nothing) */
   assignMany: async (ctx, { installmentPlanId, sectionId, classId, studentIds }) => {
+    await academicYearService.assertWritable(ctx, ctx.academicYearId, "its students' installment plans");
     const plan = await loadPlan(ctx, installmentPlanId);
     const { members, label } = await studentsInScope(ctx, { sectionId, classId, studentIds });
     if (!members.length) throw unprocessable("There are no active students to assign");

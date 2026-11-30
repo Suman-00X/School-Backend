@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
-import { world, request, get, post, patch } from "../helpers/harness.js";
+import { after, describe, it } from "node:test";
+import { h, world, request, get, post, patch } from "../helpers/harness.js";
 
 /* Academics and data-integrity rules from the 2026-11 audit (WP-E1): optimistic concurrency
    (AUD-054). Uses its own class (Class 7), sections and students in the current year (world.y1). */
@@ -11,6 +11,27 @@ const F = "/api/v1/finance";
 
 const t = {};
 const ifMatch = version => ({ headers: { "if-match": `"${version}"` } });
+const inYear = year => ({ headers: { "x-academic-year-id": year.id } });
+
+/* Run SQL as the database owner in a transaction that is rolled back; -> the error, if any */
+const tryInDb = async (sql, params = []) => {
+  const client = await h.pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(sql, params);
+    return null;
+  } catch (error) {
+    return error;
+  } finally {
+    await client.query("ROLLBACK");
+    client.release();
+  }
+};
+const refusedInDb = async (sql, params) => {
+  const error = await tryInDb(sql, params);
+  assert.equal(error?.code, "ZA409", `${sql} -> ${error?.message ?? "accepted"}`);
+  return error;
+};
 
 /* Class levels are created once per school: reuse one a suite created already */
 const ensureClass = async className => {
@@ -219,5 +240,152 @@ describe("AUD-054 optimistic concurrency", () => {
       body: body(date, "PRESENT", retake.body.data.session.version)
     });
     assert.equal(afterRemoval.status, 409);
+  });
+});
+
+describe("AUD-055 archived years: fee set-up, grants, class tests and transport", () => {
+  after(async () => {
+    /* Later suites see every year: leave this one editable, as found */
+    if (t.y18?.archived) await request("DELETE", `${A}/academic-years/${t.y18.id}/archival`);
+  });
+
+  it("sets up 2018-19 with fees and an invoice, then archives it", async () => {
+    t.y18 = (await post(`${A}/academic-years`, { startDate: "2018-06-01", endDate: "2019-03-31" })).data;
+    t.sec18 = (await post(`${A}/sections`, { classId: t.c7.id, sectionName: "E1Z" }, inYear(t.y18))).data;
+    t.old = (await admit(t.sec18, { year: t.y18 })).data;
+    t.plan18 = (
+      await post(
+        `${F}/installment-plans`,
+        { name: "E1 Once", installments: [{ name: "Annual", dueDate: "2018-07-01", sharePercent: 100 }] },
+        inYear(t.y18)
+      )
+    ).data;
+    t.structure18 = (
+      await post(
+        `${F}/fee-structures`,
+        {
+          name: "E1 Old Fees",
+          classId: t.c7.id,
+          items: [{ feeHeadId: world.tuition.id, amount: 500 }],
+          installmentPlanIds: [t.plan18.id],
+          defaultInstallmentPlanId: t.plan18.id
+        },
+        inYear(t.y18)
+      )
+    ).data;
+    const issued = await post(`${F}/invoices/generation`, { feeStructureId: t.structure18.id });
+    [t.arrears] = issued.data.invoices;
+    assert.ok(t.arrears);
+    t.concession = (await post(`${F}/concessions`, { name: "E1 Sibling", concessionType: "PERCENT", value: 10 })).data;
+
+    await patch(`${A}/enrollments/${t.old.enrollment.id}`, { status: "LEFT" });
+    await post(`${A}/academic-years/${t.y18.id}/archival`, {}, {}, 200);
+    t.y18.archived = true;
+  });
+
+  it("refuses changes to the year's fee set-up, plans and grants with a clear message", async () => {
+    const readOnly = /^Academic year 2018-19 is archived, so its .+ are read-only\. Restore the year to change them\.$/;
+    /* New records named by the year header are refused by the header's check already */
+    const archived = /^Academic year 2018-19 is archived/;
+    const refused = async (method, url, body, options = {}) => {
+      const res = await request(method, url, { body, ...options });
+      assert.equal(res.status, 409, `${method} ${url}: ${JSON.stringify(res.body)}`);
+      return res.body.message;
+    };
+    assert.match(
+      await refused(
+        "POST",
+        `${F}/fee-structures`,
+        {
+          name: "E1 Late",
+          classId: t.c7.id,
+          items: [{ feeHeadId: world.tuition.id, amount: 1 }],
+          installmentPlanIds: [t.plan18.id],
+          defaultInstallmentPlanId: t.plan18.id
+        },
+        inYear(t.y18)
+      ),
+      archived
+    );
+    assert.match(await refused("PATCH", `${F}/fee-structures/${t.structure18.id}`, { name: "E1 Renamed" }), readOnly);
+    assert.match(await refused("DELETE", `${F}/fee-structures/${t.structure18.id}`), readOnly);
+    assert.match(
+      await refused(
+        "POST",
+        `${F}/installment-plans`,
+        { name: "E1 Twice", installments: [{ name: "One", dueDate: "2018-08-01", sharePercent: 100 }] },
+        inYear(t.y18)
+      ),
+      archived
+    );
+    assert.match(await refused("PATCH", `${F}/installment-plans/${t.plan18.id}`, { name: "E1 Renamed" }), readOnly);
+    assert.match(
+      await refused("POST", `${F}/concession-grants`, {
+        studentId: t.old.id,
+        concessionId: t.concession.id,
+        academicYearId: t.y18.id,
+        reason: "late"
+      }),
+      readOnly
+    );
+    assert.match(
+      await refused("POST", `${F}/invoices/generation`, { feeStructureId: t.structure18.id }),
+      /^Academic year 2018-19 is archived, so no new invoices are issued for it\. Its existing invoices can still be paid\.$/
+    );
+  });
+
+  it("still collects the year's arrears", async () => {
+    const paid = await post(`${F}/invoices/${t.arrears.id}/payments`, { amount: 100, method: "CASH" });
+    assert.equal(paid.data.invoice.balance, 400);
+  });
+
+  it("guards the tables in the database too, whatever writes them", async () => {
+    const year = t.y18.id;
+    await refusedInDb("UPDATE fee_structures SET name = name || '!' WHERE id = $1", [t.structure18.id]);
+    await refusedInDb("UPDATE fee_structure_items SET amount = amount + 1 WHERE fee_structure_id = $1", [
+      t.structure18.id
+    ]);
+    await refusedInDb("DELETE FROM fee_structure_plans WHERE fee_structure_id = $1", [t.structure18.id]);
+    await refusedInDb("UPDATE installment_plans SET name = name || '!' WHERE id = $1", [t.plan18.id]);
+    await refusedInDb("UPDATE plan_installments SET name = name || '!' WHERE installment_plan_id = $1", [t.plan18.id]);
+    await refusedInDb(
+      "INSERT INTO student_concessions (tenant_id, student_id, concession_id, academic_year_id) VALUES ($1, $2, $3, $4)",
+      [h.tenant.id, t.old.id, t.concession.id, year]
+    );
+    await refusedInDb(
+      "INSERT INTO student_installment_plans (tenant_id, student_id, academic_year_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+      [h.tenant.id, t.old.id, year]
+    );
+    /* The guard runs before the foreign keys are checked */
+    await refusedInDb(
+      `INSERT INTO transport_assignments (tenant_id, academic_year_id, student_id, route_id, stop_id, start_date)
+       VALUES ($1, $2, $3, gen_random_uuid(), gen_random_uuid(), '2018-07-01')`,
+      [h.tenant.id, year, t.old.id]
+    );
+    await refusedInDb(
+      `INSERT INTO assessments (tenant_id, academic_year_id, bucket_id, section_id, subject_id, title, assessed_on, max_marks)
+       VALUES ($1, $2, gen_random_uuid(), $3, $4, 'E1', '2018-07-01', 10)`,
+      [h.tenant.id, year, t.sec18.id, world.math.id]
+    );
+    /* Money keeps moving: the arrears invoice can still change */
+    assert.equal(await tryInDb("UPDATE invoices SET notes = 'E1' WHERE id = $1", [t.arrears.id]), null);
+  });
+
+  it("keeps an issued certificate as issued: cancelled, never edited or deleted", async () => {
+    const { rows } = await h.pool.query("SELECT id FROM certificates WHERE status = 'ISSUED' LIMIT 1");
+    assert.ok(rows.length, "the certificates suite issued some");
+    const [{ id }] = rows;
+    assert.match(
+      (await refusedInDb("UPDATE certificates SET details = '{}'::jsonb WHERE id = $1", [id])).message,
+      /cannot be changed once issued: cancel it and issue a new one/
+    );
+    await refusedInDb("DELETE FROM certificates WHERE id = $1", [id]);
+    assert.equal(
+      await tryInDb(
+        "UPDATE certificates SET status = 'CANCELLED', cancelled_at = now(), cancel_reason = 'E1' WHERE id = $1",
+        [id]
+      ),
+      null
+    );
   });
 });

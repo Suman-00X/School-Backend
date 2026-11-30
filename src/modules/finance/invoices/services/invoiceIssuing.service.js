@@ -138,6 +138,12 @@ export const invoiceIssuingService = {
   generate: async (ctx, { feeStructureId, sectionId, studentIds, throughDate, issueDate, notes }) => {
     const structure = await feeStructureService.getById(ctx, feeStructureId);
     const academicYear = await academicYearService.findById(ctx, structure.academicYearId);
+    /* Arrears stay payable, but a closed year is not billed again (AR-E1-2) */
+    if (academicYear.archivedAt) {
+      throw conflict(
+        `Academic year ${academicYear.yearName} is archived, so no new invoices are issued for it. Its existing invoices can still be paid.`
+      );
+    }
     const students = (await studentsCovered(ctx, structure, { sectionId, studentIds })).sort();
     const through = throughDate ?? academicYear.endDate;
     const issuedOn = issueDate ?? (await tenantToday(ctx.tenantId));

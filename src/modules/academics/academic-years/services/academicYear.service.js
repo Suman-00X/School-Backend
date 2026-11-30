@@ -174,10 +174,17 @@ export const academicYearService = {
       return academicYearRepository.update(ctx.tenantId, academicYearId, { archivedAt: null }, { dbc: tx });
     }),
 
-  /* For writes that the archive triggers cannot see (files in storage) */
-  assertWritable: async (ctx, academicYearId) => {
+  /* For writes that the archive triggers cannot see (files in storage), and to refuse a write
+     with a clear message before any work is done. `what` names what is read-only:
+     "its fee structures" -> "2025-26 is archived, so its fee structures are read-only. ..." */
+  assertWritable: async (ctx, academicYearId, what) => {
     const year = await academicYearRepository.findById(ctx.tenantId, academicYearId);
-    if (year?.archivedAt) throw conflict(`Academic year ${year.yearName} is archived and read-only`);
+    if (!year?.archivedAt) return;
+    throw conflict(
+      what
+        ? `Academic year ${year.yearName} is archived, so ${what} are read-only. Restore the year to change them.`
+        : `Academic year ${year.yearName} is archived and read-only`
+    );
   },
 
   /* For other submodules: null when missing ({ dbc } inside a transaction) */

@@ -111,6 +111,7 @@ export const concessionService = {
       ? await academicYearService.findById(ctx, academicYearId)
       : await academicYearService.findCurrent(ctx);
     if (!year) throw unprocessable("No academic year found for this grant");
+    await academicYearService.assertWritable(ctx, year.id, "its concession grants");
 
     const { grant, recalculated } = await transaction(async tx => {
       await installmentPlanService.lockStudents(ctx, year.id, [studentId], { dbc: tx });
@@ -167,6 +168,7 @@ export const concessionService = {
       with: { concession: { with: withFeeHeads } }
     });
     if (!grant) throw notFound("Concession grant");
+    await academicYearService.assertWritable(ctx, grant.academicYearId, "its concession grants");
     const [student] = await studentService.findManyByIds(ctx, [grant.studentId]);
 
     const recalculated = await transaction(async tx => {

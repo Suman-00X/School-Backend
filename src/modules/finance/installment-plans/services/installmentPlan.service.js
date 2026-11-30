@@ -61,6 +61,7 @@ export const installmentPlanService = {
   },
 
   create: async (ctx, { installments, ...data }) => {
+    await academicYearService.assertWritable(ctx, ctx.academicYearId, "its installment plans");
     checkInstallments(installments, ctx.academicYear);
     const id = await transaction(async tx => {
       const plan = await installmentPlanRepository.create(
@@ -77,6 +78,7 @@ export const installmentPlanService = {
   /* Name and description can always change; installments only until invoices use them */
   update: async (ctx, planId, { installments, ...data }) => {
     const plan = await installmentPlanService.getById(ctx, planId);
+    await academicYearService.assertWritable(ctx, plan.academicYearId, "its installment plans");
     if (installments) {
       if (await invoiceService.existsForPlan(ctx, planId)) {
         throw conflict(`Invoices have been issued under the ${plan.name} plan; its installments can no longer change`);
@@ -94,6 +96,7 @@ export const installmentPlanService = {
 
   remove: async (ctx, planId) => {
     const plan = await installmentPlanService.getById(ctx, planId);
+    await academicYearService.assertWritable(ctx, plan.academicYearId, "its installment plans");
     const offeredBy = await feeStructureService.offeringPlan(ctx, planId);
     if (offeredBy.length) {
       throw conflict(

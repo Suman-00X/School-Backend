@@ -115,6 +115,7 @@ export const assignmentService = {
   /* A student starts using a route in the request's academic year */
   create: async (ctx, { studentId, routeId, stopId, direction, startDate, notes }) => {
     const year = ctx.academicYear;
+    await academicYearService.assertWritable(ctx, year.id, "its transport assignments");
     const student = await enrolledStudent(ctx, studentId, year);
     const start = startDate ?? (await defaultDate(ctx, year));
     assertInYear("startDate", start, year);
@@ -144,6 +145,7 @@ export const assignmentService = {
       const assignment = await assignmentRepository.lockForUpdate(ctx.tenantId, assignmentId, { dbc: tx });
       if (!assignment) throw notFound("Transport assignment");
       if (assignment.status === "ENDED") throw conflict(`This assignment already ended on ${assignment.endDate}`);
+      await academicYearService.assertWritable(ctx, assignment.academicYearId, "its transport assignments");
       const year = await academicYearService.findById(ctx, assignment.academicYearId);
       const last = endDate ?? maxDate(await defaultDate(ctx, year), assignment.startDate);
       if (last < assignment.startDate) {
@@ -172,6 +174,7 @@ export const assignmentService = {
         throw unprocessable("The student already uses this route and stop");
       }
 
+      await academicYearService.assertWritable(ctx, current.academicYearId, "its transport assignments");
       const year = await academicYearService.findById(ctx, current.academicYearId);
       const start = effectiveDate ?? maxDate(await defaultDate(ctx, year), current.startDate);
       if (start < current.startDate) {
