@@ -1,4 +1,5 @@
-import { and, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, ne, notInArray, sql } from "drizzle-orm";
+import { transaction } from "../../../../common/database/postgres.js";
 import { assertVersion } from "../../../../common/database/repository.js";
 import { publish } from "../../../../common/events/events.js";
 import { conflict, invalidField, notFound, unprocessable } from "../../../../common/http/errors.js";
@@ -11,12 +12,13 @@ import { sectionSubjectService } from "../../section-subjects/index.js";
 import { subjectService } from "../../subjects/index.js";
 import { teachingScope } from "../../teacher-assignments/index.js";
 import { examPaperCode } from "../../shared/utils/codes.util.js";
+import { lockKey } from "../../shared/utils/locks.util.js";
 import { examPapers } from "../models/examPaper.schema.js";
 import { examPaperRepository } from "../repositories/examPaper.repository.js";
 import { EXAM_SCHEDULE_CHANGED, examService } from "./exam.service.js";
 
 const withDetails = {
-  section: { columns: { id: true, sectionName: true } },
+  section: { columns: { id: true, sectionName: true, classId: true } },
   subject: { columns: { id: true, subjectName: true, subjectCode: true } }
 };
 
@@ -41,6 +43,66 @@ const assertNoScheduleClash = async (ctx, { sectionId, examDate, startTime, endT
     );
   }
 };
+
+/* AUD-060: a room holds one sitting at a time, across every section and exam of the year.
+   Papers of the same subject for sections of the same class may share it (a combined hall). */
+const roomKey = room => room?.trim().replace(/\s+/g, " ").toLowerCase() || null;
+const mayShareRoom = (a, b) => a.subjectId === b.subjectId && a.classId === b.classId;
+
+/* Hold the room's day for the rest of the transaction, so two papers cannot both take it */
+const lockRoomDay = (tx, ctx, academicYearId, examDate, room) =>
+  lockKey(tx, "exam-room", ctx.tenantId, academicYearId, examDate, roomKey(room));
+
+/* Papers in the room on that day, other than `exceptIds` -> [{ ...paper, classId, label }] */
+const papersInRoom = async (ctx, { academicYearId, examDate, room }, exceptIds = [], { dbc } = {}) => {
+  const rows = await examPaperRepository.findMany(ctx.tenantId, {
+    conditions: [
+      eq(examPapers.academicYearId, academicYearId),
+      eq(examPapers.examDate, examDate),
+      sql`lower(regexp_replace(trim(${examPapers.room}), '[[:space:]]+', ' ', 'g')) = ${roomKey(room)}`,
+      exceptIds.length && notInArray(examPapers.id, exceptIds)
+    ].filter(Boolean),
+    with: {
+      section: {
+        columns: { id: true, sectionName: true, classId: true },
+        with: { class: { columns: { className: true } } }
+      },
+      subject: { columns: { id: true, subjectName: true } }
+    },
+    dbc
+  });
+  return rows.map(p => ({
+    ...p,
+    classId: p.section.classId,
+    label: `${p.section.class?.className}-${p.section.sectionName} (${p.subject.subjectName}, ${p.displayCode})`
+  }));
+};
+
+const roomClash = (paper, others) =>
+  paper.room && paper.examDate && paper.startTime && paper.endTime
+    ? others.find(o => o.startTime && o.endTime && overlaps(paper, o) && !mayShareRoom(paper, o))
+    : undefined;
+
+const roomTaken = (room, examDate, clash) =>
+  conflict(
+    `Room ${room} is taken on ${examDate} from ${clash.startTime.slice(0, 5)} to ${clash.endTime.slice(0, 5)} by ${clash.label}`
+  );
+
+/* One paper being created or changed (inside `tx`, after lockRoomDay) */
+const assertRoomFree = async (ctx, paper, exceptId, tx) => {
+  if (!paper.room || !paper.examDate || !paper.startTime || !paper.endTime) return;
+  const section = await sectionService.findById(ctx, paper.sectionId);
+  const others = await papersInRoom(ctx, paper, exceptId ? [exceptId] : [], { dbc: tx });
+  const clash = roomClash({ ...paper, classId: section?.classId }, others);
+  if (clash) throw roomTaken(paper.room.trim(), paper.examDate, clash);
+};
+
+/* Run a paper write holding its room's day (when it has a room and a date) */
+const inRoom = (ctx, paper, work) =>
+  transaction(async tx => {
+    if (paper.room && paper.examDate) await lockRoomDay(tx, ctx, paper.academicYearId, paper.examDate, paper.room);
+    return work(tx);
+  });
 
 const scheduleChanged = (ctx, examId) => publish(EXAM_SCHEDULE_CHANGED, { tenantId: ctx.tenantId, examId });
 
@@ -154,7 +216,7 @@ export const examPaperService = {
     await assertSchoolDay(ctx, exam.academicYearId, examDate);
     await assertNoScheduleClash(ctx, schedule);
 
-    const paper = await examPaperRepository.create(ctx.tenantId, {
+    const values = {
       academicYearId: exam.academicYearId,
       examId,
       sectionId,
@@ -167,6 +229,10 @@ export const examPaperService = {
       maxMarks,
       passMarks,
       description
+    };
+    const paper = await inRoom(ctx, values, async tx => {
+      await assertRoomFree(ctx, values, null, tx);
+      return examPaperRepository.create(ctx.tenantId, values, { dbc: tx });
     });
     await scheduleChanged(ctx, examId);
     return paper;
@@ -204,16 +270,21 @@ export const examPaperService = {
     }
     await assertNoScheduleClash(ctx, merged, paperId);
 
-    const updated = await examPaperRepository.update(
-      ctx.tenantId,
-      paperId,
-      {
-        ...data,
-        ...(data.startTime && { startTime: merged.startTime }),
-        ...(data.endTime && { endTime: merged.endTime })
-      },
-      { expectedVersion }
-    );
+    const updated = await inRoom(ctx, merged, async tx => {
+      if (["examDate", "startTime", "endTime", "room"].some(key => data[key] !== undefined)) {
+        await assertRoomFree(ctx, merged, paperId, tx);
+      }
+      return examPaperRepository.update(
+        ctx.tenantId,
+        paperId,
+        {
+          ...data,
+          ...(data.startTime && { startTime: merged.startTime }),
+          ...(data.endTime && { endTime: merged.endTime })
+        },
+        { expectedVersion, dbc: tx }
+      );
+    });
     if (["examDate", "startTime", "endTime", "room"].some(key => data[key] !== undefined))
       await scheduleChanged(ctx, examId);
     return updated;
@@ -296,6 +367,34 @@ export const examPaperService = {
           `Section ${slot.paper.section.sectionName} already sits ${clash.subject.subjectName} (${clash.displayCode}) of another exam on ${slot.examDate} from ${clash.startTime.slice(0, 5)} to ${clash.endTime.slice(0, 5)}`
         );
       }
+    }
+
+    /* Rooms: within the exam, and with other exams' papers in the same room that day (AUD-060) */
+    const seated = slots
+      .map(slot => ({
+        ...slot,
+        room: slot.room ?? slot.paper.room,
+        subjectId: slot.paper.subjectId,
+        classId: slot.paper.section.classId,
+        label: `section ${slot.paper.section.sectionName} (${slot.paper.subject.subjectName}, ${slot.paper.displayCode})`
+      }))
+      .filter(slot => slot.room);
+    for (let i = 0; i < seated.length; i++) {
+      for (let j = i + 1; j < seated.length; j++) {
+        const [a, b] = [seated[i], seated[j]];
+        if (a.examDate === b.examDate && roomKey(a.room) === roomKey(b.room) && overlaps(a, b) && !mayShareRoom(a, b)) {
+          throw conflict(`Room ${a.room} would hold ${a.label} and ${b.label} at the same time on ${a.examDate}`);
+        }
+      }
+    }
+    const examPaperIds = papers.map(p => p.id);
+    for (const slot of seated) {
+      if (dbc) await lockRoomDay(dbc, ctx, slot.paper.academicYearId, slot.examDate, slot.room);
+      const clash = roomClash(
+        slot,
+        await papersInRoom(ctx, { ...slot, academicYearId: slot.paper.academicYearId }, examPaperIds, { dbc })
+      );
+      if (clash) throw roomTaken(slot.room, slot.examDate, clash);
     }
 
     const saved = [];

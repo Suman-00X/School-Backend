@@ -547,3 +547,47 @@ describe("AUD-059 dates", () => {
     await patch(`${A}/homework/${last.data.id}`, { dueDate: "2027-04-01" }, {}, 422);
   });
 });
+
+describe("AUD-060 exam rooms", () => {
+  it("refuses a second sitting in a room at an overlapping time, whatever the section or exam", async () => {
+    t.c8 = await ensureClass("Class 8");
+    t.sec8 = (await post(`${A}/sections`, { classId: t.c8.id, sectionName: "E1R" })).data;
+    await post(`${A}/section-subjects`, { sectionId: t.sec8.id, subjectId: world.english.id });
+    await post(`${A}/section-subjects`, { sectionId: t.secA.id, subjectId: world.english.id });
+    const paper = (sectionId, extra = {}) => ({
+      sectionId,
+      subjectId: world.english.id,
+      maxMarks: 20,
+      examDate: "2026-11-24",
+      startTime: "09:30",
+      endTime: "11:30",
+      room: "Hall 1",
+      ...extra
+    });
+    await post(`${A}/exams/${t.exam.id}/papers`, paper(t.secB.id));
+
+    /* Another class, overlapping, the same room (spelt differently) */
+    const clash = await request("POST", `${A}/exams/${t.exam.id}/papers`, {
+      body: paper(t.sec8.id, { startTime: "10:00", endTime: "11:00", room: " hall  1" })
+    });
+    assert.equal(clash.status, 409);
+    assert.match(
+      clash.body.message,
+      /^Room hall {2}1 is taken on 2026-11-24 from 09:30 to 11:30 by Class 7-E1B \(English, /
+    );
+
+    /* Back to back is fine; moving it into the taken time is not */
+    const after = await post(
+      `${A}/exams/${t.exam.id}/papers`,
+      paper(t.sec8.id, { startTime: "11:30", endTime: "12:30" })
+    );
+    const moved = await request("PATCH", `${A}/exams/${t.exam.id}/papers/${after.data.id}`, {
+      body: { startTime: "11:00" }
+    });
+    assert.equal(moved.status, 409);
+    assert.match(moved.body.message, /^Room Hall 1 is taken/);
+
+    /* Sections of one class sitting the same subject may share a hall */
+    await post(`${A}/exams/${t.exam.id}/papers`, paper(t.secA.id));
+  });
+});
