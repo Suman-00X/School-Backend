@@ -535,3 +535,10 @@ With managed databases, their **automatic backups and point-in-time recovery are
 - **Month:** "this month" is now bounded to the calendar month at the school (it used to count every payment dated after the 1st, including later ones).
 - **Export:** the fee-collections export has a "Refunded since" column (what has been paid back from each receipt so far). A separate refunds export by date was not added.
 - **Screens:** Overview shows "Net of refunds, this year" and "Received this month" (with the month's refunds and net); the Fees tab shows "Received and refunded by month" and "Collected (net of refunds)" per class.
+
+---
+
+
+- **AR-G-1 (AUD-005):** the backup and restore logic moved from `sh` loops into `scripts/backup.js` / `scripts/restore.js`; `backup.sh` / `restore.sh` stay as thin wrappers (no pipes left, so `pipefail` has nothing to guard). Reasons: the registry is read in-process (a failure is an exception, not an empty loop), connection strings are parsed properly, passwords never reach `argv`, and the manifest, checksums and row counts are JSON. Dumps and restores use `POSTGRES_ADMIN_URL` with the database name swapped (direct, owner role), not the API's pooled URL.
+- **AR-G-2 (AUD-005):** a restore **drops and recreates** each restored database (a school on its own server: its schemas are emptied) and then verifies exact row counts. `pg_restore --clean` into a live database would leave objects newer than the backup behind and break the next migration. A school's previous files are moved to `.pre-restore/`, never deleted.
+- **AR-G-3 (AUD-005):** a backup in which a school of the previous complete backup is missing still completes but **exits non-zero and prunes nothing** (`BACKUP_ALLOW_FEWER_SCHOOLS=yes` once after a deliberate deletion), so a damaged registry cannot age the last good copies out. One failing school does not stop the others; the run ends non-zero and is kept as `<stamp>.incomplete`.

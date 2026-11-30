@@ -221,39 +221,79 @@ In a log platform (Loki, ELK, Datadog, CloudWatch), filter `log = "access"` and 
 
 ## Backups and restore
 
-**Targets** (proposed, confirm in DECISIONS):
-- Recovery point objective (RPO): 15 minutes or less, via managed point-in-time recovery.
-- Recovery time objective (RTO): 2 hours or less.
-
 **Layers:**
-1. **Managed PostgreSQL point-in-time recovery** (primary). Turn it on with 14–35 days of retention.
-2. **Managed MongoDB snapshots** (audit log, notifications, announcements, file metadata).
-3. **Portable nightly dump** with `npm run backup`. It keeps the data restorable even if you change provider.
-   - Contents: for the platform and **each school**, `<name>.postgres.dump` (`pg_dump`, custom format) and `<name>.mongo.archive.gz` (`mongodump`). Also the local-storage files when `STORAGE_DRIVER=local`, and SHA-256 checksums.
-   - Location: `$BACKUP_DIR/<UTC timestamp>/`, copied off-site when `BACKUP_S3_URI` is set.
-   - Retention: `BACKUP_KEEP_DAYS` (default 14).
-   - Tools: needs `pg_dump` at the server's major version or newer (18), plus `mongodump`.
-4. **Uploaded files on S3:** turn on bucket versioning, cross-region replication, and a lifecycle rule for old versions.
+1. **Managed PostgreSQL point-in-time recovery** (where the provider offers it). Turn it on with 14–35 days of retention. It restores a whole server to a moment, not one school.
+2. **Managed MongoDB backups** (Atlas continuous backup / snapshots): audit log, notifications, announcements, file metadata.
+3. **The portable backup**, `npm run backup` (`scripts/backup.sh` → `scripts/backup.js`): provider-independent, one school at a time restorable. This is the one the restore drill proves.
+4. **Uploaded files on S3:** bucket versioning, replication to another region or account, a lifecycle rule for old versions. With `STORAGE_DRIVER=local` the files are in the portable backup.
 
-**Restore** (stop the API and workers first):
+### The portable backup
 
-```sh
-npm run restore -- ./backups/20261016T020000Z       # everything; verifies checksums, asks you to type "restore"
-npm run restore -- ./backups/20261016T020000Z GVS   # one school only, the others are untouched
-npm run db:migrate                              # bring an older backup up to the current schema
-npm run directory:rebuild                       # the login directory follows the restored accounts
+Every run covers the platform registry and **every registered school**: its PostgreSQL database, its MongoDB database and (local storage) its uploaded files.
+
+```
+$BACKUP_DIR/20261130T203000Z/          # UTC start time
+  MANIFEST.json                        # schools, files, sizes, SHA-256, row counts, schema version, tool versions
+  SHA256SUMS                           # also checkable with: shasum -a 256 -c SHA256SUMS
+  platform.postgres.dump               # pg_dump custom format
+  platform.mongo.archive.gz            # mongodump archive
+  schools/<CODE>.postgres.dump
+  schools/<CODE>.mongo.archive.gz
+  schools/<CODE>.files.tar.gz          # STORAGE_LOCAL_DIR/<school id>/
+  files/_other.tar.gz                  # files that belong to no registered school, if any
 ```
 
-**Restore drill, monthly, on staging:**
-1. Restore last night's dump.
-2. Run `npm run db:migrate`.
-3. Start the API.
-4. Check `/ready`.
-5. Compare row counts of `students`, `invoices` and `payments` with production at backup time.
-6. Download one stored file.
-7. Record the time taken; it is your real RTO.
+How it protects itself:
+- **Fails loudly.** An unreadable registry, a missing or too old tool (`pg_dump` older than the server's major version), or any dump that fails makes the run exit non-zero. The folder is then `<stamp>.incomplete` (or `.partial` if it stopped), and **nothing is pruned**. The old `list | while read` pipeline hid a failing registry read and reported "Backup complete" with no database in it (AUD-005).
+- **One failing school does not stop the others**; the run still exits non-zero at the end and names it.
+- **Exact verification.** Each PostgreSQL dump is taken inside an exported snapshot, and the row count of every table is recorded from that same snapshot. Every dump is read back with `pg_restore --list` before the run finishes, and the finished folder is verified (checksums, archives) before old backups are pruned. MongoDB has no shared snapshot with the dump: counts are taken before and after, and a restore demands exact counts only when nothing changed in between.
+- **A school disappeared?** If a school in the last complete backup is no longer registered, the run fails and prunes nothing. After deleting a school on purpose, run once with `BACKUP_ALLOW_FEWER_SCHOOLS=yes`.
+- **Retention:** complete backups older than `BACKUP_KEEP_DAYS` (14) are deleted, but the newest `BACKUP_KEEP_MIN` (7) are always kept. Failed folders are kept as long, for inspection.
+- **No passwords on command lines:** `pg_dump` gets the password through its environment, `mongodump`/`mongorestore` through a private config file.
+- **Direct connections as the owner role.** Dumps and restores use `POSTGRES_ADMIN_URL` (direct, not the pooled host) with the database name swapped, never the API's pooled `DATABASE_URL`. A school on its own servers uses its own connection strings.
+- **One run at a time** (a lock folder in `BACKUP_DIR`).
 
-> The scripts' flow was tested with stand-in tools. A real `pg_dump`/`mongodump` round trip has **not** been run on this machine (no PostgreSQL 18 client or MongoDB tools installed). Do one drill before launch.
+| Setting | Default | Meaning |
+|---|---|---|
+| `BACKUP_DIR` | `./backups` | Where backups are written |
+| `BACKUP_KEEP_DAYS` / `BACKUP_KEEP_MIN` | 14 / 7 | Retention (see above) |
+| `BACKUP_MONGO` | `on` | `off` only where MongoDB is protected another way; the manifest and the restore say so |
+| `BACKUP_UPLOAD_COMMAND` | | Off-site copy, run with `$BACKUP_PATH` and `$BACKUP_NAME` set; a failure fails the run (nothing pruned). Example with client-side encryption: `rclone copy "$BACKUP_PATH" offsite-crypt:school/"$BACKUP_NAME" && rclone check "$BACKUP_PATH" offsite-crypt:school/"$BACKUP_NAME"` |
+| `BACKUP_S3_URI` | | Shortcut when no upload command is set: `aws s3 cp --recursive` to `<uri>/<name>` |
+| `BACKUP_HEARTBEAT_URL` / `BACKUP_FAILURE_URL` | | Requested after a complete / failed run (dead man's switch, e.g. Healthchecks.io) |
+| `BACKUP_METRICS_FILE` | | Prometheus textfile for node_exporter: `school_backup_last_success_timestamp_seconds` and size, duration, schools |
+| `PG_BIN`, `MONGO_TOOLS_BIN` | PATH | Directories of `pg_dump`/`pg_restore` and `mongodump`/`mongorestore` |
+
+Tools: `pg_dump`/`pg_restore` at the **server's major version or newer** (PostgreSQL 18 here), `mongodump`/`mongorestore` (MongoDB Database Tools 100.x), `tar`, `gzip`. The `backup` target of the Dockerfile has them all.
+
+Check a backup without restoring it: `sh scripts/backup.sh --verify backups/<stamp>` (checksums, every manifest entry present, every dump readable, every archive complete). `node scripts/list-databases.js` shows what a backup will cover (no credentials).
+
+### Restore
+
+Stop the API and workers first (a one-school restore drops that school's databases; their open connections are cut).
+
+```sh
+npm run restore -- backups/20261130T203000Z            # everything; asks you to type "restore"
+npm run restore -- backups/20261130T203000Z GVS SVS    # only these schools, the others are untouched
+#   --skip-mongo  --skip-files  --allow-incomplete  --yes (or RESTORE_CONFIRM=yes)
+npm run db:migrate                                     # an older backup needs newer migrations
+npm run mongo:sync-indexes
+npm run directory:rebuild                              # one school: npm run directory:rebuild -- --code GVS
+```
+
+- **Works on an empty server.** The school list comes from the backup's manifest, not the live registry. Order: the registry first, then each school; each database is dropped if it exists and created empty, then restored. A school on its own server keeps its database and has its schemas emptied (create the empty database there first if the server was lost).
+- **Checks before touching anything:** the manifest, the checksum of every file it needs, and the tools. A damaged or incomplete backup is refused (`--allow-incomplete` restores what a failed run did capture).
+- **Verifies what it restored:** every table's row count against the manifest, every MongoDB collection's document count, every school's file count. Any difference fails that part; the run reports each part and exits non-zero if any failed. It never prints success for a part it did not check.
+- **One school:** where the live registry says it lives (it may have moved); a school the registry no longer lists gets its registry row back from the manifest. Its previous files are moved to `STORAGE_LOCAL_DIR/.pre-restore/<time>/`, not deleted.
+- `DATA_ENCRYPTION_KEY` must be the one in use at backup time: encrypted fields and the connection strings of schools on their own servers are unreadable without it. Keep it in the secret manager, **never** next to the backups.
+
+### The restore drill
+
+`node scripts/backup-drill.js --pg-bin <PostgreSQL bin dir> [--demo]` runs the whole round trip on servers it starts itself (its own `initdb` cluster on a free port and an in-memory MongoDB, never real databases). It provisions three schools with the product's own provisioning code (one on its "own" database; `--demo` fills one with the full demo data set), fingerprints every table (row count plus a checksum of the rows) and every file, runs `backup.sh` and `--verify`, wipes the server, runs `restore.sh` on it, and compares every fingerprint. It then runs `migrate.js`, starts the API (`/ready` and a sign-in), restores one school and checks the others were untouched, restores a school the registry lost, and checks the failure cases (unreadable registry, a database that cannot be dumped, a damaged file, a missing dump, a school gone from the registry). It exits non-zero on any failed check and prints the timings.
+
+Last run (2026-11-30, PostgreSQL 16.15, this repository): 29 of 29 checks passed, also with `--demo` (8,573 rows in the demo school, every table identical after the restore). MongoDB was **not** exercised: `mongodump`/`mongorestore` are not installed on the development machine, so the drill ran with `BACKUP_MONGO=off`. Run the drill with the MongoDB tools (the `backup` image has them) before launch.
+
+On real infrastructure, monthly and after any change to the backup set-up: restore last night's backup into a scratch environment with `restore.sh`, run `db:migrate`, start the API, check `/ready` and one sign-in per restored school, download one stored file, and record the time taken (your real RTO).
 
 ## Academic-year archiving
 

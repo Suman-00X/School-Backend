@@ -64,7 +64,8 @@ docker compose run --rm api node scripts/create-school.js --name "Demo School" -
 | `npm run worker` | Background job worker (with `REDIS_URL`) |
 | `npm run school:create -- …` | Creates a school's databases, migrates them, and invites its first admin |
 | `npm run dev:demo`, `npm run school:seed-demo -- …` | A demo school full of linked data: in memory, or on the configured databases |
-| `npm run backup`, `npm run restore -- <dir>` | Portable backups (see OPERATIONS.md) |
+| `npm run backup`, `npm run restore -- <dir> [CODE]` | Portable backups of every school with a manifest; verified restore (see OPERATIONS.md) |
+| `node scripts/backup-drill.js --pg-bin <dir>` | Backup → wipe → restore round trip on throwaway servers it starts itself |
 | `npm run docs:endpoints` | Regenerates docs/ENDPOINTS.md |
 
 ## Project structure
