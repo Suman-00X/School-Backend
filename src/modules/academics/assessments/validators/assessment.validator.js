@@ -7,7 +7,8 @@ import {
   listQuery,
   name,
   optionalText,
-  patchBody
+  patchBody,
+  version
 } from "../../../../common/validation/schemas.js";
 import { ASSESSMENT_MARK_STATUSES, ASSESSMENT_TYPES } from "../../shared/constants/academic.constants.js";
 
@@ -33,7 +34,9 @@ const entry = z
     status: z.enum(ASSESSMENT_MARK_STATUSES).default("MARKED"),
     marksObtained: marks().optional(),
     remarks: optionalText(500),
-    clear: z.boolean().optional()
+    clear: z.boolean().optional(),
+    /* The entry's version from GET …/marks (null: no entry then); 409 when someone saved it since */
+    version: version()
   })
   .refine(e => e.clear || e.status !== "MARKED" || e.marksObtained !== undefined, {
     path: ["marksObtained"],

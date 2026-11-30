@@ -1188,6 +1188,18 @@ describe("results: teacher assessment buckets", () => {
         ["MARKED", 10, 50]
       ]
     );
+
+    /* AUD-054: a save over marks someone saved since they were read is refused */
+    const ana = sheetOfMarks.data.students.find(s => s.studentId === t.ana.id);
+    assert.ok(ana.version);
+    await record(t.test1.id, [{ studentId: t.ana.id, marksObtained: 15, version: ana.version }]);
+    const stale = await request("POST", `${AS}/${t.test1.id}/marks`, {
+      body: { marks: [{ studentId: t.ana.id, marksObtained: 16, version: ana.version }] },
+      ...by()
+    });
+    assert.equal(stale.status, 409);
+    assert.equal(stale.body.error.code, "VERSION_CONFLICT");
+    assert.equal(stale.body.error.details[0].message, "was changed by someone else (now 15)");
   });
 
   it("averages a student's items into the bucket's weight", async () => {

@@ -1,12 +1,13 @@
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
-import { assertVersion } from "../../../../common/database/repository.js";
-import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
+import { assertVersion, isVersion } from "../../../../common/database/repository.js";
+import { conflict, notFound, staleVersion, unprocessable } from "../../../../common/http/errors.js";
 import { academicYearService } from "../../academic-years/index.js";
 import { enrollmentService } from "../../enrollments/index.js";
 import { sectionService } from "../../sections/index.js";
 import { sectionSubjectService } from "../../section-subjects/index.js";
 import { teachingScope } from "../../teacher-assignments/index.js";
+import { lockKey } from "../../shared/utils/locks.util.js";
 import { assessments } from "../models/assessment.schema.js";
 import { assessmentRepository } from "../repositories/assessment.repository.js";
 
@@ -95,6 +96,36 @@ const percentOf = (item, entry, graded) => {
   if (entry?.status === "ABSENT") return 0;
   const marks = item.homeworkId ? graded : entry?.marksObtained;
   return marks === null || marks === undefined ? undefined : (marks / item.maxMarks) * 100;
+};
+
+/* AUD-054: each entry's `version` is the entry's updatedAt as read (null: there was none) */
+const assertMarkVersions = async (ctx, assessmentId, entries, tx) => {
+  const versioned = entries
+    .map((entry, index) => ({ entry, index }))
+    .filter(({ entry }) => entry.version !== undefined);
+  if (!versioned.length) return;
+  const current = new Map(
+    (await assessmentRepository.marksFor(ctx.tenantId, [assessmentId], { dbc: tx })).map(row => [row.studentId, row])
+  );
+  const stale = versioned.filter(({ entry }) => {
+    const now = current.get(entry.studentId) ?? null;
+    return entry.version === null ? now !== null : !isVersion(now?.updatedAt, entry.version);
+  });
+  if (!stale.length) return;
+  throw staleVersion(null, {
+    message: `${stale.length} of these marks ${stale.length === 1 ? "was" : "were"} changed by someone else after you opened them, so nothing was saved. Reload to see the current marks, then make your changes again.`,
+    details: stale.map(({ entry, index }) => {
+      const now = current.get(entry.studentId) ?? null;
+      return {
+        location: "body",
+        field: `marks.${index}`,
+        message: now
+          ? `was changed by someone else (now ${now.status === "MARKED" ? Number(now.marksObtained) : now.status.toLowerCase()})`
+          : "was cleared by someone else",
+        current: now
+      };
+    })
+  });
 };
 
 export const assessmentService = {
@@ -218,7 +249,9 @@ export const assessmentService = {
             ? (gradedOf.get(enrollment.studentId) ?? null)
             : (entry?.marksObtained ?? null),
           remarks: entry?.remarks ?? null,
-          percentage: percent === null || percent === undefined ? null : round2(percent)
+          percentage: percent === null || percent === undefined ? null : round2(percent),
+          /* The entry's version: sent back as `version` when saving it (null: no entry) */
+          version: entry?.updatedAt ?? null
         };
       })
     };
@@ -254,6 +287,10 @@ export const assessmentService = {
     }
     const cleared = entries.filter(e => e.clear).map(e => e.studentId);
     const saved = await transaction(async tx => {
+      /* One save of the item's marks at a time; entries sent with `version` are refused when
+         someone saved them since it was read (AUD-054) */
+      await lockKey(tx, "assessment-marks", ctx.tenantId, assessmentId);
+      await assertMarkVersions(ctx, assessmentId, entries, tx);
       await assessmentRepository.clearMarks(ctx.tenantId, assessmentId, cleared, { dbc: tx });
       return rows.length ? assessmentRepository.upsertMarks(ctx.tenantId, rows, { dbc: tx }) : [];
     });
