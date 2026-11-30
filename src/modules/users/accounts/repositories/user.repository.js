@@ -1,7 +1,13 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { createRepository, scoped } from "../../../../common/database/repository.js";
 import { db } from "../../../../common/database/postgres.js";
+import { buildPageMeta } from "../../../../common/utils/pagination.util.js";
 import { users } from "../models/user.schema.js";
+
+/* Deactivated accounts of a school (is_active = false), plus conditions */
+const deactivated = (tenantId, ...conditions) =>
+  and(eq(users.tenantId, tenantId), eq(users.isActive, false), ...conditions);
+const NO_HASH = { passwordHash: false };
 
 const base = createRepository({
   table: users,
@@ -51,6 +57,38 @@ export const userRepository = {
   findAnyByIds: (tenantId, userIds, { dbc = db } = {}) =>
     dbc.query.users.findMany({
       where: and(eq(users.tenantId, tenantId), inArray(users.id, userIds)),
-      columns: { passwordHash: false }
-    })
+      columns: NO_HASH
+    }),
+
+  /* Deactivated accounts, newest change first -> { rows, meta } */
+  listDeactivated: async (tenantId, { page = 1, limit = 20, conditions = [] } = {}) => {
+    const where = deactivated(tenantId, ...conditions);
+    const [rows, total] = await Promise.all([
+      db.query.users.findMany({
+        where,
+        columns: NO_HASH,
+        orderBy: desc(users.updatedAt),
+        limit,
+        offset: (page - 1) * limit
+      }),
+      db.$count(users, where)
+    ]);
+    return { rows, meta: buildPageMeta(page, limit, total) };
+  },
+
+  /* A deactivated account by id or email, or null */
+  findDeactivated: async (tenantId, condition) =>
+    (await db.query.users.findFirst({ where: deactivated(tenantId, condition), columns: NO_HASH })) ?? null,
+
+  /* Deactivated -> active again -> the account, or null when it was not deactivated */
+  restore: async (tenantId, userId, { dbc = db } = {}) => {
+    const [row] = await dbc
+      .update(users)
+      .set({ isActive: true, status: "ACTIVE" })
+      .where(deactivated(tenantId, eq(users.id, userId)))
+      .returning();
+    if (!row) return null;
+    const { passwordHash: _hash, ...account } = row;
+    return account;
+  }
 };

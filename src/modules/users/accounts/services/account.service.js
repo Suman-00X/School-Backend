@@ -2,7 +2,7 @@ import { eq, inArray } from "drizzle-orm";
 import { createCrudService } from "../../../../common/crud/crudService.js";
 import { revokeUserTokens } from "../../../../common/auth/revocation.js";
 import { publish } from "../../../../common/events/events.js";
-import { notFound, unprocessable } from "../../../../common/http/errors.js";
+import { AppError, ERROR_CODES, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { users } from "../models/user.schema.js";
 import { userRepository } from "../repositories/user.repository.js";
 import { accountDirectory } from "./accountDirectory.service.js";
@@ -11,15 +11,67 @@ export const USER_EMAIL_CHANGED = "users.account.emailChanged";
 
 const base = createCrudService(userRepository, { entity: "User" });
 
-export const accountService = {
-  list: (ctx, { page, limit, role, status }) =>
-    base.list(ctx, { page, limit }, [role && eq(users.role, role), status && eq(users.status, status)].filter(Boolean)),
+/* An email held by a deactivated account cannot be given to a new one (one account per email
+   in a school): 409 naming the account, so the caller can offer to restore it instead (AR-C2A-3) */
+const assertEmailNotDeactivated = async (ctx, email) => {
+  if (!email) return;
+  const held = await userRepository.findDeactivated(ctx.tenantId, eq(users.email, String(email).trim().toLowerCase()));
+  if (!held) return;
+  throw new AppError(
+    409,
+    ERROR_CODES.CONFLICT,
+    `${email} belongs to a deactivated account (${held.firstName} ${held.lastName}, ${held.role}). Restore that account instead of creating a new one.`,
+    [
+      {
+        field: "email",
+        message: "belongs to a deactivated account (restore it instead)",
+        reason: "DEACTIVATED_ACCOUNT",
+        userId: held.id,
+        role: held.role
+      }
+    ]
+  );
+};
 
-  getById: base.getById,
+export const accountService = {
+  /* status=INACTIVE: the deactivated accounts (to restore one); otherwise active accounts */
+  list: (ctx, { page, limit, role, status }) =>
+    status === "INACTIVE"
+      ? userRepository.listDeactivated(ctx.tenantId, {
+          page,
+          limit,
+          conditions: [role && eq(users.role, role)].filter(Boolean)
+        })
+      : base.list(
+          ctx,
+          { page, limit },
+          [role && eq(users.role, role), status && eq(users.status, status)].filter(Boolean)
+        ),
+
+  /* An active account, or a deactivated one (isActive false) */
+  getById: async (ctx, userId) =>
+    (await userRepository.findById(ctx.tenantId, userId)) ??
+    (await userRepository.findDeactivated(ctx.tenantId, eq(users.id, userId))) ??
+    (() => {
+      throw notFound("User");
+    })(),
+
+  /* A deactivated account becomes active again: it can sign in with its old password (or an
+     invitation) and is listed in the login directory again. Its profile and history were kept. */
+  restore: async (ctx, userId) => {
+    const user = await userRepository.restore(ctx.tenantId, userId);
+    if (!user) {
+      if (await userRepository.findById(ctx.tenantId, userId)) throw unprocessable("This account is not deactivated");
+      throw notFound("User");
+    }
+    await accountDirectory.added(ctx.tenantId, user);
+    return user;
+  },
 
   /* A changed sign-in email ends the account's sessions and tells the old address (auth
      module), and moves the account in the login directory */
   update: async (ctx, userId, data) => {
+    await assertEmailNotDeactivated(ctx, data.email);
     const before = data.email ? await userRepository.findById(ctx.tenantId, userId) : null;
     const user = await base.update(ctx, userId, data);
     if (before && before.email !== user.email) {
@@ -80,6 +132,7 @@ export const accountService = {
   /* For other users/* submodules: create the account behind a new person (and list it in
      the login directory). Pass { dbc: tx } to join the caller's transaction. */
   createAccount: async (ctx, person, role, options) => {
+    await assertEmailNotDeactivated(ctx, person.email);
     const account = await userRepository.create(ctx.tenantId, { ...person, role }, options);
     await accountDirectory.added(ctx.tenantId, account);
     return account;

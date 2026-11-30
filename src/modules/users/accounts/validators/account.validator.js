@@ -7,6 +7,7 @@ import { personSchema } from "../../shared/validators/person.validator.js";
 const params = idParams("userId");
 
 export const accountValidators = {
+  /* status=INACTIVE lists the deactivated accounts */
   list: {
     query: listQuery({
       role: z.enum(ALL_ROLES).optional(),
@@ -15,5 +16,8 @@ export const accountValidators = {
   },
   getById: { params },
   update: { params, body: patchBody(personSchema) },
-  deactivate: { params }
+  deactivate: { params },
+  restore: { params },
+  /* Employee roles only: students and parents keep theirs (the service explains a refusal) */
+  changeRole: { params, body: z.object({ role: z.enum(ALL_ROLES) }) }
 };
