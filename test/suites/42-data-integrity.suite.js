@@ -591,3 +591,88 @@ describe("AUD-060 exam rooms", () => {
     await post(`${A}/exams/${t.exam.id}/papers`, paper(t.secA.id));
   });
 });
+
+describe("AUD-061 promotion before the year ends", () => {
+  const rosterOf = async (section, year) =>
+    (await get(`${A}/enrollments?sectionId=${section.id}&limit=100`, inYear(year))).data;
+  const statuses = rows => rows.map(e => e.status).sort();
+
+  it("asks to confirm, then keeps the class in this year's registers until the new year is current", async () => {
+    t.secP = (await post(`${A}/sections`, { classId: t.c8.id, sectionName: "E1P" })).data;
+    t.secQ = (await post(`${A}/sections`, { classId: t.c8.id, sectionName: "E1Q" }, inYear(world.y2))).data;
+    await admit(t.secP);
+    await admit(t.secP);
+    const bulk = { fromSectionId: t.secP.id, toAcademicYearId: world.y2.id, toSectionId: t.secQ.id };
+
+    const unconfirmed = await request("POST", `${A}/enrollments/promotions/bulk`, { body: bulk });
+    assert.equal(unconfirmed.status, 422);
+    assert.equal(
+      unconfirmed.body.message,
+      "2026-27 runs until 2027-03-31. Promoting Class 8-E1P now enrols the students in 2027-28 and keeps them in Class 8-E1P (registers, marks, fees) until 2027-28 becomes the current year; it can be undone. Send confirmEarly: true to go ahead."
+    );
+    assert.equal(unconfirmed.body.error.details[0].field, "confirmEarly");
+
+    const done = await post(`${A}/enrollments/promotions/bulk`, { ...bulk, confirmEarly: true });
+    assert.equal(done.data.promoted, 2);
+    assert.equal(done.data.deferred, true);
+    assert.match(done.message, /They stay in their 2026-27 section until 2027-28 becomes the current year$/);
+    t.batch = done.data.promotionBatchId;
+    assert.deepEqual(statuses(await rosterOf(t.secP, world.y1)), ["ACTIVE", "ACTIVE"]);
+    assert.deepEqual(statuses(await rosterOf(t.secQ, world.y2)), ["ACTIVE", "ACTIVE"]);
+    /* The register still has them */
+    const register = (await get(`${A}/attendance/register?sectionId=${t.secP.id}&date=2026-07-14`)).data;
+    assert.equal(register.students.length, 2);
+
+    const listed = await get(`${A}/enrollments/promotions?fromSectionId=${t.secP.id}`);
+    assert.equal(listed.meta.total, 1);
+    assert.deepEqual(listed.data[0].counts, { promoted: 2, repeated: 0, left: 0 });
+    assert.equal(listed.data[0].undoneAt, null);
+  });
+
+  it("undoes a promotion as one action, exactly as before it ran", async () => {
+    await request("DELETE", `${A}/enrollments/promotions/${t.batch}`, { as: h.tokens.office }).then(res =>
+      assert.equal(res.status, 403)
+    );
+    const undone = await request("DELETE", `${A}/enrollments/promotions/${t.batch}`);
+    assert.equal(undone.status, 200);
+    assert.equal(
+      undone.body.message,
+      "Promotion undone: 2 new enrollment(s) removed, 0 earlier enrollment(s) reopened"
+    );
+    assert.deepEqual(await rosterOf(t.secQ, world.y2), []);
+    assert.deepEqual(statuses(await rosterOf(t.secP, world.y1)), ["ACTIVE", "ACTIVE"]);
+    assert.equal((await request("DELETE", `${A}/enrollments/promotions/${t.batch}`)).status, 409);
+
+    /* The same students can be promoted again */
+    const again = await post(`${A}/enrollments/promotions/bulk`, {
+      fromSectionId: t.secP.id,
+      toAcademicYearId: world.y2.id,
+      toSectionId: t.secQ.id,
+      confirmEarly: true
+    });
+    assert.equal(again.data.promoted, 2);
+    await request("DELETE", `${A}/enrollments/promotions/${again.data.promotionBatchId}`);
+  });
+
+  it("closes the old enrollment at once after the year has ended, and reopens it on undo", async () => {
+    const pupil = (await admit(t.sec18, { year: t.y18 })).data;
+    const promoted = await post(`${A}/enrollments/promotions`, {
+      studentId: pupil.id,
+      fromAcademicYearId: t.y18.id,
+      toAcademicYearId: world.y1.id,
+      toSectionId: t.secP.id
+    });
+    assert.equal(promoted.data.deferred, false);
+    const old = (await rosterOf(t.sec18, t.y18)).find(e => e.studentId === pupil.id);
+    assert.equal(old.status, "LEFT");
+
+    const undone = await request("DELETE", `${A}/enrollments/promotions/${promoted.data.promotionBatchId}`);
+    assert.equal(undone.status, 200, JSON.stringify(undone.body));
+    assert.equal(undone.body.data.reopened, 1);
+    assert.equal((await rosterOf(t.sec18, t.y18)).find(e => e.studentId === pupil.id).status, "ACTIVE");
+    assert.equal(
+      (await rosterOf(t.secP, world.y1)).find(e => e.studentId === pupil.id),
+      undefined
+    );
+  });
+});

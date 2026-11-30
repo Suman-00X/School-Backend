@@ -1,10 +1,10 @@
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { describeDuplicates } from "../../../../common/database/duplicates.js";
 import { db } from "../../../../common/database/postgres.js";
-import { createRepository } from "../../../../common/database/repository.js";
+import { createRepository, scoped } from "../../../../common/database/repository.js";
 import { users } from "../../../users/accounts/models/user.schema.js";
 import { students } from "../../../users/students/models/student.schema.js";
-import { studentEnrollments } from "../models/enrollment.schema.js";
+import { promotionBatches, studentEnrollments } from "../models/enrollment.schema.js";
 
 const base = createRepository({
   table: studentEnrollments,
@@ -91,3 +91,18 @@ describeDuplicates({
   /* A race the service's own check (which names the section) did not see */
   student_enrollments_section_roll_uq: ({ rollNumber }) => `Roll number ${rollNumber} is already used in the section`
 });
+
+/* AUD-061: promotions, so one can be undone as a whole */
+export const promotionBatchRepository = {
+  ...createRepository({ table: promotionBatches, queryKey: "promotionBatches" }),
+
+  /* The batch, locked (FOR UPDATE) for the rest of the transaction, or null */
+  lockById: async (tenantId, batchId, { dbc }) => {
+    const [row] = await dbc
+      .select()
+      .from(promotionBatches)
+      .where(scoped(promotionBatches, tenantId, eq(promotionBatches.id, batchId)))
+      .for("update");
+    return row ?? null;
+  }
+};

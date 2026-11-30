@@ -27,8 +27,17 @@ router.post(
 
 router.patch("/:enrollmentId", authorize(can.update), validate(rules.update), controller.update);
 
-/* A promotion creates the next year's enrollment; both years are in the body */
+/* A promotion creates the next year's enrollment; both years are in the body. Before the old
+   year ends it needs confirmEarly and keeps the old enrollment open until the new year is
+   current. Each promotion is kept (the header's year as the source) and can be undone. */
 router.post("/promotions", authorize(can.promote), validate(rules.promote), controller.promote);
 router.post("/promotions/bulk", authorize(can.promote), validate(rules.promoteSection), controller.promoteSection);
+router.get("/promotions", authorize(can.promote), validate(rules.listPromotions), inYear, controller.listPromotions);
+router.delete(
+  "/promotions/:promotionId",
+  authorize(can.promote),
+  validate(rules.undoPromotion),
+  controller.undoPromotion
+);
 
 export default router;

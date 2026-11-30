@@ -11,7 +11,9 @@ describe("year end", () => {
       studentId: world.s1.id,
       fromAcademicYearId: world.y1.id,
       toAcademicYearId: world.y2.id,
-      toSectionId: world.s2ANext.id
+      toSectionId: world.s2ANext.id,
+      /* The year is still running: promoted early, kept until the switch (AUD-061) */
+      confirmEarly: true
     };
     const promoted = await post(`${A}/enrollments/promotions`, promo);
     assert.equal(promoted.data.admissionType, "PROMOTED");
@@ -40,8 +42,10 @@ describe("year end", () => {
       overrides: [
         { studentId: repeater, action: "REPEAT", toSectionId: world.s1ANext.id },
         { studentId: leaver, action: "LEAVE" }
-      ]
+      ],
+      confirmEarly: true
     });
+    world.s1ALeaver = leaver;
     assert.equal(result.data.promoted, rest.length);
     assert.equal(result.data.repeated, 1);
     assert.equal(result.data.left, 1);
@@ -58,9 +62,10 @@ describe("year end", () => {
     const again = await post(`${A}/enrollments/promotions/bulk`, {
       fromSectionId: world.s1A.id,
       toAcademicYearId: world.y2.id,
-      toSectionId: world.s2ANext.id
+      toSectionId: world.s2ANext.id,
+      confirmEarly: true
     });
-    assert.equal(again.data.promoted, 0, "nobody is still active in the old section");
+    assert.equal(again.data.promoted, 0, "everyone in the old section is promoted or leaving already");
 
     await post(
       `${A}/enrollments/promotions/bulk`,
@@ -68,15 +73,32 @@ describe("year end", () => {
         fromSectionId: world.s1A.id,
         toAcademicYearId: world.y2.id,
         toSectionId: world.s2ANext.id,
-        overrides: [{ studentId: repeater, action: "REPEAT" }]
+        overrides: [{ studentId: repeater, action: "REPEAT" }],
+        confirmEarly: true
       },
       {},
       400
     );
   });
 
-  it("switches the current academic year", async () => {
+  it("switches the current academic year, which closes the enrollments the early promotions kept", async () => {
+    const before = (await get(`${A}/enrollments?sectionId=${world.s1A.id}&limit=100`)).data;
+    assert.ok(
+      before.some(e => e.status === "ACTIVE"),
+      "kept in 1-A until the switch"
+    );
     await patch(`${A}/academic-years/${world.y2.id}`, { isCurrent: true });
+    const after = (
+      await get(`${A}/enrollments?sectionId=${world.s1A.id}&limit=100`, {
+        headers: { "x-academic-year-id": world.y1.id }
+      })
+    ).data;
+    assert.deepEqual(
+      after.filter(e => e.status === "ACTIVE").map(e => e.studentId),
+      [],
+      "promoted, repeating and leaving students all closed"
+    );
+    assert.equal(after.find(e => e.studentId === world.s1ALeaver).status, "LEFT");
     assert.equal((await get(`${A}/academic-years/current`)).data.id, world.y2.id);
     const current = await h.pool.query("SELECT count(*) FROM academic_years WHERE is_current AND tenant_id = $1", [
       h.tenant.id

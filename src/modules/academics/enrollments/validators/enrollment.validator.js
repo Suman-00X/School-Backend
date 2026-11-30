@@ -15,6 +15,8 @@ const editable = z.object({
 });
 
 export const enrollmentValidators = {
+  listPromotions: { query: listQuery({ fromSectionId: id().optional() }) },
+  undoPromotion: { params: idParams("promotionId") },
   create: {
     body: z.object({
       studentId: id(),
@@ -73,7 +75,9 @@ export const enrollmentValidators = {
           .max(200)
           .default([]),
         /* For every student placed in a full section */
-        capacityOverrideReason: capacityOverrideReason()
+        capacityOverrideReason: capacityOverrideReason(),
+        /* Required before the source year has ended (AUD-061) */
+        confirmEarly: z.boolean().default(false)
       })
       .refine(body => new Set(body.overrides.map(o => o.studentId)).size === body.overrides.length, {
         path: ["overrides"],
@@ -88,7 +92,9 @@ export const enrollmentValidators = {
         toAcademicYearId: id(),
         toSectionId: id(),
         admissionType: z.enum(ADMISSION_TYPES).default("PROMOTED"),
-        capacityOverrideReason: capacityOverrideReason()
+        capacityOverrideReason: capacityOverrideReason(),
+        /* Required before the source year has ended (AUD-061) */
+        confirmEarly: z.boolean().default(false)
       })
       .refine(body => body.fromAcademicYearId !== body.toAcademicYearId, {
         path: ["toAcademicYearId"],

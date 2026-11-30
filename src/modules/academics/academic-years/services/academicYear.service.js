@@ -17,11 +17,28 @@ const CURRENT_TTL_SECONDS = 300;
 const currentKey = tenantId => `tenant:${tenantId}:academics:currentYear`;
 const forgetCurrent = tenantId => cache.del(currentKey(tenantId));
 
-/* Run a write, then drop the cached current year (after commit, so readers never re-cache stale data) */
+/* Other submodules that act when a year becomes the current one, inside the switch's
+   transaction: hook(ctx, academicYearId, { dbc }) -> optional async function run after commit.
+   (Enrollments close the enrollments a promotion left open until then: AUD-061.) Registered
+   by the submodule itself, so this one does not import it. */
+const becameCurrentHooks = [];
+export const onBecameCurrent = hook => becameCurrentHooks.push(hook);
+
+/* Run a write, then drop the cached current year (after commit, so readers never re-cache stale
+   data) and run what the year-switch hooks left for after the commit */
 const changing = async (ctx, work) => {
-  const result = await transaction(work);
+  const afterCommit = [];
+  const result = await transaction(tx => work(tx, afterCommit));
   await forgetCurrent(ctx.tenantId);
+  for (const after of afterCommit) await after();
   return result;
+};
+
+const becameCurrent = async (ctx, academicYearId, tx, afterCommit) => {
+  for (const hook of becameCurrentHooks) {
+    const after = await hook(ctx, academicYearId, { dbc: tx });
+    if (after) afterCommit.push(after);
+  }
 };
 
 const lockYear = async (ctx, academicYearId, tx) => {
@@ -87,14 +104,16 @@ export const academicYearService = {
 
   /* Marking a year current un-marks the previous one in the same transaction */
   create: (ctx, data) =>
-    changing(ctx, async tx => {
+    changing(ctx, async (tx, afterCommit) => {
       const yearName = await settleDates(ctx, tx, data);
       if (data.isCurrent) await academicYearRepository.clearCurrent(ctx.tenantId, null, { dbc: tx });
-      return academicYearRepository.create(ctx.tenantId, { ...data, yearName }, { dbc: tx });
+      const year = await academicYearRepository.create(ctx.tenantId, { ...data, yearName }, { dbc: tx });
+      if (data.isCurrent) await becameCurrent(ctx, year.id, tx, afterCommit);
+      return year;
     }),
 
   update: (ctx, academicYearId, data, { expectedVersion } = {}) =>
-    changing(ctx, async tx => {
+    changing(ctx, async (tx, afterCommit) => {
       const existing = await academicYearRepository.findById(ctx.tenantId, academicYearId, { dbc: tx });
       if (!existing) throw notFound("Academic year");
 
@@ -127,12 +146,14 @@ export const academicYearService = {
           : data.isCurrent === false && existing.isCurrent
             ? { currentUntil: new Date() }
             : {};
-      return academicYearRepository.update(
+      const updated = await academicYearRepository.update(
         ctx.tenantId,
         academicYearId,
         { ...data, ...named, ...since },
         { dbc: tx, expectedVersion }
       );
+      if (data.isCurrent === true && !existing.isCurrent) await becameCurrent(ctx, academicYearId, tx, afterCommit);
+      return updated;
     }),
 
   /* Freeze a finished year: its academic records become read-only.

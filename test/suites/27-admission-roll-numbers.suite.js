@@ -240,7 +240,8 @@ describe("roll numbers", () => {
     const promoted = await post(`${A}/enrollments/promotions/bulk`, {
       fromSectionId: t.s11B.id,
       toAcademicYearId: world.y2.id,
-      toSectionId: t.s12B.id
+      toSectionId: t.s12B.id,
+      confirmEarly: true
     });
     assert.equal(promoted.data.promoted, 3);
     assert.deepEqual(names(await roster(t.s12B, world.y2)), [
@@ -287,7 +288,8 @@ describe("roll numbers", () => {
     await post(`${A}/enrollments/promotions/bulk`, {
       fromSectionId: t.s11A.id,
       toAcademicYearId: world.y2.id,
-      toSectionId: t.s12A.id
+      toSectionId: t.s12A.id,
+      confirmEarly: true
     });
     const expected = [
       "aarav Shah 12A-001 ACTIVE",
@@ -381,7 +383,8 @@ describe("roll numbers", () => {
       me.years.map(y => [y.yearName, y.isCurrent, y.section, y.rollNumber, y.status]),
       [
         ["2027-28", false, "Class 12-A", "12A-001", "ACTIVE"],
-        ["2026-27", true, "Class 11-A", "11A-002", "LEFT"]
+        /* Promoted before 2026-27 ended: still in Class 11-A until 2027-28 is current (AUD-061) */
+        ["2026-27", true, "Class 11-A", "11A-002", "ACTIVE"]
       ]
     );
     const next = { as, ...inYear(world.y2) };

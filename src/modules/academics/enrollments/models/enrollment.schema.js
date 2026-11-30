@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm";
-import { index, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
 import { students } from "../../../users/students/models/student.schema.js";
 import { academicYears } from "../../academic-years/models/academicYear.schema.js";
@@ -45,3 +45,36 @@ export const studentEnrollmentsRelations = relations(studentEnrollments, ({ one 
   student: one(students, { fields: [studentEnrollments.studentId], references: [students.id] }),
   section: one(sections, { fields: [studentEnrollments.sectionId], references: [sections.id] })
 }));
+
+/* AUD-061: one promotion (a section, or one student), kept so it can be undone as a whole.
+   items: [{ studentId, action: PROMOTE | REPEAT | LEAVE, sourceEnrollmentId, targetEnrollmentId }]
+   deferred: promoted before the source year ended, so the source enrollments stay ACTIVE
+   (registers, marks) until the target year becomes current; sourcesClosedAt says when they
+   were closed (at once when not deferred). */
+export const promotionBatches = pgTable(
+  "promotion_batches",
+  {
+    ...baseColumns(),
+    fromAcademicYearId: uuid("from_academic_year_id")
+      .notNull()
+      .references(() => academicYears.id),
+    toAcademicYearId: uuid("to_academic_year_id")
+      .notNull()
+      .references(() => academicYears.id),
+    /* null: a single student's promotion */
+    fromSectionId: uuid("from_section_id").references(() => sections.id),
+    toSectionId: uuid("to_section_id")
+      .notNull()
+      .references(() => sections.id),
+    items: jsonb("items").notNull(),
+    deferred: boolean("deferred").notNull().default(false),
+    sourcesClosedAt: timestamp("sources_closed_at", { withTimezone: true }),
+    createdBy: uuid("created_by"),
+    undoneAt: timestamp("undone_at", { withTimezone: true }),
+    undoneBy: uuid("undone_by")
+  },
+  t => [
+    index("promotion_batches_to_year_idx").on(t.toAcademicYearId),
+    index("promotion_batches_from_section_idx").on(t.fromSectionId)
+  ]
+);

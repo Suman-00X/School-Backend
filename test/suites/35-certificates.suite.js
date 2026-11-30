@@ -295,7 +295,8 @@ describe("transfer certificates and promotion", () => {
       studentId,
       fromAcademicYearId: world.y1.id,
       toAcademicYearId: world.y2.id,
-      toSectionId: t.sectionTNext.id
+      toSectionId: t.sectionTNext.id,
+      confirmEarly: true
     });
   const statusIn = async (section, studentId, options) => {
     const roster = (await get(`${A}/enrollments?sectionId=${section.id}&limit=100`, options)).data;
@@ -318,7 +319,8 @@ describe("transfer certificates and promotion", () => {
     ).data;
     await promote(student.id);
 
-    /* The old year is still current: its enrollment was closed by the promotion */
+    /* The old year is still current: promoted early, the student is in both years until the
+       switch (AUD-061); the TC closes both */
     const draft = (await get(`${C}/draft?type=TRANSFER&studentId=${student.id}`)).data;
     assert.equal(draft.enrollmentStatus, "ACTIVE", "still enrolled, in next year");
     const tc = await post(C, { type: "TRANSFER", studentId: student.id, inputs, markLeft: true });
@@ -342,13 +344,19 @@ describe("transfer certificates and promotion", () => {
         studentId: leaving.id,
         fromAcademicYearId: world.y1.id,
         toAcademicYearId: world.y2.id,
-        toSectionId: t.sectionTNext.id
+        toSectionId: t.sectionTNext.id,
+        confirmEarly: true
       }
     });
     assert.equal(single.status, 409);
     assert.match(single.body.message, /^A transfer certificate is in force \(TC\/.+\): mark the student as left/);
 
-    const bulk = { fromSectionId: t.sectionT.id, toAcademicYearId: world.y2.id, toSectionId: t.sectionTNext.id };
+    const bulk = {
+      fromSectionId: t.sectionT.id,
+      toAcademicYearId: world.y2.id,
+      toSectionId: t.sectionTNext.id,
+      confirmEarly: true
+    };
     const result = await post(`${A}/enrollments/promotions/bulk`, bulk);
     assert.equal(result.data.promoted, 1);
     assert.deepEqual(
@@ -360,13 +368,14 @@ describe("transfer certificates and promotion", () => {
     assert.equal(await statusIn(t.sectionTNext, leaving.id, next()), undefined);
     assert.equal(await statusIn(t.sectionT, leaving.id), "ACTIVE");
 
-    /* Leaving still closes them */
+    /* Leaving: before the year ends they stay until the new year is current (AUD-061) */
     const left = await post(`${A}/enrollments/promotions/bulk`, {
       ...bulk,
       overrides: [{ studentId: leaving.id, action: "LEAVE" }]
     });
     assert.equal(left.data.left, 1);
-    assert.equal(await statusIn(t.sectionT, leaving.id), "LEFT");
+    assert.equal(left.data.deferred, true);
+    assert.equal(await statusIn(t.sectionT, leaving.id), "ACTIVE");
   });
 
   it("issues no TC when the student can't be marked left, so a retry works", async () => {

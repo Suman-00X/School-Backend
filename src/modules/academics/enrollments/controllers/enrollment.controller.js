@@ -1,5 +1,5 @@
 import { createCrudController } from "../../../../common/crud/crudController.js";
-import { created, ok } from "../../../../common/http/responses.js";
+import { created, ok, paginated } from "../../../../common/http/responses.js";
 import { enrollmentService } from "../services/enrollment.service.js";
 import { rollNumberPolicyService, rollNumberService } from "../services/rollNumber.service.js";
 
@@ -20,10 +20,25 @@ export const enrollmentController = {
 
   promoteSection: async (req, res) => {
     const result = await enrollmentService.promoteSection(req.context, req.body);
+    const until = result.deferred
+      ? `. They stay in their ${result.fromYearName} section until ${result.toYearName} becomes the current year`
+      : "";
     return created(
       res,
       result,
-      `Section promoted: ${result.promoted} promoted, ${result.repeated} repeating, ${result.left} left, ${result.skipped.length} skipped`
+      `Section promoted: ${result.promoted} promoted, ${result.repeated} repeating, ${result.left} ${result.deferred ? "leaving at the end of the year" : "left"}, ${result.skipped.length} skipped${until}`
+    );
+  },
+
+  listPromotions: async (req, res) =>
+    paginated(res, await enrollmentService.listPromotions(req.context, req.query), "Promotions retrieved successfully"),
+
+  undoPromotion: async (req, res) => {
+    const result = await enrollmentService.undoPromotion(req.context, req.params.promotionId);
+    return ok(
+      res,
+      result,
+      `Promotion undone: ${result.removed} new enrollment(s) removed, ${result.reopened} earlier enrollment(s) reopened`
     );
   },
 
@@ -55,6 +70,14 @@ export const enrollmentController = {
     );
   },
 
-  promote: async (req, res) =>
-    created(res, await enrollmentService.promote(req.context, req.body), "Student promoted successfully")
+  promote: async (req, res) => {
+    const enrollment = await enrollmentService.promote(req.context, req.body);
+    return created(
+      res,
+      enrollment,
+      enrollment.deferred
+        ? "Student promoted; they stay in their current section until the new year becomes the current year"
+        : "Student promoted successfully"
+    );
+  }
 };
