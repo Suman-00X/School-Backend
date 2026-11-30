@@ -1,3 +1,4 @@
+# Build context of the images: only what runs in production (see the Dockerfile header)
 node_modules
 .git
 .github
@@ -5,12 +6,43 @@ node_modules
 .env
 .env.*
 !.env.example
+*-credentials.env
+*.pem
+*.key
 storage
 backups
+logs
 coverage
 test
 docs
+ops
 *.log
 .DS_Store
 .vscode
 .idea
+drizzle.config.js
+drizzle.platform.config.js
+eslint.config.js
+.prettierrc.json
+.prettierignore
+docker-compose*.yml
+Dockerfile
+.dockerignore
+
+# Migration snapshots are read by drizzle-kit only (development); the migrator needs the
+# SQL files and meta/_journal.json
+migrations/meta/*_snapshot.json
+migrations-platform/meta/*_snapshot.json
+
+# Demo data and development-only scripts (they need devDependencies or create accounts
+# with known passwords)
+scripts/dev-memory.js
+scripts/seed-demo-school.js
+scripts/lib/demo-school
+scripts/lib/inMemoryDatabases.js
+scripts/data-migrations
+scripts/generate-endpoints.js
+scripts/backup-drill.js
+scripts/lib/backup/drill-seed.js
+scripts/lint-migrations.js
+scripts/lint-migrations.baseline.json

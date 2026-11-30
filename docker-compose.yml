@@ -16,6 +16,8 @@ x-app: &app
     MONGO_URI: mongodb://mongo:27017/school_platform
     REDIS_URL: redis://redis:6379
     STORAGE_LOCAL_DIR: /app/storage
+    # Chrome's sandbox needs user namespaces, which Docker's default seccomp profile blocks
+    PDF_BROWSER_NO_SANDBOX: "true"
   volumes:
     - files:/app/storage
   restart: unless-stopped
@@ -75,9 +77,9 @@ services:
 
   worker:
     <<: *app
+    build: { context: ., target: worker }
+    image: school-backend-worker:local
     command: ["node", "src/worker.js"]
-    healthcheck:
-      disable: true
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }

@@ -70,13 +70,18 @@ Refresh tokens and password links carry the school id, so they never need the di
 
 ## Processes
 
-One image, three commands:
+One Dockerfile, three image targets (`docker build --target …`; built by CI, see [Deployment pipeline](#deployment-pipeline)):
 
-| Process | Command | Scale |
-|---|---|---|
-| API | `node src/server.js` (default) | Horizontally; stateless when `REDIS_URL` is set |
-| Worker | `node src/worker.js` | 1+; BullMQ shares the work. Runs schedules (late fees, fee reminders) |
-| One-off | `node scripts/migrate.js` and `node scripts/sync-mongo-indexes.js` (platform and every school), `node scripts/mongo-app-role.js …`, `node scripts/create-school.js …`, `node scripts/rebuild-directory.js` (login directory) | Run before rolling out a release |
+| Process | Image target | Command | Health check | Scale |
+|---|---|---|---|---|
+| API | `api` (default) | `node src/server.js` | `GET /health` | Horizontally; stateless when `REDIS_URL` is set |
+| Worker | `worker` | `node src/worker.js` | the heartbeat file `WORKER_HEARTBEAT_FILE` is less than 60 s old | 1+; BullMQ shares the work. Runs schedules (late fees, fee reminders) |
+| One-off | `api` | `node scripts/migrate.js` and `node scripts/sync-mongo-indexes.js` (platform and every school), `node scripts/mongo-app-role.js …`, `node scripts/create-school.js …`, `node scripts/rebuild-directory.js` (login directory) | | Run before rolling out a release |
+| Backups | `backup` | `node scripts/backup-scheduler.js` (or `sh scripts/backup.sh` from a scheduler) | age of the last complete backup | One |
+
+The images run as the unprivileged `node` user under `tini`, carry `APP_VERSION` (pass `--build-arg APP_VERSION=<git sha>`; it is on every log line and in the OCI labels), and contain only what runs: no tests, docs, migration snapshots, demo seeders or development scripts (`.dockerignore`). The base image is pinned by version and digest: let Dependabot or Renovate propose updates, and rebuild weekly so Chromium and Debian security fixes are picked up.
+
+**Chromium sandbox:** the API and worker print PDFs with Chromium. Chrome's own sandbox needs user namespaces, which Docker's default seccomp profile blocks, so containers set `PDF_BROWSER_NO_SANDBOX=true` (the compose files do). It is not baked into the image: on a runtime that allows user namespaces (for example Kubernetes with a seccomp profile that permits `unshare`/`clone` of user namespaces), leave it unset and keep the sandbox. Either way the renderer runs with JavaScript off and every network request blocked (`src/common/export/htmlPdf.js`).
 
 Health: `GET /health` (liveness, no dependencies) and `GET /ready` (the platform PostgreSQL database and MongoDB answer; use for load-balancer readiness). The API drains connections for up to 15 s on `SIGTERM`.
 

@@ -1,3 +1,4 @@
+import { writeFile } from "node:fs";
 import { logger } from "./common/logging/logger.js";
 import { startInfrastructure, stopInfrastructure } from "./bootstrap.js";
 import { installProcessGuards } from "./common/observability/processGuards.js";
@@ -13,6 +14,14 @@ if (!process.env.REDIS_URL) {
 
 await startInfrastructure({ runJobs: true });
 logger.info("Worker started");
+
+/* Liveness for container health checks (the worker has no HTTP listener): the file is
+   rewritten every 15 s while the process and its event loop are alive */
+if (process.env.WORKER_HEARTBEAT_FILE) {
+  const beat = () => writeFile(process.env.WORKER_HEARTBEAT_FILE, new Date().toISOString(), () => {});
+  beat();
+  setInterval(beat, 15_000).unref();
+}
 
 const shutdown = async signal => {
   logger.info({ signal }, "Worker shutting down");
