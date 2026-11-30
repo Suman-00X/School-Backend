@@ -590,10 +590,9 @@ describe("provisioning: checks before creating anything, and a run that can be f
     }
     assert.fail("expected a refusal");
   };
-  const urlOf = async database =>
-    tenancy()
-      .databaseUrlFor(await tenancy().tenantRecord(h.tenant.id))
-      .replace("/school_tst", `/${database}`);
+  /* Fixtures and checks run as the database owner: with TEST_DB_ROLE=app the runtime role may
+     not create tables, which is the point of that role */
+  const urlOf = async database => (await import("../../src/common/tenancy/adminUrls.js")).adminUrlFor(database);
   const onDatabase = async (database, sqlText, params) => {
     const client = new (await pg()).Client({ connectionString: await urlOf(database) });
     await client.connect();
