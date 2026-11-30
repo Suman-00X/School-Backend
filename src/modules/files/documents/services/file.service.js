@@ -71,14 +71,15 @@ export const fileService = {
     );
   },
 
-  /* ownerTypes: the owner types the caller may see (always applied) */
+  /* ownerTypes: the owner types the caller may see (always applied; asking for another one
+     lists nothing) */
   list: (ctx, { page, limit, ownerType, ownerId, category, ownerTypes }) =>
     storedFileRepository.list(ctx.tenantId, {
       page,
       limit,
       projection: hidden,
       filter: {
-        ownerType: ownerType && ownerTypes.includes(ownerType) ? ownerType : { $in: ownerTypes },
+        ownerType: ownerType ? { $in: ownerTypes.includes(ownerType) ? [ownerType] : [] } : { $in: ownerTypes },
         ...(ownerId && { ownerId }),
         ...(category && { category })
       }

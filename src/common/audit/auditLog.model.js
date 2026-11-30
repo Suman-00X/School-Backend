@@ -26,6 +26,9 @@ const auditLogSchema = new mongoose.Schema(
     /* The response's message, written for people: "Book issued to Asha Rao. Due 2026-11-02" */
     summary: { type: String },
     entityId: { type: String },
+    /* A recorded read (no write): EXPORT, DOWNLOAD_LINK or SENSITIVE_READ (AR-C2A-5); its
+       payload holds the request's filters and counts, never the data read */
+    access: { type: String },
 
     method: { type: String },
     path: { type: String },

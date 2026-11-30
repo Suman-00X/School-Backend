@@ -142,7 +142,9 @@ describe("year end", () => {
     const unlink = await AuditLog.findOne({ permission: "users.students.manageParents", method: "DELETE" }).lean();
     assert.equal(unlink.entityId, world.motherId);
 
-    assert.equal(await AuditLog.countDocuments({ method: "GET" }), 0);
+    /* Reads are recorded only when marked: exports, download links, sensitive records (AUD-068) */
+    assert.equal(await AuditLog.countDocuments({ method: "GET", access: { $exists: false } }), 0);
+    assert.ok((await AuditLog.countDocuments({ method: { $ne: "GET" }, access: { $exists: true } })) === 0);
     assert.ok((await AuditLog.countDocuments({ tenantId: h.tenant.id })) > 40);
   });
 });

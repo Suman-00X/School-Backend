@@ -4,6 +4,7 @@ import { createProfileService } from "../../shared/services/profileService.facto
 import { nextParentCode } from "../../shared/utils/codes.util.js";
 import { parents } from "../models/parent.schema.js";
 import { parentRepository } from "../repositories/parent.repository.js";
+import { parentFields } from "./parentFields.service.js";
 
 const base = createProfileService({
   repository: parentRepository,
@@ -12,8 +13,21 @@ const base = createProfileService({
   nextCode: (ctx, profile, options) => nextParentCode(ctx.tenantId, undefined, options)
 });
 
+/* Reads answer with the fields the caller may see (parentFields, AR-C2A-1) */
+const shown = async (ctx, row) => parentFields.view(row, await parentFields.accessOf(ctx));
+
 export const parentService = {
   ...base,
+
+  /* A list never carries the sensitive fields (read one record at a time, audited) */
+  list: async (ctx, query) => {
+    const page = await base.list(ctx, query);
+    return { ...page, rows: page.rows.map(row => parentFields.view(row, { sensitive: false })) };
+  },
+
+  getById: async (ctx, parentId) => shown(ctx, await base.getById(ctx, parentId)),
+
+  update: async (ctx, parentId, data) => shown(ctx, await base.update(ctx, parentId, data)),
 
   /* Pass { dbc: tx } to create inside a student admission */
   create: (ctx, { user, profile }, options) =>

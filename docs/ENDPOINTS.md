@@ -53,9 +53,9 @@
 | DELETE | `/api/v1/users/:userId` | Deactivate — accounts | ADMIN |
 | GET | `/api/v1/users/activity` | Read — activity | ADMIN |
 | GET | `/api/v1/users/activity/:auditLogId` | Read — activity | ADMIN |
-| GET | `/api/v1/users/parents` | Read — parents | ADMIN, PRINCIPAL, ACCOUNTANT, STAFF, HR_MANAGER, LIBRARIAN, TRANSPORT_MANAGER, HOSTEL_MANAGER, INVENTORY_MANAGER, HELPDESK_MANAGER |
+| GET | `/api/v1/users/parents` | Read — parents | ADMIN, PRINCIPAL, STAFF, ACCOUNTANT |
 | POST | `/api/v1/users/parents` | Create — parents | ADMIN, STAFF |
-| GET | `/api/v1/users/parents/:parentId` | Read — parents | ADMIN, PRINCIPAL, ACCOUNTANT, STAFF, HR_MANAGER, LIBRARIAN, TRANSPORT_MANAGER, HOSTEL_MANAGER, INVENTORY_MANAGER, HELPDESK_MANAGER |
+| GET | `/api/v1/users/parents/:parentId` | Read — parents | ADMIN, PRINCIPAL, STAFF, ACCOUNTANT |
 | PATCH | `/api/v1/users/parents/:parentId` | Update — parents | ADMIN, STAFF |
 | GET | `/api/v1/users/staff` | Read — staff | ADMIN, PRINCIPAL |
 | POST | `/api/v1/users/staff` | Create — staff | ADMIN |
@@ -65,7 +65,7 @@
 | POST | `/api/v1/users/students` | Admit — students | ADMIN, STAFF |
 | GET | `/api/v1/users/students/:studentId` | Read — students | ADMIN, PRINCIPAL, ACCOUNTANT, STAFF, HR_MANAGER, LIBRARIAN, TRANSPORT_MANAGER, HOSTEL_MANAGER, INVENTORY_MANAGER, HELPDESK_MANAGER, TEACHER |
 | PATCH | `/api/v1/users/students/:studentId` | Update — students | ADMIN, STAFF |
-| GET | `/api/v1/users/students/:studentId/parents` | Read Parents — students | ADMIN, PRINCIPAL, ACCOUNTANT, STAFF, HR_MANAGER, LIBRARIAN, TRANSPORT_MANAGER, HOSTEL_MANAGER, INVENTORY_MANAGER, HELPDESK_MANAGER, TEACHER |
+| GET | `/api/v1/users/students/:studentId/parents` | Read Parents — students | ADMIN, PRINCIPAL, STAFF, ACCOUNTANT, TEACHER, TRANSPORT_MANAGER, HOSTEL_MANAGER |
 | POST | `/api/v1/users/students/:studentId/parents` | Manage Parents — students | ADMIN, STAFF |
 | DELETE | `/api/v1/users/students/:studentId/parents/:parentId` | Manage Parents — students | ADMIN, STAFF |
 | GET | `/api/v1/users/teachers` | Read — teachers | ADMIN, PRINCIPAL, STAFF |
@@ -112,17 +112,17 @@
 | POST | `/api/v1/academics/attendance` | Record — attendance | ADMIN, PRINCIPAL, TEACHER |
 | GET | `/api/v1/academics/attendance/cover` | Record — attendance | ADMIN, PRINCIPAL, TEACHER |
 | GET | `/api/v1/academics/attendance/cover/:sectionId` | Record — attendance | ADMIN, PRINCIPAL, TEACHER |
-| GET | `/api/v1/academics/attendance/free-periods` | Read — attendance | ADMIN, PRINCIPAL, ACCOUNTANT, STAFF, HR_MANAGER, LIBRARIAN, TRANSPORT_MANAGER, HOSTEL_MANAGER, INVENTORY_MANAGER, HELPDESK_MANAGER, TEACHER |
+| GET | `/api/v1/academics/attendance/free-periods` | Read — attendance | ADMIN, PRINCIPAL, STAFF, TEACHER |
 | POST | `/api/v1/academics/attendance/free-periods` | Manage Free Periods — attendance | ADMIN, PRINCIPAL, TEACHER |
 | DELETE | `/api/v1/academics/attendance/free-periods/:freePeriodId` | Manage Free Periods — attendance | ADMIN, PRINCIPAL, TEACHER |
 | GET | `/api/v1/academics/attendance/low-attendance` | Read Low Attendance — attendance | ADMIN, PRINCIPAL, TEACHER |
 | GET | `/api/v1/academics/attendance/missing-registers` | Read Missing Registers — attendance | ADMIN, PRINCIPAL, TEACHER |
-| GET | `/api/v1/academics/attendance/policy` | Read — attendance | ADMIN, PRINCIPAL, ACCOUNTANT, STAFF, HR_MANAGER, LIBRARIAN, TRANSPORT_MANAGER, HOSTEL_MANAGER, INVENTORY_MANAGER, HELPDESK_MANAGER, TEACHER |
+| GET | `/api/v1/academics/attendance/policy` | Read — attendance | ADMIN, PRINCIPAL, STAFF, TEACHER |
 | PATCH | `/api/v1/academics/attendance/policy` | Manage Policy — attendance | ADMIN |
-| GET | `/api/v1/academics/attendance/register` | Read — attendance | ADMIN, PRINCIPAL, ACCOUNTANT, STAFF, HR_MANAGER, LIBRARIAN, TRANSPORT_MANAGER, HOSTEL_MANAGER, INVENTORY_MANAGER, HELPDESK_MANAGER, TEACHER |
+| GET | `/api/v1/academics/attendance/register` | Read — attendance | ADMIN, PRINCIPAL, STAFF, TEACHER |
 | DELETE | `/api/v1/academics/attendance/register/students/:studentId` | Record — attendance | ADMIN, PRINCIPAL, TEACHER |
-| GET | `/api/v1/academics/attendance/students/:studentId` | Read — attendance | ADMIN, PRINCIPAL, ACCOUNTANT, STAFF, HR_MANAGER, LIBRARIAN, TRANSPORT_MANAGER, HOSTEL_MANAGER, INVENTORY_MANAGER, HELPDESK_MANAGER, TEACHER |
-| GET | `/api/v1/academics/attendance/summary` | Read — attendance | ADMIN, PRINCIPAL, ACCOUNTANT, STAFF, HR_MANAGER, LIBRARIAN, TRANSPORT_MANAGER, HOSTEL_MANAGER, INVENTORY_MANAGER, HELPDESK_MANAGER, TEACHER |
+| GET | `/api/v1/academics/attendance/students/:studentId` | Read — attendance | ADMIN, PRINCIPAL, STAFF, TEACHER |
+| GET | `/api/v1/academics/attendance/summary` | Read — attendance | ADMIN, PRINCIPAL, STAFF, TEACHER |
 | GET | `/api/v1/academics/behaviour-categories` | Read — behaviour categories | ADMIN, PRINCIPAL, TEACHER |
 | POST | `/api/v1/academics/behaviour-categories` | Manage — behaviour categories | ADMIN, PRINCIPAL |
 | PATCH | `/api/v1/academics/behaviour-categories/:categoryId` | Manage — behaviour categories | ADMIN, PRINCIPAL |

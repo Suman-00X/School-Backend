@@ -40,5 +40,6 @@ export const CATEGORY_RULES = {
 
 export const ANY_ALLOWED_TYPE = [...new Set(Object.values(CATEGORY_RULES).flatMap(rule => rule.types))];
 
-/* Signed download links live this long */
-export const DOWNLOAD_URL_SECONDS = 15 * 60;
+/* Signed download links live this long: enough to start the download, short enough that a
+   copied link is of little use (it needs no token). Was 15 minutes (AR-C2A-2). */
+export const DOWNLOAD_URL_SECONDS = 5 * 60;

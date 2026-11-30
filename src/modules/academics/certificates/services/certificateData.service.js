@@ -119,7 +119,7 @@ const classValues = async (ctx, studentId) => {
 };
 
 const studentValues = async (ctx, studentId) => {
-  const student = await studentService.getById(ctx, studentId);
+  const student = await studentService.getRecord(ctx, studentId);
   const [user, links] = await Promise.all([
     accountService.getById(ctx, student.userId),
     studentParentService.list(ctx, studentId, { page: 1, limit: 20 })

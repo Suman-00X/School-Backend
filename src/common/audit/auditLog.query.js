@@ -20,7 +20,9 @@ export const auditLogFilters = {
     .regex(/^[a-zA-Z.]{2,100}$/, "must be a permission key or a prefix like finance.")
     .optional(),
   entityId: z.string().max(64).optional(),
-  method: z.enum(["POST", "PUT", "PATCH", "DELETE"]).optional(),
+  method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]).optional(),
+  /* Recorded reads only (exports, download links, sensitive reads): any, or one kind */
+  access: z.enum(["ANY", "EXPORT", "DOWNLOAD_LINK", "SENSITIVE_READ"]).optional(),
   /* Inclusive days (UTC) */
   from: date().optional(),
   to: date().optional(),
@@ -39,7 +41,7 @@ export const auditLogEntryParams = z.object({
   auditLogId: z.string().regex(/^[0-9a-f]{24}$/, "must be a valid id")
 });
 
-const filterOf = ({ module, userId, permission, entityId, method, from, to, search }) => ({
+const filterOf = ({ module, userId, permission, entityId, method, access, from, to, search }) => ({
   ...(module && { module }),
   ...(userId && { userId }),
   ...(permission && {
@@ -47,6 +49,7 @@ const filterOf = ({ module, userId, permission, entityId, method, from, to, sear
   }),
   ...(entityId && { entityId }),
   ...(method && { method }),
+  ...(access && { access: access === "ANY" ? { $exists: true } : access }),
   ...((from || to) && {
     createdAt: {
       ...(from && { $gte: new Date(`${from}T00:00:00Z`) }),

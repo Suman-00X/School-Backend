@@ -61,6 +61,9 @@ const OWNER_ACCESS_KEYS = [
 ];
 
 const byKey = new Map(permissions.map(p => [p.key, p]));
+/* Keys only the sensitive parts of a student or parent record carry (AUD-017) */
+const SENSITIVE_READ = byKey.get("users.students.readSensitive");
+const SENSITIVE_KEY = /"(religion|apaarId|apaarConsentOn|motherTongue|annualIncome|occupation)":/;
 const grantable = module =>
   permissions.filter(p => p.module === module && !p.ownerOnly && !p.adminOnly && !p.selfService);
 const reads = module => grantable(module).filter(p => p.key.endsWith(".read"));
@@ -1006,6 +1009,13 @@ describe("API matrix", () => {
                 if (!url) return t.skip("no record to read");
                 const res = await read(url);
                 assert.ok(res.status !== 401 && !isPermissionRefusal(res) && res.status < 500, `${url}: ${show(res)}`);
+                /* Need-to-know (AUD-017): whoever may not read children's and parents' sensitive
+                   details gets none from any endpoint (the Holistic Progress Card prints the
+                   national ids for its class teacher; families read their own) */
+                if (!isFamily && !route.path.includes("/holistic-progress") && !allows(user, SENSITIVE_READ)) {
+                  const leaked = JSON.stringify(res.body ?? {}).match(SENSITIVE_KEY);
+                  assert.equal(leaked, null, `${url} gives ${user.label} ${leaked?.[0]}`);
+                }
               } finally {
                 await fixture?.tearDown();
               }

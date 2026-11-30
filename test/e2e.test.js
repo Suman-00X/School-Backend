@@ -46,6 +46,7 @@ await import("./suites/36-student-leaves.suite.js");
 await import("./suites/38-diary.suite.js");
 await import("./suites/39-low-attendance.suite.js");
 await import("./suites/40-helpdesk.suite.js");
+await import("./suites/42-need-to-know.suite.js");
 await import("./suites/41-operations.suite.js");
 
 await import("./suites/41-database-resilience.suite.js");

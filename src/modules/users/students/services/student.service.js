@@ -15,6 +15,7 @@ import { nextAdmissionNumber, nextStudentCode } from "../../shared/utils/codes.u
 import { students } from "../models/student.schema.js";
 import { studentRepository } from "../repositories/student.repository.js";
 import { studentParentRepository } from "../repositories/studentParent.repository.js";
+import { studentFields } from "./studentFields.service.js";
 
 const base = createCrudService(studentRepository, {
   entity: "Student",
@@ -58,8 +59,10 @@ const scopeCondition = async ctx => {
 
 /* ?search=: part of the name (first, middle, last, or first and last), the admission number,
    student code, email or phone, or the roll number the student holds now (their ACTIVE
-   enrollment, whichever year). Any case; LIKE wildcards in the input match literally. */
-const searchCondition = (tenantId, search) => {
+   enrollment, whichever year). Any case; LIKE wildcards in the input match literally.
+   Email and phone are searched only for callers who may read them (else a search would
+   tell whose number it is). */
+const searchCondition = (tenantId, search, { contact }) => {
   const pattern = `%${search.replace(/[\\%_]/g, char => `\\${char}`)}%`;
   return or(
     ilike(students.admissionNumber, pattern),
@@ -75,8 +78,7 @@ const searchCondition = (tenantId, search) => {
             or(
               ilike(sql`concat_ws(' ', ${users.firstName}, ${users.middleName}, ${users.lastName})`, pattern),
               ilike(sql`concat_ws(' ', ${users.firstName}, ${users.lastName})`, pattern),
-              ilike(users.email, pattern),
-              ilike(users.phone, pattern)
+              ...(contact ? [ilike(users.email, pattern), ilike(users.phone, pattern)] : [])
             )
           )
         )
@@ -98,20 +100,44 @@ const searchCondition = (tenantId, search) => {
   );
 };
 
-export const studentService = {
-  list: async (ctx, { search, ...query }) =>
-    base.list(ctx, query, [await scopeCondition(ctx), search && searchCondition(ctx.tenantId, search)].filter(Boolean)),
+/* The record in a teacher's scope (404 outside it), every field */
+const findInScope = async (ctx, studentId) => {
+  const scope = await scopeCondition(ctx);
+  const student = await studentRepository.findOne(ctx.tenantId, [eq(students.id, studentId), scope].filter(Boolean), {
+    with: { user: { columns: USER_SUMMARY_COLUMNS } }
+  });
+  if (!student) throw notFound("Student");
+  return student;
+};
 
-  getById: async (ctx, studentId) => {
-    const scope = await scopeCondition(ctx);
-    const student = await studentRepository.findOne(ctx.tenantId, [eq(students.id, studentId), scope].filter(Boolean), {
-      with: { user: { columns: USER_SUMMARY_COLUMNS } }
-    });
-    if (!student) throw notFound("Student");
-    return student;
+/* Reads answer with the fields the caller may see (studentFields, AR-C2A-1) */
+export const studentService = {
+  list: async (ctx, { search, ...query }) => {
+    const access = await studentFields.accessOf(ctx);
+    const page = await base.list(
+      ctx,
+      query,
+      [await scopeCondition(ctx), search && searchCondition(ctx.tenantId, search, access)].filter(Boolean)
+    );
+    /* A list never carries the sensitive fields, whoever asks: they are read one record at a
+       time, and each such read is in the audit trail */
+    return { ...page, rows: page.rows.map(row => studentFields.view(row, { ...access, sensitive: false })) };
   },
 
-  update: base.update,
+  getById: async (ctx, studentId) =>
+    studentFields.view(await findInScope(ctx, studentId), await studentFields.accessOf(ctx)),
+
+  /* For other users/* services: the student must be in the caller's scope (404 otherwise) */
+  assertInScope: async (ctx, studentId) => {
+    await findInScope(ctx, studentId);
+  },
+
+  /* For other modules that print an official document from the record (certificates): every
+     field, in the caller's scope. The module's own permission decides who may do that. */
+  getRecord: findInScope,
+
+  update: async (ctx, studentId, data) =>
+    studentFields.view(await base.update(ctx, studentId, data), await studentFields.accessOf(ctx)),
 
   /* Admission: student account + profile, parents (new or existing) and
      their links, and the enrollment in a section, all in one transaction.

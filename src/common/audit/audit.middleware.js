@@ -39,14 +39,26 @@ const actorOf = async ctx => {
   return (await Promise.resolve(actorResolver(ctx)).catch(() => null)) ?? undefined;
 };
 
-/* Mounted once for the whole API: records every successful write after the
-   response is sent. A logging failure never affects the request. */
+/* Reads worth recording (AR-C2A-5): a handler sets res.locals.auditRead =
+   { access: "EXPORT" | "DOWNLOAD_LINK" | "SENSITIVE_READ", entityId?, summary?, count?, details? }.
+   The entry says who read what (ids, counts, filters), never the data itself. */
+const readPayload = ({ count, details }, query) => ({
+  ...(query && Object.keys(query).length && { query: sanitize(query) }),
+  ...(count !== undefined && { count }),
+  ...details
+});
+
+/* Mounted once for the whole API: records every successful write, and the reads a handler
+   marks (res.locals.auditRead), after the response is sent. A logging failure never affects
+   the request. */
 export const auditTrail = (req, res, next) => {
-  if (!WRITE_METHODS.has(req.method)) return next();
+  const write = WRITE_METHODS.has(req.method);
 
   res.on("finish", () => {
+    const read = write ? undefined : res.locals.auditRead;
+    if (!write && !read) return;
     /* skipAudit: a POST that changed nothing (an agent tool that only reads) */
-    if (!req.context || res.statusCode >= 400 || res.locals.skipAudit) return;
+    if (!req.context || res.statusCode >= 400 || (write && res.locals.skipAudit)) return;
 
     /* In the school's own database (the request's context may be gone by now) */
     runInTenant(req.context.tenantId, async () =>
@@ -59,12 +71,13 @@ export const auditTrail = (req, res, next) => {
            handler filed the change under the module it concerns (res.locals.auditModule) */
         module: res.locals.auditModule,
         permission: res.locals.permission,
-        summary: res.locals.summary,
-        entityId: entityIdOf(res),
+        summary: read?.summary ?? res.locals.summary,
+        entityId: read?.entityId ?? entityIdOf(res),
+        ...(read && { access: read.access }),
         method: req.method,
         path: req.originalUrl,
         statusCode: res.statusCode,
-        payload: sanitize(req.body),
+        payload: read ? readPayload(read, req.query) : sanitize(req.body),
         ipAddress: req.ip
       })
     ).catch(() => {});

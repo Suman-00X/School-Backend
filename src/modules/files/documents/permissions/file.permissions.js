@@ -1,8 +1,17 @@
 import { definePermissions } from "../../../../common/auth/authorize.middleware.js";
-import { ROLE_GROUPS } from "../../../../common/auth/roles.js";
+import { ROLE_GROUPS, ROLES } from "../../../../common/auth/roles.js";
 
+/* /files keeps three kinds of records (AR-C2A-2): the school's general documents (every staff
+   role), student documents and photos (the office and management) and staff documents
+   (administrators and HR). `read` reaches the endpoints and the general documents; the other
+   two add their owner type to what the caller lists, opens, downloads and deletes. */
 export const FILE_PERMISSIONS = definePermissions("files.documents", {
   upload: ROLE_GROUPS.OFFICE,
-  read: ROLE_GROUPS.STAFF_ROLES,
+  read: { roles: ROLE_GROUPS.STAFF_ROLES, label: "View the school's general documents" },
+  readStudent: {
+    roles: [ROLES.ADMIN, ROLES.PRINCIPAL, ROLES.STAFF],
+    label: "View and download student documents and photos"
+  },
+  readStaff: { roles: [ROLES.ADMIN, ROLES.HR_MANAGER], label: "View and download staff documents" },
   remove: ROLE_GROUPS.OFFICE
 });

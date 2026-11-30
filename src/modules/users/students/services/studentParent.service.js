@@ -6,9 +6,11 @@ import { studentParents } from "../models/studentParent.schema.js";
 import { studentParentRepository } from "../repositories/studentParent.repository.js";
 import { studentService } from "./student.service.js";
 
+/* The family's names and contact details; the parent's occupation and income are read on the
+   parent's own record (users.parents.readSensitive, AR-C2A-1) */
 const withParent = {
   parent: {
-    columns: { id: true, parentCode: true, occupation: true },
+    columns: { id: true, parentCode: true },
     with: { user: { columns: USER_SUMMARY_COLUMNS } }
   }
 };
@@ -25,7 +27,7 @@ const linkConditions = (studentId, parentId) => [
 export const studentParentService = {
   /* Teachers: a student in their scope only (else 404); parents' contact details included */
   list: async (ctx, studentId, { page, limit }) => {
-    await studentService.getById(ctx, studentId);
+    await studentService.assertInScope(ctx, studentId);
     return studentParentRepository.list(ctx.tenantId, {
       page,
       limit,

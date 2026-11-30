@@ -11,6 +11,7 @@ import { enrollmentService } from "../../../academics/enrollments/index.js";
 import { reportCardService } from "../../../academics/report-cards/index.js";
 import { sectionService } from "../../../academics/sections/index.js";
 import { timetableService } from "../../../academics/timetable/index.js";
+import { studentFields } from "../../../users/students/index.js";
 import { analyticsQueries } from "../../dashboards/index.js";
 import { exportQueries } from "../repositories/export.queries.js";
 
@@ -24,8 +25,12 @@ const yearOf = ctx => {
 
 /* Each export returns { rows, columns, fileName, title } for sendTable() */
 export const exportService = {
+  /* The columns follow what the caller may read about students (AR-C2A-1): gender and date of
+     birth with users.students.readSensitive, the student's contact with readContact, the
+     parent's with readParents (the office holds all three by default) */
   students: async ctx => {
     const year = yearOf(ctx);
+    const access = await studentFields.accessOf(ctx);
     return {
       fileName: `students-${year.yearName}`,
       title: `Students ${year.yearName}`,
@@ -38,14 +43,26 @@ export const exportService = {
         { key: "admissionNumber", header: "Admission no.", width: 16 },
         { key: "firstName", header: "First name" },
         { key: "lastName", header: "Last name" },
-        { key: "gender", header: "Gender" },
-        { key: "dob", header: "Date of birth" },
-        { key: "email", header: "Email", width: 28 },
-        { key: "phone", header: "Phone", width: 16 },
+        ...(access.sensitive
+          ? [
+              { key: "gender", header: "Gender" },
+              { key: "dob", header: "Date of birth" }
+            ]
+          : []),
+        ...(access.contact
+          ? [
+              { key: "email", header: "Email", width: 28 },
+              { key: "phone", header: "Phone", width: 16 }
+            ]
+          : []),
         { key: "status", header: "Status" },
-        { key: "parentName", header: "Parent", width: 22 },
-        { key: "parentPhone", header: "Parent phone", width: 16 },
-        { key: "parentEmail", header: "Parent email", width: 28 }
+        ...(access.parents
+          ? [
+              { key: "parentName", header: "Parent", width: 22 },
+              { key: "parentPhone", header: "Parent phone", width: 16 },
+              { key: "parentEmail", header: "Parent email", width: 28 }
+            ]
+          : [])
       ]
     };
   },
