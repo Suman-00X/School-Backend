@@ -175,8 +175,12 @@ const inspectPostgres = async url => {
   await client.connect();
   try {
     const one = async (text, params) => (await client.query(text, params)).rows[0];
+    /* pg_catalog lists every table whatever the connecting role may read
+       (information_schema shows only tables with privileges) */
     const { tables } = await one(
-      "SELECT count(*)::int AS tables FROM information_schema.tables WHERE table_schema = 'public'"
+      `SELECT count(*)::int AS tables FROM pg_catalog.pg_class c
+         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'f')`
     );
     const exists = async table => (await one("SELECT to_regclass($1) AS found", [`public.${table}`])).found !== null;
     const ours = await exists("tenants");
@@ -311,7 +315,9 @@ export const provisionTenant = async ({
   const url = databaseUrl ?? env.tenancy.databaseUrlTemplate.replace("{database}", databaseName);
   const mongo = mongoUrl ?? env.tenancy.mongoUrlTemplate.replace("{database}", databaseName);
   await assertNotShared({ code: normalised, url, mongo });
-  if (databaseUrl || (await databaseExists(databaseName))) await assertPostgresUsable(url, normalised, { adopt });
+  /* Inspected as the owner on the shared server: the runtime role cannot read every table */
+  if (databaseUrl || (await databaseExists(databaseName)))
+    await assertPostgresUsable(databaseUrl ?? adminUrlFor(databaseName), normalised, { adopt });
   await assertMongoUsable({ code: normalised, mongoUrl, name: databaseName }, { adopt });
 
   if (!databaseUrl) await createDatabase(databaseName);
