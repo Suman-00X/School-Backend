@@ -66,6 +66,9 @@ docker compose run --rm api node scripts/create-school.js --name "Demo School" -
 | `npm run dev:demo`, `npm run school:seed-demo -- …` | A demo school full of linked data: in memory, or on the configured databases |
 | `npm run backup`, `npm run restore -- <dir> [CODE]` | Portable backups of every school with a manifest; verified restore (see OPERATIONS.md) |
 | `node scripts/backup-drill.js --pg-bin <dir>` | Backup → wipe → restore round trip on throwaway servers it starts itself |
+| `node scripts/smoke-test.js <url>` | Post-deploy smoke test (health, readiness, web headers, a synthetic sign-in) |
+| `node scripts/lint-migrations.js` | Migration safety linter (CI) |
+| `node scripts/db-roles.js --create/--check` | The API's least-privilege PostgreSQL role |
 | `npm run docs:endpoints` | Regenerates docs/ENDPOINTS.md |
 
 ## Project structure

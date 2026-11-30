@@ -137,17 +137,41 @@ Example configurations: `ops/caddy/Caddyfile` (used by `docker-compose.prod.yml`
 
 ## Deployment pipeline
 
-1. **CI** (`.github/workflows/ci.yml`, every push and PR):
-   - Prettier check and ESLint.
-   - A migration drift check that fails when a model changed without a migration.
-   - The full end-to-end suite on Node 22 and 24, using real PostgreSQL 18 and MongoDB, embedded.
-   - A Docker image build.
-2. **Release** (to add when a registry is chosen, see DECISIONS): build the image once, tag it with the git SHA, and push it.
-3. **Staging:**
-   - Run the `migrate` one-off with the new image.
-   - Roll the API and worker.
-   - Run a smoke check: `/ready`, `/api/v1/openapi.json`, and a login once Phase 2 exists.
-4. **Production:** the same image digest as staging, then the same steps.
+### CI (every push to `main`, every pull request, and on demand)
+
+Backend `.github/workflows/ci.yml` (actions pinned by commit SHA, read-only token, Dependabot proposes updates weekly):
+
+| Check | What |
+|---|---|
+| Static checks | Prettier, ESLint, the migration safety linter, migration drift (a model change without a migration fails), `docs/ENDPOINTS.md` up to date |
+| Lint and test (Node 22), (Node 24), (Node 24, API as least-privilege role) | The full end-to-end suite on embedded PostgreSQL 18 and in-memory MongoDB; the third runs the API as the runtime role (`TEST_DB_ROLE=app`) |
+| Backup and restore drill | `scripts/backup-drill.js --demo` with PostgreSQL 16 and the MongoDB Database Tools: backup, wipe, restore, compare |
+| Docker images | Builds the `api`, `worker` and `backup` targets with `APP_VERSION` = the commit, and checks their contents (non-root, migrations present, no tests, docs, demo seeders or snapshots; `pg_dump` 18 and `mongodump` in the backup image) |
+| Compose files | Both compose files parse (the production one with dummy values) |
+| Dependency audit | `npm audit --omit=dev --audit-level=high`: **informational** until the known advisories in production dependencies (body-parser, mongoose, multer, nodemailer) are fixed by an update; then make it blocking and required |
+
+Frontend `School-Frontend/.github/workflows/ci.yml`: typecheck, lint (errors fail; existing warnings are reported), production build with a bundle-size report, tests once a test script exists, the nginx image with a header and SPA-fallback check, and a dependency audit (blocking: no high advisory today).
+
+None of these workflows has run yet (they run on the first push).
+
+### Branch protection (the owner enables this on GitHub; it cannot be set from the repository)
+
+For `main` (backend) and `master` (frontend), Settings › Branches (or Rules › Rulesets):
+- Require a pull request before merging (one approval once there is a second maintainer; until then, still require the PR so the checks run).
+- Require status checks to pass, and require branches to be up to date. Backend: "Static checks", "Lint and test (Node 22)", "Lint and test (Node 24)", "Lint and test (Node 24, API as least-privilege role)", "Backup and restore drill", "Docker images", "Compose files". Frontend: "Typecheck, lint and build", "Dependency audit", "Web image".
+- Require linear history; block force pushes and deletions; include administrators.
+- Repository settings: enable Dependabot alerts and security updates, secret scanning and push protection.
+- Check it: `gh api repos/<owner>/<repo>/branches/main/protection` returns 200 with those contexts.
+
+### Release process
+
+1. **Version:** calendar versions, `vYYYY.MM.N` (for example `v2026.12.1`), the same tag on the backend and the frontend commit that go out together. The image tag is the version, `APP_VERSION` is the commit SHA (on every log line, in the OCI labels, and the web app's `/version.json`).
+2. **Changelog:** a `## vYYYY.MM.N` section in the GitHub release notes (generate from the merged pull requests, then edit): what changed for schools, migrations included (with their expand/contract phase), new settings, manual steps.
+3. **Build once:** CI on the tag builds the images; push them to the registry by digest. Staging and production run the **same digest**.
+4. **Staging:** take a backup (or a provider snapshot); run the `migrate` one-off with the new image (`npm run db:migrate`, canary school first with `--only`); deploy API, worker and web; `node scripts/smoke-test.js https://staging… --version <sha>` with `SMOKE_EMAIL`/`SMOKE_PASSWORD` of a synthetic account in a canary school; `npm run db:migrate -- --status` shows every school `current`.
+5. **Production** (after approval): backup or snapshot; `migrate`; roll API and worker (old and new instances overlap: the migration is expand-only); deploy the web app; the same smoke test; watch the 5xx rate, `school_tenant_schemas_behind` and the logs for 30 minutes.
+6. **Rollback:** redeploy the previous image digest (API, worker, web). The schema stays: migrations are backwards compatible for one release, so the previous code runs on it. Restore a backup only when data itself is damaged ([Restore](#restore)), never to undo a deploy. Run the smoke test again.
+7. **Never deployed:** anything not committed, a build from a developer machine, or a commit whose required checks are not green.
 
 ## Migrations
 
