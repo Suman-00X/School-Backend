@@ -1,6 +1,8 @@
 import { and, eq, inArray, max, or, sql } from "drizzle-orm";
-import { db } from "../../../../common/database/postgres.js";
-import { AppError, ERROR_CODES, notFound, unprocessable } from "../../../../common/http/errors.js";
+import { db, transaction } from "../../../../common/database/postgres.js";
+import { isVersion } from "../../../../common/database/repository.js";
+import { AppError, ERROR_CODES, notFound, staleVersion, unprocessable } from "../../../../common/http/errors.js";
+import { lockKey } from "../../shared/utils/locks.util.js";
 import { academicYearService } from "../../academic-years/index.js";
 import { teacherService } from "../../../users/teachers/index.js";
 import { enrollmentService } from "../../enrollments/index.js";
@@ -140,6 +142,56 @@ const buildRow = async (ctx, entry, evaluatedBy, load) => {
   };
 };
 
+/* Save checked rows: one transaction holding a lock per paper, so two saves of a paper's marks
+   run one after the other. An entry that carries `version` (the updatedAt the client read, null
+   when it had no marks) is refused with 409 VERSION_CONFLICT when someone saved it since; the
+   details list each such entry with its marks as they are now. Nothing is saved then. */
+const save = (ctx, entries, rows, { fieldOf = index => `marks.${index}` } = {}) =>
+  transaction(async tx => {
+    for (const paperId of [...new Set(rows.map(row => row.examPaperId))].sort()) {
+      await lockKey(tx, "marks", ctx.tenantId, paperId);
+    }
+    const versioned = entries
+      .map((entry, index) => ({ entry, index }))
+      .filter(({ entry }) => entry.version !== undefined);
+    if (versioned.length) {
+      const saved = await marksRepository.findMany(ctx.tenantId, {
+        conditions: [
+          inArray(marks.examPaperId, [...new Set(versioned.map(({ entry }) => entry.examPaperId))]),
+          inArray(marks.studentId, [...new Set(versioned.map(({ entry }) => entry.studentId))])
+        ],
+        dbc: tx
+      });
+      const byPair = new Map(saved.map(row => [`${row.studentId}:${row.examPaperId}`, row]));
+      const stale = versioned
+        .map(({ entry, index }) => ({
+          index,
+          current: byPair.get(`${entry.studentId}:${entry.examPaperId}`) ?? null,
+          entry
+        }))
+        .filter(({ entry, current }) =>
+          entry.version === null ? current !== null : !isVersion(current?.updatedAt, entry.version)
+        );
+      if (stale.length) {
+        const shown = ({ marksObtained, isAbsent, grade }) =>
+          isAbsent ? "absent" : marksObtained !== null ? `${Number(marksObtained)}` : (grade ?? "no marks");
+        throw staleVersion(null, {
+          message:
+            entries.length === 1
+              ? "These marks were changed by someone else after you opened them, so yours were not saved. Reload to see the current marks, then make your change again."
+              : `${stale.length} of these marks ${stale.length === 1 ? "was" : "were"} changed by someone else after you opened them, so nothing was saved. Reload to see the current marks, then make your changes again.`,
+          details: stale.map(({ index, current }) => ({
+            location: "body",
+            field: fieldOf(index),
+            message: current ? `was changed by someone else (now ${shown(current)})` : "was cleared by someone else",
+            current
+          }))
+        });
+      }
+    }
+    return marksRepository.upsert(ctx.tenantId, rows, { dbc: tx });
+  });
+
 /* Teacher profile of the signed-in user (admins and principals have none) */
 const evaluatorOf = async ctx => (await teacherService.findByUserId(ctx, ctx.userId))?.id;
 
@@ -161,7 +213,7 @@ export const marksService = {
   /* -> { marks, created } */
   record: async (ctx, entry) => {
     const row = await buildRow(ctx, entry, await evaluatorOf(ctx), loader(ctx));
-    const [{ id, created }] = await marksRepository.upsert(ctx.tenantId, [row]);
+    const [{ id, created }] = await save(ctx, [entry], [row], { fieldOf: () => "version" });
     return { marks: await marksRepository.findById(ctx.tenantId, id, { with: withPaper }), created };
   },
 
@@ -196,7 +248,7 @@ export const marksService = {
       );
     }
 
-    const result = await marksRepository.upsert(ctx.tenantId, rows);
+    const result = await save(ctx, entries, rows);
     const created = result.filter(row => row.created).length;
     return { created, updated: result.length - created };
   },

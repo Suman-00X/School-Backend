@@ -17,6 +17,8 @@ export const ERROR_CODES = Object.freeze({
   FORBIDDEN: "FORBIDDEN",
   NOT_FOUND: "NOT_FOUND",
   CONFLICT: "CONFLICT",
+  /* 409: the record changed after the client read it (optimistic concurrency) */
+  VERSION_CONFLICT: "VERSION_CONFLICT",
   UNPROCESSABLE_ENTITY: "UNPROCESSABLE_ENTITY",
   TOO_MANY_REQUESTS: "TOO_MANY_REQUESTS",
   SERVICE_UNAVAILABLE: "SERVICE_UNAVAILABLE",
@@ -39,6 +41,20 @@ export const forbidden = (message = "You do not have permission to perform this 
 export const notFound = (entity = "Resource") => new AppError(404, ERROR_CODES.NOT_FOUND, `${entity} not found`);
 
 export const conflict = message => new AppError(409, ERROR_CODES.CONFLICT, message);
+
+export const STALE_VERSION_MESSAGE =
+  "Someone else changed this record after you opened it, so your changes were not saved. Reload it to see the current version, then make your changes again.";
+
+/* The record changed after the client read it (its version, `updatedAt`, is not the one the
+   client sent): nothing was written. details: [{ field: "version", message, current }], where
+   `current` is the record as it is now (null when it is gone), so the client can show it. */
+export const staleVersion = (current, { message = STALE_VERSION_MESSAGE, details } = {}) =>
+  new AppError(
+    409,
+    ERROR_CODES.VERSION_CONFLICT,
+    message,
+    details ?? [{ field: "version", message: "is not the record's current version", current: current ?? null }]
+  );
 
 export const tooManyRequests = message => new AppError(429, ERROR_CODES.TOO_MANY_REQUESTS, message);
 

@@ -1,3 +1,4 @@
+import { expectedVersion } from "../../../../common/http/preconditions.js";
 import { created, done, ok, paginated } from "../../../../common/http/responses.js";
 import { examPaperService } from "../services/examPaper.service.js";
 
@@ -19,7 +20,9 @@ export const examPaperController = {
   update: async (req, res) =>
     ok(
       res,
-      await examPaperService.update(req.context, req.params.examId, req.params.paperId, req.body),
+      await examPaperService.update(req.context, req.params.examId, req.params.paperId, req.body, {
+        expectedVersion: expectedVersion(req)
+      }),
       "Exam paper updated successfully"
     ),
 

@@ -1,5 +1,6 @@
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
+import { assertVersion } from "../../../../common/database/repository.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { academicYearService } from "../../academic-years/index.js";
 import { enrollmentService } from "../../enrollments/index.js";
@@ -158,8 +159,9 @@ export const assessmentService = {
   },
 
   /* A homework item takes its title, date and max marks from the homework */
-  update: async (ctx, assessmentId, data) => {
+  update: async (ctx, assessmentId, data, { expectedVersion } = {}) => {
     const item = await load(ctx, assessmentId);
+    assertVersion(item, expectedVersion);
     await academicYearService.assertWritable(ctx, item.academicYearId);
     assertUnlocked(await loadBucket(ctx, item.bucketId, item.academicYearId));
     if (data.bucketId && data.bucketId !== item.bucketId) {
@@ -174,7 +176,7 @@ export const assessmentService = {
         throw unprocessable(`maxMarks cannot be below the highest recorded mark (${highest})`);
       }
     }
-    await assessmentRepository.update(ctx.tenantId, assessmentId, data);
+    await assessmentRepository.update(ctx.tenantId, assessmentId, data, { expectedVersion });
     return assessmentService.getById(ctx, assessmentId);
   },
 

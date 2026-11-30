@@ -27,13 +27,15 @@ export const subjectService = {
 
   /* A new code renames the subject's class subject codes (MA221 -> MAT221) and their sections'
      only while no exam paper or assessment uses one of them */
-  update: async (ctx, subjectId, data) => {
+  update: async (ctx, subjectId, data, { expectedVersion } = {}) => {
     const before = await subjectRepository.findById(ctx.tenantId, subjectId);
     if (!before) throw notFound("Subject");
-    if (!data.subjectCode || data.subjectCode === before.subjectCode) return base.update(ctx, subjectId, data);
+    if (!data.subjectCode || data.subjectCode === before.subjectCode) {
+      return base.update(ctx, subjectId, data, { expectedVersion });
+    }
     const affected = await subjectCodeService.checkRename(ctx, before);
     return transaction(async dbc => {
-      const row = await subjectRepository.update(ctx.tenantId, subjectId, data, { dbc });
+      const row = await subjectRepository.update(ctx.tenantId, subjectId, data, { dbc, expectedVersion });
       await subjectCodeService.renamed(ctx, affected, data.subjectCode, { dbc });
       return row;
     });

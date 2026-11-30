@@ -93,7 +93,7 @@ export const academicYearService = {
       return academicYearRepository.create(ctx.tenantId, { ...data, yearName }, { dbc: tx });
     }),
 
-  update: (ctx, academicYearId, data) =>
+  update: (ctx, academicYearId, data, { expectedVersion } = {}) =>
     changing(ctx, async tx => {
       const existing = await academicYearRepository.findById(ctx.tenantId, academicYearId, { dbc: tx });
       if (!existing) throw notFound("Academic year");
@@ -127,7 +127,12 @@ export const academicYearService = {
           : data.isCurrent === false && existing.isCurrent
             ? { currentUntil: new Date() }
             : {};
-      return academicYearRepository.update(ctx.tenantId, academicYearId, { ...data, ...named, ...since }, { dbc: tx });
+      return academicYearRepository.update(
+        ctx.tenantId,
+        academicYearId,
+        { ...data, ...named, ...since },
+        { dbc: tx, expectedVersion }
+      );
     }),
 
   /* Freeze a finished year: its academic records become read-only.

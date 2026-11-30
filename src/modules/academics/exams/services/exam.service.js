@@ -43,9 +43,9 @@ export const examService = {
       items.map(item => ({ ...item, academicYearId: ctx.academicYearId }))
     ),
 
-  update: async (ctx, examId, data) => {
+  update: async (ctx, examId, data, options) => {
     await assertScale(ctx, data.gradeScaleId);
-    return base.update(ctx, examId, data);
+    return base.update(ctx, examId, data, options);
   },
 
   /* Only an exam nothing depends on yet: no published results, no marks, in no assessment scheme.

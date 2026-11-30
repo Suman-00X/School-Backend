@@ -1,0 +1,223 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { world, request, get, post, patch } from "../helpers/harness.js";
+
+/* Academics and data-integrity rules from the 2026-11 audit (WP-E1): optimistic concurrency
+   (AUD-054). Uses its own class (Class 7), sections and students in the current year (world.y1). */
+
+const A = "/api/v1/academics";
+const U = "/api/v1/users";
+const F = "/api/v1/finance";
+
+const t = {};
+const ifMatch = version => ({ headers: { "if-match": `"${version}"` } });
+
+/* Class levels are created once per school: reuse one a suite created already */
+const ensureClass = async className => {
+  const found = (await get(`${A}/classes?limit=100`)).data.find(c => c.className === className);
+  return found ?? (await post(`${A}/classes`, { className })).data;
+};
+
+let admitted = 0;
+const admit = async (section, { year = world.y1, profile = {}, user = {}, ...extra } = {}, expected = 201) => {
+  admitted += 1;
+  const res = await request("POST", `${U}/students`, {
+    body: {
+      user: {
+        firstName: `Ein${admitted}`,
+        lastName: "Tegrity",
+        email: `e1-${admitted}@integrity.test.school`,
+        ...user
+      },
+      profile,
+      parents: [],
+      enrollment: { academicYearId: year.id, sectionId: section.id },
+      ...extra
+    }
+  });
+  assert.equal(res.status, expected, JSON.stringify(res.body));
+  return res.body;
+};
+
+describe("WP-E1 setup", () => {
+  it("creates Class 7 with sections, students, a subject and an exam paper", async () => {
+    t.c7 = await ensureClass("Class 7");
+    t.secA = (await post(`${A}/sections`, { classId: t.c7.id, sectionName: "E1A" })).data;
+    t.secB = (await post(`${A}/sections`, { classId: t.c7.id, sectionName: "E1B" })).data;
+    t.studentA1 = (await admit(t.secA)).data;
+    t.studentA2 = (await admit(t.secA)).data;
+    await post(`${A}/section-subjects`, { sectionId: t.secA.id, subjectId: world.math.id });
+    await post(`${A}/section-subjects`, { sectionId: t.secB.id, subjectId: world.math.id });
+    await post(`${A}/section-subjects`, { sectionId: t.secB.id, subjectId: world.english.id });
+    t.exam = (
+      await post(`${A}/exams`, {
+        examName: "E1 Unit Test",
+        examType: "INTERNAL",
+        startDate: "2026-11-23",
+        endDate: "2026-11-27"
+      })
+    ).data;
+    t.paper = (
+      await post(`${A}/exams/${t.exam.id}/papers`, {
+        sectionId: t.secA.id,
+        subjectId: world.math.id,
+        maxMarks: 50,
+        examDate: "2026-11-23"
+      })
+    ).data;
+  });
+});
+
+describe("AUD-054 optimistic concurrency", () => {
+  it("refuses a PATCH whose If-Match is not the record's version, with the current record", async () => {
+    const read = (await get(`${U}/students/${t.studentA1.id}`)).data;
+    assert.ok(read.updatedAt);
+
+    const first = await patch(`${U}/students/${t.studentA1.id}`, { bloodGroup: "A+" }, ifMatch(read.updatedAt));
+    assert.notEqual(first.data.updatedAt, read.updatedAt);
+
+    /* A second user who opened the same version */
+    const second = await request("PATCH", `${U}/students/${t.studentA1.id}`, {
+      body: { bloodGroup: "B+", religion: "REL-B" },
+      ...ifMatch(read.updatedAt)
+    });
+    assert.equal(second.status, 409);
+    assert.equal(second.body.error.code, "VERSION_CONFLICT");
+    assert.match(second.body.message, /Someone else changed this record after you opened it/);
+    const [detail] = second.body.error.details;
+    assert.equal(detail.field, "version");
+    assert.equal(detail.current.bloodGroup, "A+");
+    assert.equal(detail.current.updatedAt, first.data.updatedAt);
+    assert.equal((await get(`${U}/students/${t.studentA1.id}`)).data.religion ?? null, null);
+
+    /* With the current version it saves; W/ and no quotes are accepted too */
+    await patch(
+      `${U}/students/${t.studentA1.id}`,
+      { religion: "REL-B" },
+      { headers: { "if-match": `W/${first.data.updatedAt}` } }
+    );
+    /* Optional: no If-Match, no check (AR-E1-1); "*" is any version */
+    await patch(`${U}/students/${t.studentA1.id}`, { category: "GEN" });
+    await patch(`${U}/students/${t.studentA1.id}`, { category: "GEN-A" }, { headers: { "if-match": "*" } });
+    await patch(`${U}/students/${t.studentA1.id}`, { category: "X" }, { headers: { "if-match": "yesterday" } }, 400);
+  });
+
+  it("lets exactly one of several parallel edits of one version through", async () => {
+    const read = (await get(`${U}/${t.studentA2.userId}`)).data;
+    const results = await Promise.all(
+      ["Ann", "Bea", "Cy", "Di"].map(middleName =>
+        request("PATCH", `${U}/${t.studentA2.userId}`, { body: { middleName }, ...ifMatch(read.updatedAt) })
+      )
+    );
+    assert.deepEqual(results.map(r => r.status).sort(), [200, 409, 409, 409]);
+    const winner = results.find(r => r.status === 200).body.data.middleName;
+    assert.equal((await get(`${U}/${t.studentA2.userId}`)).data.middleName, winner);
+  });
+
+  it("gives a fee structure a new version when only its items change", async () => {
+    const structure = (
+      await post(`${F}/fee-structures`, {
+        name: "E1 Versioned",
+        classId: t.c7.id,
+        items: [{ feeHeadId: world.tuition.id, amount: 100 }],
+        installmentPlanIds: [world.termly.id],
+        defaultInstallmentPlanId: world.termly.id
+      })
+    ).data;
+    const changed = await patch(
+      `${F}/fee-structures/${structure.id}`,
+      { items: [{ feeHeadId: world.tuition.id, amount: 120 }] },
+      ifMatch(structure.updatedAt)
+    );
+    assert.notEqual(changed.data.updatedAt, structure.updatedAt);
+    const stale = await request("PATCH", `${F}/fee-structures/${structure.id}`, {
+      body: { items: [{ feeHeadId: world.tuition.id, amount: 90 }] },
+      ...ifMatch(structure.updatedAt)
+    });
+    assert.equal(stale.status, 409);
+    assert.equal((await get(`${F}/fee-structures/${structure.id}`)).data.totalAmount, 120);
+  });
+
+  it("refuses marks saved over marks someone else saved after they were read", async () => {
+    const entry = { studentId: t.studentA1.id, examPaperId: t.paper.id };
+    /* Four teachers open the empty sheet and save at once: one wins */
+    const results = await Promise.all(
+      [11, 22, 33, 44].map(marksObtained =>
+        request("POST", `${A}/marks/bulk`, { body: { marks: [{ ...entry, marksObtained, version: null }] } })
+      )
+    );
+    assert.deepEqual(results.map(r => r.status).sort(), [200, 409, 409, 409]);
+    const loser = results.find(r => r.status === 409).body;
+    assert.equal(loser.error.code, "VERSION_CONFLICT");
+    assert.equal(loser.error.details[0].field, "marks.0");
+    assert.match(loser.error.details[0].message, /was changed by someone else \(now \d\d\)/);
+
+    const [saved] = (await get(`${A}/marks?examPaperId=${t.paper.id}`)).data;
+    /* Saving over the version read works; the old version is refused afterwards */
+    const next = await request("POST", `${A}/marks`, {
+      body: { ...entry, marksObtained: 40, version: saved.updatedAt }
+    });
+    assert.equal(next.status, 200);
+    const again = await request("POST", `${A}/marks`, {
+      body: { ...entry, marksObtained: 41, version: saved.updatedAt }
+    });
+    assert.equal(again.status, 409);
+    assert.equal(again.body.error.details[0].field, "version");
+    assert.equal(Number(again.body.error.details[0].current.marksObtained), 40);
+    /* Without a version: last write wins, as before */
+    await post(`${A}/marks`, { ...entry, marksObtained: 42 }, {}, 200);
+  });
+
+  it("refuses a register saved over one someone else saved after it was opened", async () => {
+    /* A July school day (the school's DAILY mode then; earlier suites made some days holidays).
+       It is past the edit window, so the admin gives an override reason. */
+    const body = (date, status, version) => ({
+      sectionId: t.secA.id,
+      date,
+      overrideReason: "E1 concurrency test",
+      version,
+      records: [t.studentA1, t.studentA2].map(s => ({ studentId: s.id, status }))
+    });
+    let date;
+    let present;
+    let absent;
+    for (const candidate of ["2026-07-14", "2026-07-15", "2026-07-16", "2026-07-21", "2026-07-22"]) {
+      const opened = (await get(`${A}/attendance/register?sectionId=${t.secA.id}&date=${candidate}`)).data;
+      assert.equal(opened.taken, false);
+      assert.equal(opened.version, null);
+      [present, absent] = await Promise.all([
+        request("POST", `${A}/attendance`, { body: body(candidate, "PRESENT", opened.version) }),
+        request("POST", `${A}/attendance`, { body: body(candidate, "ABSENT", opened.version) })
+      ]);
+      date = candidate;
+      if (!/cannot be recorded on/.test(present.body.message)) break;
+    }
+    assert.deepEqual([present.status, absent.status].sort(), [201, 409], JSON.stringify([present.body, absent.body]));
+    const won = present.status === 201 ? present : absent;
+    const lost = present.status === 201 ? absent : present;
+    assert.equal(lost.body.error.code, "VERSION_CONFLICT");
+    assert.match(lost.body.message, /saved this register after you opened it/);
+
+    const reread = (await get(`${A}/attendance/register?sectionId=${t.secA.id}&date=${date}`)).data;
+    assert.equal(reread.version, won.body.data.session.version);
+    assert.ok(reread.students.every(s => s.status === (won === present ? "PRESENT" : "ABSENT")));
+    /* The version the save returned is good for the next save */
+    const retake = await request("POST", `${A}/attendance`, {
+      body: body(date, "LATE", won.body.data.session.version)
+    });
+    assert.equal(retake.status, 200);
+    const stale = await request("POST", `${A}/attendance`, {
+      body: body(date, "PRESENT", won.body.data.session.version)
+    });
+    assert.equal(stale.status, 409);
+    /* Removing a mark is a new version too */
+    await request(
+      "DELETE",
+      `${A}/attendance/register/students/${t.studentA2.id}?sectionId=${t.secA.id}&date=${date}&overrideReason=E1`
+    );
+    const afterRemoval = await request("POST", `${A}/attendance`, {
+      body: body(date, "PRESENT", retake.body.data.session.version)
+    });
+    assert.equal(afterRemoval.status, 409);
+  });
+});

@@ -1,6 +1,15 @@
 import { z } from "../../../../common/validation/zod.js";
 import { daysBetween } from "../../../../common/utils/date.util.js";
-import { date, id, idParams, listQuery, optionalText, patchBody, text } from "../../../../common/validation/schemas.js";
+import {
+  date,
+  id,
+  idParams,
+  listQuery,
+  optionalText,
+  patchBody,
+  text,
+  version
+} from "../../../../common/validation/schemas.js";
 import { ATTENDANCE_KINDS, ATTENDANCE_MODES, ATTENDANCE_STATUSES } from "../../shared/constants/academic.constants.js";
 
 const range = z
@@ -66,6 +75,9 @@ export const attendanceValidators = {
         remarks: optionalText(500),
         /* Required (and only allowed for override roles) once the register is locked */
         overrideReason: optionalText(500),
+        /* The register's `version` from GET /register (null: it was not taken then): refused
+           with 409 when someone saved or changed it since. Optional (AR-E1-1). */
+        version: version(),
         records: z
           .array(z.object({ studentId: id(), status: z.enum(ATTENDANCE_STATUSES), remarks: optionalText(300) }))
           .min(1)

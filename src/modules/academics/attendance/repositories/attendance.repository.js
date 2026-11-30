@@ -12,7 +12,7 @@ const excluded = column => sql.raw(`excluded."${column.name}"`);
 export const attendanceSessionRepository = {
   ...createRepository({ table: attendanceSessions, queryKey: "attendanceSessions" }),
 
-  /* Create or refresh the register for (section, date, kind, period). -> { id, created } */
+  /* Create or refresh the register for (section, date, kind, period). -> { id, created, updatedAt } */
   upsert: async (tenantId, values, { dbc = db } = {}) => {
     const [row] = await dbc
       .insert(attendanceSessions)
@@ -37,7 +37,11 @@ export const attendanceSessionRepository = {
           updatedAt: new Date()
         }
       })
-      .returning({ id: attendanceSessions.id, created: sql`(xmax = 0)`.mapWith(Boolean) });
+      .returning({
+        id: attendanceSessions.id,
+        created: sql`(xmax = 0)`.mapWith(Boolean),
+        updatedAt: attendanceSessions.updatedAt
+      });
     return row;
   },
 
@@ -89,6 +93,7 @@ export const attendanceSessionRepository = {
             takenBy: attendanceSessions.takenBy,
             isSubstitute: attendanceSessions.isSubstitute,
             takenAt: attendanceSessions.takenAt,
+            updatedAt: attendanceSessions.updatedAt,
             lockOverrideReason: attendanceSessions.lockOverrideReason,
             lockOverriddenBy: attendanceSessions.lockOverriddenBy,
             lockOverriddenAt: attendanceSessions.lockOverriddenAt

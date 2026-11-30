@@ -1,3 +1,4 @@
+import { expectedVersion } from "../../../../common/http/preconditions.js";
 import { created, done, ok, paginated } from "../../../../common/http/responses.js";
 import { assessmentService } from "../services/assessment.service.js";
 
@@ -16,7 +17,9 @@ export const assessmentController = {
   },
 
   update: async (req, res) => {
-    const item = await assessmentService.update(req.context, req.params.assessmentId, req.body);
+    const item = await assessmentService.update(req.context, req.params.assessmentId, req.body, {
+      expectedVersion: expectedVersion(req)
+    });
     return ok(res, item, `${item.title} updated`);
   },
 

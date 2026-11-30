@@ -1,3 +1,4 @@
+import { expectedVersion } from "../../../../common/http/preconditions.js";
 import { created, done, ok, paginated } from "../../../../common/http/responses.js";
 import { homeworkService } from "../services/homework.service.js";
 
@@ -11,7 +12,9 @@ export const homeworkController = {
   update: async (req, res) =>
     ok(
       res,
-      await homeworkService.update(req.context, req.params.homeworkId, req.body),
+      await homeworkService.update(req.context, req.params.homeworkId, req.body, {
+        expectedVersion: expectedVersion(req)
+      }),
       "Homework updated successfully"
     ),
   remove: async (req, res) => {

@@ -48,7 +48,7 @@ export const classService = {
   /* A class's level changes only while it has no sections (in any year): its students,
      marks and fees belong to that level. A class created before levels existed (no
      level) can always be given one. */
-  update: async (ctx, classId, { level, description }) => {
+  update: async (ctx, classId, { level, description }, options) => {
     const existing = await classRepository.findById(ctx.tenantId, classId);
     if (!existing) throw notFound("Class");
     const changes = { description };
@@ -62,7 +62,7 @@ export const classService = {
       }
       Object.assign(changes, fromLevel(level));
     }
-    const row = await base.update(ctx, classId, changes);
+    const row = await base.update(ctx, classId, changes, options);
     if (changes.level) await subjectCodeService.levelChanged(ctx, row, existing.level);
     return row;
   },

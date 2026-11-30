@@ -1,5 +1,6 @@
-import { and, desc, eq, getTableColumns } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, gt, lt } from "drizzle-orm";
 import { db } from "./postgres.js";
+import { staleVersion } from "../http/errors.js";
 import { buildPageMeta } from "../utils/pagination.util.js";
 
 /* Never writable through a repository */
@@ -9,6 +10,26 @@ const writable = values =>
   Object.fromEntries(
     Object.entries(values ?? {}).filter(([key, value]) => !PROTECTED_FIELDS.has(key) && value !== undefined)
   );
+
+/* Optimistic concurrency: a row's version is its updated_at, which every read returns as
+   `updatedAt`. JSON carries milliseconds while PostgreSQL keeps microseconds, so a version
+   matches a row whose updated_at is within the same millisecond. */
+const instantOf = version => new Date(version).getTime();
+
+/* SQL: the row is still at `version` */
+export const atVersion = (table, version) =>
+  and(gt(table.updatedAt, new Date(instantOf(version) - 1)), lt(table.updatedAt, new Date(instantOf(version) + 1)));
+
+/* JS: is `updatedAt` (read from the database) the `version` a client sent? */
+export const isVersion = (updatedAt, version) =>
+  Boolean(updatedAt) && Math.abs(instantOf(updatedAt) - instantOf(version)) < 1;
+
+/* Throw 409 VERSION_CONFLICT unless `row` is still at `version` (no version: no check) */
+export const assertVersion = (row, version) => {
+  if (version !== undefined && version !== null && row && !isVersion(row.updatedAt, version)) {
+    throw staleVersion(row);
+  }
+};
 
 /* Active rows of one tenant, plus extra conditions. Every read goes through this. */
 export const scoped = (table, tenantId, ...conditions) =>
@@ -101,13 +122,31 @@ export const createRepository = ({ table, queryKey, hiddenColumns = [], orderBy 
         .values(items.map(item => ({ ...writable(item), tenantId })))
         .returning(visibleColumns),
 
-    /* -> updated row, or null when no active row matched */
-    update: async (tenantId, id, values, { dbc = db, conditions = [] } = {}) => {
+    /* -> updated row, or null when no active row matched.
+       expectedVersion: the `updatedAt` the client read. When the row has changed since, nothing
+       is written and 409 VERSION_CONFLICT carries the current row (one UPDATE ... WHERE
+       updated_at = version, so two writers that read the same version cannot both win).
+       touch: write updated_at even with no column to change (the record's children changed),
+       so the record gets a new version. */
+    update: async (tenantId, id, values, { dbc = db, conditions = [], expectedVersion, touch = false } = {}) => {
       const where = scoped(table, tenantId, eq(table.id, id), ...conditions);
+      const checked = expectedVersion ? and(where, atVersion(table, expectedVersion)) : where;
       const changes = writable(values);
-      if (!Object.keys(changes).length) return findFirst(dbc, where);
+      if (!Object.keys(changes).length && !touch) {
+        const row = await findFirst(dbc, where);
+        if (expectedVersion) assertVersion(row, expectedVersion);
+        return row;
+      }
 
-      const [row] = await dbc.update(table).set(changes).where(where).returning(visibleColumns);
+      const [row] = await dbc
+        .update(table)
+        .set(Object.keys(changes).length ? changes : { updatedAt: new Date() })
+        .where(checked)
+        .returning(visibleColumns);
+      if (!row && expectedVersion) {
+        const current = await findFirst(dbc, where);
+        if (current) throw staleVersion(current);
+      }
       return row ?? null;
     },
 

@@ -85,3 +85,8 @@ export const bulkBody = (key, itemSchema, { max = 200, unique = [] } = {}) =>
         }
       })
   });
+
+/* Optimistic concurrency in a body: a record's version as the client read it (its updatedAt,
+   "2026-11-30T09:15:02.123Z"); null: the client saw no record yet. Single-record PATCHes send
+   it in If-Match instead (http/preconditions.js). */
+export const version = () => z.iso.datetime({ offset: true }).nullable().optional();

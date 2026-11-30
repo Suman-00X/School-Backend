@@ -66,7 +66,7 @@ export const concessionService = {
   },
 
   /* Name, category and description can always change. What it takes off only until it is granted. */
-  update: async (ctx, concessionId, { feeHeadIds, ...data }) => {
+  update: async (ctx, concessionId, { feeHeadIds, ...data }, { expectedVersion } = {}) => {
     const existing = await concessionService.getById(ctx, concessionId);
     const changesAmount = feeHeadIds || data.concessionType || data.value;
     if (changesAmount) {
@@ -85,7 +85,8 @@ export const concessionService = {
     }
     await checkFeeHeads(ctx, feeHeadIds);
     await transaction(async tx => {
-      await concessionRepository.update(ctx.tenantId, concessionId, data, { dbc: tx });
+      /* touch: new fee heads alone are a new version of the concession too */
+      await concessionRepository.update(ctx.tenantId, concessionId, data, { dbc: tx, expectedVersion, touch: true });
       if (feeHeadIds) await concessionRepository.replaceFeeHeads(ctx.tenantId, concessionId, feeHeadIds, { dbc: tx });
     });
     return concessionService.getById(ctx, concessionId);

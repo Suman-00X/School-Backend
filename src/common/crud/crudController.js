@@ -1,3 +1,4 @@
+import { expectedVersion } from "../http/preconditions.js";
 import { created, done, ok, paginated } from "../http/responses.js";
 
 /* Standard handlers with consistent messages ("Class created successfully").
@@ -24,8 +25,13 @@ export const createCrudController = (service, { singular, plural, idParam, bulkK
   getById: async (req, res) =>
     ok(res, await service.getById(req.context, req.params[idParam]), `${singular} retrieved successfully`),
 
+  /* If-Match: the version (updatedAt) the client edited; 409 VERSION_CONFLICT when it changed */
   update: async (req, res) =>
-    ok(res, await service.update(req.context, req.params[idParam], req.body), `${singular} updated successfully`),
+    ok(
+      res,
+      await service.update(req.context, req.params[idParam], req.body, { expectedVersion: expectedVersion(req) }),
+      `${singular} updated successfully`
+    ),
 
   remove: async (req, res) => {
     await service.remove(req.context, req.params[idParam]);

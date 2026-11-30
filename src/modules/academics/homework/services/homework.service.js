@@ -1,6 +1,6 @@
 import { eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
-import { scoped } from "../../../../common/database/repository.js";
+import { assertVersion, scoped } from "../../../../common/database/repository.js";
 import { publish } from "../../../../common/events/events.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
@@ -128,8 +128,9 @@ export const homeworkService = {
 
   /* bucketId moves the homework into a bucket (null: out of it); other changes refresh its item.
      maxMarks null: no longer marked out of marks, unless it stays in a bucket or has marks given. */
-  update: async (ctx, homeworkId, { bucketId, ...data }) => {
+  update: async (ctx, homeworkId, { bucketId, ...data }, { expectedVersion } = {}) => {
     const homework = await loadForStaff(ctx, homeworkId);
+    assertVersion(homework, expectedVersion);
     if (data.dueDate && data.dueDate < homework.assignedOn)
       throw unprocessable("dueDate cannot be before the day it was set");
     if (data.maxMarks === null && homework.maxMarks !== null) {
@@ -153,7 +154,7 @@ export const homeworkService = {
       });
     }
     const updated = Object.keys(data).length
-      ? await homeworkRepository.update(ctx.tenantId, homeworkId, data)
+      ? await homeworkRepository.update(ctx.tenantId, homeworkId, data, { expectedVersion })
       : homework;
     const assessment = await assessmentService.linkHomework(ctx, { ...homework, ...updated }, bucketId);
     return { ...updated, assessment };

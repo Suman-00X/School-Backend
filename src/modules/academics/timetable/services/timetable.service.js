@@ -136,14 +136,14 @@ export const timetableService = {
     return timetableSlotRepository.create(ctx.tenantId, slot);
   },
 
-  update: async (ctx, slotId, data) => {
+  update: async (ctx, slotId, data, { expectedVersion } = {}) => {
     const existing = await timetableSlotRepository.findById(ctx.tenantId, slotId);
     if (!existing) throw notFound("Timetable slot");
     const merged = { ...existing, ...data };
     /* A new subject means a new default teacher, unless one is sent */
     if (data.subjectId && !data.teacherId) delete merged.teacherId;
     const slot = await checkSlot(ctx, merged, slotId);
-    return timetableSlotRepository.update(ctx.tenantId, slotId, slot);
+    return timetableSlotRepository.update(ctx.tenantId, slotId, slot, { expectedVersion });
   },
 
   /* The lesson's substitution plans for today and later go with it, and their substitutes

@@ -32,7 +32,7 @@ export const periodService = {
     return periodRepository.create(ctx.tenantId, { ...data, ...times, academicYearId: ctx.academicYearId });
   },
 
-  update: async (ctx, periodId, data) => {
+  update: async (ctx, periodId, data, options) => {
     const existing = await periodRepository.findById(ctx.tenantId, periodId);
     if (!existing) throw notFound("Period");
     const times = {
@@ -41,11 +41,16 @@ export const periodService = {
     };
     if (times.endTime <= times.startTime) throw conflict("endTime must be after startTime");
     if (data.startTime || data.endTime) await assertNoOverlap(ctx, existing.academicYearId, times, periodId);
-    return base.update(ctx, periodId, {
-      ...data,
-      ...(data.startTime && { startTime: times.startTime }),
-      ...(data.endTime && { endTime: times.endTime })
-    });
+    return base.update(
+      ctx,
+      periodId,
+      {
+        ...data,
+        ...(data.startTime && { startTime: times.startTime }),
+        ...(data.endTime && { endTime: times.endTime })
+      },
+      options
+    );
   },
 
   /* For other submodules */

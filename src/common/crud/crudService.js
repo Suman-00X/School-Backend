@@ -20,8 +20,9 @@ export const createCrudService = (repository, { entity, with: relations } = {}) 
 
   createMany: (ctx, items) => repository.createMany(ctx.tenantId, items),
 
-  update: async (ctx, id, data) => {
-    const row = await repository.update(ctx.tenantId, id, data);
+  /* expectedVersion: the record's updatedAt as the client read it (If-Match); 409 when it changed */
+  update: async (ctx, id, data, { expectedVersion } = {}) => {
+    const row = await repository.update(ctx.tenantId, id, data, { expectedVersion });
     if (!row) throw notFound(entity);
     return row;
   },

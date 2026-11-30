@@ -1,6 +1,7 @@
 import { transaction } from "../../../../common/database/postgres.js";
+import { isVersion } from "../../../../common/database/repository.js";
 import { publish } from "../../../../common/events/events.js";
-import { conflict, forbidden, notFound, unprocessable } from "../../../../common/http/errors.js";
+import { conflict, forbidden, notFound, staleVersion, unprocessable } from "../../../../common/http/errors.js";
 import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { addDays, isoWeekday, minDate } from "../../../../common/utils/date.util.js";
 import { accountService } from "../../../users/accounts/index.js";
@@ -10,6 +11,7 @@ import { enrollmentService } from "../../enrollments/index.js";
 import { sectionService } from "../../sections/index.js";
 import { sectionSubjectService } from "../../section-subjects/index.js";
 import { ATTENDANCE_MODE_KINDS, WEEKDAY_NAMES } from "../../shared/constants/academic.constants.js";
+import { lockKey } from "../../shared/utils/locks.util.js";
 import { subjectService } from "../../subjects/index.js";
 import { substitutionService } from "../../substitutions/index.js";
 import { OUTSIDE_SCOPE, teachingScope } from "../../teacher-assignments/index.js";
@@ -290,7 +292,7 @@ export const attendanceService = {
   /* Take (or retake) a register. -> { session, summary, created } */
   record: async (
     ctx,
-    { sectionId, date, kind: requestedKind, periodNumber = 0, subjectId, remarks, records, overrideReason }
+    { sectionId, date, kind: requestedKind, periodNumber = 0, subjectId, remarks, records, overrideReason, version }
   ) => {
     const kind = requestedKind ?? (periodNumber ? "PERIOD" : "DAY");
     const { section, academicYear } = await loadSection(ctx, sectionId);
@@ -331,6 +333,34 @@ export const attendanceService = {
       if (lesson) await assertNotFree(ctx, section, date, lesson.period, { dbc: tx });
       const substitute = lesson ? await isSubstitute(ctx, lesson) : false;
       const override = checkLock(ctx, policy, date, today, overrideReason);
+
+      /* One save of a register at a time. `version` (from GET /register; null: not taken then)
+         refuses a save over a register someone else saved after it was opened (AUD-054). */
+      await lockKey(tx, "attendance-register", ctx.tenantId, sectionId, date, kind, periodNumber);
+      if (version !== undefined) {
+        const current = await attendanceSessionRepository.lockAt(
+          ctx.tenantId,
+          { sectionId, date, kind, periodNumber },
+          { dbc: tx }
+        );
+        if (version === null ? current : !isVersion(current?.updatedAt, version)) {
+          const by = current ? (await namesOf(ctx, [current.takenBy])).get(current.takenBy) : null;
+          throw staleVersion(
+            current && {
+              id: current.id,
+              takenBy: current.takenBy,
+              takenByName: by ?? null,
+              takenAt: current.takenAt,
+              version: current.updatedAt
+            },
+            {
+              message: current
+                ? `${by ?? "Someone else"} saved this register after you opened it, so your marks were not saved. Reload it to see theirs, then make your changes again.`
+                : "This register was removed after you opened it, so your marks were not saved. Reload it, then take it again."
+            }
+          );
+        }
+      }
 
       const session = await attendanceSessionRepository.upsert(
         ctx.tenantId,
@@ -402,7 +432,9 @@ export const attendanceService = {
         subject: subject && { id: subject.id, subjectName: subject.subjectName },
         takenBy: ctx.userId,
         takenByName: (await namesOf(ctx, [ctx.userId])).get(ctx.userId) ?? null,
-        substitute: result.substitute
+        substitute: result.substitute,
+        /* The register's new version, for the next save */
+        version: result.session.updatedAt
       },
       summary: { rosterSize: roster.length, marked: records.length, unmarked: roster.length - records.length, counts }
     };
@@ -438,14 +470,13 @@ export const attendanceService = {
 
       await attendanceRecordRepository.update(ctx.tenantId, mark.id, { isActive: false }, { dbc: tx });
       const left = await attendanceRecordRepository.countInSession(ctx.tenantId, session.id, { dbc: tx });
-      if (!left || override) {
-        await attendanceSessionRepository.update(
-          ctx.tenantId,
-          session.id,
-          { ...(!left && { isActive: false }), ...override },
-          { dbc: tx }
-        );
-      }
+      /* touch: the register has a new version (a save from before this removal is refused) */
+      await attendanceSessionRepository.update(
+        ctx.tenantId,
+        session.id,
+        { ...(!left && { isActive: false }), ...override },
+        { dbc: tx, touch: true }
+      );
       return { session, registerRemoved: !left, override };
     });
 
@@ -527,6 +558,8 @@ export const attendanceService = {
           : null,
         taken: Boolean(session),
         takenAt: session?.takenAt ?? null,
+        /* Send it back when saving the register (null: not taken) */
+        version: session?.updatedAt ?? null,
         takenBy: session?.takenBy ?? null,
         takenByName: names.get(session?.takenBy) ?? null,
         substitute: session?.isSubstitute ?? false,
@@ -547,6 +580,7 @@ export const attendanceService = {
       (registers.find(r => r.key === singleKey) ?? {
         taken: false,
         takenAt: null,
+        version: null,
         takenBy: null,
         takenByName: null,
         substitute: false,
@@ -565,6 +599,8 @@ export const attendanceService = {
       periodNumber: single?.periodNumber ?? null,
       taken: one ? one.taken : due.length > 0 && due.every(r => r.taken),
       takenAt: one?.takenAt ?? null,
+      /* The register's version: send it back as `version` when saving it */
+      version: one?.version ?? null,
       takenBy: one?.takenBy ?? null,
       takenByName: one?.takenByName ?? null,
       substitute: one?.substitute ?? false,

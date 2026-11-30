@@ -89,14 +89,14 @@ export const sectionService = {
     return created;
   },
 
-  update: async (ctx, sectionId, data) => {
+  update: async (ctx, sectionId, data, options) => {
     await assertReferences(ctx, data);
     if (data.classTeacherId || data.deputyClassTeacherId) {
       const existing = await sectionRepository.findById(ctx.tenantId, sectionId);
       if (!existing) throw notFound("Section");
       assertDeputyDiffers(existing, data);
     }
-    return base.update(ctx, sectionId, data);
+    return base.update(ctx, sectionId, data, options);
   },
 
   /* For other submodules: a section inside a given academic year, with the

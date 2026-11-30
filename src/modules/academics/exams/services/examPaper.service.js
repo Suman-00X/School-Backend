@@ -1,4 +1,5 @@
 import { and, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
+import { assertVersion } from "../../../../common/database/repository.js";
 import { publish } from "../../../../common/events/events.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { academicYearService } from "../../academic-years/index.js";
@@ -156,8 +157,9 @@ export const examPaperService = {
   },
 
   /* Reschedule or change marks. Max marks cannot drop below marks already recorded. */
-  update: async (ctx, examId, paperId, data) => {
+  update: async (ctx, examId, paperId, data, { expectedVersion } = {}) => {
     const paper = await loadPaper(ctx, examId, paperId);
+    assertVersion(paper, expectedVersion);
     /* null clears a field */
     const merged = {
       ...paper,
@@ -183,11 +185,16 @@ export const examPaperService = {
     if (data.examDate) await assertSchoolDay(ctx, paper.academicYearId, data.examDate);
     await assertNoScheduleClash(ctx, merged, paperId);
 
-    const updated = await examPaperRepository.update(ctx.tenantId, paperId, {
-      ...data,
-      ...(data.startTime && { startTime: merged.startTime }),
-      ...(data.endTime && { endTime: merged.endTime })
-    });
+    const updated = await examPaperRepository.update(
+      ctx.tenantId,
+      paperId,
+      {
+        ...data,
+        ...(data.startTime && { startTime: merged.startTime }),
+        ...(data.endTime && { endTime: merged.endTime })
+      },
+      { expectedVersion }
+    );
     if (["examDate", "startTime", "endTime", "room"].some(key => data[key] !== undefined))
       await scheduleChanged(ctx, examId);
     return updated;

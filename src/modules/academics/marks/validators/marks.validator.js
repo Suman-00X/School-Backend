@@ -1,5 +1,5 @@
 import { z } from "../../../../common/validation/zod.js";
-import { bulkBody, id, idParams, listQuery, optionalText } from "../../../../common/validation/schemas.js";
+import { bulkBody, id, idParams, listQuery, optionalText, version } from "../../../../common/validation/schemas.js";
 import { ABSENCE_REASONS } from "../../shared/constants/academic.constants.js";
 
 /* Marks, or a grade alone for papers graded without marks (Art, Conduct), or an absence */
@@ -12,7 +12,10 @@ const entry = z
     /* MEDICAL and EXEMPT absences can be excluded from results by the result policy */
     absenceReason: z.enum(ABSENCE_REASONS).optional(),
     grade: optionalText(5),
-    remarks: optionalText(500)
+    remarks: optionalText(500),
+    /* The entry's updatedAt as read (null: it had no marks then); refused with 409 when
+       someone saved it since. Optional (AR-E1-1). */
+    version: version()
   })
   .refine(e => e.isAbsent || e.marksObtained !== undefined || e.grade !== undefined, {
     path: ["marksObtained"],

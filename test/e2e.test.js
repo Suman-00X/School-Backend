@@ -56,6 +56,7 @@ await import("./suites/41-operations.suite.js");
 await import("./suites/42-privacy.suite.js");
 
 await import("./suites/41-database-resilience.suite.js");
+await import("./suites/42-data-integrity.suite.js");
 /* keep last of the feature suites */
 await import("./suites/99-year-end.suite.js");
 /* Every endpoint × every kind of user, on the data the suites above created */

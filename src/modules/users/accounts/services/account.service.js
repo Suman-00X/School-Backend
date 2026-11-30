@@ -70,10 +70,10 @@ export const accountService = {
 
   /* A changed sign-in email ends the account's sessions and tells the old address (auth
      module), and moves the account in the login directory */
-  update: async (ctx, userId, data) => {
+  update: async (ctx, userId, data, options) => {
     await assertEmailNotDeactivated(ctx, data.email);
     const before = data.email ? await userRepository.findById(ctx.tenantId, userId) : null;
-    const user = await base.update(ctx, userId, data);
+    const user = await base.update(ctx, userId, data, options);
     if (before && before.email !== user.email) {
       await accountDirectory.emailChanged(ctx.tenantId, userId, { oldEmail: before.email, newEmail: user.email });
       await publish(USER_EMAIL_CHANGED, {

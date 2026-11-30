@@ -123,7 +123,12 @@ export const feeStructureService = {
 
   /* Amounts are frozen once invoices exist. Plans can be added, and the default
      changed, but a plan with live invoices from this structure stays offered. */
-  update: async (ctx, structureId, { items, installmentPlanIds, defaultInstallmentPlanId, ...data }) => {
+  update: async (
+    ctx,
+    structureId,
+    { items, installmentPlanIds, defaultInstallmentPlanId, ...data },
+    { expectedVersion } = {}
+  ) => {
     const existing = await feeStructureService.getById(ctx, structureId);
     if (items && (await invoiceService.existsForStructure(ctx, structureId))) {
       throw conflict("Invoices have been issued from this structure; its items can no longer change");
@@ -151,8 +156,14 @@ export const feeStructureService = {
           })
         : {};
 
+    /* touch: a change of items or plans alone is a new version of the structure too */
     await transaction(async tx => {
-      await feeStructureRepository.update(ctx.tenantId, structureId, { ...data, ...lateFee }, { dbc: tx });
+      await feeStructureRepository.update(
+        ctx.tenantId,
+        structureId,
+        { ...data, ...lateFee },
+        { dbc: tx, expectedVersion, touch: true }
+      );
       await feeStructureRepository.replaceChildren(ctx.tenantId, structureId, { items, plans }, { dbc: tx });
     });
     return feeStructureService.getById(ctx, structureId);
