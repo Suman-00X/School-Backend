@@ -115,10 +115,11 @@ describe("database: concurrent payments and refreshes in one school (AUD-001)", 
 
   it("takes 12 partial counter payments on two invoices at once, each with its own receipt", async () => {
     const [, second, third] = t.invoices;
+    /* Identical on purpose (the pool burst); confirmDuplicate passes the duplicate guard (AUD-012) */
     const pay = invoiceId => () =>
       request("POST", `${F}/invoices/${invoiceId}/payments`, {
         as: h.tokens.office,
-        body: { amount: 100, method: "CASH" }
+        body: { amount: 100, method: "CASH", confirmDuplicate: true }
       });
     const { results, ms } = await burst([
       ...Array.from({ length: 6 }, () => pay(second.id)),
