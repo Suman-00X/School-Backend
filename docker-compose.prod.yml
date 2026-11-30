@@ -93,11 +93,13 @@ services:
   # The web app (School-Frontend's image: static files + headers, no secrets)
   web:
     image: ${WEB_IMAGE:?set WEB_IMAGE to the School-Frontend image}
+    environment:
+      # Extra Content-Security-Policy origins, e.g. the S3 bucket serving uploaded images
+      CSP_IMG_EXTRA: ${CSP_IMG_EXTRA:-}
     networks: [app]
     restart: unless-stopped
     logging: *logging
-    read_only: true
-    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
     deploy:
       resources:
         limits: { cpus: "0.5", memory: 128M }
