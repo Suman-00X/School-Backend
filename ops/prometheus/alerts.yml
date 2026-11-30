@@ -1,4 +1,7 @@
-# Prometheus alerting rules for the school backend (scrape GET /metrics with METRICS_TOKEN).
+# Prometheus alerting rules for the school backend (scrape GET /metrics with METRICS_TOKEN on
+# every API instance, job "school-api", and every worker's WORKER_METRICS_PORT, job
+# "school-worker": see prometheus.yml). test/suites/45-http.suite.js checks that every
+# school_* metric named here exists.
 groups:
   - name: school-backend
     rules:
@@ -8,6 +11,13 @@ groups:
         labels: { severity: page }
         annotations:
           summary: "API instance {{ $labels.instance }} is not answering scrapes"
+
+      - alert: SchoolWorkerDown
+        expr: up{job="school-worker"} == 0
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "Worker {{ $labels.instance }} is not answering scrapes: background jobs (emails, SMS, fees) are not running"
 
       - alert: SchoolApiErrorRate
         expr: |
@@ -31,6 +41,13 @@ groups:
         labels: { severity: ticket }
         annotations:
           summary: "Job {{ $labels.job }} failed its final attempt (notifications or fees may be affected)"
+
+      - alert: SchoolJobQueueBacklog
+        expr: max(school_jobs_queue{state="waiting"}) > 1000
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: "More than 1,000 jobs have waited for 15 minutes: add workers or look for a slow job"
 
       - alert: SchoolOutboxStuck
         expr: max(school_outbox_rows{state="stuck"}) > 0

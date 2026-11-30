@@ -792,3 +792,9 @@ With managed databases, their **automatic backups and point-in-time recovery are
 - The in-process driver drops jobs that have not started at shutdown (it is not durable; production uses BullMQ) and logs how many. The BullMQ worker gets the same deadline, then closes forcibly so the job is retried elsewhere as stalled (handlers are idempotent).
 - The BullMQ driver now also closes the worker's own Redis connection (fixed with AUD-011), which kept a stopping worker alive.
 
+### AR-A2-10: Worker metrics on a separate port; series exist from start-up (AUD-074)
+- The worker serves `/metrics`, `/health` and `/ready` on `WORKER_METRICS_PORT` (off by default, 9464 in the production compose, internal network only, same `METRICS_TOKEN`). A plain `node:http` listener, not Express: nothing else is served there. Its `/ready` fails when its Redis does not answer (a worker without Redis can do nothing), unlike the API's.
+- Every defined job's `school_jobs_total{outcome}` series and `school_unexpected_errors_total{source}` are created at 0 when jobs start, and the outbox, cache and rate-limit counters at load. HTTP series are not pre-created per route (unbounded combinations); the 5xx rule is a ratio and `school_unexpected_errors_total{source="http"}` covers the first 500.
+- `school_jobs_queue{state}` comes from BullMQ's counts (shared by all processes) every 15 s; `school_event_loop_delay_p99_seconds` now restarts at each scrape. Probes are labelled `/health`, `/ready`, `/metrics` instead of `unmatched`.
+- New rules: `SchoolWorkerDown`, `SchoolJobQueueBacklog` (over 1,000 waiting for 15 min), `SchoolOutboxStuck`, `SchoolRedisDown`. A test fails when a rule names a metric the code does not export (the backup textfile metric is the one listed exception).
+

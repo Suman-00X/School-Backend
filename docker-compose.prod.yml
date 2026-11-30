@@ -216,6 +216,11 @@ services:
       target: worker
       args: { APP_VERSION: "${APP_VERSION:-unknown}" }
     image: school-backend-worker:${APP_VERSION:-local}
+    environment:
+      <<: *app-env
+      # /metrics (Bearer METRICS_TOKEN), /health and /ready on the internal network only
+      WORKER_METRICS_PORT: "9464"
+    expose: ["9464"]
     stop_grace_period: 30s
     depends_on:
       migrate: { condition: service_completed_successfully }

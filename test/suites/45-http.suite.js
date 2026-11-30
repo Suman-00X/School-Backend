@@ -228,3 +228,55 @@ describe("http: the real API process drains on SIGTERM (AUD-073)", () => {
     }
   });
 });
+
+describe("monitoring: what alerts need is there from start-up (AUD-074)", () => {
+  const scrape = async () => (await request("GET", "/metrics", { as: "test-metrics-token" })).buffer.toString();
+
+  it("pre-creates every job's failure counter, the unexpected-error counters and the queue depth", async () => {
+    const text = await scrape();
+    /* A job that has not run since start-up still has its series, at 0 */
+    assert.match(text, /school_jobs_total\{job="framework\.localSchedules\.tick",outcome="failed"\} 0/);
+    for (const name of h.modules.jobs.definedJobNames()) {
+      assert.ok(text.includes(`school_jobs_total{job="${name}",outcome="failed"}`), `${name} has a failure series`);
+    }
+    for (const source of ["http", "job", "process"]) {
+      assert.match(text, new RegExp(`school_unexpected_errors_total\\{source="${source}"\\} \\d+`));
+    }
+    assert.match(text, /school_jobs_queue\{state="waiting"\} \d+/);
+    /* Probes are labelled by their own path, not "unmatched" */
+    await request("GET", "/health", { as: null });
+    assert.match(await scrape(), /school_http_requests_total\{method="GET",route="\/health",status="200"\} \d+/);
+  });
+
+  it("every school_* metric an alert rule uses exists", async () => {
+    const fs = await import("node:fs");
+    const rules = fs.readFileSync(path.resolve(import.meta.dirname, "../../ops/prometheus/alerts.yml"), "utf8");
+    const used = new Set(
+      [...rules.matchAll(/\b(school_[a-z0-9_]+)/g)].map(m => m[1].replace(/_(bucket|sum|count)$/, ""))
+    );
+    /* Written by the backup job's textfile collector (scripts/backup.js), not by the API */
+    const external = new Set(["school_backup_last_success_timestamp_seconds"]);
+    const text = await scrape();
+    const missing = [...used].filter(name => !external.has(name) && !text.includes(`# TYPE ${name} `));
+    assert.deepEqual(missing, []);
+  });
+
+  it("the worker's probe listener serves metrics (with the token), health and readiness", async () => {
+    const { startProbeServer } = await import("../../src/common/observability/probeServer.js");
+    let ready = true;
+    const server = await startProbeServer({ port: 0, host: "127.0.0.1", ready: async () => ({ ready, redis: ready }) });
+    const base = `http://127.0.0.1:${server.address().port}`;
+    try {
+      assert.equal((await fetch(`${base}/health`)).status, 200);
+      assert.equal((await fetch(`${base}/ready`)).status, 200);
+      ready = false;
+      assert.equal((await fetch(`${base}/ready`)).status, 503);
+      assert.equal((await fetch(`${base}/metrics`)).status, 404);
+      const metrics = await fetch(`${base}/metrics`, { headers: { authorization: "Bearer test-metrics-token" } });
+      assert.equal(metrics.status, 200);
+      assert.match(await metrics.text(), /# TYPE school_jobs_total counter/);
+    } finally {
+      server.close();
+    }
+  });
+});

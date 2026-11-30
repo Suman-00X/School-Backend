@@ -3,6 +3,8 @@ import env, { assertReadyToServe, productionExceptions } from "./common/config/e
 import { logger } from "./common/logging/logger.js";
 import { startInfrastructure, stopInfrastructure } from "./bootstrap.js";
 import { installProcessGuards } from "./common/observability/processGuards.js";
+import { startProbeServer } from "./common/observability/probeServer.js";
+import { jobsQueueUp } from "./common/jobs/queue.js";
 
 installProcessGuards("worker");
 
@@ -25,6 +27,19 @@ for (const exception of productionExceptions()) {
 await startInfrastructure({ runJobs: true });
 logger.info("Worker started");
 
+/* Metrics and probes (AUD-074): the worker runs the jobs, so their counters are here */
+let stopping = false;
+if (env.workerMetricsPort) {
+  await startProbeServer({
+    port: env.workerMetricsPort,
+    ready: async () => {
+      const redis = await jobsQueueUp();
+      return { ready: redis && !stopping, redis, draining: stopping };
+    }
+  });
+  logger.info({ port: env.workerMetricsPort }, "Worker probes listening (/metrics, /health, /ready)");
+}
+
 /* Liveness for container health checks (the worker has no HTTP listener): the file is
    rewritten every 15 s while the process and its event loop are alive */
 if (process.env.WORKER_HEARTBEAT_FILE) {
@@ -34,7 +49,6 @@ if (process.env.WORKER_HEARTBEAT_FILE) {
 }
 
 /* Running jobs may finish until SHUTDOWN_TIMEOUT_MS; nothing new starts (AUD-073) */
-let stopping = false;
 const shutdown = async signal => {
   if (stopping) return;
   stopping = true;

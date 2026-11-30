@@ -290,6 +290,8 @@ const config = {
     timeoutMs: positive("PDF_TIMEOUT_MS", 20_000)
   },
 
+  /* The worker's probe listener: GET /metrics, /health, /ready (0: off). Internal network only. */
+  workerMetricsPort: nonNegative("WORKER_METRICS_PORT", 0),
   sentryDsn: str("SENTRY_DSN"),
   /* GET /metrics needs "Authorization: Bearer <token>"; unset: the endpoint is off */
   metricsToken: str("METRICS_TOKEN")

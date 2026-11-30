@@ -298,7 +298,10 @@ It emails the admin, and prints, a 7-day set-password link: `WEB_APP_URL/set-pas
   - `school_jobs_total{job,outcome=completed|retried|failed}` and `school_job_duration_seconds`
   - `school_unexpected_errors_total{source=http|job}`
   - `school_pg_pool_connections{state}` (all pools in the process), `school_tenant_databases_open`, `school_pg_pools_saturated` (schools waiting longer than `PG_POOL_SATURATION_MS` for a connection), memory, uptime, `school_event_loop_delay_p99_seconds`
-- **Alerts:** starting rules in `ops/prometheus/alerts.yml`. They cover API down, 5xx rate above 2%, p95 latency, failed jobs, PostgreSQL pool saturation and a blocked event loop.
+  - `school_jobs_queue{state=waiting|delayed|active|failed}` (refreshed every 15 s), `school_outbox_rows{state}`, `school_outbox_relayed_total`, `school_redis_up`, `school_cache_errors_total`, `school_rate_limit_store_errors_total`
+  - Every job's `school_jobs_total` series and `school_unexpected_errors_total{source}` exist from start-up at 0, so the first failure after a restart is an increase an alert can see (AUD-074). The event-loop p99 is measured since the previous scrape.
+- **Worker metrics:** the worker has no API, so it serves `GET /metrics` (same token), `/health` and `/ready` (its Redis answers, not shutting down) on `WORKER_METRICS_PORT` (9464 in `docker-compose.prod.yml`, internal network only; 0/unset = off). Scrape it as job `school-worker`: `ops/prometheus/prometheus.yml` is an example scrape configuration.
+- **Alerts:** starting rules in `ops/prometheus/alerts.yml`. They cover API and worker down, 5xx rate above 2%, p95 latency, failed jobs, a job backlog, a stuck outbox, Redis down, PostgreSQL pool saturation and a blocked event loop. A test checks that every metric a rule names exists.
 - **Error tracking:** every unexpected error goes through one function, `reportError`. That covers HTTP 500s and jobs that fail their last attempt. Each is logged and counted. To also send them to Sentry, set `SENTRY_DSN` and `npm install @sentry/node`. Personal data is not sent (`sendDefaultPii: false`, no request bodies).
 
 Note: metrics are kept per process. Prometheus scrapes each API and worker instance; aggregate with `sum by (…)`.

@@ -40,6 +40,7 @@ app.use(httpMetrics);
 const sameSecret = (given, expected) =>
   timingSafeEqual(createHash("sha256").update(given).digest(), createHash("sha256").update(expected).digest());
 app.get("/metrics", (req, res, next) => {
+  req.routePattern = "/metrics";
   const token = req.get("authorization")?.replace(/^Bearer /, "") ?? "";
   if (!env.metricsToken || !sameSecret(token, env.metricsToken)) return next();
   res.type("text/plain; version=0.0.4").send(renderMetrics());
@@ -49,6 +50,7 @@ app.use(securityHeaders());
 
 /* Liveness: the process is up */
 app.get("/health", (req, res) => {
+  req.routePattern = "/health";
   res.json({ success: true, message: "Service is healthy", data: { timestamp: new Date().toISOString() } });
 });
 
@@ -60,6 +62,7 @@ app.get("/health", (req, res) => {
    process's last sweep) are reported the same way: Redis is shared by every instance, and
    while it is down requests still work (jobs wait in the outbox, the cache degrades). */
 app.get("/ready", async (req, res) => {
+  req.routePattern = "/ready";
   /* Shutting down: take this instance out of the balancer while requests finish (AUD-073) */
   if (isDraining()) {
     return res.status(503).json({

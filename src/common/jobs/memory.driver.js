@@ -105,6 +105,12 @@ export const createMemoryDriver = ({ maxBackoffMs = Infinity } = {}) => {
       }
     },
 
+    counts: async () => {
+      const now = Date.now() + 1000;
+      const due = [...pending.values()].filter(dueAt => dueAt <= now).length;
+      return { waiting: due, delayed: pending.size - due, active: running, failed: 0 };
+    },
+
     drain: () =>
       new Promise(resolve => {
         if (isIdle()) return resolve();

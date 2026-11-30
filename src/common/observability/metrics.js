@@ -100,4 +100,9 @@ const startedAt = Date.now();
 gauge("process_uptime_seconds", "Seconds since the process started", () => (Date.now() - startedAt) / 1000);
 gauge("process_resident_memory_bytes", "Resident memory", () => process.memoryUsage().rss);
 gauge("process_heap_used_bytes", "V8 heap in use", () => process.memoryUsage().heapUsed);
-gauge("event_loop_delay_p99_seconds", "Event loop delay, 99th percentile", () => loopDelay.percentile(99) / 1e9);
+/* Since the previous scrape (the histogram restarts at each), so the alert follows the present */
+gauge("event_loop_delay_p99_seconds", "Event loop delay, 99th percentile since the last scrape", () => {
+  const p99 = loopDelay.percentile(99) / 1e9;
+  loopDelay.reset();
+  return p99;
+});

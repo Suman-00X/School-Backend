@@ -7,6 +7,8 @@ import { counter } from "./metrics.js";
    also sent to Sentry. Never pass request bodies: they can hold personal data. */
 
 const unexpected = counter("unexpected_errors_total", "Unexpected errors", ["source"]);
+/* Present from start-up, so the first error after a restart is an increase an alert can see */
+for (const source of ["http", "job", "process"]) unexpected.inc({ source }, 0);
 let sentry = null;
 
 /* Database errors carry query parameters ("Failed query: … params: Asha,asha@x.in"),

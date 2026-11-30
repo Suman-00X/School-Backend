@@ -62,6 +62,9 @@ export const createBullDriver = (
 
     ping: () => within(connection.ping(), enqueueTimeoutMs, "The job queue (Redis)"),
 
+    counts: () =>
+      within(queue.getJobCounts("waiting", "delayed", "active", "failed"), enqueueTimeoutMs, "The job queue (Redis)"),
+
     startWorker: async (definitions, schedules, { logger, runSchedules }) => {
       worker = new Worker(
         queueName,

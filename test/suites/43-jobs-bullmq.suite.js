@@ -174,4 +174,42 @@ describe("jobs: BullMQ driver on a real Redis (AUD-011)", { skip }, () => {
       await jobs.startJobs();
     }
   });
+
+  it("the worker process serves its probes and metrics, and stops cleanly on SIGTERM (AUD-073, AUD-074)", async () => {
+    const { spawn } = await import("node:child_process");
+    const net = await import("node:net");
+    const path = await import("node:path");
+    const port = await new Promise(resolve => {
+      const probe = net.createServer().listen(0, "127.0.0.1", () => {
+        const { port: free } = probe.address();
+        probe.close(() => resolve(free));
+      });
+    });
+    const child = spawn(process.execPath, ["src/worker.js"], {
+      cwd: path.resolve(import.meta.dirname, "../.."),
+      env: { ...process.env, REDIS_URL: REDIS, WORKER_METRICS_PORT: String(port), SHUTDOWN_TIMEOUT_MS: "5000" },
+      stdio: "ignore"
+    });
+    const exited = new Promise(resolve => child.once("exit", code => resolve(code)));
+    const base = `http://127.0.0.1:${port}`;
+    try {
+      await waitFor(
+        () =>
+          fetch(`${base}/ready`).then(
+            res => res.status === 200,
+            () => false
+          ),
+        {
+          timeoutMs: 30_000,
+          what: "the worker's readiness"
+        }
+      );
+      const metrics = await fetch(`${base}/metrics`, { headers: { authorization: "Bearer test-metrics-token" } });
+      assert.match(await metrics.text(), /school_jobs_total\{job="finance\.applyLateFees",outcome="failed"\} 0/);
+      child.kill("SIGTERM");
+      assert.equal(await exited, 0);
+    } finally {
+      child.kill("SIGKILL");
+    }
+  });
 });

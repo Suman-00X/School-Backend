@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import env from "../config/env.config.js";
 import { logger } from "../logging/logger.js";
 import { reportError } from "../observability/errorReporter.js";
-import { counter, histogram } from "../observability/metrics.js";
+import { counter, gauge, histogram } from "../observability/metrics.js";
 import { currentTenantId, listTenantRecords, runInTenant } from "../tenancy/context.js";
 import { cache } from "../cache/cache.js";
 import { tenantTimeZone } from "../tenancy/tenant.service.js";
@@ -40,6 +40,21 @@ export const inJob = () => Boolean(jobScope.getStore());
 
 const jobRuns = counter("jobs_total", "Job attempts by outcome", ["job", "outcome"]);
 const jobDuration = histogram("job_duration_seconds", "Job attempt duration", ["job"]);
+
+/* Queue depth by state, refreshed every 15 s from the driver (AUD-074) */
+const QUEUE_STATES = ["waiting", "delayed", "active", "failed"];
+let queueCounts = null;
+gauge("jobs_queue", "Jobs in the queue by state (BullMQ: all processes; in-process: this one)", () =>
+  queueCounts ? QUEUE_STATES.map(state => ({ labels: { state }, value: queueCounts[state] ?? 0 })) : undefined
+);
+let countsTimer = null;
+const refreshQueueCounts = async () => {
+  try {
+    queueCounts = (await driver?.counts?.()) ?? queueCounts;
+  } catch {
+    /* Redis unavailable: keep the last figures (school_redis_up shows the outage) */
+  }
+};
 
 /* Every attempt is measured; a job that fails its last attempt is reported */
 const instrument = (name, handler, attempts) => async (data, info) => {
@@ -238,6 +253,13 @@ export const startJobs = async ({ worker = true, redisUrl = env.redisUrl, queueN
     driver = createMemoryDriver({ maxBackoffMs: env.isTest ? 50 : undefined });
   }
   if (worker) await driver.startWorker(definitions, schedules, { logger, runSchedules: !env.isTest });
+  /* Every job's counters exist from start-up: the first failure after a restart is an increase */
+  for (const name of definitions.keys()) {
+    for (const outcome of ["completed", "retried", "failed"]) jobRuns.inc({ job: name, outcome }, 0);
+  }
+  await refreshQueueCounts();
+  countsTimer = setInterval(refreshQueueCounts, 15_000);
+  countsTimer.unref();
   /* Tests call relayOutbox() themselves */
   if (!env.isTest) stopRelay = startOutboxRelay(dispatch, { sweepAll: worker });
   logger.info({ driver: driver.name, worker }, "Jobs started");
@@ -246,6 +268,7 @@ export const startJobs = async ({ worker = true, redisUrl = env.redisUrl, queueN
 
 /* deadline (ms since epoch): how long running jobs may take to finish (graceful shutdown) */
 export const stopJobs = async ({ deadline } = {}) => {
+  clearInterval(countsTimer);
   await stopRelay?.();
   stopRelay = null;
   await driver?.stop({ deadline });
@@ -256,4 +279,14 @@ export const stopJobs = async ({ deadline } = {}) => {
 export const drainJobs = () => getDriver().drain?.();
 
 export const jobsDriverName = () => driver?.name;
+/* Whether the queue's store answers (Redis PING; always true in-process) */
+export const jobsQueueUp = async () => {
+  if (!driver?.ping) return Boolean(driver);
+  try {
+    await driver.ping();
+    return true;
+  } catch {
+    return false;
+  }
+};
 export const definedJobNames = () => [...definitions.keys()];

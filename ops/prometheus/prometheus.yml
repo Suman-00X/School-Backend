@@ -1,0 +1,26 @@
+# Example scrape configuration (Prometheus 2.x/3.x). Every API instance and every worker
+# exposes GET /metrics with "Authorization: Bearer <METRICS_TOKEN>": the API on its HTTP port,
+# the worker on WORKER_METRICS_PORT (9464 in docker-compose.prod.yml). Metrics are per process;
+# the rules in alerts.yml aggregate them.
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  - job_name: school-api
+    authorization: { credentials_file: /etc/prometheus/metrics-token }
+    static_configs:
+      - targets: ["api:3000"]
+
+  - job_name: school-worker
+    authorization: { credentials_file: /etc/prometheus/metrics-token }
+    static_configs:
+      - targets: ["worker:9464"]
+
+  # The backup host's node_exporter (textfile collector with BACKUP_METRICS_FILE)
+  - job_name: school-backup
+    static_configs:
+      - targets: ["backup-host:9100"]
