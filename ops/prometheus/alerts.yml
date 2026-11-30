@@ -32,6 +32,13 @@ groups:
         annotations:
           summary: "Job {{ $labels.job }} failed its final attempt (notifications or fees may be affected)"
 
+      - alert: SchoolOutboxStuck
+        expr: max(school_outbox_rows{state="stuck"}) > 0
+        for: 10m
+        labels: { severity: page }
+        annotations:
+          summary: "Queued jobs (emails, SMS, event side effects) are not reaching the queue: check Redis and the worker (job_outbox rows with sent_at null)"
+
       - alert: SchoolPostgresPoolSaturated
         expr: school_pg_pool_connections{state="waiting"} > 0
         for: 5m

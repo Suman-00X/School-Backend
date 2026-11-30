@@ -6,9 +6,11 @@ import { randomUUID } from "node:crypto";
    job queued inside a request's transaction never runs on that transaction's connection. */
 const detached = AsyncLocalStorage.snapshot();
 
-/* In-process job runner with retries and delays. Jobs are lost on restart,
-   so production with more than one instance should set REDIS_URL. */
-export const createMemoryDriver = () => {
+/* In-process job runner with retries and delays, for development and tests (production
+   requires REDIS_URL). Jobs are lost on restart.
+   Retries back off like BullMQ's exponential back-off: backoffMs, 2 x backoffMs, 4 x ...;
+   maxBackoffMs caps the wait (tests). */
+export const createMemoryDriver = ({ maxBackoffMs = Infinity } = {}) => {
   let definitions = new Map();
   let log = console;
   let running = 0;
@@ -34,7 +36,13 @@ export const createMemoryDriver = () => {
       await definition.handler(data, { attempt, jobName: name });
     } catch (error) {
       if (attempt < definition.attempts) {
-        schedule(name, data, attempt + 1, definition, Math.min(definition.backoffMs, 50) * attempt);
+        schedule(
+          name,
+          data,
+          attempt + 1,
+          definition,
+          Math.min(definition.backoffMs * 2 ** (attempt - 1), maxBackoffMs)
+        );
       } else {
         log.error({ err: error, job: name }, "Job failed permanently");
       }

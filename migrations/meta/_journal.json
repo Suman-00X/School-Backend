@@ -498,6 +498,13 @@
       "when": 1796058078169,
       "tag": "0070_promotion_batches",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796058138169,
+      "tag": "0071_job_outbox",
+      "breakpoints": true
     }
   ]
 }

@@ -5,10 +5,12 @@ const QUEUE = "school-jobs";
 
 /* Durable jobs on Redis: survive restarts, shared by every API instance,
    processed by the worker process */
-export const createBullDriver = redisUrl => {
+export const createBullDriver = (redisUrl, { queueName = QUEUE } = {}) => {
   const connection = new IORedis(redisUrl, { maxRetriesPerRequest: null });
-  const queue = new Queue(QUEUE, { connection });
+  const queue = new Queue(queueName, { connection });
   let worker = null;
+  /* BullMQ leaves a connection it was given open on close(): quit it in stop() */
+  let workerConnection = null;
 
   return {
     name: "bullmq",
@@ -25,13 +27,13 @@ export const createBullDriver = redisUrl => {
 
     startWorker: async (definitions, schedules, { logger, runSchedules }) => {
       worker = new Worker(
-        QUEUE,
+        queueName,
         async job => {
           const definition = definitions.get(job.name);
           if (!definition) throw new Error(`No handler for job "${job.name}"`);
           return definition.handler(job.data, { attempt: job.attemptsMade + 1, jobName: job.name });
         },
-        { connection: new IORedis(redisUrl, { maxRetriesPerRequest: null }), concurrency: 5 }
+        { connection: (workerConnection = new IORedis(redisUrl, { maxRetriesPerRequest: null })), concurrency: 5 }
       );
       worker.on("failed", (job, error) =>
         logger.error({ err: error, job: job?.name, attempt: job?.attemptsMade }, "Job failed")
@@ -46,6 +48,7 @@ export const createBullDriver = redisUrl => {
 
     stop: async () => {
       await worker?.close();
+      await workerConnection?.quit();
       await queue.close();
       await connection.quit();
     }

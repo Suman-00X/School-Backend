@@ -1,7 +1,7 @@
 import { email } from "../../../../common/messaging/email.js";
 import { sms } from "../../../../common/messaging/sms.js";
 import { notFound } from "../../../../common/http/errors.js";
-import { enqueue } from "../../../../common/jobs/queue.js";
+import { enqueueMany } from "../../../../common/jobs/queue.js";
 import { accountService } from "../../../users/accounts/index.js";
 import { consentService } from "../../../privacy/consents/index.js";
 import { notificationRepository } from "../repositories/notification.repository.js";
@@ -45,9 +45,11 @@ export const notificationService = {
       }))
     );
 
-    for (const notificationId of ids) {
-      for (const channel of outbound) await enqueue(DELIVER_JOB, { tenantId: ctx.tenantId, notificationId, channel });
-    }
+    await enqueueMany(
+      ids.flatMap(notificationId =>
+        outbound.map(channel => ({ name: DELIVER_JOB, data: { tenantId: ctx.tenantId, notificationId, channel } }))
+      )
+    );
     return ids.length;
   },
 

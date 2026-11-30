@@ -1,5 +1,5 @@
 import app from "./app.js";
-import env from "./common/config/env.config.js";
+import env, { assertReadyToServe } from "./common/config/env.config.js";
 import { logger } from "./common/logging/logger.js";
 import { startInfrastructure, stopInfrastructure } from "./bootstrap.js";
 import { installProcessGuards } from "./common/observability/processGuards.js";
@@ -8,6 +8,7 @@ import { applyServerTimeouts } from "./common/http/serverTimeouts.js";
 installProcessGuards("api");
 
 try {
+  assertReadyToServe("API");
   await startInfrastructure();
   /* Behind a load balancer every client would share the balancer's IP, and the
      per-IP sign-in limits would throttle the whole school */
@@ -21,7 +22,7 @@ try {
   const timeouts = applyServerTimeouts(server);
   server.once("listening", () => {
     logger.info(
-      { port: env.port, logLevel: env.logLevel, jobs: process.env.REDIS_URL ? "redis" : "in-process", timeouts },
+      { port: env.port, logLevel: env.logLevel, jobs: env.redisUrl ? "redis" : "in-process", timeouts },
       "API listening"
     );
   });

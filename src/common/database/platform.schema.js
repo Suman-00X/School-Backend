@@ -10,6 +10,7 @@ import {
   uniqueIndex,
   uuid
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 /* Platform tables used by the framework itself (not by any one module) */
 
@@ -81,5 +82,39 @@ export const idempotencyKeys = pgTable(
   t => [
     uniqueIndex("idempotency_keys_uq").on(t.tenantId, t.userId, t.scope, t.key),
     index("idempotency_keys_expires_idx").on(t.expiresAt)
+  ]
+);
+
+/* Transactional outbox of background jobs (see jobs/outbox.js). A job queued by a request is
+   first written here, in the same transaction as the change that caused it, and handed to the
+   queue after the commit; a row the queue did not take (Redis down, the process stopped) is
+   handed over later by the relay. sent_at: taken by the queue. Sent rows are purged after a week. */
+export const jobOutbox = pgTable(
+  "job_outbox",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id),
+    jobName: text("job_name").notNull(),
+    payload: jsonb("payload").notNull(),
+    /* A delayed job: when it should run */
+    runAt: timestamp("run_at", { withTimezone: true }),
+    /* The queue's job id (de-duplication); outbox-<id> when the caller gave none */
+    jobId: text("job_id"),
+    attempts: integer("attempts").notNull().default(0),
+    /* Not before this time: the writer's own hand-over first, then the relay's back-off */
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+    lastError: text("last_error"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  t => [
+    index("job_outbox_due_idx")
+      .on(t.nextAttemptAt)
+      .where(sql`${t.sentAt} is null`),
+    index("job_outbox_sent_idx")
+      .on(t.sentAt)
+      .where(sql`${t.sentAt} is not null`)
   ]
 );

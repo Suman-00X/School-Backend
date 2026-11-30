@@ -76,7 +76,7 @@ if (nodeEnv === "production" && str("PAYMENT_PROVIDER") === "mock") {
   throw new Error("PAYMENT_PROVIDER=mock is not allowed in production. Remove it (Razorpay is the default).");
 }
 
-export default {
+const config = {
   nodeEnv,
   isProduction: nodeEnv === "production",
   isTest: nodeEnv === "test",
@@ -165,8 +165,16 @@ export default {
        owner): every migration run grants it row rights (src/common/tenancy/roles.js) */
     appRole: str("DATABASE_APP_ROLE")
   },
-  /* Optional. Without it, jobs and cache run in-process (fine for dev, single instance) */
+  /* Jobs and the shared cache. Required in production (src/server.js refuses to start
+     without it); without it, development and tests run jobs and cache in-process */
   redisUrl: str("REDIS_URL"),
+  jobs: {
+    /* The job outbox (jobs/outbox.js): how often the worker sweeps every school for rows the
+       queue has not taken, when such a row counts as stuck, how long sent rows are kept */
+    outboxSweepSeconds: nonNegative("OUTBOX_SWEEP_SECONDS", 60) || 60,
+    outboxStuckSeconds: nonNegative("OUTBOX_STUCK_SECONDS", 300),
+    outboxRetentionDays: nonNegative("OUTBOX_RETENTION_DAYS", 7)
+  },
 
   jwtSecret: str("JWT_SECRET"),
 
@@ -241,4 +249,27 @@ export default {
   sentryDsn: str("SENTRY_DSN"),
   /* GET /metrics needs "Authorization: Bearer <token>"; unset: the endpoint is off */
   metricsToken: str("METRICS_TOKEN")
+};
+
+export default config;
+
+/* What an API or worker process refuses to start with in production. Scripts (migrations,
+   backups, school creation) import this module too and are not held to these. */
+export const productionProblems = () => {
+  const problems = [];
+  /* Durable jobs, shared revocation markers, sign-in throttles and rate limits (AUD-011, AUD-042):
+     no in-process fallback in production (docs/DECISIONS.md AR-A2-1) */
+  if (!config.redisUrl) problems.push("REDIS_URL is required (durable background jobs and the shared cache)");
+  return problems;
+};
+
+/* src/server.js and src/worker.js, before connecting to anything */
+export const assertReadyToServe = processName => {
+  if (!config.isProduction) return;
+  const problems = productionProblems();
+  if (problems.length) {
+    throw new Error(
+      `Refusing to start the ${processName} in production (see docs/OPERATIONS.md, Configuration):\n- ${problems.join("\n- ")}`
+    );
+  }
 };

@@ -61,8 +61,17 @@ jobs:
           - { node: 24, role: owner, label: "Node 24" }
           # The API connects as the least-privilege runtime role, as in production
           - { node: 24, role: app, label: "Node 24, API as least-privilege role" }
+    # The BullMQ suite (test/suites/43-jobs-bullmq.suite.js) runs against this Redis; without
+    # TEST_REDIS_URL it is skipped
+    services:
+      redis:
+        image: redis:8.12.0-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
     env:
       TEST_DB_ROLE: ${{ matrix.role }}
+      TEST_REDIS_URL: redis://localhost:6379
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

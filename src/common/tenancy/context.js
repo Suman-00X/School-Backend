@@ -378,22 +378,51 @@ const store = () => {
 export const runTransaction = (fn, config) => {
   const current = store();
   const outer = current.tx?.open ? current.tx : null;
+  let committed = null;
   const body = async handle => {
-    const tx = { handle, open: true, nested: Promise.resolve() };
+    const tx = { handle, open: true, nested: Promise.resolve(), afterCommit: [] };
     try {
-      return await storage.run({ ...current, tx }, () => fn(handle));
+      const result = await storage.run({ ...current, tx }, () => fn(handle));
+      committed = tx.afterCommit;
+      return result;
     } finally {
       tx.open = false;
     }
   };
-  if (!outer) return current.db.transaction(body, config);
+  /* The outermost transaction committed: run what its body (and its savepoints that were
+     kept) registered with afterCommit(), in the order registered */
+  const runHooks = async result => {
+    for (const hook of committed ?? []) {
+      try {
+        await hook();
+      } catch (error) {
+        logger.error({ err: error }, "After-commit hook failed");
+      }
+    }
+    return result;
+  };
+  if (!outer) return current.db.transaction(body, config).then(runHooks);
   /* Inside a transaction: a savepoint on the same connection. A connection's savepoints
-     nest and cannot interleave, so savepoints started side by side take turns. */
+     nest and cannot interleave, so savepoints started side by side take turns. A savepoint
+     that was kept hands its hooks to the transaction around it; a rolled-back one drops them. */
   const run = outer.nested.then(() =>
-    outer.open ? outer.handle.transaction(body) : current.db.transaction(body, config)
+    outer.open
+      ? outer.handle.transaction(body).then(result => {
+          outer.afterCommit.push(...(committed ?? []));
+          return result;
+        })
+      : current.db.transaction(body, config).then(runHooks)
   );
   outer.nested = run.catch(() => {});
   return run;
+};
+
+/* Run fn once the current transaction has committed (at once outside a transaction); never
+   if it rolls back. Used by the job outbox to hand rows to the queue after the commit. */
+export const afterCommit = async fn => {
+  const tx = storage.getStore()?.tx;
+  if (tx?.open) tx.afterCommit.push(fn);
+  else await fn();
 };
 
 /* The current school's database: its open transaction, if any, else its pool */
