@@ -32,14 +32,16 @@ const oneOf = (key, allowed, fallback) => {
 
 const nodeEnv = str("NODE_ENV", "development");
 
-/* "postgres://u:p@host/platform?x" -> "postgres://u:p@host/{database}?x" */
-const withDatabasePlaceholder = url => {
+/* "postgres://u:p@host/platform?x" -> "postgres://u:p@host/{database}?x", also for strings
+   the URL parser refuses, such as "mongodb://h1:27017,h2:27017/platform?replicaSet=rs" */
+export const withDatabasePlaceholder = url => {
   try {
     const parsed = new URL(url);
     parsed.pathname = "/__SCHOOL_DATABASE__";
     return parsed.toString().replace("__SCHOOL_DATABASE__", "{database}");
   } catch {
-    return url;
+    const match = /^([a-z][a-z0-9+.-]*:\/\/[^/?#]+)(?:\/[^?#]*)?(.*)$/i.exec(url ?? "");
+    return match ? `${match[1]}/{database}${match[2]}` : url;
   }
 };
 
@@ -54,6 +56,20 @@ if (
     "ACCESS_LOG_RETENTION_DAYS must be at least 180 in production (CERT-In Directions 2022), or 0 to keep every file"
   );
 }
+
+/* Where each school's database goes. Without {database} every school would resolve to the
+   same database, so start-up stops instead. */
+const databaseTemplate = (key, baseKey) => {
+  const template = str(key, withDatabasePlaceholder(str(baseKey)));
+  if (!template?.includes("{database}")) {
+    throw new Error(
+      str(key)
+        ? `${key} must contain {database} (replaced by each school's database name)`
+        : `${baseKey} is not a connection string a school's database name can be put into: set ${key} with {database}`
+    );
+  }
+  return template;
+};
 
 /* The mock gateway accepts any keys and invents payments: never in production */
 if (nodeEnv === "production" && str("PAYMENT_PROVIDER") === "mock") {
@@ -123,8 +139,8 @@ export default {
      The templates can point elsewhere (e.g. Neon's pooled host); a school can also be given
      its own connection strings when it is created. */
   tenancy: {
-    databaseUrlTemplate: str("TENANT_DATABASE_URL_TEMPLATE", withDatabasePlaceholder(str("DATABASE_URL"))),
-    mongoUrlTemplate: str("TENANT_MONGO_URI_TEMPLATE", withDatabasePlaceholder(str("MONGO_URI"))),
+    databaseUrlTemplate: databaseTemplate("TENANT_DATABASE_URL_TEMPLATE", "DATABASE_URL"),
+    mongoUrlTemplate: databaseTemplate("TENANT_MONGO_URI_TEMPLATE", "MONGO_URI"),
     /* Allowed to CREATE DATABASE (Neon: the project owner's direct, non-pooled string) */
     postgresAdminUrl: str("POSTGRES_ADMIN_URL", str("DATABASE_URL")),
     databasePrefix: str("TENANT_DATABASE_PREFIX", "school_"),

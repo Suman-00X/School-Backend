@@ -255,6 +255,8 @@ npm run school:create -- --name "Green Valley School" --code GVS \
 # docker compose run --rm api node scripts/create-school.js …   (same flags)
 ```
 
+Before it creates anything it checks that the target databases are not the platform's or another school's, and that they are empty. An existing database that already holds data is refused unless you pass `--adopt` (a database holding another school is always refused). If a run stops after the school was registered (for example the email could not be sent), run the same command again with `--resume`: it finishes the remaining steps, creates the admin if needed and sends a new invitation (the earlier link stops working). A run that stopped before registering is simply run again.
+
 It emails the admin, and prints, a 7-day set-password link: `WEB_APP_URL/set-password?token=…`. The web app posts the token to `POST /api/v1/auth/password-resets`. The admin then signs in with their email and password (the script lists the admin in the login directory), and invites everyone else (`POST /api/v1/auth/invitations`).
 
 ## Observability

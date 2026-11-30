@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import path from "node:path";
+import { promisify } from "node:util";
 import { after, before, describe, it } from "node:test";
 import { and, eq, sql } from "drizzle-orm";
 import { h, world, request, get, post, person } from "../helpers/harness.js";
@@ -569,9 +572,224 @@ describe("provisioning: a new school gets its MongoDB indexes (AUD-048)", () => 
       mongoose.connection.config.autoIndex = saved;
     }
   });
+});
 
-  it("leaves the extra school suspended for the suites after this one", async () => {
-    await h.platformPool.query("UPDATE platform_tenants SET status = 'SUSPENDED' WHERE id = $1", [t.indexSchool.id]);
-    await tenancy().forgetTenantRecord(t.indexSchool.id);
+/* AUD-047: provisioning used to adopt any existing database silently, accepted connection
+   strings that named no database or another school's, and could not finish a school whose
+   creation stopped after it was registered. */
+describe("provisioning: checks before creating anything, and a run that can be finished (AUD-047)", () => {
+  const provisioning = () => import("../../src/common/tenancy/provisioning.js");
+  const pg = () => import("pg").then(module => module.default);
+  /* -> [status, message] of the refusal */
+  const refusal = async promise => {
+    try {
+      await promise;
+    } catch (error) {
+      return [error.status, error.message];
+    }
+    assert.fail("expected a refusal");
+  };
+  const urlOf = async database =>
+    tenancy()
+      .databaseUrlFor(await tenancy().tenantRecord(h.tenant.id))
+      .replace("/school_tst", `/${database}`);
+  const onDatabase = async (database, sqlText, params) => {
+    const client = new (await pg()).Client({ connectionString: await urlOf(database) });
+    await client.connect();
+    try {
+      return await client.query(sqlText, params);
+    } finally {
+      await client.end();
+    }
+  };
+  const registered = async code =>
+    (await h.platformPool.query("SELECT id FROM platform_tenants WHERE code = $1", [code])).rows[0]?.id;
+  const databaseExists = async name =>
+    (await h.platformPool.query("SELECT 1 FROM pg_database WHERE datname = $1", [name])).rowCount === 1;
+
+  it("stops start-up when a school database URL template has no {database}", async () => {
+    const { withDatabasePlaceholder } = await import("../../src/common/config/env.config.js");
+    assert.equal(
+      withDatabasePlaceholder("postgres://u:p@db.example.com:5432/school_platform?sslmode=require"),
+      "postgres://u:p@db.example.com:5432/{database}?sslmode=require"
+    );
+    /* A string the URL parser refuses used to stay as it was: every school in one database */
+    assert.equal(
+      withDatabasePlaceholder("mongodb://h1:27017,h2:27017/school_platform?replicaSet=rs"),
+      "mongodb://h1:27017,h2:27017/{database}?replicaSet=rs"
+    );
+    const start = async template => {
+      try {
+        await promisify(execFile)(
+          process.execPath,
+          ["--input-type=module", "-e", 'await import("./src/common/config/env.config.js")'],
+          {
+            cwd: path.resolve(import.meta.dirname, "../.."),
+            env: { ...process.env, TENANT_DATABASE_URL_TEMPLATE: template }
+          }
+        );
+        return "started";
+      } catch (error) {
+        return /TENANT_DATABASE_URL_TEMPLATE must contain \{database\}/.test(error.stderr) ? "refused" : error.stderr;
+      }
+    };
+    assert.equal(await start("postgres://u:p@db.example.com/one_database"), "refused");
+    assert.equal(await start("postgres://u:p@db.example.com/{database}"), "started");
+  });
+
+  it("refuses another school's database, the platform's, and strings that name no database", async () => {
+    const { provisionTenant } = await provisioning();
+    const school = { code: "BYO", name: "Own Database School" };
+    const tst = await urlOf("school_tst");
+    assert.deepEqual(await refusal(provisionTenant({ ...school, databaseUrl: tst })), [
+      409,
+      "That PostgreSQL database already belongs to school TST"
+    ]);
+    /* The same database under other credentials and options */
+    const disguised = new URL(tst);
+    disguised.username = "someone";
+    disguised.password = "else";
+    disguised.search = "?sslmode=disable";
+    assert.deepEqual(await refusal(provisionTenant({ ...school, databaseUrl: disguised.toString() })), [
+      409,
+      "That PostgreSQL database already belongs to school TST"
+    ]);
+    assert.deepEqual(await refusal(provisionTenant({ ...school, databaseUrl: process.env.DATABASE_URL })), [
+      409,
+      "That PostgreSQL database is the platform registry, not a school's database"
+    ]);
+    const [status, message] = await refusal(provisionTenant({ ...school, databaseUrl: "postgres://db.example.com" }));
+    assert.deepEqual(
+      [status, message],
+      [422, "databaseUrl must be a postgres:// connection string that names the school's database"]
+    );
+    assert.equal((await refusal(provisionTenant({ ...school, mongoUrl: "mongodb://db.example.com" })))[0], 422);
+    assert.equal(await registered("BYO"), undefined);
+    assert.equal(await databaseExists("school_byo"), false);
+  });
+
+  it("refuses a database that already holds data unless adopted, and never another school's", async () => {
+    const { provisionTenant, migrateTenantDatabase } = await provisioning();
+    await h.platformPool.query("CREATE DATABASE school_adp");
+    await onDatabase("school_adp", "CREATE TABLE ledger_from_elsewhere (id int)");
+    assert.deepEqual(await refusal(provisionTenant({ code: "ADP", name: "Adopted School" })), [
+      409,
+      "That PostgreSQL database is not empty (1 tables). To use it anyway, pass adopt (--adopt)"
+    ]);
+    assert.equal(await registered("ADP"), undefined);
+    const adopted = await provisionTenant({ code: "ADP", name: "Adopted School", adopt: true });
+    assert.equal(adopted.record.code, "ADP");
+
+    /* A database left by another school (code OLD) never becomes a new one, adopt or not */
+    await h.platformPool.query("CREATE DATABASE school_cpy");
+    await migrateTenantDatabase(await urlOf("school_cpy"));
+    await onDatabase("school_cpy", "INSERT INTO tenants (name, code) VALUES ('Old School', 'OLD')");
+    for (const adopt of [false, true]) {
+      assert.deepEqual(await refusal(provisionTenant({ code: "CPY", name: "Copy School", adopt })), [
+        409,
+        "That PostgreSQL database holds school OLD; it cannot become CPY"
+      ]);
+    }
+    /* Nor does the database of a school with accounts, without adopt */
+    await onDatabase("school_cpy", "UPDATE tenants SET code = 'CPY'");
+    await onDatabase(
+      "school_cpy",
+      "INSERT INTO users (tenant_id, first_name, last_name, email, role) SELECT id, 'Old', 'Admin', 'old@cpy.school', 'ADMIN' FROM tenants"
+    );
+    assert.deepEqual(await refusal(provisionTenant({ code: "CPY", name: "Copy School" })), [
+      409,
+      "That PostgreSQL database already holds school CPY with 1 account(s). To register it as it is, pass adopt (--adopt)"
+    ]);
+  });
+
+  it("refuses a MongoDB database that already holds collections, before creating anything", async () => {
+    const mongoose = (await import("mongoose")).default;
+    const { provisionTenant } = await provisioning();
+    await mongoose.connection
+      .useDb("school_mgo", { useCache: true })
+      .db.collection("leftovers")
+      .insertOne({ old: true });
+    assert.deepEqual(await refusal(provisionTenant({ code: "MGO", name: "Mongo Leftovers School" })), [
+      409,
+      "That MongoDB database is not empty (1 collections). To use it anyway, pass adopt (--adopt)"
+    ]);
+    assert.equal(await databaseExists("school_mgo"), false);
+  });
+
+  it("picks up a school whose creation stopped before it was registered, and finishes one with resume", async () => {
+    const { provisionTenant, migrateTenantDatabase } = await provisioning();
+    /* An earlier attempt created, migrated and profiled the database, then stopped */
+    await h.platformPool.query("CREATE DATABASE school_hlf");
+    await migrateTenantDatabase(await urlOf("school_hlf"));
+    const [{ id }] = (
+      await onDatabase("school_hlf", "INSERT INTO tenants (name, code) VALUES ('Half Made School', 'HLF') RETURNING id")
+    ).rows;
+    const { record, resumed } = await provisionTenant({ code: "HLF", name: "Half Made School" });
+    assert.deepEqual([record.id, resumed], [id, false]);
+
+    assert.deepEqual(await refusal(provisionTenant({ code: "HLF", name: "Half Made School" })), [
+      409,
+      "A school with code HLF already exists. To finish creating it, run again with resume (--resume)"
+    ]);
+    assert.deepEqual(await refusal(provisionTenant({ code: "HLF", name: "Another School", resume: true })), [
+      409,
+      'School HLF is named "Half Made School", not "Another School": check the code'
+    ]);
+    const again = await provisionTenant({ code: "HLF", name: "Half Made School", resume: true });
+    assert.deepEqual([again.record.id, again.profile.id, again.resumed], [id, id, true]);
+  });
+
+  it("create-school finishes a registered school without an admin when run with --resume", async () => {
+    const run = async (...extra) => {
+      const args = [
+        "scripts/create-school.js",
+        "--name",
+        "Half Made School",
+        "--code",
+        "HLF",
+        "--admin-email",
+        "principal@hlf.school",
+        "--admin-first",
+        "Hema",
+        "--admin-last",
+        "Lal",
+        ...extra
+      ];
+      try {
+        const { stdout } = await promisify(execFile)(process.execPath, args, {
+          cwd: path.resolve(import.meta.dirname, "../.."),
+          env: { ...process.env, LOG_LEVEL: "silent" }
+        });
+        return { code: 0, stdout };
+      } catch (error) {
+        return { code: error.code, stdout: error.stdout, stderr: error.stderr };
+      }
+    };
+    const plain = await run();
+    assert.equal(plain.code, 1);
+    assert.match(
+      plain.stderr,
+      /a school with code HLF already exists\. To finish creating it, run again with resume \(--resume\)/
+    );
+
+    const finished = await run("--resume");
+    assert.equal(finished.code, 0, finished.stderr);
+    assert.match(finished.stdout, /^School finished: Half Made School \(HLF\)/m);
+    assert.match(finished.stdout, /set-password\?token=/);
+    /* Again (e.g. the email did not arrive): a new link replaces the first */
+    assert.equal((await run("--resume")).code, 0);
+    const tokens = await onDatabase(
+      "school_hlf",
+      "SELECT count(*) FILTER (WHERE used_at IS NULL)::int AS live, count(*)::int AS issued FROM auth_tokens"
+    );
+    assert.deepEqual(tokens.rows[0], { live: 1, issued: 2 });
+  });
+
+  it("leaves the extra schools suspended for the suites after this one", async () => {
+    for (const code of ["IDX", "ADP", "HLF"]) {
+      const id = await registered(code);
+      await h.platformPool.query("UPDATE platform_tenants SET status = 'SUSPENDED' WHERE id = $1", [id]);
+      await tenancy().forgetTenantRecord(id);
+    }
   });
 });

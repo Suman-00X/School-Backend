@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
+import mongoose from "mongoose";
 import pg from "pg";
 import env from "../config/env.config.js";
 import { encryptField } from "../crypto/fieldEncryption.js";
@@ -9,7 +10,15 @@ import { tenants } from "../database/platform.schema.js";
 import { conflict, unprocessable } from "../http/errors.js";
 import { logger } from "../logging/logger.js";
 import { adminUrlFor, platformAdminUrl, schoolAdminUrl } from "./adminUrls.js";
-import { listTenantRecords, platformDb, runInTenant, tenantMongo, tenantRecordByCode } from "./context.js";
+import {
+  databaseUrlFor,
+  listTenantRecords,
+  mongoUrlFor,
+  platformDb,
+  runInTenant,
+  tenantMongo,
+  tenantRecordByCode
+} from "./context.js";
 import { PLATFORM_MIGRATIONS, TENANT_MIGRATIONS, migrateDatabase, takeFleetLock } from "./migrator.js";
 import { platformTenants } from "./registry.schema.js";
 
@@ -79,55 +88,235 @@ export const buildTenantMongoIndexes = tenantId =>
     return models.map(model => model.modelName);
   });
 
-/* CREATE DATABASE on the shared server (an identifier cannot be a query parameter, so the
-   name is validated and quoted) */
-const createDatabase = async name => {
-  if (!/^[a-z0-9_]{1,63}$/.test(name)) throw unprocessable(`Invalid database name ${name}`);
+/* ---- Before anything is created: where the new school's data would go ---- */
+
+const POSTGRES_URL = /^postgres(ql)?:\/\/[^/?#]+\/[^/?#]+/;
+const MONGO_URL = /^mongodb(\+srv)?:\/\/(?:[^@/]*@)?([^/?#]+)\/([^/?#]+)/;
+
+/* Bring-your-own strings must name a server and a database (never quoted back: they hold
+   passwords). A MongoDB string without a database would put the school in "test". */
+const assertOwnUrls = ({ databaseUrl, mongoUrl }) => {
+  if (databaseUrl !== undefined && !POSTGRES_URL.test(databaseUrl)) {
+    throw unprocessable("databaseUrl must be a postgres:// connection string that names the school's database");
+  }
+  if (mongoUrl !== undefined && !MONGO_URL.test(mongoUrl)) {
+    throw unprocessable("mongoUrl must be a mongodb:// or mongodb+srv:// string that names the school's database");
+  }
+};
+
+/* Where a string points (server and database), credentials and options left out. Neon's
+   pooled host and its direct host are the same server. */
+const postgresTarget = url => {
+  const parsed = new URL(url);
+  const host = parsed.hostname.toLowerCase().replace("-pooler", "");
+  return `${host}:${parsed.port || "5432"}/${decodeURIComponent(parsed.pathname.slice(1))}`;
+};
+const mongoTarget = url => {
+  const [, , hosts, database] = MONGO_URL.exec(url) ?? [];
+  return hosts ? `${hosts.toLowerCase()}/${database}` : url;
+};
+
+/* No two schools, and no school and the platform registry, may share a database */
+const assertNotShared = async ({ code, url, mongo }) => {
+  const postgres = postgresTarget(url);
+  if (postgres === postgresTarget(env.databaseUrl)) {
+    throw conflict("That PostgreSQL database is the platform registry, not a school's database");
+  }
+  if (mongo && mongoTarget(mongo) === mongoTarget(env.mongoUri)) {
+    throw conflict("That MongoDB database is the platform registry, not a school's database");
+  }
+  for (const record of await listTenantRecords()) {
+    if (record.code === code) continue;
+    let theirs;
+    try {
+      theirs = postgresTarget(databaseUrlFor(record));
+    } catch {
+      continue; /* a registered string that cannot be read is that school's problem, not this one's */
+    }
+    if (theirs === postgres) {
+      throw conflict(`That PostgreSQL database already belongs to school ${record.code}`);
+    }
+    if (mongo && mongoTarget(mongoUrlFor(record)) === mongoTarget(mongo)) {
+      throw conflict(`That MongoDB database already belongs to school ${record.code}`);
+    }
+  }
+};
+
+const isValidDatabaseName = name => /^[a-z0-9_]{1,63}$/.test(name);
+
+/* On the shared server (POSTGRES_ADMIN_URL) */
+const withAdminClient = async work => {
   const client = new pg.Client({ connectionString: env.tenancy.postgresAdminUrl });
   await client.connect();
   try {
+    return await work(client);
+  } finally {
+    await client.end();
+  }
+};
+const databaseExists = name =>
+  withAdminClient(
+    async client => (await client.query("SELECT 1 FROM pg_database WHERE datname = $1", [name])).rowCount > 0
+  );
+
+/* CREATE DATABASE (an identifier cannot be a query parameter, so the name is validated and
+   quoted) */
+const createDatabase = async name => {
+  if (!isValidDatabaseName(name)) throw unprocessable(`Invalid database name ${name}`);
+  await withAdminClient(async client => {
     const { rowCount } = await client.query("SELECT 1 FROM pg_database WHERE datname = $1", [name]);
     if (!rowCount) await client.query(`CREATE DATABASE "${name}"`);
+  });
+};
+
+/* What an existing PostgreSQL database already holds */
+const inspectPostgres = async url => {
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    const one = async (text, params) => (await client.query(text, params)).rows[0];
+    const { tables } = await one(
+      "SELECT count(*)::int AS tables FROM information_schema.tables WHERE table_schema = 'public'"
+    );
+    const exists = async table => (await one("SELECT to_regclass($1) AS found", [`public.${table}`])).found !== null;
+    const ours = await exists("tenants");
+    return {
+      tables,
+      ours,
+      profiles: ours ? (await client.query("SELECT code FROM tenants")).rows.map(row => row.code) : [],
+      accounts: (await exists("users")) ? (await one("SELECT count(*)::int AS count FROM users")).count : 0
+    };
   } finally {
     await client.end();
   }
 };
 
-/* A new school: its own databases, migrated, with its profile, registered on the platform.
-   databaseUrl / mongoUrl: the school's own connection strings ("bring your own database");
-   without them, databases named school_<code> are created on the shared servers. */
-export const provisionTenant = async ({ code, name, timezone, currency, country, databaseUrl, mongoUrl }) => {
-  const normalised = String(code).trim().toUpperCase();
-  if (!CODE.test(normalised)) throw unprocessable("code must be 2-20 letters, digits or dashes");
-  if (await tenantRecordByCode(normalised)) throw conflict(`A school with code ${normalised} already exists`);
+/* An existing database is used only when it is empty, or is this school's own database from
+   an earlier attempt that stopped before registering it (schema and profile, no accounts).
+   Anything else (another school, accounts, someone else's tables) needs adopt; another
+   school's database is never used. */
+const assertPostgresUsable = async (url, code, { adopt }) => {
+  const found = await inspectPostgres(url);
+  if (!found.tables) return;
+  const others = found.profiles.filter(profile => profile !== code);
+  if (others.length)
+    throw conflict(`That PostgreSQL database holds school ${others.join(", ")}; it cannot become ${code}`);
+  if (found.ours && !found.accounts) return;
+  if (adopt) {
+    logger.warn({ tenant: code, ...found }, "Provisioning adopts a database that already holds data");
+    return;
+  }
+  throw conflict(
+    found.ours
+      ? `That PostgreSQL database already holds school ${code} with ${found.accounts} account(s). To register it as it is, pass adopt (--adopt)`
+      : `That PostgreSQL database is not empty (${found.tables} tables). To use it anyway, pass adopt (--adopt)`
+  );
+};
 
-  const databaseName = databaseNameFor(normalised);
-  if (!databaseUrl) await createDatabase(databaseName);
-  const url = databaseUrl ?? env.tenancy.databaseUrlTemplate.replace("{database}", databaseName);
-  await migrateTenantDatabase(databaseUrl ?? adminUrlFor(databaseName));
+/* Nothing writes to a school's MongoDB database before it is registered, so any collection
+   there belongs to something else (a deleted school with the same code, another app) */
+const assertMongoUsable = async ({ code, mongoUrl, name }, { adopt }) => {
+  const connection = mongoUrl
+    ? await mongoose.createConnection(mongoUrl).asPromise()
+    : mongoose.connection.useDb(name, { useCache: true });
+  try {
+    const collections = await connection.db.listCollections({}, { nameOnly: true }).toArray();
+    if (!collections.length) return;
+    if (adopt) {
+      logger.warn(
+        { tenant: code, collections: collections.length },
+        "Provisioning adopts a non-empty MongoDB database"
+      );
+      return;
+    }
+    throw conflict(
+      `That MongoDB database is not empty (${collections.length} collections). To use it anyway, pass adopt (--adopt)`
+    );
+  } finally {
+    if (mongoUrl) await connection.close();
+  }
+};
 
-  /* The school's profile row in its own database; reused if a previous attempt got this far */
+/* The school's profile row in its own database, created unless an earlier attempt did */
+const ensureProfile = async (url, { code, name, timezone, currency, country }) => {
   const pool = new pg.Pool({ connectionString: url, max: 1 });
-  let profile;
   try {
     const schoolDb = drizzle({ client: pool });
-    [profile] = await schoolDb.select().from(tenants).where(eq(tenants.code, normalised)).limit(1);
-    if (!profile) {
-      [profile] = await schoolDb
-        .insert(tenants)
-        .values({
-          id: randomUUID(),
-          name: name.trim(),
-          code: normalised,
-          ...(timezone && { timezone }),
-          ...(currency && { currency: currency.toUpperCase() }),
-          ...(country && { country: country.toUpperCase() })
-        })
-        .returning();
-    }
+    const [existing] = await schoolDb.select().from(tenants).where(eq(tenants.code, code)).limit(1);
+    if (existing) return existing;
+    const [profile] = await schoolDb
+      .insert(tenants)
+      .values({
+        id: randomUUID(),
+        name: name.trim(),
+        code,
+        ...(timezone && { timezone }),
+        ...(currency && { currency: currency.toUpperCase() }),
+        ...(country && { country: country.toUpperCase() })
+      })
+      .returning();
+    return profile;
   } finally {
     await pool.end();
   }
+};
+
+/* A new school: its own databases, migrated, with its profile, registered on the platform,
+   with its MongoDB indexes.
+   - databaseUrl / mongoUrl: the school's own connection strings ("bring your own database");
+     without them, databases named school_<code> are created on the shared servers.
+   - Everything is checked before anything is created: the strings, that no other school
+     (or the platform) uses those databases, that they hold nothing (adopt: use them anyway;
+     a database holding another school is always refused).
+   - Safe to run again after a failure: before registration it picks up the database and
+     profile the earlier attempt made; after it, resume: true finishes the remaining steps
+     (migrations, indexes) instead of refusing the existing code.
+   -> { record, profile, resumed } */
+export const provisionTenant = async ({
+  code,
+  name,
+  timezone,
+  currency,
+  country,
+  databaseUrl,
+  mongoUrl,
+  adopt = false,
+  resume = false
+}) => {
+  const normalised = String(code).trim().toUpperCase();
+  if (!CODE.test(normalised)) throw unprocessable("code must be 2-20 letters, digits or dashes");
+
+  const registered = await tenantRecordByCode(normalised);
+  if (registered) {
+    if (!resume) {
+      throw conflict(
+        `A school with code ${normalised} already exists. To finish creating it, run again with resume (--resume)`
+      );
+    }
+    if (name && registered.name !== name.trim()) {
+      throw conflict(`School ${normalised} is named "${registered.name}", not "${name.trim()}": check the code`);
+    }
+    const url = databaseUrlFor(registered);
+    /* Migrations run as the owner role over its direct connection (adminUrls.js) */
+    await migrateTenantDatabase(schoolAdminUrl(registered));
+    await buildTenantMongoIndexes(registered.id);
+    const profile = await ensureProfile(url, { ...registered, code: normalised });
+    logger.info({ tenant: normalised }, "School provisioning resumed");
+    return { record: registered, profile, resumed: true };
+  }
+
+  assertOwnUrls({ databaseUrl, mongoUrl });
+  const databaseName = databaseNameFor(normalised);
+  if (!isValidDatabaseName(databaseName)) throw unprocessable(`Invalid database name ${databaseName}`);
+  const url = databaseUrl ?? env.tenancy.databaseUrlTemplate.replace("{database}", databaseName);
+  const mongo = mongoUrl ?? env.tenancy.mongoUrlTemplate.replace("{database}", databaseName);
+  await assertNotShared({ code: normalised, url, mongo });
+  if (databaseUrl || (await databaseExists(databaseName))) await assertPostgresUsable(url, normalised, { adopt });
+  await assertMongoUsable({ code: normalised, mongoUrl, name: databaseName }, { adopt });
+
+  if (!databaseUrl) await createDatabase(databaseName);
+  await migrateTenantDatabase(databaseUrl ?? adminUrlFor(databaseName));
+  const profile = await ensureProfile(url, { code: normalised, name, timezone, currency, country });
 
   const [record] = await platformDb()
     .insert(platformTenants)
@@ -149,5 +338,5 @@ export const provisionTenant = async ({ code, name, timezone, currency, country,
     );
   }
   logger.info({ tenant: normalised, database: databaseName, mongoModels: indexed.length }, "School provisioned");
-  return { record, profile };
+  return { record, profile, resumed: false };
 };

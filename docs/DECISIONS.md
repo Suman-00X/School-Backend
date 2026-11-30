@@ -571,10 +571,16 @@ With managed databases, their **automatic backups and point-in-time recovery are
 
 ### AR-A1-4: Over TENANT_MAX_OPEN, only idle schools' pools close; the cap is soft (AUD-088)
 - A school is in use while a request (until its response closes) or a job runs inside it, or its pool has a checked-out connection or a waiter. Only schools not in use are closed, least recently used first (`lastUsed` is updated when work ends), in the background.
-- When every school over the cap is busy, the process stays over the cap: refusing or failing requests would be worse than a few extra connections. The connection budget (AR-A1-6) is computed from the cap, so a sustained overshoot shows as `school_tenant_databases_open` above `TENANT_MAX_OPEN`.
+- When every school over the cap is busy, the process stays over the cap: refusing or failing requests would be worse than a few extra connections. The connection budget (AR-A1-7) is computed from the cap, so a sustained overshoot shows as `school_tenant_databases_open` above `TENANT_MAX_OPEN`.
 - Suspension (`forgetTenantRecord`) still closes a school's connections at once, running requests included.
 
 ### AR-A1-5: A new school's MongoDB indexes are built when it is created (AUD-048)
 - `provisionTenant` builds every registered model's indexes on the school's MongoDB database (`createIndexes`, safe to repeat). Scripts that create schools load every model first.
 - `claimOnce` builds its unique index itself, once per school connection and process, so the once-only guard also holds for schools created before this change.
 - `mongo:sync-indexes` reports a school that fails and carries on with the others (exit code 1), instead of stopping at the first.
+
+### AR-A1-6: Provisioning checks first, never adopts silently, and can be finished (AUD-047)
+- Before anything is created: bring-your-own strings must name a database; no other registered school and not the platform registry may resolve to the same PostgreSQL or MongoDB database (server and database compared, credentials and options ignored, Neon's `-pooler` host equal to its direct host).
+- An existing PostgreSQL database is used only when empty, or when it is this code's own database from an earlier attempt that stopped before registering (schema and profile, no accounts). Data of any other kind needs `adopt` (`--adopt`); a database whose profile is another school's is always refused. A non-empty MongoDB database needs `adopt` too.
+- Chosen over rollback: dropping a database on failure could destroy one that was adopted or reached by mistake. A run that stops after registering is finished with `resume` (`--resume`), which re-runs the idempotent steps and creates the admin or a new invitation (earlier links are spent; nothing is sent once the admin has a password). The school's name must match, so a mistyped code is not "resumed" into another school.
+- A URL template without `{database}` (or a `DATABASE_URL` / `MONGO_URI` from which none can be derived) stops start-up. Multi-host MongoDB strings, which the URL parser refuses, now get the placeholder too.
