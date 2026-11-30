@@ -8,8 +8,11 @@ import { dateIn } from "../../shared/utils/date.util.js";
 import { formatAmount } from "../../shared/utils/money.util.js";
 import { paymentService } from "./payment.service.js";
 
-/* Fee lines as a small table: head, gross, concession, net */
-const drawLines = (doc, lines, format) => {
+/* Fee lines as a small table: head, gross, concession, net, each fee line followed by its
+   concessions. Every row moves the cursor down by its own height (a fee name may wrap; a
+   concession row has empty cells, which move nothing by themselves), and a row that does not
+   fit starts a new page under the column headings again. */
+export const drawReceiptLines = (doc, lines, format) => {
   const left = doc.page.margins.left;
   const columns = [
     { header: "Fee", x: left, width: 215, align: "left" },
@@ -17,34 +20,46 @@ const drawLines = (doc, lines, format) => {
     { header: "Concession", x: left + 315, width: 100, align: "right" },
     { header: "Net", x: left + 415, width: 100, align: "right" }
   ];
-  const row = (values, { bold = false, color = "#000" } = {}) => {
-    const y = doc.y;
+  const headings = { values: columns.map(c => c.header), bold: true, color: "#555" };
+  const row = ({ values, bold = false, color = "#000" }) => {
     doc
       .font(bold ? "Helvetica-Bold" : "Helvetica")
       .fontSize(9)
       .fillColor(color);
-    columns.forEach((column, index) =>
-      doc.text(values[index], column.x, y, { width: column.width, align: column.align, lineBreak: false })
+    const height = Math.max(
+      ...columns.map((column, index) => doc.heightOfString(values[index] || " ", { width: column.width }))
     );
-    doc.moveDown(0.6);
+    const gap = doc.currentLineHeight() * 0.6;
+    if (doc.y + height > doc.page.height - doc.page.margins.bottom) {
+      doc.addPage();
+      if (values !== headings.values) row(headings);
+      doc
+        .font(bold ? "Helvetica-Bold" : "Helvetica")
+        .fontSize(9)
+        .fillColor(color);
+    }
+    const y = doc.y;
+    columns.forEach((column, index) => {
+      if (values[index]) doc.text(values[index], column.x, y, { width: column.width, align: column.align });
+    });
     doc.x = left;
+    doc.y = y + height + gap;
   };
-  row(
-    columns.map(c => c.header),
-    { bold: true, color: "#555" }
-  );
+  row(headings);
   for (const line of lines) {
-    row([
-      line.description,
-      format(line.amount),
-      toMinor(line.discount) ? `- ${format(line.discount)}` : "-",
-      format(line.netAmount)
-    ]);
+    row({
+      values: [
+        line.description,
+        format(line.amount),
+        toMinor(line.discount) ? `- ${format(line.discount)}` : "-",
+        format(line.netAmount)
+      ]
+    });
     for (const concession of line.concessions ?? []) {
-      row([`    ${concession.name}`, "", `- ${format(concession.amount)}`, ""], { color: "#555" });
+      row({ values: [`    ${concession.name}`, "", `- ${format(concession.amount)}`, ""], color: "#555" });
     }
   }
-  doc.font("Helvetica");
+  doc.font("Helvetica").fillColor("#000");
 };
 
 /* A printable receipt for a successful payment: what the invoice charged (with the
@@ -102,7 +117,7 @@ export const receiptService = {
       field("Payment method", payment.method + (payment.reference ? ` (${payment.reference})` : ""));
 
       doc.moveDown();
-      drawLines(doc, invoice.lines, format);
+      drawReceiptLines(doc, invoice.lines, format);
       doc.moveDown(0.5);
 
       field("Gross", format(invoice.subtotal));

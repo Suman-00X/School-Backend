@@ -88,3 +88,47 @@ export const pdfText = buffer => {
   }
   return lines.join("\n");
 };
+
+/* Text runs of a pdfkit PDF with where they are drawn, in drawing order:
+   [{ page, x, top, text }] (top: points from the top of the page). For layout assertions:
+   rows that must not overlap, columns, page breaks. */
+export const pdfTextRuns = buffer => {
+  const objects = objectsOf(buffer.toString("latin1"));
+  const fonts = new Map();
+  for (const { dict } of objects.values()) {
+    for (const [, block] of dict.matchAll(/\/Font\s*<<([\s\S]*?)>>/g)) {
+      for (const [, name, ref] of block.matchAll(/\/(\S+)\s+(\d+) 0 R/g)) {
+        const toUnicode = /\/ToUnicode (\d+) 0 R/.exec(objects.get(ref)?.dict ?? "");
+        const cmap = toUnicode && objects.get(toUnicode[1])?.data;
+        if (cmap) fonts.set(name, cmapOf(cmap));
+      }
+    }
+  }
+  const runs = [];
+  let page = 0;
+  for (const { data } of objects.values()) {
+    if (!data || !/ Tf\b/.test(data)) continue;
+    page++;
+    let height = 0;
+    let cmap = null;
+    let at = null;
+    let text = "";
+    for (const [token] of data.matchAll(
+      /(?:[\d.-]+\s+){5}[\d.-]+\s+cm|(?:[\d.-]+\s+){5}[\d.-]+\s+Tm|\/\S+\s+[\d.]+\s+Tf|\[[^\]]*\]\s*TJ|<[0-9a-fA-F]*>\s*Tj|\bET\b/g
+    )) {
+      const numbers = token.split(/\s+/).slice(0, 6).map(Number);
+      if (token.endsWith("cm") && numbers[3] === -1) height = numbers[5];
+      else if (token.endsWith("Tm")) at = { x: numbers[4], top: height - numbers[5] };
+      else if (token.endsWith("Tf")) cmap = fonts.get(token.split(/\s+/)[0].slice(1));
+      else if (token.endsWith("TJ") || token.endsWith("Tj")) {
+        for (const [, hex] of token.matchAll(/<([0-9a-fA-F]*)>/g)) {
+          for (let i = 0; i + 4 <= hex.length; i += 4) text += cmap?.get(parseInt(hex.slice(i, i + 4), 16)) ?? "";
+        }
+      } else if (text) {
+        runs.push({ page, x: at?.x ?? 0, top: at?.top ?? 0, text });
+        text = "";
+      }
+    }
+  }
+  return runs;
+};

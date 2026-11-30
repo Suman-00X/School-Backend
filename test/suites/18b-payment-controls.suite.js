@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { addDays, todayIn } from "../../src/common/utils/date.util.js";
 import { h, world, request, get, post, settleJobs, uuid } from "../helpers/harness.js";
-import { pdfText } from "../helpers/pdf.js";
+import { pdfText, pdfTextRuns } from "../helpers/pdf.js";
 
 /* Controls on money coming in: idempotent payment and refund requests, duplicate counter
    payments, voiding a payment recorded by mistake (AUD-012); the dates a counter payment may
    carry (AUD-014); gateway refunds asked outside any transaction, once (AUD-009); online
-   payments checked with the gateway, flagged or reconciled (AUD-051) */
+   payments checked with the gateway, flagged or reconciled (AUD-051); the receipt's fee table
+   (AUD-058) */
 
 const F = "/api/v1/finance";
 const ME = "/api/v1/me";
@@ -643,5 +644,67 @@ describe("finance: online payments checked with the gateway", () => {
     });
     assert.equal(hook.body.data.handled, true);
     assert.equal(await statusOf(unpaid.paymentId), "SUCCEEDED");
+  });
+});
+
+describe("finance: fee receipt layout", () => {
+  /* The receipt's fee table, drawn on its own: lines with several concessions each */
+  const render = async lines => {
+    const { renderPdf } = await import("../../src/common/export/exporters.js");
+    const { drawReceiptLines } = await import("../../src/modules/finance/payments/services/receipt.service.js");
+    return renderPdf(doc => drawReceiptLines(doc, lines, amount => `Rs ${Number(amount).toFixed(2)}`));
+  };
+  const line = (n, concessions) => ({
+    description: `Fee ${n}`,
+    amount: 1000,
+    discount: concessions.length * 100,
+    netAmount: 1000 - concessions.length * 100,
+    concessions: concessions.map((name, i) => ({ name: `${name} ${n}.${i + 1}`, amount: 100 }))
+  });
+  /* Rows of the Fee column, top to bottom: each must be at least a line below the one before */
+  const feeColumn = runs => runs.filter(run => run.x < 100);
+  const assertNoOverlap = rows => {
+    for (let i = 1; i < rows.length; i++) {
+      if (rows[i].page !== rows[i - 1].page) continue;
+      assert.ok(
+        rows[i].top - rows[i - 1].top >= 9,
+        `"${rows[i].text}" is drawn ${rows[i].top - rows[i - 1].top}pt under "${rows[i - 1].text}"`
+      );
+    }
+  };
+
+  it("prints each fee line's concessions under it, never over the next line", async () => {
+    const runs = pdfTextRuns(
+      await render([line(1, ["Merit", "Sibling"]), line(2, ["Merit", "Sibling", "Staff ward"]), line(3, [])])
+    );
+    const rows = feeColumn(runs);
+    assert.deepEqual(
+      rows.map(row => row.text.trim()),
+      ["Fee", "Fee 1", "Merit 1.1", "Sibling 1.2", "Fee 2", "Merit 2.1", "Sibling 2.2", "Staff ward 2.3", "Fee 3"]
+    );
+    assertNoOverlap(rows);
+    /* A concession's amount sits on its own row */
+    const merit = rows.find(row => row.text.includes("Merit 1.1"));
+    assert.ok(runs.some(run => run.text === "- Rs 100.00" && Math.abs(run.top - merit.top) < 1));
+  });
+
+  it("wraps long fee names and continues on a new page under the headings", async () => {
+    const lines = Array.from({ length: 30 }, (_, i) =>
+      line(i + 1, i === 0 ? ["A concession with a long name that is printed in full"] : ["Merit"])
+    );
+    lines[0].description = "Annual development and infrastructure fee for the academic year, first instalment";
+    const runs = pdfTextRuns(await render(lines));
+    const rows = feeColumn(runs);
+    assert.ok(Math.max(...runs.map(run => run.page)) >= 2, "two pages");
+    assert.deepEqual(
+      rows.filter(row => row.text === "Fee").map(row => row.page),
+      [1, 2],
+      "headings again on the new page"
+    );
+    assertNoOverlap(rows);
+    assert.ok(
+      rows.some(row => row.text.trim() === "Merit 30.1"),
+      "the last concession is printed"
+    );
   });
 });
