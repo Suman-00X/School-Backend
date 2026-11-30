@@ -42,6 +42,11 @@ export const paymentValidators = {
       receivedBy: id().optional(),
       method: z.enum(PAYMENT_METHODS).optional(),
       status: z.enum(PAYMENT_STATUSES).optional(),
+      /* Online payments the gateway reported differently from their order */
+      needsReview: z
+        .enum(["true", "false"])
+        .transform(v => v === "true")
+        .optional(),
       from: date().optional(),
       to: date().optional()
     })

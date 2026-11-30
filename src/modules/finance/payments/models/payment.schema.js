@@ -42,6 +42,9 @@ export const payments = pgTable(
     gatewayPaymentId: text("gateway_payment_id"),
     receivedBy: uuid("received_by").references(() => users.id),
     notes: text("notes"),
+    /* An online payment the gateway reported differently from its order (amount, currency):
+       not settled, listed for finance staff (needsReview) */
+    reviewReason: text("review_reason"),
     /* Why an administrator dated a counter payment before the school's back-dating window */
     backdateReason: text("backdate_reason"),
     /* A void: who, when and why (status VOIDED) */

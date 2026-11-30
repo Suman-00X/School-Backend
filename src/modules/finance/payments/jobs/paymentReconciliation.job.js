@@ -1,13 +1,18 @@
 import { defineJob, defineSchedule } from "../../../../common/jobs/queue.js";
+import { paymentService } from "../services/payment.service.js";
 import { refundService } from "../services/refund.service.js";
 
-/* Every school, every 15 minutes: refunds whose gateway answer was lost are asked about again
-   (same idempotency key, so never paid twice) and recorded (idempotent) */
+/* Every school, every 15 minutes (idempotent): online orders still waiting are looked up at
+   the gateway (settled, flagged or expired); refunds whose gateway answer was lost are asked
+   about again (same idempotency key, so never paid twice) */
 export const paymentReconciliationJob = defineJob(
   "finance.reconcilePayments",
   async ({ tenantId }) => {
     const ctx = { tenantId, role: "SYSTEM" };
-    return { refunds: await refundService.resubmitStale(ctx) };
+    return {
+      orders: await paymentService.reconcilePendingOrders(ctx),
+      refunds: await refundService.resubmitStale(ctx)
+    };
   },
   { attempts: 2 }
 );

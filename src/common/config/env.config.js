@@ -130,6 +130,13 @@ export default {
     provider: str("PAYMENT_PROVIDER", nodeEnv === "production" ? "razorpay" : "mock") // razorpay | mock
   },
 
+  /* Online payment orders still waiting are looked up at the gateway after reconcileAfterMinutes,
+     and marked EXPIRED after expiryMinutes if nobody paid them (a later capture still settles) */
+  paymentOrders: {
+    reconcileAfterMinutes: num("PAYMENT_ORDER_RECONCILE_MINUTES", 15),
+    expiryMinutes: num("PAYMENT_ORDER_EXPIRY_MINUTES", 24 * 60)
+  },
+
   /* HTML documents (certificates) are printed to PDF by a headless Chrome/Chromium */
   pdf: {
     browserPath: str("PDF_BROWSER_PATH"),

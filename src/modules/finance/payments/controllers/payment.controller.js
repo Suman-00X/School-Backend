@@ -113,6 +113,10 @@ export const paymentController = {
       req.rawBody,
       req.get("x-razorpay-signature")
     );
-    return ok(res, result, result.handled ? "Webhook processed" : "Webhook ignored");
+    return ok(
+      res,
+      result,
+      result.handled ? "Webhook processed" : result.needsReview ? "Webhook recorded for review" : "Webhook ignored"
+    );
   }
 };

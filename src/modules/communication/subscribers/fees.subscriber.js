@@ -6,6 +6,7 @@ import { daysBetween, todayIn } from "../../../common/utils/date.util.js";
 import { studentService } from "../../users/students/index.js";
 import { INVOICES_ISSUED, invoiceService } from "../../finance/invoices/index.js";
 import {
+  PAYMENT_NEEDS_REVIEW,
   PAYMENT_RECEIVED,
   REFUND_DECIDED,
   REFUND_PROCESSED,
@@ -129,6 +130,25 @@ subscribe(PAYMENT_RECEIVED, "communication.paymentReceived", async ({ tenantId, 
     }),
     data: { paymentId, invoiceId: payment.invoiceId, studentId: payment.studentId },
     channels: ["IN_APP", "EMAIL", "SMS"]
+  });
+});
+
+/* An online payment that does not match its order -> administrators and accountants (in-app
+   and email), once per payment */
+subscribe(PAYMENT_NEEDS_REVIEW, "communication.paymentNeedsReview", async ({ tenantId, paymentId }) => {
+  const ctx = { tenantId, role: "SYSTEM" };
+  const payment = await paymentService.getById(ctx, paymentId);
+  if (!payment.reviewReason || !(await claimOnce(`payment-review:${paymentId}`))) return;
+  await notificationService.notify(ctx, {
+    userIds: await recipients.forAudience(ctx, { roles: ["ADMIN", "ACCOUNTANT"] }),
+    type: "PAYMENT_REVIEW",
+    ...messages.paymentNeedsReview({
+      studentName: nameOf(payment.student),
+      invoiceNumber: payment.invoice?.invoiceNumber ?? "an invoice",
+      reason: payment.reviewReason
+    }),
+    data: { paymentId, invoiceId: payment.invoiceId, studentId: payment.studentId },
+    channels: ["IN_APP", "EMAIL"]
   });
 });
 

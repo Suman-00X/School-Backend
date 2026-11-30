@@ -17,6 +17,11 @@ import env from "../config/env.config.js";
                                                      second one; it comes back as the refund's `reference` in webhooks).
                                                      Throws; error.refused = true when the gateway answered that it did
                                                      not refund (4xx); otherwise (timeout, 5xx) the outcome is unknown.
+   gateway.fetchPayment(credentials, { paymentId, orderId })
+                                                  -> { paymentId, orderId, amountMinor, currency, status, captured }
+                                                     (what the gateway holds for a payment: confirmation checks it)
+   gateway.orderPayments(credentials, orderId)    -> [{ paymentId, orderId, amountMinor, currency, status, captured }]
+                                                     (attempts to pay an order: reconciliation of pending orders)
    gateway.settlements(credentials, { from, to }) -> [{ settlementId, amountMinor, feesMinor, taxMinor, utr, status, settledAt }]
                                                      (payouts to the school's bank between two Dates; amount is
                                                      what reached the bank, fees include tax)
@@ -51,6 +56,16 @@ const modeOf = keyId => (String(keyId ?? "").startsWith("rzp_live_") ? "live" : 
 
 /* Razorpay refund statuses -> ours */
 const REFUND_STATUSES = { created: "PENDING", pending: "PENDING", processed: "PROCESSED", failed: "FAILED" };
+
+/* A Razorpay payment entity -> ours. A refunded payment was captured before. */
+const paymentOf = item => ({
+  paymentId: item.id,
+  orderId: item.order_id ?? null,
+  amountMinor: item.amount,
+  currency: item.currency ?? null,
+  status: item.status,
+  captured: item.status === "captured" || item.status === "refunded"
+});
 
 /* Razorpay settlement statuses -> ours */
 const SETTLEMENT_STATUSES = { created: "PENDING", processed: "PROCESSED", failed: "FAILED" };
@@ -146,6 +161,24 @@ export const razorpayGateway = {
     return { refundId: refund.id, amountMinor: refund.amount, status: REFUND_STATUSES[refund.status] ?? "PENDING" };
   },
 
+  fetchPayment: async (credentials, { paymentId }) => {
+    requireKeys(credentials);
+    const response = await call(`${RAZORPAY_API}/payments/${encodeURIComponent(paymentId)}`, {
+      headers: { authorization: basicAuth(credentials) }
+    });
+    if (!response.ok) throw new Error(`Razorpay payment could not be read (${response.status})`);
+    return paymentOf(await response.json());
+  },
+
+  orderPayments: async (credentials, orderId) => {
+    requireKeys(credentials);
+    const response = await call(`${RAZORPAY_API}/orders/${encodeURIComponent(orderId)}/payments`, {
+      headers: { authorization: basicAuth(credentials) }
+    });
+    if (!response.ok) throw new Error(`Razorpay order payments could not be read (${response.status})`);
+    return ((await response.json()).items ?? []).map(paymentOf);
+  },
+
   /* Settlements created between two Dates, 100 per page */
   settlements: async (credentials, { from, to }) => {
     requireKeys(credentials);
@@ -181,8 +214,18 @@ export const razorpayGateway = {
   }
 };
 
-/* The mock's refunds by idempotency key */
+/* The mock's refunds by idempotency key, and its orders with what was paid on them */
 const mockRefunds = new Map();
+const mockOrders = new Map();
+
+const mockPayment = (orderId, order, { paymentId, amountMinor, currency, status = "captured" }) => ({
+  paymentId,
+  orderId,
+  amountMinor: amountMinor ?? order?.amountMinor,
+  currency: currency ?? order?.currency ?? null,
+  status,
+  captured: status === "captured" || status === "refunded"
+});
 
 /* Development/test gateway with the same contract and the same signature checks
    (HMAC with the account's own secrets), but no network: orders are made up and
@@ -190,12 +233,26 @@ const mockRefunds = new Map();
 export const mockGateway = {
   name: "mock",
   modeOf,
-  createOrder: async (credentials, { amountMinor, currency }) => ({
-    orderId: `order_mock_${randomUUID().replaceAll("-", "").slice(0, 14)}`,
-    amountMinor,
-    currency,
-    keyId: requireKeys(credentials).keyId
-  }),
+  createOrder: async (credentials, { amountMinor, currency }) => {
+    const orderId = `order_mock_${randomUUID().replaceAll("-", "").slice(0, 14)}`;
+    mockOrders.set(orderId, { amountMinor, currency, payments: new Map() });
+    return { orderId, amountMinor, currency, keyId: requireKeys(credentials).keyId };
+  },
+  /* Tests: what happened at the gateway on an order (paid, authorized only, another amount…) */
+  simulatePayment: (orderId, { paymentId, amountMinor, currency, status = "captured" }) => {
+    const order = mockOrders.get(orderId);
+    order?.payments.set(paymentId, mockPayment(orderId, order, { paymentId, amountMinor, currency, status }));
+  },
+  /* A payment it was not told about came through checkout: captured, the whole order */
+  fetchPayment: async (credentials, { paymentId, orderId }) => {
+    requireKeys(credentials);
+    const order = mockOrders.get(orderId);
+    return order?.payments.get(paymentId) ?? mockPayment(orderId, order, { paymentId });
+  },
+  orderPayments: async (credentials, orderId) => {
+    requireKeys(credentials);
+    return [...(mockOrders.get(orderId)?.payments.values() ?? [])];
+  },
   verifyPayment: verifyCheckout,
   verifyWebhook: verifyBody,
   parseWebhook: body => {

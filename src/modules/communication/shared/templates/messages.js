@@ -103,6 +103,14 @@ export const messages = {
     sms: `Received ${money(amount, currency)} for ${studentName}. Receipt ${receiptNumber}. Thank you.`
   }),
 
+  /* To administrators and accountants */
+  paymentNeedsReview: ({ studentName, invoiceNumber, reason }) => ({
+    title: `An online payment for ${invoiceNumber} needs checking`,
+    body:
+      `${reason}. It was not recorded as paid for ${studentName}. ` +
+      "Check it with the gateway's dashboard; it is listed under Finance > Payments (Needs review)."
+  }),
+
   feeReminder: ({ studentName, invoiceNumber, balance, dueDate, overdue, currency }) => ({
     title: overdue ? `Fee overdue: ${invoiceNumber}` : `Fee due soon: ${invoiceNumber}`,
     body: overdue

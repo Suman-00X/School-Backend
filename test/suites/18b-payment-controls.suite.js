@@ -6,7 +6,8 @@ import { pdfText } from "../helpers/pdf.js";
 
 /* Controls on money coming in: idempotent payment and refund requests, duplicate counter
    payments, voiding a payment recorded by mistake (AUD-012); the dates a counter payment may
-   carry (AUD-014); gateway refunds asked outside any transaction, once (AUD-009) */
+   carry (AUD-014); gateway refunds asked outside any transaction, once (AUD-009); online
+   payments checked with the gateway, flagged or reconciled (AUD-051) */
 
 const F = "/api/v1/finance";
 const ME = "/api/v1/me";
@@ -522,5 +523,125 @@ describe("finance: gateway refunds outside the transaction", () => {
     const approved = await post(`${F}/refunds/${waiting.id}/approval`, {}, {}, 200);
     assert.equal(approved.data.status, "PROCESSED");
     assert.equal(approved.data.gatewayError, null);
+  });
+});
+
+describe("finance: online payments checked with the gateway", () => {
+  const gateway = () => h.modules.gateway.paymentGateway();
+  const sign = (orderId, paymentId) => h.modules.gateway.gatewaySignature(KEY_SECRET, `${orderId}|${paymentId}`);
+  const order = async amount =>
+    (await post(`${F}/invoices/${c.s1Invoice.id}/payment-orders`, { amount }, { as: h.tokens.office })).data;
+  const confirm = (orderId, paymentId) =>
+    request("POST", `${F}/payments/confirmations`, {
+      as: h.tokens.office,
+      body: { orderId, paymentId, signature: sign(orderId, paymentId) }
+    });
+  const statusOf = async paymentId => (await get(`${F}/payments/${paymentId}`)).data.status;
+  const runJob = async () => {
+    await h.modules.jobs.enqueue("finance.reconcilePayments", { tenantId: h.tenant.id });
+    await settleJobs();
+  };
+  const age = (paymentId, interval) =>
+    h.pool.query(`UPDATE payments SET created_at = now() - interval '${interval}' WHERE id = $1`, [paymentId]);
+
+  it("gives every call to Razorpay a timeout", async () => {
+    const { razorpayGateway } = h.modules.gateway;
+    const real = globalThis.fetch;
+    const calls = [];
+    globalThis.fetch = async (url, init) => {
+      calls.push([String(url).replace(/\?.*/, ""), init?.signal instanceof AbortSignal]);
+      return new Response(JSON.stringify({ id: "x", amount: 100, currency: "INR", status: "captured", items: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      });
+    };
+    try {
+      const keys = { keyId: "rzp_test_timeouts", keySecret: "secret" };
+      await razorpayGateway.createOrder(keys, { amountMinor: 100, currency: "INR", receipt: "INV" });
+      await razorpayGateway.refund(keys, { paymentId: "pay_x", amountMinor: 100, idempotencyKey: uuid() });
+      await razorpayGateway.fetchPayment(keys, { paymentId: "pay_x" });
+      await razorpayGateway.orderPayments(keys, "order_x");
+      await razorpayGateway.settlements(keys, { from: new Date(), to: new Date() });
+      await razorpayGateway.testConnection(keys);
+    } finally {
+      globalThis.fetch = real;
+    }
+    assert.equal(calls.length, 6);
+    assert.deepEqual(
+      calls.filter(([, timed]) => !timed),
+      [],
+      "every call carries an AbortSignal"
+    );
+  });
+
+  it("confirms a checkout only once the gateway has captured the payment", async () => {
+    const o = await order(1000);
+    gateway().simulatePayment(o.orderId, { paymentId: "pay_rec_auth", status: "authorized" });
+    const authorized = await confirm(o.orderId, "pay_rec_auth");
+    assert.equal(authorized.status, 422);
+    assert.match(authorized.body.message, /^The payment gateway has not captured this payment yet\./);
+    assert.equal(await statusOf(o.paymentId), "PENDING");
+    gateway().simulatePayment(o.orderId, { paymentId: "pay_rec_auth", status: "captured" });
+    const captured = await confirm(o.orderId, "pay_rec_auth");
+    assert.equal(captured.status, 200);
+    assert.equal(captured.body.data.status, "SUCCEEDED");
+  });
+
+  it("flags a payment the gateway reports for another amount, and tells finance staff", async () => {
+    const o = await order(500);
+    gateway().simulatePayment(o.orderId, { paymentId: "pay_rec_low", amountMinor: 100 });
+    const low = await confirm(o.orderId, "pay_rec_low");
+    assert.equal(low.status, 422);
+    assert.match(low.body.message, /differs from this payment order, so it was not recorded as paid/);
+    const flagged = (await get(`${F}/payments?needsReview=true`, { as: h.tokens.accountant })).data;
+    const row = flagged.find(p => p.id === o.paymentId);
+    assert.equal(row.status, "PENDING");
+    assert.equal(row.reviewReason, "The gateway reported payment pay_rec_low of 1.00 INR for this order of 500.00 INR");
+    await settleJobs();
+    for (const token of [h.tokens.admin, h.tokens.accountant]) {
+      const notices = (await get(`${ME}/notifications?type=PAYMENT_REVIEW&limit=100`, { as: token })).data;
+      assert.ok(
+        notices.some(n => n.data.paymentId === o.paymentId && /pay_rec_low of 1\.00 INR/.test(n.body)),
+        "administrators and accountants are told"
+      );
+    }
+    /* The reconciliation job leaves it for a person */
+    await age(o.paymentId, "3 days");
+    await runJob();
+    assert.equal(await statusOf(o.paymentId), "PENDING");
+  });
+
+  it("settles an order paid at the gateway whose callback and webhook were lost, and expires unpaid ones", async () => {
+    const paid = await order(200);
+    const unpaid = await order(300);
+    gateway().simulatePayment(paid.orderId, { paymentId: "pay_rec_lost" });
+    await runJob();
+    assert.equal(await statusOf(paid.paymentId), "PENDING", "too recent to look up");
+
+    await age(paid.paymentId, "20 minutes");
+    await age(unpaid.paymentId, "20 minutes");
+    await runJob();
+    const settled = (await get(`${F}/payments/${paid.paymentId}`)).data;
+    assert.equal(settled.status, "SUCCEEDED");
+    assert.match(settled.receiptNumber, /^RCPT26-\d{6}$/);
+    assert.equal(settled.gatewayPaymentId, "pay_rec_lost");
+    assert.equal(await statusOf(unpaid.paymentId), "PENDING", "not expired yet");
+
+    await age(unpaid.paymentId, "2 days");
+    await runJob();
+    assert.equal(await statusOf(unpaid.paymentId), "EXPIRED");
+
+    /* Paid after all: the capture still settles it */
+    const body = JSON.stringify({
+      event: "payment.captured",
+      payload: { payment: { entity: { id: "pay_rec_late", order_id: unpaid.orderId, amount: 30000 } } }
+    });
+    const hook = await request("POST", `/api/v1/public/payments/razorpay/${h.tenant.id}/webhook`, {
+      as: null,
+      raw: body,
+      headers: { "x-razorpay-signature": h.modules.gateway.gatewaySignature(WEBHOOK_SECRET, body) }
+    });
+    assert.equal(hook.body.data.handled, true);
+    assert.equal(await statusOf(unpaid.paymentId), "SUCCEEDED");
   });
 });

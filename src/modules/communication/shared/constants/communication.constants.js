@@ -20,6 +20,8 @@ export const NOTIFICATION_TYPES = [
   "REFUND_REQUESTED",
   "REFUND_APPROVED",
   "REFUND_REJECTED",
+  /* Finance staff: an online payment the gateway reported differently from its order */
+  "PAYMENT_REVIEW",
   "FEE_REMINDER",
   "IMPORT_COMPLETED",
   /* Teachers: asked to cover an absent teacher's lesson, or no longer */

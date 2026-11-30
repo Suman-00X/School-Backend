@@ -10,8 +10,9 @@ export const OPEN_INVOICE_STATUSES = ["ISSUED", "PARTIALLY_PAID"];
 export const PAYMENT_METHODS = ["CASH", "CHEQUE", "UPI", "CARD", "BANK_TRANSFER", "ONLINE"];
 export const OFFLINE_PAYMENT_METHODS = ["CASH", "CHEQUE", "UPI", "CARD", "BANK_TRANSFER"];
 /* VOIDED: a counter payment recorded by mistake (never received), reversed by an
-   administrator with a reason; its receipt number stays, marked VOID */
-export const PAYMENT_STATUSES = ["PENDING", "SUCCEEDED", "FAILED", "VOIDED"];
+   administrator with a reason; its receipt number stays, marked VOID.
+   EXPIRED: an online order nobody paid (a capture reported later still settles it). */
+export const PAYMENT_STATUSES = ["PENDING", "SUCCEEDED", "FAILED", "VOIDED", "EXPIRED"];
 /* Student credit ledger: money kept from an overpayment, used on an invoice, paid back,
    or put back because a gateway refund failed */
 export const CREDIT_ENTRY_TYPES = ["OVERPAYMENT", "APPLIED", "REFUNDED", "REFUND_REVERSED"];

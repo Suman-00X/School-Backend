@@ -1,4 +1,4 @@
-import { and, between, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, between, desc, eq, inArray, isNotNull, isNull, lt } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
 import { publish } from "../../../../common/events/events.js";
 import { AppError, ERROR_CODES, conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
@@ -7,6 +7,7 @@ import { fromMinor, toMinor } from "../../../../common/money/money.js";
 import { paymentGateway } from "../../../../common/payments/gateway.js";
 import { logger } from "../../../../common/logging/logger.js";
 import { ROLES } from "../../../../common/auth/roles.js";
+import env from "../../../../common/config/env.config.js";
 import { getTenant, tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { addDays } from "../../../../common/utils/date.util.js";
 import { academicYearService } from "../../../academics/academic-years/index.js";
@@ -25,6 +26,8 @@ import { paymentRefundRepository } from "../repositories/paymentRefund.repositor
 import { refundService } from "./refund.service.js";
 
 export const PAYMENT_RECEIVED = "finance.payment.received";
+/* The gateway reported an online payment that does not match its order: finance staff check it */
+export const PAYMENT_NEEDS_REVIEW = "finance.payment.needsReview";
 
 const withDetails = {
   invoice: {
@@ -184,9 +187,13 @@ const announce = payment =>
    row lock. Two payments in flight can together exceed the balance: whatever is more
    than the balance at that moment (all of it, if the invoice was cancelled meanwhile)
    is kept as the student's credit, never added to the invoice. Safe to call twice
-   (checkout callback and webhook both arrive): the second call is a no-op. */
-/* expectedMinor: the amount the gateway reports (webhooks); a mismatch is never settled */
-const settleGatewayPayment = async ({ tenantId, provider, orderId, gatewayPaymentId, expectedMinor }) => {
+   (checkout callback and webhook both arrive): the second call is a no-op. An expired order
+   that is paid after all is settled too.
+   expectedMinor / currency: what the gateway reports it captured. A difference from the
+   order is never settled: the payment is flagged (reviewReason) for finance staff, who are
+   told. -> { payment, needsReview } or null for an unknown order */
+const settleGatewayPayment = async ({ tenantId, provider, orderId, gatewayPaymentId, expectedMinor, currency }) => {
+  const school = await getTenant(tenantId);
   const settled = await transaction(async tx => {
     const [payment] = await tx
       .select()
@@ -202,12 +209,21 @@ const settleGatewayPayment = async ({ tenantId, provider, orderId, gatewayPaymen
       .for("update");
     if (!payment) return null;
     if (payment.status === "SUCCEEDED") return { payment, fresh: false };
-    if (expectedMinor !== undefined && expectedMinor !== toMinor(payment.amount)) {
-      logger.warn(
-        { tenantId, orderId, expectedMinor, orderMinor: toMinor(payment.amount) },
-        "Gateway amount differs from the payment order; left pending for review"
-      );
-      return { payment, fresh: false, mismatch: true };
+    const orderMinor = toMinor(payment.amount);
+    const amountDiffers = Number.isInteger(expectedMinor) && expectedMinor !== orderMinor;
+    const currencyDiffers = Boolean(currency && school && currency !== school.currency);
+    if (amountDiffers || currencyDiffers) {
+      const reported = `${money(amountDiffers ? fromMinor(expectedMinor) : payment.amount)} ${currency ?? school?.currency ?? ""}`;
+      const reason =
+        `The gateway reported payment ${gatewayPaymentId} of ${reported.trim()} ` +
+        `for this order of ${money(payment.amount)} ${school?.currency ?? ""}`.trim();
+      logger.warn({ tenantId, orderId, expectedMinor, orderMinor, currency }, "Gateway payment differs from its order");
+      const [flagged] = await tx
+        .update(payments)
+        .set({ reviewReason: reason })
+        .where(eq(payments.id, payment.id))
+        .returning();
+      return { payment: flagged, needsReview: true, freshFlag: !payment.reviewReason };
     }
 
     const invoice = await invoiceService.lockForUpdate(tenantId, payment.invoiceId, { dbc: tx });
@@ -223,7 +239,8 @@ const settleGatewayPayment = async ({ tenantId, provider, orderId, gatewayPaymen
         paidAt: new Date(),
         receiptNumber: await receiptNumberFor(tenantId, invoice, tx),
         excessAmount: excess,
-        balanceAfter: open ? fromMinor(toMinor(invoice.balance) - appliedMinor) : 0
+        balanceAfter: open ? fromMinor(toMinor(invoice.balance) - appliedMinor) : 0,
+        reviewReason: null
       })
       .where(eq(payments.id, payment.id))
       .returning();
@@ -247,9 +264,18 @@ const settleGatewayPayment = async ({ tenantId, provider, orderId, gatewayPaymen
   });
 
   if (settled?.fresh) await announce(settled.payment);
-  if (settled?.mismatch) return null;
-  return settled?.payment ?? null;
+  if (settled?.freshFlag) {
+    await publish(PAYMENT_NEEDS_REVIEW, {
+      tenantId,
+      paymentId: settled.payment.id,
+      invoiceId: settled.payment.invoiceId,
+      studentId: settled.payment.studentId
+    });
+  }
+  return settled && { payment: settled.payment, needsReview: Boolean(settled.needsReview) };
 };
+
+const NOT_CONFIRMED_YET = "If money was deducted, it will be confirmed automatically.";
 
 export const paymentService = {
   /* Fees collected at the counter (cash, cheque, UPI, card, bank transfer). With an
@@ -376,23 +402,43 @@ export const paymentService = {
     return orderView(payment, invoice, { keyId: order.keyId, currency: order.currency });
   },
 
-  /* Checkout callback: the browser/app sends what the gateway returned, verified with the school's key secret */
+  /* Checkout callback: the browser/app sends what the gateway returned, verified with the
+     school's key secret; then the gateway is asked whether the payment was captured, and for
+     how much, before it is settled */
   confirmOnline: async (ctx, { orderId, paymentId, signature }) => {
     const credentials = await paymentSettingsService.credentialsFor(ctx);
     const gateway = paymentGateway();
     if (!gateway.verifyPayment(credentials, { orderId, paymentId, signature })) {
-      throw unprocessable(
-        "The payment could not be verified. If money was deducted, it will be confirmed automatically."
-      );
+      throw unprocessable(`The payment could not be verified. ${NOT_CONFIRMED_YET}`);
     }
-    const payment = await settleGatewayPayment({
+    let captured;
+    try {
+      captured = await gateway.fetchPayment(credentials, { paymentId, orderId });
+    } catch (error) {
+      logger.warn({ err: error, orderId, paymentId }, "Could not read a payment from the gateway");
+      throw unprocessable(`The payment gateway could not be reached to confirm the payment. ${NOT_CONFIRMED_YET}`);
+    }
+    if (captured.orderId && captured.orderId !== orderId) {
+      throw unprocessable(`The payment could not be verified. ${NOT_CONFIRMED_YET}`);
+    }
+    if (!captured.captured) {
+      throw unprocessable(`The payment gateway has not captured this payment yet. ${NOT_CONFIRMED_YET}`);
+    }
+    const settled = await settleGatewayPayment({
       tenantId: ctx.tenantId,
       provider: gateway.name,
       orderId,
-      gatewayPaymentId: paymentId
+      gatewayPaymentId: paymentId,
+      expectedMinor: captured.amountMinor,
+      currency: captured.currency
     });
-    if (!payment) throw notFound("Payment order");
-    return paymentService.getById(ctx, payment.id);
+    if (!settled) throw notFound("Payment order");
+    if (settled.needsReview) {
+      throw unprocessable(
+        "The amount the payment gateway reports differs from this payment order, so it was not recorded as paid. The school's accounts team has been told and will check it."
+      );
+    }
+    return paymentService.getById(ctx, settled.payment.id);
   },
 
   /* Gateway webhook for one school (no user): verified with that school's webhook secret */
@@ -403,24 +449,86 @@ export const paymentService = {
     const event = gateway.parseWebhook(JSON.parse(rawBody.toString()));
     if (event?.refund) return refundService.fromGateway(tenantId, gateway.name, event.refund);
     if (!event?.captured) return { handled: false };
-    /* Defence in depth: the captured amount and currency must be the order's */
-    const school = await getTenant(tenantId);
-    if (event.currency && school && event.currency !== school.currency) {
-      logger.warn({ tenantId, orderId: event.orderId, currency: event.currency }, "Webhook currency differs; ignored");
-      return { handled: false };
-    }
-    const payment = await settleGatewayPayment({
+    /* Defence in depth: the captured amount and currency must be the order's (else flagged) */
+    const settled = await settleGatewayPayment({
       tenantId,
       provider: gateway.name,
       orderId: event.orderId,
       gatewayPaymentId: event.paymentId,
-      expectedMinor: Number.isInteger(event.amountMinor) ? event.amountMinor : undefined
+      expectedMinor: event.amountMinor,
+      currency: event.currency
     });
-    return { handled: Boolean(payment) };
+    return settled?.needsReview ? { handled: false, needsReview: true } : { handled: Boolean(settled) };
+  },
+
+  /* Reconciliation (job): online orders still PENDING after PAYMENT_ORDER_RECONCILE_MINUTES
+     are looked up at the gateway. A captured payment is settled (as its webhook would have);
+     an order nobody paid becomes EXPIRED after PAYMENT_ORDER_EXPIRY_MINUTES. Flagged ones
+     wait for a person. -> { settled, review, expired, waiting, unknown } */
+  reconcilePendingOrders: async (
+    ctx,
+    {
+      reconcileAfterMinutes = env.paymentOrders.reconcileAfterMinutes,
+      expireAfterMinutes = env.paymentOrders.expiryMinutes
+    } = {}
+  ) => {
+    const counts = { settled: 0, review: 0, expired: 0, waiting: 0, unknown: 0 };
+    const gateway = paymentGateway();
+    const now = Date.now();
+    const pending = await paymentRepository.findMany(ctx.tenantId, {
+      conditions: [
+        eq(payments.status, "PENDING"),
+        eq(payments.method, "ONLINE"),
+        eq(payments.gatewayProvider, gateway.name),
+        isNull(payments.reviewReason),
+        lt(payments.createdAt, new Date(now - reconcileAfterMinutes * 60_000))
+      ],
+      orderBy: asc(payments.createdAt)
+    });
+    if (!pending.length) return counts;
+    const credentials = await paymentSettingsService.credentialsFor(ctx).catch(() => null);
+    if (!credentials) return { ...counts, unknown: pending.length };
+
+    for (const order of pending) {
+      let attempts;
+      try {
+        attempts = await gateway.orderPayments(credentials, order.gatewayOrderId);
+      } catch (error) {
+        logger.warn({ err: error, orderId: order.gatewayOrderId }, "Could not read an order's payments");
+        counts.unknown++;
+        continue;
+      }
+      const captured = attempts.find(attempt => attempt.captured);
+      if (captured) {
+        const settled = await settleGatewayPayment({
+          tenantId: ctx.tenantId,
+          provider: gateway.name,
+          orderId: order.gatewayOrderId,
+          gatewayPaymentId: captured.paymentId,
+          expectedMinor: captured.amountMinor,
+          currency: captured.currency
+        });
+        counts[settled?.needsReview ? "review" : "settled"]++;
+      } else if (
+        new Date(order.createdAt).getTime() < now - expireAfterMinutes * 60_000 &&
+        !attempts.some(attempt => attempt.status === "authorized")
+      ) {
+        await paymentRepository.update(
+          ctx.tenantId,
+          order.id,
+          { status: "EXPIRED" },
+          {
+            conditions: [eq(payments.status, "PENDING")]
+          }
+        );
+        counts.expired++;
+      } else counts.waiting++;
+    }
+    return counts;
   },
 
   /* receivedBy: who recorded it at the counter (or started the online payment) */
-  list: async (ctx, { page, limit, studentId, invoiceId, receivedBy, method, status, from, to }) => {
+  list: async (ctx, { page, limit, studentId, invoiceId, receivedBy, method, status, needsReview, from, to }) => {
     const result = await paymentRepository.list(ctx.tenantId, {
       page,
       limit,
@@ -432,6 +540,7 @@ export const paymentService = {
         receivedBy && eq(payments.receivedBy, receivedBy),
         method && eq(payments.method, method),
         status && eq(payments.status, status),
+        needsReview && isNotNull(payments.reviewReason),
         from && to && between(payments.paidAt, new Date(`${from}T00:00:00Z`), new Date(`${to}T23:59:59Z`))
       ].filter(Boolean)
     });
