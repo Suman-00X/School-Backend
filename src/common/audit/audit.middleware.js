@@ -1,26 +1,8 @@
 import { runInTenant } from "../tenancy/context.js";
 import AuditLog from "./auditLog.model.js";
+import { PAYLOAD_POLICY, minimiseAuditPayload } from "./redact.js";
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-/* Any key that names a secret: password, currentPassword, newPassword, refreshToken,
-   keySecret, webhookSecret, apiKey, otp… (matched by name, whatever the casing) */
-const SECRET_KEY = /pass(word)?|secret|token|api[-_]?key|otp|pin$|cvv|bank_?account|pan(number)?$/i;
-const MAX_ARRAY_ITEMS = 50;
-
-/* Copy of the body without secrets; large bulk arrays are summarized */
-const sanitize = value => {
-  if (Array.isArray(value)) {
-    return value.length > MAX_ARRAY_ITEMS ? `[${value.length} items]` : value.map(sanitize);
-  }
-  if (value && typeof value === "object") {
-    return Object.fromEntries(
-      Object.entries(value)
-        .filter(([key]) => !SECRET_KEY.test(key))
-        .map(([key, v]) => [key, sanitize(v)])
-    );
-  }
-  return value;
-};
 
 /* The id the request acted on: the created/returned record, else the last :param */
 const entityIdOf = res => res.locals.entityId ?? Object.values(res.locals.params ?? {}).at(-1);
@@ -43,7 +25,7 @@ const actorOf = async ctx => {
    { access: "EXPORT" | "DOWNLOAD_LINK" | "SENSITIVE_READ", entityId?, summary?, count?, details? }.
    The entry says who read what (ids, counts, filters), never the data itself. */
 const readPayload = ({ count, details }, query) => ({
-  ...(query && Object.keys(query).length && { query: sanitize(query) }),
+  ...(query && Object.keys(query).length && { query: minimiseAuditPayload(query) }),
   ...(count !== undefined && { count }),
   ...details
 });
@@ -77,7 +59,9 @@ export const auditTrail = (req, res, next) => {
         method: req.method,
         path: req.originalUrl,
         statusCode: res.statusCode,
-        payload: read ? readPayload(read, req.query) : sanitize(req.body),
+        /* Field names and non-personal values only (redact.js): never a copy of the record */
+        payload: read ? readPayload(read, req.query) : minimiseAuditPayload(req.body),
+        payloadPolicy: PAYLOAD_POLICY,
         ipAddress: req.ip
       })
     ).catch(() => {});

@@ -529,6 +529,11 @@ On real infrastructure, monthly and after any change to the backup set-up: resto
 - **Restore:** `DELETE …/archival` makes the year editable again, for example to correct a mark.
 - **Fees are not frozen:** arrears from an archived year stay payable.
 
+## Privacy: audit trail, retention and erasure
+
+- **Audit trail entries** keep who acted, the permission, the record id, the time, the IP and the **names** of the fields sent; values only where they say nothing personal (ids, statuses and other codes, amounts, dates of events, yes/no). Names, contact details, free text, government ids, categories, incomes and salaries are stored as `[redacted]` (`src/common/audit/redact.js`). Each entry has a `retainUntil` (the school's audit retention, default 730 days) and MongoDB's TTL index removes it after that.
+- **Once after deploying this change:** `node scripts/redact-audit-payloads.js --dry-run`, then without `--dry-run` (every school, or `--school CODE`), then `npm run mongo:sync-indexes` for the TTL index. It rewrites the payload of every older entry the same way and gives it a `retainUntil`; it skips entries already done, so it can be run again.
+
 ## Security checklist
 
 - [ ] `JWT_SECRET` is 32+ random bytes, stored in a secret manager. Rotating it signs out every access token; refresh tokens keep working, because they are opaque and checked in the database.

@@ -699,7 +699,8 @@ describe("library: circulation", () => {
     await new Promise(resolve => setTimeout(resolve, 50));
     const audit = await h.modules.AuditLog.findOne({ tenantId: h.tenant.id, entityId: loan.data.id }).lean();
     assert.equal(audit.permission, "library.loans.circulate");
-    assert.deepEqual([audit.payload.issuedOn, audit.payload.backdateReason], [issuedOn, "Desk was offline"]);
+    /* The date is kept; the reason's words are not (AUD-016: no free text in the audit log) */
+    assert.deepEqual([audit.payload.issuedOn, audit.payload.backdateReason], [issuedOn, "[redacted]"]);
 
     /* A copy cannot be lent before it last came back */
     const overlap = await request("POST", `${L}/loans`, {

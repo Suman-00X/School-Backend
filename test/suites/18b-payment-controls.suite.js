@@ -226,8 +226,9 @@ describe("finance: payment controls", () => {
     const voidedList = await get(`${F}/payments?status=VOIDED`);
     assert.ok(voidedList.data.some(p => p.id === c.confirmed.id));
 
+    /* The trail records that a reason was given, not its words (AUD-016: no free text in the audit log) */
     const audit = await h.modules.AuditLog.findOne({ permission: "finance.payments.void" }).lean();
-    assert.equal(audit.payload.reason, "Keyed twice");
+    assert.equal(audit.payload.reason, "[redacted]");
   });
 
   it("refunds, never voids, online payments and payments with refunds", async () => {
