@@ -124,7 +124,13 @@ export const checkTemplate = (template, known) => {
 /* Fill a template with data (throws on a template that does not parse) */
 export const renderTemplate = (template, data) => fill(parse(template), [data]);
 
+/* What a document may load wherever it is shown: inline styles, and images and fonts embedded
+   as data: URIs; no script, no network (the PDF renderer enforces the same; AR-C2A-7) */
+export const DOCUMENT_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
+
 /* A complete HTML document from a body template and a stylesheet */
 export const htmlDocument = ({ body, css = "", title = "" }) =>
-  `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>` +
+  `<!doctype html><html><head><meta charset="utf-8">` +
+  `<meta http-equiv="Content-Security-Policy" content="${DOCUMENT_CSP}">` +
+  `<title>${escapeHtml(title)}</title>` +
   `<style>${css.replace(/<\/style/gi, "<\\/style")}</style></head><body>${body}</body></html>`;

@@ -1,5 +1,6 @@
 import { eq, lte } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
+import { sanitizeCss, sanitizeHtml } from "../../../../common/export/htmlSanitize.js";
 import { checkTemplate } from "../../../../common/export/htmlTemplate.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { lockSequence } from "../../../../common/sequences/sequence.service.js";
@@ -61,6 +62,17 @@ const assertTemplate = (type, html) => {
   }
 };
 
+/* A format holds layout and text only (AR-C2A-7): anything the allowlist would take out
+   (script, event handlers, frames, forms, meta tags, links, images or CSS from the internet)
+   is refused, naming what, so the author fixes it instead of it vanishing on render */
+const assertSafe = (html, css) => {
+  const refused = [...sanitizeHtml(html, { placeholders: true }).removed, ...sanitizeCss(css).removed];
+  if (!refused.length) return;
+  throw unprocessable(
+    `The format can't use ${refused.slice(0, 6).join(", ")}${refused.length > 6 ? " and more" : ""}: a format holds layout and text only, nothing runs and nothing is loaded from the internet. Embed images as data: URLs or use {{school.logo}}.`
+  );
+};
+
 export const certificateFormatService = {
   /* The format in use of every type */
   listCurrent: async ctx =>
@@ -118,6 +130,7 @@ export const certificateFormatService = {
      saved another since, 409 instead of overwriting their change. */
   save: async (ctx, type, { name, html, css = "", note, baseVersion }) => {
     assertTemplate(type, html);
+    assertSafe(html, css);
     await ensure(ctx);
     const saved = await transaction(async tx => {
       await lockSequence(ctx.tenantId, `CERTIFICATE_FORMAT_${type}`, { dbc: tx });
@@ -151,6 +164,7 @@ export const certificateFormatService = {
      the HTML document, or its PDF */
   preview: async (ctx, type, { html, css = "", name, studentId }, { pdf = false } = {}) => {
     assertTemplate(type, html);
+    assertSafe(html, css);
     const kind = formatTypeOf(type);
     const values = studentId ? await kind.forStudent(ctx, studentId) : await kind.sample(ctx);
     const format = { html, css, name: name ?? kind.label };
