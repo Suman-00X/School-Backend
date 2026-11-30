@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
-import { h, world, request, get, post, patch, del } from "../helpers/harness.js";
+import { h, world, request, get, post, patch, del, settleJobs } from "../helpers/harness.js";
 
 /* Academics and data-integrity rules from the 2026-11 audit (WP-E1): optimistic concurrency
    (AUD-054). Uses its own class (Class 7), sections and students in the current year (world.y1). */
@@ -735,5 +735,57 @@ describe("AUD-052 deleting records created by mistake", () => {
       assert.equal(refused.status, 409);
       assert.match(refused.body.message, /is finalized; it can no longer be deleted/);
     }
+  });
+});
+
+describe("AUD-056 publishing an announcement once", () => {
+  const C = "/api/v1/communication";
+  const mine = async (token, announcementId) =>
+    (await get(`/api/v1/me/notifications?type=ANNOUNCEMENT&limit=100`, { as: token })).data.filter(
+      n => n.data?.announcementId === announcementId
+    );
+
+  it("sends one notice per person however many times publish is pressed", async () => {
+    const draft = (
+      await post(`${C}/announcements`, { title: "E1 Once", body: "Sent once", audience: { roles: ["TEACHER"] } })
+    ).data;
+    const clicks = await Promise.all(
+      [1, 2, 3].map(() => request("POST", `${C}/announcements/${draft.id}/publication`, { body: {} }))
+    );
+    assert.deepEqual(
+      clicks.map(c => c.status),
+      [200, 200, 200]
+    );
+    await settleJobs();
+    assert.equal((await mine(h.tokens.teacher2, draft.id)).length, 1);
+
+    /* Pressed again after it went out: nothing more is sent */
+    const late = await post(`${C}/announcements/${draft.id}/publication`, {}, {}, 200);
+    assert.equal(late.message, "Announcement already sent");
+    await settleJobs();
+    assert.equal((await mine(h.tokens.teacher2, draft.id)).length, 1);
+    /* Scheduling a sent one is refused */
+    await post(
+      `${C}/announcements/${draft.id}/publication`,
+      { publishAt: new Date(Date.now() + 3_600_000).toISOString() },
+      {},
+      409
+    );
+  });
+
+  it("lets only one fan-out claim a publication, and a retry skip those already told", async () => {
+    const draft = (
+      await post(`${C}/announcements`, { title: "E1 Claim", body: "Claimed once", audience: { roles: ["TEACHER"] } })
+    ).data;
+    const publishAt = new Date(Date.now() + 3_600_000).toISOString();
+    await post(`${C}/announcements/${draft.id}/publication`, { publishAt }, {}, 200);
+    const { announcementService } =
+      await import("../../src/modules/communication/announcements/services/announcement.service.js");
+    const job = { tenantId: h.tenant.id, announcementId: draft.id, publishAt: new Date(publishAt).toISOString() };
+    /* Two workers run the job at once, then a retry */
+    await h.inSchool(() => Promise.all([announcementService.fanOut(job), announcementService.fanOut(job)]));
+    await h.inSchool(() => announcementService.fanOut(job));
+    assert.equal((await mine(h.tokens.teacher2, draft.id)).length, 1);
+    assert.equal((await get(`${C}/announcements/${draft.id}`)).data.status, "PUBLISHED");
   });
 });

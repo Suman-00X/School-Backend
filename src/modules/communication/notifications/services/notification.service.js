@@ -11,8 +11,19 @@ export const DELIVER_JOB = "communication.deliver";
 export const notificationService = {
   /* Send one message to many people. IN_APP is always stored; EMAIL/SMS are queued.
      -> number of notifications created */
-  notify: async (ctx, { userIds, type, title, body, sms: smsText, data = {}, channels = ["IN_APP"] }) => {
-    const recipients = [...new Set(userIds)].filter(Boolean);
+  /* once: { key } -> users who already have this type of notification with the same data[key]
+     are skipped (a retried fan-out sends nobody twice) */
+  notify: async (ctx, { userIds, type, title, body, sms: smsText, data = {}, channels = ["IN_APP"], once }) => {
+    let recipients = [...new Set(userIds)].filter(Boolean);
+    if (once && recipients.length) {
+      const done = await notificationRepository.alreadyNotified(ctx.tenantId, {
+        type,
+        key: once.key,
+        value: data[once.key],
+        userIds: recipients
+      });
+      recipients = recipients.filter(userId => !done.has(userId));
+    }
     if (!recipients.length) return 0;
 
     const outbound = channels.filter(channel => channel !== "IN_APP");
@@ -22,7 +33,16 @@ export const notificationService = {
     ];
     const ids = await notificationRepository.insertMany(
       ctx.tenantId,
-      recipients.map(userId => ({ userId, type, title, body, sms: smsText, data, deliveries }))
+      recipients.map(userId => ({
+        userId,
+        type,
+        title,
+        body,
+        sms: smsText,
+        data,
+        deliveries,
+        ...(once && { onceKey: `${type}:${data[once.key]}:${userId}` })
+      }))
     );
 
     for (const notificationId of ids) {

@@ -13,9 +13,20 @@ const load = async (ctx, announcementId) => {
   return announcement;
 };
 
+/* Sent, or being sent: a fan-out has claimed it */
+const isSent = announcement => announcement.status === "PUBLISHED" || Boolean(announcement.fanOutOf);
+
 const assertEditable = announcement => {
   if (announcement.status === "PUBLISHED") throw conflict("A published announcement cannot be changed");
+  if (announcement.fanOutOf) throw conflict("This announcement is being sent and can no longer be changed");
 };
+
+/* Publishing "now" while it is already due (scheduled for now or earlier), being sent, or
+   sent: nothing to do (a double click, a retried request) */
+const alreadyGoing = (announcement, publishAt) =>
+  !publishAt &&
+  (isSent(announcement) ||
+    (announcement.status === "SCHEDULED" && new Date(announcement.publishAt).getTime() <= Date.now()));
 
 export const announcementService = {
   create: (ctx, data) =>
@@ -44,31 +55,44 @@ export const announcementService = {
     return announcementRepository.remove(ctx.tenantId, announcementId);
   },
 
-  /* Publish now, or schedule for publishAt */
+  /* Publish now, or schedule for publishAt. Idempotent (AUD-056): publishing again while it
+     is due, being sent or sent changes nothing and sends nothing twice. The change of state is
+     conditional on the state read, so of two requests at once only one schedules it. */
   publish: async (ctx, announcementId, { publishAt }) => {
-    assertEditable(await load(ctx, announcementId));
-    const when = publishAt ? new Date(publishAt) : new Date();
-    const delayMs = Math.max(when.getTime() - Date.now(), 0);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const current = await load(ctx, announcementId);
+      if (alreadyGoing(current, publishAt)) return current;
+      assertEditable(current);
 
-    const updated = await announcementRepository.update(ctx.tenantId, announcementId, {
-      status: "SCHEDULED",
-      publishAt: when
-    });
-    await enqueue(
-      FANOUT_JOB,
-      { tenantId: ctx.tenantId, announcementId, publishAt: when.toISOString() },
-      { delayMs, jobId: `announcement-${announcementId}-${when.getTime()}` }
-    );
-    return updated;
+      const when = publishAt ? new Date(publishAt) : new Date();
+      const updated = await announcementRepository.transition(
+        ctx.tenantId,
+        announcementId,
+        { status: current.status, publishAt: current.publishAt ?? null, fanOutOf: null },
+        { status: "SCHEDULED", publishAt: when }
+      );
+      /* Someone else changed it meanwhile: look again */
+      if (!updated) continue;
+      await enqueue(
+        FANOUT_JOB,
+        { tenantId: ctx.tenantId, announcementId, publishAt: when.toISOString() },
+        { delayMs: Math.max(when.getTime() - Date.now(), 0), jobId: `announcement-${announcementId}-${when.getTime()}` }
+      );
+      return updated;
+    }
+    throw conflict("This announcement is changing right now. Please try again in a moment.");
   },
 
-  /* Job body: resolve the audience and notify everyone in batches (once) */
+  /* Job body: resolve the audience and notify everyone in batches, once. The job claims the
+     publication first (fanOutOf = its publishAt): a job for an older publishAt, or a second
+     job, finds nothing to claim. A retry of the same job may go on, and skips those already
+     notified. */
   fanOut: async ({ tenantId, announcementId, publishAt }) => {
     const ctx = { tenantId, role: "SYSTEM" };
-    const announcement = await announcementRepository.findById(tenantId, announcementId);
-    /* Stale job: unpublished, already sent, or rescheduled since */
-    if (!announcement || announcement.status !== "SCHEDULED") return;
-    if (new Date(announcement.publishAt).toISOString() !== publishAt) return;
+    const when = new Date(publishAt);
+    const announcement = await announcementRepository.claimFanOut(tenantId, announcementId, when);
+    /* Stale job: unpublished, already sent, rescheduled since, or claimed by another job */
+    if (!announcement) return;
 
     const userIds = await recipients.forAudience(ctx, announcement.audience);
     for (let i = 0; i < userIds.length; i += FANOUT_BATCH) {
@@ -78,7 +102,8 @@ export const announcementService = {
         title: announcement.title,
         body: announcement.body,
         data: { announcementId },
-        channels: announcement.channels
+        channels: announcement.channels,
+        once: { key: "announcementId" }
       });
     }
     await announcementRepository.update(tenantId, announcementId, {

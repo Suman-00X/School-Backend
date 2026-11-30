@@ -23,7 +23,10 @@ const notificationSchema = new mongoose.Schema(
         sentAt: Date
       }
     ],
-    readAt: { type: Date, default: null }
+    readAt: { type: Date, default: null },
+    /* "ANNOUNCEMENT:<announcementId>:<userId>" for a notice a person gets at most once
+       (AUD-056): unique, so a fan-out that runs twice cannot notify anyone twice */
+    onceKey: { type: String }
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );
@@ -31,5 +34,10 @@ const notificationSchema = new mongoose.Schema(
 /* Inbox (newest first) and unread count */
 notificationSchema.index({ tenantId: 1, userId: 1, createdAt: -1 });
 notificationSchema.index({ tenantId: 1, userId: 1, readAt: 1 });
+/* At most once per onceKey (only notifications that have one) */
+notificationSchema.index(
+  { tenantId: 1, onceKey: 1 },
+  { unique: true, partialFilterExpression: { onceKey: { $type: "string" } } }
+);
 
 export const Notification = tenantModel("Notification", notificationSchema);

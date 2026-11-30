@@ -17,6 +17,8 @@ const announcementSchema = new mongoose.Schema(
     status: { type: String, enum: ANNOUNCEMENT_STATUSES, default: "DRAFT" },
     publishAt: { type: Date },
     publishedAt: { type: Date },
+    /* The publishAt the fan-out claimed (AUD-056): set once, so one publication is sent once */
+    fanOutOf: { type: Date, default: null },
     recipientCount: { type: Number, default: 0 },
     createdBy: { type: String, required: true }
   },
