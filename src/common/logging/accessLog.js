@@ -19,7 +19,7 @@ const FILE = /^access-(\d{4}-\d{2}-\d{2})\.log$/;
 const DAY_MS = 86_400_000;
 const dayOf = time => new Date(time).toISOString().slice(0, 10);
 
-const dailyFiles = ({ dir, retentionDays }) => {
+export const dailyFiles = ({ dir, retentionDays }) => {
   mkdirSync(dir, { recursive: true });
   const pathFor = time => join(dir, `access-${dayOf(time)}.log`);
   const prune = () => {

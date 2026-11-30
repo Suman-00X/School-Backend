@@ -347,3 +347,53 @@ describe("operations: least-privilege database role", () => {
     }
   });
 });
+
+/* Log retention (AUD-023): CERT-In expects 180 days of logs */
+describe("operations: access-log retention", () => {
+  it("keeps 180 days of access-log files by default and deletes older ones", async () => {
+    const { default: env } = await import("../../src/common/config/env.config.js");
+    const { dailyFiles } = await import("../../src/common/logging/accessLog.js");
+    assert.equal(env.accessLog.retentionDays, 180);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "school-access-"));
+    const day = ago => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+    for (const ago of [1, 179, 181, 400]) fs.writeFileSync(path.join(dir, `access-${day(ago)}.log`), "{}\n");
+    dailyFiles({ dir, retentionDays: env.accessLog.retentionDays });
+    const left = fs.readdirSync(dir).sort();
+    assert.ok(left.includes(`access-${day(1)}.log`) && left.includes(`access-${day(179)}.log`));
+    assert.ok(!left.includes(`access-${day(181)}.log`) && !left.includes(`access-${day(400)}.log`));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("refuses to start in production with file logs kept less than 180 days", async () => {
+    const ROOT = path.resolve(import.meta.dirname, "../..");
+    const start = days =>
+      new Promise(resolve => {
+        execFile(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            `await import(${JSON.stringify(path.join(ROOT, "src/common/config/env.config.js"))}); console.log("started")`
+          ],
+          {
+            cwd: os.tmpdir(),
+            env: {
+              PATH: process.env.PATH,
+              NODE_ENV: "production",
+              ACCESS_LOG: "file",
+              ACCESS_LOG_RETENTION_DAYS: String(days),
+              DATABASE_URL: "postgres://x@127.0.0.1:1/x",
+              MONGO_URI: "mongodb://127.0.0.1:1/x",
+              JWT_SECRET: "x"
+            }
+          },
+          (error, stdout, stderr) => resolve({ code: error ? error.code : 0, output: stdout + stderr })
+        );
+      });
+    const short = await start(14);
+    assert.notEqual(short.code, 0);
+    assert.match(short.output, /at least 180 in production/);
+    assert.equal((await start(180)).code, 0);
+    assert.equal((await start(0)).code, 0);
+  });
+});

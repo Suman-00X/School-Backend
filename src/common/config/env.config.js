@@ -31,6 +31,18 @@ const withDatabasePlaceholder = url => {
   }
 };
 
+/* Access-log files are the record of who read what; CERT-In expects 180 days of logs */
+if (
+  nodeEnv === "production" &&
+  str("ACCESS_LOG") === "file" &&
+  Number(process.env.ACCESS_LOG_RETENTION_DAYS ?? 180) > 0 &&
+  Number(process.env.ACCESS_LOG_RETENTION_DAYS ?? 180) < 180
+) {
+  throw new Error(
+    "ACCESS_LOG_RETENTION_DAYS must be at least 180 in production (CERT-In Directions 2022), or 0 to keep every file"
+  );
+}
+
 /* The mock gateway accepts any keys and invents payments: never in production */
 if (nodeEnv === "production" && str("PAYMENT_PROVIDER") === "mock") {
   throw new Error("PAYMENT_PROVIDER=mock is not allowed in production. Remove it (Razorpay is the default).");
@@ -62,7 +74,8 @@ export default {
   accessLog: {
     mode: str("ACCESS_LOG", { test: "off", production: "stdout" }[nodeEnv] ?? "file"), // file | stdout | off
     dir: str("ACCESS_LOG_DIR", "./logs"),
-    retentionDays: num("ACCESS_LOG_RETENTION_DAYS", 14),
+    /* CERT-In Directions (2022): logs kept 180 days; 0 keeps every file. Production refuses less (below) */
+    retentionDays: num("ACCESS_LOG_RETENTION_DAYS", 180),
     /* Exact paths left out, e.g. load-balancer probes: /health,/ready */
     ignore: list("ACCESS_LOG_IGNORE")
   },

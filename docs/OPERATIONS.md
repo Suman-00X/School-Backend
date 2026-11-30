@@ -1,6 +1,6 @@
 # Operations
 
-How to run, deploy, observe, back up and restore the backend. Decisions behind these choices are in [DECISIONS.md](DECISIONS.md).
+How to run, deploy, observe, back up and restore the backend. Decisions behind these choices are in [DECISIONS.md](DECISIONS.md); what to do when something goes wrong is in [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md).
 
 ## Contents
 
@@ -14,6 +14,8 @@ How to run, deploy, observe, back up and restore the backend. Decisions behind t
 - [Observability](#observability)
 - [Logs and debugging](#logs-and-debugging)
 - [Access log (API monitoring)](#access-log-api-monitoring)
+- [Log retention and shipping](#log-retention-and-shipping)
+- [Uptime checks and status page](#uptime-checks-and-status-page)
 - [Backups and restore](#backups-and-restore)
 - [Academic-year archiving](#academic-year-archiving)
 - [Security checklist](#security-checklist)
@@ -282,7 +284,7 @@ The access log answers "how is the API doing": traffic, latency, error rates, pa
 
 | `ACCESS_LOG` | Where | Default for |
 |---|---|---|
-| `file` | `ACCESS_LOG_DIR/access-YYYY-MM-DD.log` (default `./logs`, one file per UTC day). Files older than `ACCESS_LOG_RETENTION_DAYS` (default 14; `0` keeps all) are deleted at start-up and at each new day | development |
+| `file` | `ACCESS_LOG_DIR/access-YYYY-MM-DD.log` (default `./logs`, one file per UTC day). Files older than `ACCESS_LOG_RETENTION_DAYS` (default 180, the CERT-In minimum; production refuses to start with less; `0` keeps all) are deleted at start-up and at each new day | development |
 | `stdout` | Next to the application log. Every access line has `"log": "access"`, so the log platform can route it to its own index | production |
 | `off` | Not written | tests |
 
@@ -326,6 +328,40 @@ jq -r 'select(.outcome == "aborted") | .route' logs/access-*.log | sort | uniq -
 ```
 
 In a log platform (Loki, ELK, Datadog, CloudWatch), filter `log = "access"` and build panels on `route`, `status`, `durationMs` and `db.*.ms`. These numbers complement the Prometheus metrics: metrics are cheap aggregates to alert on, and the access log has the individual requests behind them.
+
+## Log retention and shipping
+
+The access log is the only record of who **read** what (the audit trail records changes), so it is the evidence an incident investigation and a breach notification rest on ([INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md)).
+
+**Requirements** (confirm the legal details with counsel):
+- **CERT-In Directions of 28 April 2022:** logs of all ICT systems kept for a rolling **180 days**, **within India**, and produced to CERT-In on request; system clocks synchronised to NTP servers of NIC or NPL (or traceable to them).
+- **DPDP Rules 2025** (in force for most duties from about May 2027): logs and traffic data kept for at least **one year** for detecting and investigating breaches. Plan for 365 days now.
+
+**What to configure:**
+| Where logs go | Retention setting |
+|---|---|
+| `ACCESS_LOG=file` (single server) | `ACCESS_LOG_RETENTION_DAYS` (default 180; 365 recommended). Back the log folder up with the server or ship it |
+| `ACCESS_LOG=stdout` (containers, the production default) and the application log | The log platform's retention: at least 180 days, 365 recommended. `docker-compose.prod.yml` rotates container logs locally (5 × 50 MB per container), which is **not** retention: ship them |
+| Proxy (Caddy/nginx) | Access logging is off on purpose (it would record signed download tokens); its error log ships with the rest |
+
+**Shipping options**, all with a region in India (check the provider's current regions and that its support staff access is acceptable):
+- AWS CloudWatch Logs in `ap-south-1` (Mumbai) or `ap-south-2` (Hyderabad): the `awslogs` Docker logging driver or Fluent Bit; set the log group's retention to 180 or 365 days; export older logs to S3 in the same region with Object Lock if you keep them longer.
+- Google Cloud Logging with a log bucket in `asia-south1`/`asia-south2`, or Azure Monitor in Central India, with the retention set on the bucket/workspace.
+- Self-hosted Grafana Loki or OpenSearch on a server in India, fed by Vector or Fluent Bit reading the Docker logs; set `retention_period` (Loki) or an ILM policy (OpenSearch), and put the storage on its own disk.
+- Not suitable without checking: SaaS log tools whose data stays outside India.
+
+**And:** restrict access to the log store to the people on the incident rota and record who reads it; never ship request bodies (the API never logs them); keep clocks on NTP (`chrony` with `time.nic.in` / `samay1.nic.in` or the cloud provider's time service, which is traceable).
+
+## Uptime checks and status page
+
+Outages must be noticed by the operator before the schools:
+- **External uptime checks** from outside the hosting provider (Better Stack, UptimeRobot, Pingdom, Grafana Cloud synthetic monitoring, or a cron on another provider running `scripts/smoke-test.js`), every 1-5 minutes, alerting the on-call person:
+  - `https://<host>/healthz` (web app container) and `https://<host>/ready` (API and its databases);
+  - every 15 minutes, `node scripts/smoke-test.js https://<host>` with `SMOKE_EMAIL`/`SMOKE_PASSWORD` of a synthetic account in a canary school (sign-in and `/api/v1/me`);
+  - TLS certificate expiry (alert 14 days before);
+  - the backup heartbeat (`BACKUP_HEARTBEAT_URL`, a dead man's switch: alert when no complete backup arrived for 26 hours).
+- **Inside:** the Prometheus rules in `ops/prometheus/alerts.yml` (API down, 5xx rate, latency, jobs, pool saturation, event loop, schools whose schema is behind, stale backups), routed by Alertmanager to the on-call channel by severity (`page` wakes someone, `ticket` waits for working hours).
+- **Status page** on a separate provider and domain (for example `status.<domain>` on Better Stack, Instatus or Atlassian Statuspage, or a static Upptime/cState page on GitHub Pages), so it stays up when the platform is down. Components: web app, API, sign-in, fee payments, notifications (email/SMS). The incident lead posts within 30 minutes of a SEV1/SEV2 and updates at least hourly; scheduled maintenance is announced 48 hours ahead. Schools are told where it is in their onboarding pack.
 
 ## Backups and restore
 
