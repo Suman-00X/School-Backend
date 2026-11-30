@@ -272,6 +272,13 @@ export const sessionService = {
     await revokeSession(sessionId);
   },
 
+  /* For the framework's request check while the shared cache is down: is this session still
+     signed in (not revoked, not expired)? */
+  isLive: async (ctx, sessionId) => {
+    const session = await authSessionRepository.findById(ctx.tenantId, sessionId);
+    return Boolean(session && !session.revokedAt && new Date(session.expiresAt) > new Date());
+  },
+
   /* For credentials: end a user's sessions (all, or all but the current one) */
   revokeAllForUser: async (ctx, userId, { exceptId, reason, dbc }) => {
     const ids = await authSessionRepository.revokeAll(ctx.tenantId, userId, { exceptId, reason, dbc });

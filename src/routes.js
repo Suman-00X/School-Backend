@@ -4,6 +4,7 @@ import { auditTrail, registerAuditActor } from "./common/audit/audit.middleware.
 import { registerAuditRetention } from "./common/audit/auditLog.model.js";
 import { tenantContext } from "./common/tenancy/tenantContext.middleware.js";
 import { registerGrantsResolver, registerRolePolicyResolver } from "./common/auth/grants.js";
+import { registerAccountStateResolver } from "./common/auth/accountState.js";
 import { registerHandover } from "./common/handover/handovers.js";
 import usersModule from "./modules/users/index.js";
 import academicsModule from "./modules/academics/index.js";
@@ -20,7 +21,7 @@ import transportModule from "./modules/transport/index.js";
 import inventoryModule from "./modules/inventory/index.js";
 import helpdeskModule from "./modules/helpdesk/index.js";
 import privacyModule from "./modules/privacy/index.js";
-import { authRoutes, publicAuthRoutes } from "./modules/auth/index.js";
+import { authRoutes, publicAuthRoutes, sessionService } from "./modules/auth/index.js";
 import { paymentWebhookRoutes } from "./modules/finance/payments/index.js";
 import { accessGrants, rolePolicyService } from "./modules/administration/access/index.js";
 import { accountService } from "./modules/users/accounts/index.js";
@@ -38,6 +39,13 @@ registerRolePolicyResolver(rolePolicyService.resolve);
 
 /* Handovers (administration/access) also pass on the records a person is responsible for */
 registerHandover("hostel", wardenHandover);
+
+/* Every authenticated request checks the account (status, role) and, when the shared cache
+   is down, the session itself (common/auth/accountState.js) */
+registerAccountStateResolver({
+  account: (ctx, userId) => accountService.liveState(ctx, userId),
+  sessionLive: (ctx, sessionId) => sessionService.isLive(ctx, sessionId)
+});
 
 /* Audit entries keep a snapshot of who acted */
 registerAuditActor(ctx => accountService.actorOf(ctx, ctx.userId));

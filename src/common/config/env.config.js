@@ -191,7 +191,10 @@ const config = {
     lockoutMinutes: num("AUTH_LOCKOUT_MINUTES", 15),
     /* Sign-in and reset requests per IP + email (refresh and links: 5× per IP) */
     rateLimitWindowMs: num("AUTH_RATE_LIMIT_WINDOW_MS", 15 * 60 * 1000),
-    rateLimitMax: num("AUTH_RATE_LIMIT_MAX", 10)
+    rateLimitMax: num("AUTH_RATE_LIMIT_MAX", 10),
+    /* Each request compares the token with the stored account (status, role), cached this
+       long per user; 0 reads the database on every request (common/auth/accountState.js) */
+    accountStateTtlSeconds: nonNegative("ACCOUNT_STATE_TTL_SECONDS", 30)
   },
   /* Public URL of the web app (links in invitation and password-reset emails) */
   webAppUrl: str("WEB_APP_URL", str("APP_URL", `http://localhost:${num("PORT", 3000)}`)),

@@ -2,6 +2,7 @@ import jwt from "jsonwebtoken";
 import env from "../config/env.config.js";
 import { unauthorized } from "../http/errors.js";
 import { isRevoked } from "./revocation.js";
+import { assertAccountLive, assertSessionLive } from "./accountState.js";
 import { ALL_ROLES } from "./roles.js";
 
 /* Verifies the Bearer access token and sets req.context = { tenantId, userId, role, sessionId }.
@@ -31,7 +32,17 @@ export const authenticate = async (req, res, next) => {
   ) {
     throw unauthorized("Invalid token");
   }
-  if (await isRevoked(payload)) throw unauthorized("Your session has ended. Please sign in again.");
+  let revoked;
+  try {
+    revoked = await isRevoked(payload);
+  } catch (error) {
+    /* The shared cache is down: the session's own row decides (AR-A2-5) */
+    if (error.status !== 503) throw error;
+    await assertSessionLive(payload);
+  }
+  if (revoked) throw unauthorized("Your session has ended. Please sign in again.");
+  /* The account as stored still matches the token: active, same role (AUD-042) */
+  await assertAccountLive(payload);
 
   req.context = {
     tenantId: payload.tenantId,

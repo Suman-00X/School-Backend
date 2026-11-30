@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { h, world, request, get, post, patch } from "../helpers/harness.js";
+import { h, world, request, get, post, patch, person } from "../helpers/harness.js";
 
 const A = "/api/v1/academics";
 
@@ -153,7 +153,10 @@ describe("year end", () => {
   });
 
   it("recorded every write in the audit trail", async () => {
-    await request("DELETE", `/api/v1/users/${world.accountant.userId}`);
+    /* A throwaway account: the API matrix (after this suite) still signs in as world.accountant,
+       and a deactivated account's tokens are refused on every request (AUD-042) */
+    const leaver = (await post(`/api/v1/users/staff`, { role: "ACCOUNTANT", user: person("leaver-accountant") })).data;
+    await request("DELETE", `/api/v1/users/${leaver.userId}`);
     await new Promise(resolve => setTimeout(resolve, 300));
     const { AuditLog } = h.modules;
 

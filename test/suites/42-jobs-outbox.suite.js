@@ -340,10 +340,11 @@ describe("jobs and cache: an unreachable Redis fails fast and degrades (AUD-071)
       assert.equal((await cacheModule.cache.increment("test:degrade:count", 60)).value, 2);
       assert.ok(Date.now() - started < 3000, "bounded by the command timeout");
 
-      /* Revocation markers never degrade silently */
-      const me = await request("GET", "/api/v1/me/notifications/unread-count", { as: h.tokens.admin });
-      assert.equal(me.status, 503);
-      assert.equal(me.body.error.code, "SERVICE_UNAVAILABLE");
+      /* Revocation markers never degrade silently (a request then checks the session's own row
+         instead: 44-shared-state.suite.js) */
+      const { isRevoked, revokeSession } = await import("../../src/common/auth/revocation.js");
+      await assert.rejects(isRevoked({ sid: "s", userId: "u", iatMs: Date.now() }), { status: 503 });
+      await assert.rejects(revokeSession("s"), { status: 503 });
 
       const ready = await request("GET", "/ready", { as: null });
       assert.equal(ready.status, 200);

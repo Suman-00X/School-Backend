@@ -1,6 +1,7 @@
 import { eq, inArray } from "drizzle-orm";
 import { createCrudService } from "../../../../common/crud/crudService.js";
 import { revokeUserTokens } from "../../../../common/auth/revocation.js";
+import { forgetAccountState } from "../../../../common/auth/accountState.js";
 import { publish } from "../../../../common/events/events.js";
 import { AppError, ERROR_CODES, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { users } from "../models/user.schema.js";
@@ -93,6 +94,7 @@ export const accountService = {
     if (!user) throw notFound("User");
     /* Signed-in devices stop working now, not when their tokens expire */
     await revokeUserTokens(userId);
+    await forgetAccountState(ctx.tenantId, userId);
     await accountDirectory.deactivated(ctx.tenantId, userId);
     return user;
   },
@@ -103,6 +105,13 @@ export const accountService = {
 
   /* For other modules: accounts by id, deactivated ones included (people who have left, by name) */
   findAnyByIds: (ctx, userIds) => (userIds.length ? userRepository.findAnyByIds(ctx.tenantId, userIds) : []),
+
+  /* For the framework's per-request check (common/auth/accountState.js): the account's role
+     and status as stored, or null (no such active account) */
+  liveState: async (ctx, userId) => {
+    const user = await userRepository.findCredentialsById(ctx.tenantId, userId);
+    return user && { role: user.role, status: user.status, isActive: user.isActive };
+  },
 
   /* For the audit trail: who is acting, as { name, role } now (or null) */
   actorOf: async (ctx, userId) => {

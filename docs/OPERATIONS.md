@@ -551,7 +551,7 @@ On real infrastructure, monthly and after any change to the backup set-up: resto
 
 - [ ] `JWT_SECRET` is 32+ random bytes, stored in a secret manager. Rotating it signs out every access token; refresh tokens keep working, because they are opaque and checked in the database.
 - [ ] `WEB_APP_URL` points at the real web app, so invitation and reset links work. Email (SMTP) is configured.
-- [ ] `REDIS_URL` is set with more than one API instance. Sign-out and revocation markers live in the shared cache.
+- [ ] `REDIS_URL` is set (required in production). Sign-out and revocation markers, sign-in throttles and every rate-limit counter live in Redis, shared by all instances; each request also checks the account's stored status and role (cached `ACCOUNT_STATE_TTL_SECONDS`, 30 s), so a role or status changed directly in the database reaches live tokens within that time.
 - [ ] `ALLOWED_ORIGINS` lists only the real frontends; `TRUST_PROXY_HOPS` matches the load balancer.
 - [ ] TLS is terminated at the proxy or load balancer, with HSTS, body and time limits as in [Edge](#edge-reverse-proxy-tls-and-timeouts); `HTTP_KEEP_ALIVE_TIMEOUT_MS` is above the balancer's idle timeout.
 - [ ] Databases sit on private networks, with TLS in `DATABASE_URL`/`MONGO_URI` (`sslmode=require`, `tls=true`).
