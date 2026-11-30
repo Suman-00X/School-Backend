@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import fs from "node:fs";
 import http from "node:http";
+import os from "node:os";
+import path from "node:path";
 import { describe, it } from "node:test";
-import { h } from "../helpers/harness.js";
+import { h, request } from "../helpers/harness.js";
 
 /* Operations: HTTP server timing behind a proxy (AUD-075) */
 describe("operations: HTTP server timeouts", () => {
@@ -50,5 +54,239 @@ describe("operations: HTTP server timeouts", () => {
     assert.equal(applied.headersTimeoutMs, 91_000);
     assert.equal(fake.requestTimeout, 300_000);
     assert.ok(h.base, "the harness API is up");
+  });
+});
+
+/* Migrations across school databases (AUD-019): lock, time limits, out-of-order detection,
+   stop on the first failing school, and the version gate */
+describe("operations: migrations", () => {
+  const folderWith = async (extra, { atEnd = true } = {}) => {
+    const { TENANT_MIGRATIONS } = await import("../../src/common/tenancy/migrator.js");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "school-migrations-"));
+    fs.cpSync(TENANT_MIGRATIONS, dir, { recursive: true, filter: source => !source.endsWith("_snapshot.json") });
+    const journalPath = path.join(dir, "meta", "_journal.json");
+    const journal = JSON.parse(fs.readFileSync(journalPath, "utf8"));
+    for (const entry of extra) {
+      fs.writeFileSync(path.join(dir, `${entry.tag}.sql`), entry.sql);
+      const row = { idx: journal.entries.length, version: "7", when: entry.when, tag: entry.tag, breakpoints: true };
+      if (atEnd) journal.entries.push(row);
+      else journal.entries.splice(-1, 0, row);
+    }
+    fs.writeFileSync(journalPath, JSON.stringify(journal));
+    return dir;
+  };
+  const schoolUrl = async () => (await import("../../src/common/tenancy/adminUrls.js")).adminUrlFor("school_tst");
+  const lastWhen = async () => {
+    const { expectedVersion, TENANT_MIGRATIONS } = await import("../../src/common/tenancy/migrator.js");
+    return expectedVersion(TENANT_MIGRATIONS).when;
+  };
+  const history = async () =>
+    Number((await h.pool.query("SELECT count(*) FROM drizzle.__drizzle_migrations")).rows[0].count);
+  const hasColumn = async name =>
+    (
+      await h.pool.query("SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = $1", [
+        name
+      ])
+    ).rowCount === 1;
+  const settings = { lockTimeout: "1s", statementTimeout: "1min", lockWaitSeconds: 10 };
+
+  it("fails, naming it, on a migration older than the newest applied one (drizzle would skip it)", async () => {
+    const { migrateDatabase } = await import("../../src/common/tenancy/migrator.js");
+    const when = (await lastWhen()) - 1;
+    for (const atEnd of [true, false]) {
+      const dir = await folderWith(
+        [{ tag: "9998_from_a_branch", when, sql: 'ALTER TABLE "users" ADD COLUMN "branch_col" integer;' }],
+        {
+          atEnd
+        }
+      );
+      const before = await history();
+      await assert.rejects(migrateDatabase(await schoolUrl(), dir, settings), /9998_from_a_branch was never applied/);
+      assert.equal(await history(), before);
+      assert.equal(await hasColumn("branch_col"), false);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("gives up within the lock timeout when a long transaction holds the table, changing nothing", async () => {
+    const { migrateDatabase } = await import("../../src/common/tenancy/migrator.js");
+    const dir = await folderWith([
+      {
+        tag: "9999_lock_probe",
+        when: (await lastWhen()) + 1000,
+        sql: 'ALTER TABLE "users" ADD COLUMN "lock_probe" integer;'
+      }
+    ]);
+    const blocker = await h.pool.connect();
+    try {
+      await blocker.query("BEGIN");
+      await blocker.query("SELECT 1 FROM users LIMIT 1");
+      const before = await history();
+      const started = Date.now();
+      await assert.rejects(migrateDatabase(await schoolUrl(), dir, settings), /9999_lock_probe: .*lock.*lock_timeout/s);
+      assert.ok(Date.now() - started < 5_000, `took ${Date.now() - started} ms`);
+      assert.equal(await history(), before);
+    } finally {
+      await blocker.query("ROLLBACK");
+      blocker.release();
+    }
+    assert.equal(await hasColumn("lock_probe"), false);
+
+    /* Two runs at once: the second waits for the first's lock, then finds nothing to do */
+    const runs = await Promise.all([1, 2].map(async () => migrateDatabase(await schoolUrl(), dir, settings)));
+    assert.deepEqual(runs.map(run => run.applied.length).sort(), [0, 1]);
+    assert.equal(await hasColumn("lock_probe"), true);
+    await h.pool.query('ALTER TABLE "users" DROP COLUMN "lock_probe"');
+    await h.pool.query("DELETE FROM drizzle.__drizzle_migrations WHERE created_at = $1", [(await lastWhen()) + 1000]);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("stops at the first failing school by default and reports every school", async () => {
+    const { migrateAllTenants } = await import("../../src/common/tenancy/provisioning.js");
+    /* OTH (first by code) loses one applied migration from its history: inconsistent */
+    const { rows } = await h.otherPool.query(
+      "SELECT hash, created_at FROM drizzle.__drizzle_migrations ORDER BY created_at LIMIT 1 OFFSET 10"
+    );
+    await h.otherPool.query("DELETE FROM drizzle.__drizzle_migrations WHERE created_at = $1", [rows[0].created_at]);
+    try {
+      const stopped = await migrateAllTenants();
+      assert.deepEqual(
+        stopped.map(r => [r.code, r.status]),
+        [
+          ["OTH", "failed"],
+          ["TST", "not-run"]
+        ]
+      );
+      assert.match(stopped[0].error, /never applied but is older/);
+      const all = await migrateAllTenants({ continueOnError: true });
+      assert.deepEqual(
+        all.map(r => [r.code, r.status]),
+        [
+          ["OTH", "failed"],
+          ["TST", "up-to-date"]
+        ]
+      );
+      const canary = await migrateAllTenants({ only: ["tst"] });
+      assert.deepEqual(
+        canary.map(r => [r.code, r.status]),
+        [["TST", "up-to-date"]]
+      );
+    } finally {
+      await h.otherPool.query("INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ($1, $2)", [
+        rows[0].hash,
+        rows[0].created_at
+      ]);
+    }
+    assert.deepEqual(
+      (await migrateAllTenants()).map(r => r.status),
+      ["up-to-date", "up-to-date"]
+    );
+  });
+
+  it("refuses a school whose database is behind the code (503), and serves the others", async () => {
+    const { resetSchemaChecks } = await import("../../src/common/tenancy/schemaGate.js");
+    const { rows } = await h.otherPool.query(
+      "SELECT hash, created_at FROM drizzle.__drizzle_migrations ORDER BY created_at DESC LIMIT 1"
+    );
+    await h.otherPool.query("DELETE FROM drizzle.__drizzle_migrations WHERE created_at = $1", [rows[0].created_at]);
+    resetSchemaChecks();
+    try {
+      const behind = await request("GET", "/api/v1/academics/academic-years", { as: h.tokens.otherAdmin });
+      assert.equal(behind.status, 503);
+      assert.match(behind.body.message, /being upgraded/);
+      assert.equal(behind.body.error.code, "SERVICE_UNAVAILABLE");
+      const fine = await request("GET", "/api/v1/academics/academic-years");
+      assert.equal(fine.status, 200);
+    } finally {
+      await h.otherPool.query("INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ($1, $2)", [
+        rows[0].hash,
+        rows[0].created_at
+      ]);
+      resetSchemaChecks();
+    }
+    const again = await request("GET", "/api/v1/academics/academic-years", { as: h.tokens.otherAdmin });
+    assert.equal(again.status, 200);
+  });
+});
+
+/* The migration safety linter that CI runs (AUD-019) */
+describe("operations: migration linter", () => {
+  const ROOT = path.resolve(import.meta.dirname, "../..");
+  const lint = (...extra) =>
+    new Promise(resolve => {
+      execFile(process.execPath, [path.join(ROOT, "scripts/lint-migrations.js"), ...extra], (error, stdout, stderr) =>
+        resolve({ code: error ? error.code : 0, output: stdout + stderr })
+      );
+    });
+  const withMigration = (sql, { when } = {}) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "school-lint-"));
+    const folder = path.join(dir, "migrations");
+    fs.cpSync(path.join(ROOT, "migrations"), folder, {
+      recursive: true,
+      filter: source => !source.endsWith("_snapshot.json")
+    });
+    const journalPath = path.join(folder, "meta", "_journal.json");
+    const journal = JSON.parse(fs.readFileSync(journalPath, "utf8"));
+    const last = journal.entries.at(-1);
+    const tag = `${String(journal.entries.length).padStart(4, "0")}_new_change`;
+    journal.entries.push({
+      idx: journal.entries.length,
+      version: "7",
+      when: when ?? last.when + 1000,
+      tag,
+      breakpoints: true
+    });
+    fs.writeFileSync(journalPath, JSON.stringify(journal));
+    fs.writeFileSync(path.join(folder, `${tag}.sql`), sql);
+    return { folder, dir, tag };
+  };
+
+  it("passes on the repository (existing migrations are in the baseline)", async () => {
+    const result = await lint();
+    assert.equal(result.code, 0, result.output);
+  });
+
+  it("refuses an unsafe new migration and names the rules", async () => {
+    const { folder, dir } = withMigration(
+      'ALTER TABLE "users" ADD COLUMN "nickname" text NOT NULL;--> statement-breakpoint\nCREATE INDEX "users_nickname_idx" ON "users" USING btree ("nickname");--> statement-breakpoint\nALTER TABLE "invoices" DROP COLUMN "notes";'
+    );
+    const result = await lint("--folder", folder);
+    assert.equal(result.code, 1);
+    for (const rule of ["not-null-no-default", "index-not-concurrent", "drop-column", "lock-timeout"]) {
+      assert.match(result.output, new RegExp(`\\[${rule}\\]`));
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("accepts new tables, a lock timeout, and exceptions written down with a reason", async () => {
+    const { folder, dir } = withMigration(
+      [
+        "SET LOCAL lock_timeout = '5s';",
+        "-- migration-lint: allow index-not-concurrent -- users is small in every school (under 5,000 rows)",
+        'CREATE TABLE "nicknames" ("id" uuid PRIMARY KEY, "user_id" uuid NOT NULL, "name" text NOT NULL);',
+        'ALTER TABLE "nicknames" ADD CONSTRAINT "nicknames_user_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id");',
+        'CREATE INDEX "nicknames_user_idx" ON "nicknames" USING btree ("user_id");',
+        'ALTER TABLE "users" ADD COLUMN "nickname_id" uuid;',
+        'CREATE INDEX IF NOT EXISTS "users_nickname_idx" ON "users" USING btree ("nickname_id");'
+      ].join("--> statement-breakpoint\n")
+    );
+    const result = await lint("--folder", folder);
+    assert.equal(result.code, 0, result.output);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("refuses a migration older than the last one, and an edited released migration", async () => {
+    const older = withMigration("SELECT 1;", { when: 1 });
+    const result = await lint("--folder", older.folder);
+    assert.equal(result.code, 1);
+    assert.match(result.output, /timestamp is not newer/);
+    fs.rmSync(older.dir, { recursive: true, force: true });
+
+    const edited = withMigration("SELECT 1;");
+    fs.appendFileSync(path.join(edited.folder, "0003_homework.sql"), "\n-- edited\n");
+    const changed = await lint("--folder", edited.folder);
+    assert.equal(changed.code, 1);
+    assert.match(changed.output, /0003_homework\.sql: edited after release/);
+    fs.rmSync(edited.dir, { recursive: true, force: true });
   });
 });

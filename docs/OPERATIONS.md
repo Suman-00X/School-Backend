@@ -139,16 +139,45 @@ Example configurations: `ops/caddy/Caddyfile` (used by `docker-compose.prod.yml`
 - Two migration sets:
   - `migrations/` holds the school schema, applied to every school's database.
   - `migrations-platform/` holds the registry, applied to the platform database.
-- `npm run db:generate` (school tables) or `npm run db:generate:platform` (registry) creates SQL from model changes; commit the file.
-- `npm run db:migrate` applies pending migrations: first the platform database, then each school in turn. It is safe to re-run. If a school fails, it carries on with the others, prints which school failed, and exits with code 1. Fix the cause and run it again.
+- `npm run db:generate` (school tables) or `npm run db:generate:platform` (registry) creates SQL from model changes; commit the file. Hand-written SQL (triggers, backfills): `npx drizzle-kit generate --custom --name <name>`.
 - New schools get every migration when they are created.
-- On Neon, migrations run fine through the pooled string. The school migrations need the `btree_gist` extension (hostel bed bookings), which Neon supports.
-- Releases must be **backwards compatible for one version** (expand → migrate → contract), because old and new API instances run side by side during a rolling deploy. Examples:
-  - Add a column as nullable or with a default.
-  - Backfill in a job.
-  - Make it `NOT NULL` in a later release.
-  - Never rename in place.
-- Database rules that must hold for every write path live in migrations as triggers. Example: archived academic years are read-only. A trigger raises SQLSTATE `ZA4xx`, and the API turns it into an HTTP 4xx carrying the trigger's message. Only `ZA4xx` messages ever reach users.
+- The school migrations need the `btree_gist` extension (hostel bed bookings), which Neon supports.
+
+### Running them: `npm run db:migrate`
+
+The platform database first, then each school (`scripts/migrate.js`, `src/common/tenancy/migrator.js`):
+
+| Safeguard | How |
+|---|---|
+| One run at a time | A fleet lock on the platform database for the whole run, and a per-database advisory lock inside each database's migration transaction. A second run (another deploy, a school being created) waits up to `MIGRATION_LOCK_WAIT_SECONDS` (60) for the database lock, or stops at once on the fleet lock |
+| Bounded locks | Every statement runs with `lock_timeout` = `MIGRATION_LOCK_TIMEOUT` (5 s) and `statement_timeout` = `MIGRATION_STATEMENT_TIMEOUT` (5 min). A migration waiting behind a long transaction fails and rolls back instead of queueing every query on that table for that school. Retry later |
+| All or nothing per school | All pending migrations of one database run in one transaction |
+| Stop on the first failure | The run stops at the first school that fails and lists the schools it did not reach as `not-run`; exit code 1. `--continue-on-error` tries every school and reports all failures |
+| Canary and batches | `--only CODE[,CODE]` migrates chosen schools (a canary first), `--concurrency N` runs schools in parallel |
+| Out-of-order migrations | drizzle decides what is pending by comparing with the **newest** applied migration only, so a migration merged later with an older timestamp would be skipped forever. The run fails instead and names it; CI's linter refuses such a journal before merge |
+| Edited migrations | A migration whose file changed after it was applied is reported as a warning |
+| Owner role, direct connection | Migrations use `POSTGRES_ADMIN_URL` with the database name swapped (a school on its own server: its own string), never the API's pooled runtime URL |
+
+`npm run db:migrate -- --status` lists every database's schema version (`current`, `behind` with the pending migrations, `ahead`, `inconsistent`, `unreachable`) and changes nothing; exit code 1 if any is behind or inconsistent.
+
+**Version gate.** The API refuses a school whose database is behind the code: every request for it gets `503 SERVICE_UNAVAILABLE` "This school's data is being upgraded" (logged as `School database schema is behind the code`, counted in `school_tenant_schemas_behind`, alert `SchoolTenantSchemaBehind`), while every other school is served. A database **ahead** of the code is served (the previous release during a rollout). `TENANT_SCHEMA_CHECK=warn` only logs; `off` skips the check.
+
+### Writing them: expand, then contract
+
+Old and new API instances run side by side during a rolling deploy, and a rollback runs the previous image against the new schema. So **every migration must work with the previous release's code**:
+
+1. **Expand** (release N): add tables, nullable columns or columns with a default, new indexes. The code of release N writes both old and new shapes where needed.
+2. **Backfill** in batches outside the schema transaction (a job or a one-off script), never as one huge `UPDATE` in a migration.
+3. **Enforce** (release N+1): `ADD CONSTRAINT … NOT VALID`, then `VALIDATE CONSTRAINT` in a later migration; `SET NOT NULL` only after a validated `CHECK (col IS NOT NULL)`.
+4. **Contract** (release N+2 or later): drop the old column or table once no running release reads it.
+- Never rename in place: add the new name, copy, switch the code, drop the old one later.
+- Start every migration that touches existing tables with `SET LOCAL lock_timeout = '5s';`.
+- `CREATE INDEX CONCURRENTLY` cannot run inside the migrator's transaction. For a large table, build the index by hand on every school before the release (`CREATE INDEX CONCURRENTLY IF NOT EXISTS …`) and let the migration say `CREATE INDEX IF NOT EXISTS` (a no-op there, a fast build on new, empty schools).
+- Rolling back = deploying the previous image; there are no down migrations. Take a backup (or a provider snapshot) before every migration run.
+
+**CI enforces this** with `node scripts/lint-migrations.js` for every migration not in `scripts/lint-migrations.baseline.json` (the 56 + 2 migrations written before the rule, kept as they are and protected from edits by checksum). It refuses `DROP TABLE`, `DROP COLUMN`, `ALTER COLUMN … TYPE`, renames, `ADD COLUMN … NOT NULL` without a default, `SET NOT NULL`, validating `FOREIGN KEY`/`CHECK` constraints, non-concurrent `CREATE INDEX`, `DISABLE TRIGGER` and a missing `lock_timeout` on existing tables (tables created in the same file are exempt), plus out-of-order or missing journal entries. A deliberate exception is written in the migration with its reason, where review sees it: `-- migration-lint: allow drop-column -- contract step of 0061, unused since release 2026.12`.
+
+Database rules that must hold for every write path live in migrations as triggers. Example: archived academic years are read-only. A trigger raises SQLSTATE `ZA4xx`, and the API turns it into an HTTP 4xx carrying the trigger's message. Only `ZA4xx` messages ever reach users.
 
 ## Onboarding a school
 

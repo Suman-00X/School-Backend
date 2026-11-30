@@ -39,6 +39,13 @@ groups:
         annotations:
           summary: "Requests are waiting for a PostgreSQL connection; raise PG_POOL_MAX or add capacity"
 
+      - alert: SchoolTenantSchemaBehind
+        expr: max(school_tenant_schemas_behind) > 0
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "A school's database is behind the code and its requests get 503: run npm run db:migrate -- --status"
+
       - alert: SchoolEventLoopBlocked
         expr: school_event_loop_delay_p99_seconds > 0.2
         for: 10m

@@ -32,6 +32,9 @@ jobs:
       - run: npm ci
       - run: npx prettier --check .
       - run: npm run lint
+      # New migrations must be safe on populated schools (expand/contract, docs/OPERATIONS.md)
+      - name: Migration safety lint
+        run: node scripts/lint-migrations.js
       # Fails when a schema change has no migration
       - name: Migrations match the schema
         run: |

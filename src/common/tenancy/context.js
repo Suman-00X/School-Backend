@@ -10,6 +10,7 @@ import { forbidden, notFound } from "../http/errors.js";
 import { logger } from "../logging/logger.js";
 import { dbTimer } from "../observability/requestStats.js";
 import { platformTenants } from "./registry.schema.js";
+import { assertSchemaCurrent } from "./schemaGate.js";
 
 /* Database per school (D-45).
 
@@ -191,7 +192,9 @@ export const runInTenant = async (tenantId, fn) => {
   const record = tenantId ? await tenantRecord(tenantId) : null;
   if (!record) throw notFound("School");
   if (record.status !== "ACTIVE") throw forbidden("This school's account is suspended. Please contact support.");
-  const { db, mongo } = await connectionsFor(record);
+  const { db, mongo, pool } = await connectionsFor(record);
+  /* Refuses a school whose database is behind this code's migrations (schemaGate.js) */
+  await assertSchemaCurrent(record, pool);
   return storage.run({ tenantId, db, mongo }, fn);
 };
 

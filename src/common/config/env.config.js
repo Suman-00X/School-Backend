@@ -85,7 +85,17 @@ export default {
     databasePrefix: str("TENANT_DATABASE_PREFIX", "school_"),
     /* Connection pools kept open per process, and connections per school */
     maxOpenTenants: num("TENANT_MAX_OPEN", 50),
-    poolMaxPerTenant: num("TENANT_POOL_MAX", 5)
+    poolMaxPerTenant: num("TENANT_POOL_MAX", 5),
+    /* A school whose database is behind the code's migrations: refuse (503) | warn | off */
+    schemaCheck: str("TENANT_SCHEMA_CHECK", "refuse")
+  },
+  /* Migration runs (src/common/tenancy/migrator.js): every statement gives up after the lock
+     timeout instead of queueing a school's traffic behind it */
+  migrations: {
+    lockTimeout: str("MIGRATION_LOCK_TIMEOUT", "5s"),
+    statementTimeout: str("MIGRATION_STATEMENT_TIMEOUT", "5min"),
+    /* How long a run waits for another run's lock on the same database */
+    lockWaitSeconds: num("MIGRATION_LOCK_WAIT_SECONDS", 60)
   },
   /* Optional. Without it, jobs and cache run in-process (fine for dev, single instance) */
   redisUrl: str("REDIS_URL"),

@@ -1,51 +1,69 @@
 import { randomUUID } from "node:crypto";
-import path from "node:path";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
 import env from "../config/env.config.js";
 import { encryptField } from "../crypto/fieldEncryption.js";
 import { tenants } from "../database/platform.schema.js";
 import { conflict, unprocessable } from "../http/errors.js";
 import { logger } from "../logging/logger.js";
-import { databaseUrlFor, listTenantRecords, platformDb, tenantRecordByCode } from "./context.js";
+import { adminUrlFor, platformAdminUrl, schoolAdminUrl } from "./adminUrls.js";
+import { listTenantRecords, platformDb, tenantRecordByCode } from "./context.js";
+import { PLATFORM_MIGRATIONS, TENANT_MIGRATIONS, migrateDatabase, takeFleetLock } from "./migrator.js";
 import { platformTenants } from "./registry.schema.js";
 
 /* Creating and upgrading schools' databases (database per school, D-45). */
 
-const ROOT = path.resolve(import.meta.dirname, "../../..");
-export const TENANT_MIGRATIONS = path.join(ROOT, "migrations");
-export const PLATFORM_MIGRATIONS = path.join(ROOT, "migrations-platform");
+export { PLATFORM_MIGRATIONS, TENANT_MIGRATIONS };
 
 const CODE = /^[A-Z0-9-]{2,20}$/;
 export const databaseNameFor = code => `${env.tenancy.databasePrefix}${code.toLowerCase().replace(/-/g, "_")}`;
 
-/* Run a school database's migrations (safe to repeat) */
-export const migrateTenantDatabase = async url => {
-  const pool = new pg.Pool({ connectionString: url, max: 1 });
-  try {
-    await migrate(drizzle({ client: pool }), { migrationsFolder: TENANT_MIGRATIONS });
-  } finally {
-    await pool.end();
-  }
-};
+/* Migrations run as the role that owns the databases, over a direct connection
+   (POSTGRES_ADMIN_URL with the database swapped; a school on its own server: its own
+   string), with a per-database lock and time limits (migrator.js). Safe to repeat. */
+export const migrateTenantDatabase = url => migrateDatabase(url, TENANT_MIGRATIONS);
 
-export const migratePlatformDatabase = async () => migrate(platformDb(), { migrationsFolder: PLATFORM_MIGRATIONS });
+export const migratePlatformDatabase = () => migrateDatabase(platformAdminUrl(), PLATFORM_MIGRATIONS);
 
-/* Every registered school, one after another; a failing school is reported and skipped */
-export const migrateAllTenants = async () => {
-  const results = [];
-  for (const record of await listTenantRecords()) {
-    try {
-      await migrateTenantDatabase(databaseUrlFor(record));
-      results.push({ code: record.code, ok: true });
-    } catch (error) {
-      logger.error({ err: error, tenant: record.code }, "School database migration failed");
-      results.push({ code: record.code, ok: false, error: error.message });
+/* Every registered school (or `only` these codes), one after another unless `concurrency`
+   says otherwise. Stops at the first failing school unless continueOnError: a release must
+   not carry on across the fleet with a migration that fails. The schools not reached are
+   reported as "not-run". One fleet run at a time (lock on the platform database). */
+export const migrateAllTenants = async ({ continueOnError = false, only = [], concurrency = 1 } = {}) => {
+  const wanted = only.map(code => code.toUpperCase());
+  const records = (await listTenantRecords()).filter(record => !wanted.length || wanted.includes(record.code));
+  const missing = wanted.filter(code => !records.some(record => record.code === code));
+  const release = await takeFleetLock(platformAdminUrl());
+  const results = new Map(records.map(record => [record.code, { code: record.code, status: "not-run" }]));
+  for (const code of missing) results.set(code, { code, status: "failed", error: "no such school" });
+  let stop = false;
+  let next = 0;
+  const workerLoop = async () => {
+    while (!stop && next < records.length) {
+      const record = records[next];
+      next += 1;
+      try {
+        const outcome = await migrateTenantDatabase(schoolAdminUrl(record));
+        results.set(record.code, {
+          code: record.code,
+          status: outcome.applied.length ? "migrated" : "up-to-date",
+          ...outcome
+        });
+        for (const warning of outcome.warnings) logger.warn({ tenant: record.code }, `Migration check: ${warning}`);
+      } catch (error) {
+        logger.error({ err: error, tenant: record.code }, "School database migration failed");
+        results.set(record.code, { code: record.code, status: "failed", error: error.message });
+        if (!continueOnError) stop = true;
+      }
     }
+  };
+  try {
+    await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, records.length || 1)) }, workerLoop));
+  } finally {
+    await release();
   }
-  return results;
+  return [...results.values()];
 };
 
 /* CREATE DATABASE on the shared server (an identifier cannot be a query parameter, so the
@@ -73,7 +91,7 @@ export const provisionTenant = async ({ code, name, timezone, currency, country,
   const databaseName = databaseNameFor(normalised);
   if (!databaseUrl) await createDatabase(databaseName);
   const url = databaseUrl ?? env.tenancy.databaseUrlTemplate.replace("{database}", databaseName);
-  await migrateTenantDatabase(url);
+  await migrateTenantDatabase(databaseUrl ?? adminUrlFor(databaseName));
 
   /* The school's profile row in its own database; reused if a previous attempt got this far */
   const pool = new pg.Pool({ connectionString: url, max: 1 });
