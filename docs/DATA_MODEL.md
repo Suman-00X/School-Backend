@@ -213,9 +213,11 @@ Lock order in the library: borrower (advisory lock), then loan, then book, then 
 | Submodule | Table | Purpose | Key constraints |
 |---|---|---|---|
 | settings | `privacy_settings` | One row per school, created on first change: `retention` (days per data class the school changed; defaults in `privacy.constants.js`) | Unique tenant |
+| erasure | `statutory_records` | What a school must keep of an erased person: ADMISSION_REGISTER (student) or EMPLOYMENT_RECORD (teacher, staff), as **encrypted** JSON (`payload`, field encryption), with `subject_code` to find it and `retain_until` (retention classes `statutoryStudentRecords` / `statutoryEmployeeRecords`); ADMIN only | (tenant, subject); (tenant, retain_until) |
+| erasure | `privacy_erasures` | One per erased person: subject type, id, user id and code, reason, reference, COMPLETED or PARTIAL (failed steps to re-run), counts per store, the statutory record, `via_erasure_id` (a parent erased with a student), who and when. Holds no erased value | (tenant, subject); (tenant, time). FK to the statutory record ON DELETE SET NULL |
 | retention | `retention_purge_runs` | One row per data class per purge: days, cutoff, records removed, duration, error, SCHEDULE or MANUAL (and who). Counts only, never a person | (tenant, time) |
 
-`students.optional_data_purged_at`: when the retention purge cleared the optional data of a student who left. The archive guard (`assert_academic_year_writable`) lets a transaction through only when it set `app.privacy_lifecycle` itself (erasure and purges).
+`users.erased_at`: the person was erased (the row keeps "Erased <role> <code>", no contact details, no password). `students.optional_data_purged_at`: when the retention purge cleared the optional data of a student who left. The archive guard (`assert_academic_year_writable`) lets a transaction through only when it set `app.privacy_lifecycle` itself (erasure and purges).
 
 ### Relationships (core)
 

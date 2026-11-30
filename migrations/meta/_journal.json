@@ -442,6 +442,13 @@
       "when": 1796057598169,
       "tag": "0062_privacy_lifecycle_archive_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796057658169,
+      "tag": "0063_privacy_erasure",
+      "breakpoints": true
     }
   ]
 }

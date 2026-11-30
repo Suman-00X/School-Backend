@@ -25,7 +25,9 @@ export const users = pgTable(
     status: userStatus("status").notNull().default("ACTIVE"),
     /* Sign-in state (see modules/auth; attempt limits live in the cache) */
     passwordChangedAt: timestamp("password_changed_at", { withTimezone: true }),
-    lastLoginAt: timestamp("last_login_at", { withTimezone: true })
+    lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+    /* The person was erased (privacy): the row keeps only a placeholder name */
+    erasedAt: timestamp("erased_at", { withTimezone: true })
   },
   t => [
     uniqueIndex("users_tenant_email_uq").on(t.tenantId, t.email),

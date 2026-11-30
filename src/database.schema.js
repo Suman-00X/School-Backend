@@ -107,6 +107,7 @@ export * from "./modules/helpdesk/faqs/models/faq.schema.js";
 /* privacy */
 export * from "./modules/privacy/settings/models/privacySettings.schema.js";
 export * from "./modules/privacy/retention/models/purgeRun.schema.js";
+export * from "./modules/privacy/erasure/models/erasure.schema.js";
 
 /* administration */
 export * from "./modules/administration/access/models/operatorRole.schema.js";

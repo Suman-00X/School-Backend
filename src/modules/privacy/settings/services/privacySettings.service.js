@@ -1,6 +1,11 @@
 import AuditLog from "../../../../common/audit/auditLog.model.js";
-import { transaction } from "../../../../common/database/postgres.js";
-import { RETENTION_CLASSES, RETENTION_CLASS_KEYS } from "../../shared/constants/privacy.constants.js";
+import { sql } from "drizzle-orm";
+import { db, transaction } from "../../../../common/database/postgres.js";
+import {
+  RETENTION_CLASSES,
+  RETENTION_CLASS_KEYS,
+  STATUTORY_RETENTION
+} from "../../shared/constants/privacy.constants.js";
 import { privacySettingsRepository } from "../repositories/privacySettings.repository.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -72,6 +77,14 @@ export const privacySettingsService = {
       await AuditLog.collection.updateMany({ tenantId: ctx.tenantId }, [
         { $set: { retainUntil: { $add: [{ $ifNull: ["$createdAt", "$$NOW"] }, daysOf(row, "auditLog") * DAY_MS] } } }
       ]);
+    }
+    /* ...and a new statutory period to the records kept already */
+    for (const [kind, key] of Object.entries(STATUTORY_RETENTION)) {
+      if (daysOf(before, key) === daysOf(row, key)) continue;
+      await db.execute(sql`
+        UPDATE statutory_records SET retain_until = (created_at + make_interval(days => ${daysOf(row, key)}))::date,
+               updated_at = now()
+        WHERE tenant_id = ${ctx.tenantId} AND kind = ${kind}`);
     }
     return view(row);
   },

@@ -59,6 +59,22 @@ export const RETENTION_CLASSES = {
     min: 30,
     max: 15 * YEAR
   },
+  statutoryStudentRecords: {
+    label: "Admission register entries of erased students",
+    description:
+      "What an erased student's admission register entry needs (name, date of birth, parents, admission, classes, leaving, certificates issued), kept encrypted and readable by administrators only. 100 years by default: many State rules keep the register permanently",
+    defaultDays: 100 * YEAR,
+    min: YEAR,
+    max: 100 * YEAR
+  },
+  statutoryEmployeeRecords: {
+    label: "Employment records of erased staff",
+    description:
+      "What an erased employee's service record needs (name, code, role, designation, joining), kept encrypted and readable by administrators only; payslips stay as issued",
+    defaultDays: 8 * YEAR,
+    min: YEAR,
+    max: 100 * YEAR
+  },
   idempotencyKeys: {
     label: "Repeat-protection keys",
     description: "Keys that stop a payment being recorded twice; removed when they expire, every night",
@@ -69,6 +85,26 @@ export const RETENTION_CLASSES = {
 
 export const RETENTION_CLASS_KEYS = Object.keys(RETENTION_CLASSES);
 export const CONFIGURABLE_RETENTION_KEYS = RETENTION_CLASS_KEYS.filter(key => !RETENTION_CLASSES[key].fixed);
+
+/* Who can be erased, why, and what is kept of them */
+export const ERASURE_SUBJECT_TYPES = ["STUDENT", "PARENT", "TEACHER", "STAFF"];
+export const ERASURE_REASONS = [
+  "DATA_PRINCIPAL_REQUEST",
+  "CONSENT_WITHDRAWN",
+  "PURPOSE_SERVED",
+  "SCHOOL_POLICY",
+  "OTHER"
+];
+export const ERASURE_STATUSES = ["COMPLETED", "PARTIAL"];
+export const STATUTORY_RECORD_KINDS = ["ADMISSION_REGISTER", "EMPLOYMENT_RECORD"];
+/* Which retention class holds each kind */
+export const STATUTORY_RETENTION = {
+  ADMISSION_REGISTER: "statutoryStudentRecords",
+  EMPLOYMENT_RECORD: "statutoryEmployeeRecords"
+};
+/* What an erased person is called from then on: "Erased student STU26-1-000007" */
+export const ERASED_FIRST_NAME = "Erased";
+export const ERASED_TEXT = "[erased]";
 
 /* How a purge was started */
 export const PURGE_TRIGGERS = ["SCHEDULE", "MANUAL"];

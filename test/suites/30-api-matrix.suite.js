@@ -251,7 +251,10 @@ const queryDefaults = () => ({
   date: today,
   since: addDays(today, -60),
   /* Certificate drafts */
-  type: "BONAFIDE"
+  type: "BONAFIDE",
+  /* Erasure preview (privacy) */
+  subjectType: "STUDENT",
+  subjectId: world.s1?.id
 });
 
 /* Routes needing one of several optional filters */

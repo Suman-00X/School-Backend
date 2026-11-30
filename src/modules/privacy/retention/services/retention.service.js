@@ -3,6 +3,7 @@ import { logger } from "../../../../common/logging/logger.js";
 import { counter } from "../../../../common/observability/metrics.js";
 import { safeErrorMessage } from "../../../../common/http/errorHandler.middleware.js";
 import { privacySettingsService } from "../../settings/index.js";
+import { erasureService } from "../../erasure/index.js";
 import { CONFIGURABLE_RETENTION_KEYS } from "../../shared/constants/privacy.constants.js";
 import { retentionPurgeRuns } from "../models/purgeRun.schema.js";
 import { purgeRepository, removeFilesOf } from "../repositories/purge.repository.js";
@@ -33,7 +34,10 @@ const PURGERS = {
   helpdeskTickets: purgeRepository.helpdeskTickets,
   imports: purgeRepository.imports,
   auditLog: purgeRepository.auditLog,
-  leaversOptionalData: purgeLeavers
+  leaversOptionalData: purgeLeavers,
+  /* By their own retain_until (set from the period when the person was erased) */
+  statutoryStudentRecords: tenantId => erasureService.purgeStatutory(tenantId, "ADMISSION_REGISTER"),
+  statutoryEmployeeRecords: tenantId => erasureService.purgeStatutory(tenantId, "EMPLOYMENT_RECORD")
 };
 
 export const retentionService = {

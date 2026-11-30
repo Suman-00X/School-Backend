@@ -144,7 +144,7 @@ describe("Privacy: retention schedule and purge (AUD-016b)", () => {
     assert.equal(byKey.sessions.days, 90);
     assert.equal(byKey.auditLog.days, 730);
     assert.equal(byKey.idempotencyKeys.configurable, false);
-    assert.equal((await get(`${P}/settings`, { as: h.tokens.principal })).data.retention.length, 8);
+    assert.equal((await get(`${P}/settings`, { as: h.tokens.principal })).data.retention.length, 10);
 
     assert.equal((await request("PATCH", `${P}/settings`, { body: { retention: { auditLog: 30 } } })).status, 400);
     assert.equal((await request("PATCH", `${P}/settings`, { body: { retention: { nope: 30 } } })).status, 400);
@@ -253,7 +253,7 @@ describe("Privacy: retention schedule and purge (AUD-016b)", () => {
     assert.equal((await request("POST", `${P}/retention/runs`, { as: h.tokens.principal, body: {} })).status, 403);
     const runs = (await post(`${P}/retention/runs`, {}, {}, 200)).data;
     const removed = Object.fromEntries(runs.map(r => [r.dataClass, r.removed]));
-    assert.equal(runs.length, 7);
+    assert.equal(runs.length, 9);
     assert.ok(
       runs.every(r => !r.error && r.trigger === "MANUAL"),
       JSON.stringify(runs)
@@ -337,5 +337,215 @@ describe("Privacy: retention schedule and purge (AUD-016b)", () => {
   it("runs every night for every school", async () => {
     const { retentionPurgeJob } = await import("../../src/modules/privacy/retention/jobs/retentionPurge.job.js");
     assert.equal(retentionPurgeJob.name, "privacy.retentionPurge");
+  });
+});
+
+/* Every text value of the school's PostgreSQL and MongoDB databases that contains one of `needles` */
+const findAnywhere = async needles => {
+  const found = [];
+  const columns = (
+    await h.pool.query(
+      `SELECT table_name, column_name FROM information_schema.columns
+       WHERE table_schema = 'public' AND data_type IN ('text', 'character varying', 'jsonb', 'ARRAY')`
+    )
+  ).rows;
+  const patterns = needles.map(n => `%${n}%`);
+  for (const { table_name: table, column_name: column } of columns) {
+    const { rows } = await h.pool.query(
+      `SELECT count(*)::int AS n FROM "${table}" WHERE "${column}"::text ILIKE ANY($1)`,
+      [patterns]
+    );
+    if (rows[0].n) found.push(`${table}.${column} (${rows[0].n})`);
+  }
+  const mongo = h.modules.AuditLog.db;
+  for (const { name } of await mongo.db.listCollections().toArray()) {
+    for (const doc of await mongo.db.collection(name).find({}).toArray()) {
+      const text = JSON.stringify(doc).toLowerCase();
+      const hit = needles.find(n => text.includes(n.toLowerCase()));
+      if (hit) found.push(`mongo ${name} ${doc._id} (${hit}) ${process.env.FIND_DEBUG ? text.slice(0, 600) : ""}`);
+    }
+  }
+  return found;
+};
+
+describe("Privacy: erasing a person (AUD-016a)", () => {
+  const E = `${P}/erasures`;
+
+  it("refuses while the student is still enrolled, and says why", async () => {
+    t.erase = distinctive("202");
+    t.erased = (await admit(t.erase)).data;
+    t.erasedMotherId = t.erased.parents[0].parentId;
+    t.erasedMotherUserId = (await get(`${U}/parents/${t.erasedMotherId}`)).data.userId;
+    const motherToken = (await import("../helpers/harness.js")).tokenFor(t.erasedMotherUserId, "PARENT");
+    const doc = await upload({ ownerType: "STUDENT", ownerId: t.erased.id, category: "DOCUMENT" });
+    assert.equal(doc.status, 201);
+    const categories = (await get("/api/v1/helpdesk/categories")).data;
+    const ticket = await post(
+      "/api/v1/me/helpdesk/tickets",
+      {
+        type: "QUERY",
+        categoryId: categories.find(c => c.name === "Academics").id,
+        studentId: t.erased.id,
+        subject: `About ${t.erase.student.firstName}`,
+        description: `Please call ${t.erase.mother.phone}`
+      },
+      { as: motherToken }
+    );
+    t.erasedTicketId = ticket.data.id;
+    await h.model("Notification").create({
+      tenantId: h.tenant.id,
+      userId: t.erased.userId,
+      type: "MESSAGE",
+      title: `Hello ${t.erase.student.firstName}`,
+      body: "x"
+    });
+    await h.pool.query(
+      `INSERT INTO auth_sessions (tenant_id, user_id, refresh_hash, expires_at, user_agent, ip_address)
+       VALUES ($1, $2, 'h', now() + interval '1 day', 'Erase-UA', '10.1.1.1')`,
+      [h.tenant.id, t.erased.userId]
+    );
+
+    const preview = (await get(`${E}/preview?subjectType=STUDENT&subjectId=${t.erased.id}`)).data;
+    assert.equal(preview.canErase, false);
+    assert.match(preview.blockers[0], /still enrolled/);
+    assert.deepEqual(
+      preview.parentsErasedWith.map(p => p.relation),
+      ["MOTHER"],
+      "the mother has no other child here"
+    );
+    const body = { subjectType: "STUDENT", subjectId: t.erased.id, reason: "DATA_PRINCIPAL_REQUEST", confirm: "ERASE" };
+    const refused = await request("POST", E, { body });
+    assert.equal(refused.status, 422);
+    assert.match(refused.body.message, /Mark them as left/);
+    /* Only the administrator */
+    for (const token of [h.tokens.principal, h.tokens.office, h.tokens.teacher])
+      assert.equal((await request("POST", E, { as: token, body })).status, 403);
+    assert.equal((await request("POST", E, { body: { ...body, confirm: "yes" } })).status, 400);
+  });
+
+  it("erases a student who left, with the parent left without another child", async () => {
+    await patch(`/api/v1/academics/enrollments/${t.erased.enrollment.id}`, { status: "LEFT" });
+    const res = await post(E, {
+      subjectType: "STUDENT",
+      subjectId: t.erased.id,
+      reason: "DATA_PRINCIPAL_REQUEST",
+      reference: "HD-0042",
+      includeParents: true,
+      confirm: "ERASE"
+    });
+    const erasure = res.data;
+    assert.equal(erasure.status, "COMPLETED", JSON.stringify(erasure));
+    assert.equal(erasure.subjectCode, t.erased.studentCode);
+    assert.equal(erasure.parentsErased.length, 1);
+    assert.ok(erasure.counts.files >= 1 && erasure.counts.sessions === 1 && erasure.counts.helpdeskTickets === 1);
+    assert.ok(!res.message.includes(t.erase.student.firstName));
+    t.erasureId = erasure.id;
+    t.statutoryId = erasure.statutoryRecordId;
+    await settle();
+
+    const leftovers = await findAnywhere([
+      t.erase.student.firstName,
+      t.erase.student.email,
+      t.erase.student.phone,
+      t.erase.student.address,
+      t.erase.mother.firstName,
+      t.erase.mother.email,
+      t.erase.mother.phone,
+      t.erase.pen,
+      t.erase.apaarId,
+      `Allergic to peanuts ${t.erase.student.firstName}`
+    ]);
+    assert.deepEqual(leftovers, [], "nothing of the family is left anywhere");
+
+    /* Gone from the directories; the account cannot sign in */
+    await get(`${U}/students/${t.erased.id}`, {}, 404);
+    const listed = await get(`${U}/students?search=${encodeURIComponent(t.erased.studentCode)}`);
+    assert.equal(listed.meta.total, 0);
+    const [account] = (
+      await h.pool.query("SELECT first_name, last_name, email, is_active, erased_at FROM users WHERE id = $1", [
+        t.erased.userId
+      ])
+    ).rows;
+    assert.deepEqual(
+      [account.first_name, account.last_name, account.is_active],
+      ["Erased", `student ${t.erased.studentCode}`, false]
+    );
+    assert.ok(account.erased_at);
+    const directory = await h.platformPool.query(
+      "SELECT count(*)::int AS n FROM platform_account_directory WHERE user_id = ANY($1)",
+      [[t.erased.userId, t.erasedMotherUserId]]
+    );
+    assert.equal(directory.rows[0].n, 0);
+    assert.equal(await h.model("StoredFile").countDocuments({ ownerId: t.erased.id }), 0, "documents deleted");
+    const [ticket] = (
+      await h.pool.query("SELECT subject, student_id FROM helpdesk_tickets WHERE id = $1", [t.erasedTicketId])
+    ).rows;
+    assert.deepEqual([ticket.subject, ticket.student_id], ["[erased]", null]);
+    /* The enrolment (statutory) stays, under the placeholder name */
+    assert.equal(
+      (await h.pool.query("SELECT count(*)::int AS n FROM student_enrollments WHERE student_id = $1", [t.erased.id]))
+        .rows[0].n,
+      1
+    );
+  });
+
+  it("keeps the admission register entry, encrypted, for the administrator only", async () => {
+    const [raw] = (
+      await h.pool.query("SELECT payload, retain_until FROM statutory_records WHERE id = $1", [t.statutoryId])
+    ).rows;
+    assert.match(raw.payload, /^enc:v1:/);
+    assert.ok(raw.retain_until.getFullYear() >= new Date().getFullYear() + 99);
+    const record = (await get(`${P}/statutory-records/${t.statutoryId}`)).data;
+    assert.equal(record.kind, "ADMISSION_REGISTER");
+    assert.equal(record.payload.student.firstName, t.erase.student.firstName);
+    assert.equal(record.payload.student.admissionNumber, t.erased.admissionNumber);
+    assert.deepEqual(
+      record.payload.parents.map(p => p.relation),
+      ["MOTHER"]
+    );
+    assert.equal(record.payload.enrolments[0].status, "LEFT");
+    await get(`${P}/statutory-records/${t.statutoryId}`, { as: h.tokens.principal }, 403);
+    const list = await get(`${P}/statutory-records?subjectCode=${t.erased.studentCode}`);
+    assert.equal(list.meta.total, 1);
+    assert.equal(list.data[0].payload, undefined, "lists never decrypt");
+  });
+
+  it("is idempotent, and recorded without the erased values", async () => {
+    const again = await post(E, {
+      subjectType: "STUDENT",
+      subjectId: t.erased.id,
+      reason: "DATA_PRINCIPAL_REQUEST",
+      confirm: "ERASE"
+    });
+    assert.equal(again.data.id, t.erasureId);
+    const log = await get(`${E}?subjectType=PARENT`);
+    assert.ok(log.data.some(e => e.viaErasureId === t.erasureId && e.subjectId === t.erasedMotherId));
+    /* The erasure's own audit entry names no one */
+    const entry = await h.modules.AuditLog.findOne({ permission: "privacy.erasures.erase" }).lean();
+    assert.ok(!JSON.stringify(entry).includes(t.erase.student.firstName));
+    assert.equal(entry.payload.subjectId, t.erased.id);
+  });
+
+  it("an employee: only once their sign-in is disabled; a service record is kept", async () => {
+    const staff = (await post(`${U}/staff`, { role: "STAFF", user: person("priverase-staff") })).data;
+    const body = { subjectType: "STAFF", subjectId: staff.id, reason: "PURPOSE_SERVED", confirm: "ERASE" };
+    const blocked = await request("POST", E, { body });
+    assert.equal(blocked.status, 422);
+    assert.match(blocked.body.message, /Deactivate it first/);
+    await request("DELETE", `${U}/${staff.userId}`);
+    const erasure = (await post(E, body)).data;
+    assert.equal(erasure.status, "COMPLETED");
+    const record = (await get(`${P}/statutory-records/${erasure.statutoryRecordId}`)).data;
+    assert.equal(record.kind, "EMPLOYMENT_RECORD");
+    assert.equal(record.payload.person.employeeCode, staff.employeeCode);
+    assert.equal((await findAnywhere(["priverase-staff@test.school"])).length, 0);
+  });
+
+  it("a parent alone: refused while linked to a child who is not erased", async () => {
+    const res = await request("POST", E, {
+      body: { subjectType: "PARENT", subjectId: world.motherId, reason: "OTHER", confirm: "ERASE" }
+    });
+    assert.equal(res.status, 422);
+    assert.match(res.body.message, /linked to/);
   });
 });
