@@ -128,6 +128,9 @@ export const sectionService = {
   /* null when missing */
   findById: (ctx, sectionId) => sectionRepository.findById(ctx.tenantId, sectionId, { with: { class: true } }),
 
+  /* Lock the section's row for the rest of the transaction (seat counts), -> the row or null */
+  lockForEnrollment: (ctx, sectionId, { dbc }) => sectionRepository.lockById(ctx.tenantId, sectionId, { dbc }),
+
   /* Sections of a year (all of them, with class) */
   findAllInYear: (ctx, academicYearId) =>
     sectionRepository.findMany(ctx.tenantId, {

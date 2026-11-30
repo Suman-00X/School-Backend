@@ -389,3 +389,79 @@ describe("AUD-055 archived years: fee set-up, grants, class tests and transport"
     );
   });
 });
+
+describe("AUD-053 section capacity", () => {
+  it("admits exactly as many students as a section has seats, even all at once", async () => {
+    t.full = (await post(`${A}/sections`, { classId: t.c7.id, sectionName: "E1C", capacity: 2 })).data;
+    const results = await Promise.all(
+      Array.from({ length: 10 }, (_, i) =>
+        request("POST", `${U}/students`, {
+          body: {
+            user: { firstName: `Cap${i}`, lastName: "Acity", email: `e1-cap-${i}@integrity.test.school` },
+            parents: [],
+            enrollment: { academicYearId: world.y1.id, sectionId: t.full.id }
+          }
+        })
+      )
+    );
+    assert.deepEqual(results.map(r => r.status).sort(), [201, 201, 409, 409, 409, 409, 409, 409, 409, 409]);
+    const refused = results.find(r => r.status === 409).body;
+    assert.equal(
+      refused.message,
+      "Class 7-E1C is full (2 of 2 seats taken). Choose another section, raise its capacity, or an administrator can place the student over capacity with a reason."
+    );
+    assert.equal(refused.error.details[0].field, "capacityOverrideReason");
+    assert.deepEqual(refused.error.details[0].section, {
+      id: t.full.id,
+      name: "Class 7-E1C",
+      capacity: 2,
+      enrolled: 2
+    });
+    /* Nothing of a refused admission is kept */
+    assert.equal((await get(`${A}/enrollments?sectionId=${t.full.id}`)).meta.total, 2);
+    assert.equal((await get(`${U}/students?search=Acity&limit=100`)).meta.total, 2);
+  });
+
+  it("lets an administrator, and only an administrator, place a student over capacity with a reason", async () => {
+    const body = reason => ({
+      user: {
+        firstName: "Over",
+        lastName: `Cap${reason ? "R" : ""}`,
+        email: `e1-over-${reason ? "r" : "x"}@integrity.test.school`
+      },
+      parents: [],
+      enrollment: {
+        academicYearId: world.y1.id,
+        sectionId: t.full.id,
+        ...(reason && { capacityOverrideReason: reason })
+      }
+    });
+    const staff = await request("POST", `${U}/students`, { body: body("Sibling of a pupil"), as: h.tokens.office });
+    assert.equal(staff.status, 403);
+    assert.match(staff.body.message, /only an administrator can place a student over its capacity/);
+    const admitted = await post(`${U}/students`, body("Sibling of a pupil"));
+    assert.equal(admitted.data.enrollment.capacityOverrideReason, "Sibling of a pupil");
+    assert.equal(admitted.data.enrollment.capacityOverriddenBy, h.admin.id);
+    assert.ok(admitted.data.enrollment.capacityOverriddenAt);
+  });
+
+  it("checks the seat on enrolment, on a move between sections and on a return to ACTIVE", async () => {
+    /* A student in E1A moves into the full E1C */
+    const [mover] = (await get(`${A}/enrollments?sectionId=${t.secA.id}`)).data;
+    const move = await request("PATCH", `${A}/enrollments/${mover.id}`, { body: { sectionId: t.full.id } });
+    assert.equal(move.status, 409);
+    assert.match(move.body.message, /^Class 7-E1C is full \(3 of 2 seats taken\)/);
+    const moved = await patch(`${A}/enrollments/${mover.id}`, { sectionId: t.full.id, capacityOverrideReason: "Twin" });
+    assert.equal(moved.data.capacityOverrideReason, "Twin");
+    await patch(`${A}/enrollments/${mover.id}`, { sectionId: t.secA.id });
+
+    /* Leaving frees a seat (3 of 2 with the override: two leave); coming back needs one */
+    const [leaver, other] = (await get(`${A}/enrollments?sectionId=${t.full.id}`)).data;
+    await patch(`${A}/enrollments/${leaver.id}`, { status: "LEFT" });
+    await patch(`${A}/enrollments/${other.id}`, { status: "LEFT" });
+    const fourth = await admit(t.full);
+    assert.equal(fourth.data.enrollment.capacityOverrideReason, null);
+    const back = await request("PATCH", `${A}/enrollments/${leaver.id}`, { body: { status: "ACTIVE" } });
+    assert.equal(back.status, 409);
+  });
+});

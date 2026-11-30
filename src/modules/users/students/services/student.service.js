@@ -209,7 +209,12 @@ export const studentService = {
 
       const studentEnrollment = await enrollmentService.enroll(
         ctx,
-        { studentId: student.id, sectionId: enrollment.sectionId, admissionType: enrollment.admissionType },
+        {
+          studentId: student.id,
+          sectionId: enrollment.sectionId,
+          admissionType: enrollment.admissionType,
+          capacityOverrideReason: enrollment.capacityOverrideReason
+        },
         { dbc: tx, placement }
       );
 

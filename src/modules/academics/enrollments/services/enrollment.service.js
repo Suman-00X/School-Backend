@@ -2,13 +2,15 @@ import { and, eq, inArray } from "drizzle-orm";
 import { createCrudService } from "../../../../common/crud/crudService.js";
 import { db, transaction } from "../../../../common/database/postgres.js";
 import { publish } from "../../../../common/events/events.js";
-import { AppError, ERROR_CODES, conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
+import { hasPermission } from "../../../../common/auth/grants.js";
+import { AppError, ERROR_CODES, conflict, forbidden, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { studentService } from "../../../users/students/index.js";
 import { sectionService } from "../../sections/index.js";
 import { teachingScope } from "../../teacher-assignments/index.js";
 import { certificates } from "../../certificates/models/certificate.schema.js";
 import { nextRollNumber } from "../../shared/utils/codes.util.js";
 import { studentEnrollments as enrollments } from "../models/enrollment.schema.js";
+import { ENROLLMENT_PERMISSIONS } from "../permissions/enrollment.permissions.js";
 import { enrollmentRepository } from "../repositories/enrollment.repository.js";
 import { rollNumberService } from "./rollNumber.service.js";
 
@@ -89,6 +91,48 @@ const freeRollNumber = async (ctx, placement, { dbc }) => {
   }
 };
 
+/* AUD-053: a section holds at most `capacity` students (ACTIVE enrollments). Counted under the
+   section's row lock, so concurrent admissions cannot both take its last seat. Someone with
+   academics.enrollments.overrideCapacity (ADMIN) may place a student over capacity with a
+   reason, which is recorded on the enrollment. -> the override columns to store ({} when within
+   capacity). Must run in a transaction (dbc). */
+const takeSeat = async (ctx, sectionId, { dbc, overrideReason }) => {
+  const section = await sectionService.lockForEnrollment(ctx, sectionId, { dbc });
+  if (!section || section.capacity === null || section.capacity === undefined) return {};
+  const taken = await enrollmentRepository.count(
+    ctx.tenantId,
+    [eq(enrollments.sectionId, sectionId), eq(enrollments.status, "ACTIVE")],
+    { dbc }
+  );
+  if (taken < section.capacity) return {};
+  const label = sectionLabel((await sectionService.findById(ctx, sectionId)) ?? section);
+  if (!overrideReason) {
+    throw new AppError(
+      409,
+      ERROR_CODES.CONFLICT,
+      `${label} is full (${taken} of ${section.capacity} seats taken). Choose another section, raise its capacity, or an administrator can place the student over capacity with a reason.`,
+      [
+        {
+          location: "body",
+          field: "capacityOverrideReason",
+          message: `is required to place a student in ${label} over its capacity of ${section.capacity}`,
+          section: { id: section.id, name: label, capacity: section.capacity, enrolled: taken }
+        }
+      ]
+    );
+  }
+  if (!(await hasPermission(ctx, ENROLLMENT_PERMISSIONS.overrideCapacity))) {
+    throw forbidden(
+      `${label} is full (${taken} of ${section.capacity}): only an administrator can place a student over its capacity`
+    );
+  }
+  return {
+    capacityOverrideReason: overrideReason,
+    capacityOverriddenBy: ctx.userId ?? null,
+    capacityOverriddenAt: new Date()
+  };
+};
+
 const transferReason = serialNumber =>
   `A transfer certificate is in force (${serialNumber}): mark the student as left, or cancel the TC first`;
 
@@ -114,34 +158,39 @@ export const enrollmentService = {
      sectionService.getPlacement) skips re-reading the section; `dbc` joins a transaction. */
   enroll: async (
     ctx,
-    { studentId, sectionId, rollNumber, admissionType = "NEW", description },
+    { studentId, sectionId, rollNumber, admissionType = "NEW", description, capacityOverrideReason },
     { dbc, placement } = {}
   ) => {
     const place = placement ?? (await sectionService.getPlacement(ctx, ctx.academicYearId, sectionId));
     const academicYearId = place.academicYear.id;
 
-    if (await isEnrolledInYear(ctx, academicYearId, studentId, { dbc })) {
-      throw conflict("The student is already enrolled in this academic year");
-    }
+    const run = async tx => {
+      if (await isEnrolledInYear(ctx, academicYearId, studentId, { dbc: tx })) {
+        throw conflict("The student is already enrolled in this academic year");
+      }
+      const seat = await takeSeat(ctx, place.section.id, { dbc: tx, overrideReason: capacityOverrideReason });
 
-    if (rollNumber) await assertRollNumberFree(ctx, place.section, rollNumber, { dbc });
+      if (rollNumber) await assertRollNumberFree(ctx, place.section, rollNumber, { dbc: tx });
 
-    return enrollmentRepository.create(
-      ctx.tenantId,
-      {
-        academicYearId,
-        studentId,
-        sectionId: place.section.id,
-        rollNumber: rollNumber ?? (await freeRollNumber(ctx, place, { dbc })),
-        admissionType,
-        description,
-        status: "ACTIVE"
-      },
-      { dbc }
-    );
+      return enrollmentRepository.create(
+        ctx.tenantId,
+        {
+          academicYearId,
+          studentId,
+          sectionId: place.section.id,
+          rollNumber: rollNumber ?? (await freeRollNumber(ctx, place, { dbc: tx })),
+          admissionType,
+          description,
+          status: "ACTIVE",
+          ...seat
+        },
+        { dbc: tx }
+      );
+    };
+    return dbc ? run(dbc) : transaction(run);
   },
 
-  update: async (ctx, enrollmentId, data) => {
+  update: async (ctx, enrollmentId, { capacityOverrideReason, ...data }, { expectedVersion } = {}) => {
     const existing = await enrollmentRepository.findById(ctx.tenantId, enrollmentId);
     if (!existing) throw notFound("Enrollment");
 
@@ -155,7 +204,19 @@ export const enrollmentService = {
       const section = await sectionService.findById(ctx, sectionId);
       await assertRollNumberFree(ctx, section, rollNumber, { exceptId: enrollmentId });
     }
-    const updated = await enrollmentRepository.update(ctx.tenantId, enrollmentId, data);
+    /* Moving into another section, or back to ACTIVE, takes a seat there */
+    const takesSeat =
+      (data.status ?? existing.status) === "ACTIVE" &&
+      (sectionId !== existing.sectionId || existing.status !== "ACTIVE");
+    const updated = await transaction(async tx => {
+      const seat = takesSeat ? await takeSeat(ctx, sectionId, { dbc: tx, overrideReason: capacityOverrideReason }) : {};
+      return enrollmentRepository.update(
+        ctx.tenantId,
+        enrollmentId,
+        { ...data, ...seat },
+        { dbc: tx, expectedVersion }
+      );
+    });
     if (data.status === "LEFT" && existing.status !== "LEFT") await announceLeaving(ctx, updated);
     return updated;
   },
@@ -187,7 +248,10 @@ export const enrollmentService = {
   },
 
   /* Move a student from their section in one year to a section in the next */
-  promote: async (ctx, { studentId, fromAcademicYearId, toAcademicYearId, toSectionId, admissionType }) => {
+  promote: async (
+    ctx,
+    { studentId, fromAcademicYearId, toAcademicYearId, toSectionId, admissionType, capacityOverrideReason }
+  ) => {
     const placement = await sectionService.getPlacement(ctx, toAcademicYearId, toSectionId);
 
     if (await isEnrolledInYear(ctx, toAcademicYearId, studentId)) {
@@ -207,7 +271,7 @@ export const enrollmentService = {
     return transaction(async tx => {
       const enrollment = await enrollmentService.enroll(
         ctx,
-        { studentId, sectionId: toSectionId, admissionType },
+        { studentId, sectionId: toSectionId, admissionType, capacityOverrideReason },
         { dbc: tx, placement }
       );
       await enrollmentRepository.update(ctx.tenantId, previous.id, { status: "LEFT" }, { dbc: tx });
@@ -221,7 +285,10 @@ export const enrollmentService = {
      Students are enrolled in the order of the school's roll-number rule for the target
      year, so a new section is numbered by the rule; one that already has students keeps
      their numbers and the newcomers follow, in rule order. */
-  promoteSection: async (ctx, { fromSectionId, toAcademicYearId, toSectionId, overrides = [] }) => {
+  promoteSection: async (
+    ctx,
+    { fromSectionId, toAcademicYearId, toSectionId, overrides = [], capacityOverrideReason }
+  ) => {
     const fromSection = await sectionService.findById(ctx, fromSectionId);
     if (!fromSection) throw notFound("Section");
     if (fromSection.academicYearId === toAcademicYearId) {
@@ -284,7 +351,8 @@ export const enrollmentService = {
               {
                 studentId: enrollment.studentId,
                 sectionId: target,
-                admissionType: action === "REPEAT" ? "REPEAT" : "PROMOTED"
+                admissionType: action === "REPEAT" ? "REPEAT" : "PROMOTED",
+                capacityOverrideReason
               },
               { dbc: tx, placement: await placementFor(target) }
             )

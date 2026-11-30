@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm";
-import { index, pgEnum, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { index, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
 import { students } from "../../../users/students/models/student.schema.js";
 import { academicYears } from "../../academic-years/models/academicYear.schema.js";
@@ -27,7 +27,11 @@ export const studentEnrollments = pgTable(
     rollNumber: text("roll_number").notNull(),
     admissionType: admissionType("admission_type"),
     status: enrollmentStatus("status").notNull().default("ACTIVE"),
-    description: text("description")
+    description: text("description"),
+    /* Placed in a full section by an administrator (AUD-053): why, who and when */
+    capacityOverrideReason: text("capacity_override_reason"),
+    capacityOverriddenBy: uuid("capacity_overridden_by"),
+    capacityOverriddenAt: timestamp("capacity_overridden_at", { withTimezone: true })
   },
   t => [
     /* One enrollment per student per year */

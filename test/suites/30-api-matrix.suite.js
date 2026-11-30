@@ -291,7 +291,9 @@ const idOf = (item, name) => item[name] ?? item.id ?? item._id;
 
 const PER_PARAM = 4;
 const SELF_PATH = /\/me\/|\/my-/;
-const MAX_CANDIDATES = 40;
+/* Students are tried newest first, and later suites keep admitting more (some into sections that
+   sit no exams): enough room to reach the earlier suites' students with results */
+const MAX_CANDIDATES = 80;
 
 /* Records to try for an id with no parent collection, or for a required filter: the seed
    first, then the school's others (a scheme's results need a section that sits its exams) */

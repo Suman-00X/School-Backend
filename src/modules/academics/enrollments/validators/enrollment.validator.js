@@ -2,12 +2,16 @@ import { z } from "../../../../common/validation/zod.js";
 import { id, idParams, listQuery, optionalText, patchBody, text } from "../../../../common/validation/schemas.js";
 import { ADMISSION_TYPES, ENROLLMENT_STATUSES, ROLL_NUMBER_ORDERS } from "../../shared/constants/academic.constants.js";
 
+/* A full section (AUD-053): an administrator places a student over its capacity with a reason */
+const capacityOverrideReason = () => text(500).optional();
+
 const editable = z.object({
   sectionId: id(),
   rollNumber: text(20),
   status: z.enum(ENROLLMENT_STATUSES),
   admissionType: z.enum(ADMISSION_TYPES),
-  description: optionalText()
+  description: optionalText(),
+  capacityOverrideReason: capacityOverrideReason()
 });
 
 export const enrollmentValidators = {
@@ -17,7 +21,8 @@ export const enrollmentValidators = {
       sectionId: id(),
       rollNumber: text(20).optional(),
       admissionType: z.enum(ADMISSION_TYPES).default("NEW"),
-      description: optionalText()
+      description: optionalText(),
+      capacityOverrideReason: capacityOverrideReason()
     })
   },
   list: { query: listQuery({ sectionId: id() }) },
@@ -58,7 +63,9 @@ export const enrollmentValidators = {
               })
           )
           .max(200)
-          .default([])
+          .default([]),
+        /* For every student placed in a full section */
+        capacityOverrideReason: capacityOverrideReason()
       })
       .refine(body => new Set(body.overrides.map(o => o.studentId)).size === body.overrides.length, {
         path: ["overrides"],
@@ -72,7 +79,8 @@ export const enrollmentValidators = {
         fromAcademicYearId: id(),
         toAcademicYearId: id(),
         toSectionId: id(),
-        admissionType: z.enum(ADMISSION_TYPES).default("PROMOTED")
+        admissionType: z.enum(ADMISSION_TYPES).default("PROMOTED"),
+        capacityOverrideReason: capacityOverrideReason()
       })
       .refine(body => body.fromAcademicYearId !== body.toAcademicYearId, {
         path: ["toAcademicYearId"],

@@ -1,5 +1,5 @@
 import { z } from "../../../../common/validation/zod.js";
-import { date, id, idParams, listQuery, optionalText, patchBody } from "../../../../common/validation/schemas.js";
+import { date, id, idParams, listQuery, optionalText, patchBody, text } from "../../../../common/validation/schemas.js";
 import { parentProfileSchema } from "../../parents/index.js";
 import { ADMISSION_TYPES } from "../../../academics/shared/constants/academic.constants.js";
 import { PARENT_RELATIONS } from "../../shared/constants/user.constants.js";
@@ -63,7 +63,9 @@ export const studentValidators = {
       enrollment: z.object({
         academicYearId: id(),
         sectionId: id(),
-        admissionType: z.enum(ADMISSION_TYPES).default("NEW")
+        admissionType: z.enum(ADMISSION_TYPES).default("NEW"),
+        /* A full section: an administrator admits over its capacity with a reason (AUD-053) */
+        capacityOverrideReason: text(500).optional()
       }),
       consents: z
         .array(admissionConsent)
