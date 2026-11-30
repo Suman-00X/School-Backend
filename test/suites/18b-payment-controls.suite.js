@@ -62,12 +62,12 @@ describe("finance: payment controls", () => {
   it("records a payment once however often the same request is sent with one Idempotency-Key", async () => {
     const key = uuid();
     const body = { amount: 500, method: "CASH" };
-    /* Four at once: a school's pool has five connections, and a payment still takes a second
-       one inside its transaction (the receipt number's year lookup) */
-    const responses = await Promise.all(Array.from({ length: 4 }, () => payWith(c.invoice.id, body, { key })));
+    /* Eight at once, more than a school's five pooled connections: a payment's transaction
+       never takes a second connection (AUD-001), so the burst cannot freeze the school */
+    const responses = await Promise.all(Array.from({ length: 8 }, () => payWith(c.invoice.id, body, { key })));
     assert.deepEqual(
       responses.map(r => r.status),
-      [201, 201, 201, 201]
+      Array(8).fill(201)
     );
     const receipts = new Set(responses.map(r => r.body.data.receiptNumber));
     assert.equal(receipts.size, 1, "one receipt number");
