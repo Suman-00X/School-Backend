@@ -752,3 +752,10 @@ With managed databases, their **automatic backups and point-in-time recovery are
 ### AR-A2-3: Long job delays and early announcement jobs (AUD-010)
 - The in-process driver never hands `setTimeout` more than 2^31-1 ms: a longer delay sleeps in steps until due. BullMQ keeps delays in Redis and was not affected.
 - Defence in depth: the announcement fan-out publishes only when `publishAt` has arrived (5 s tolerance for clock differences); a job that runs earlier is queued again for the remaining time and logged. No upper bound was added to `publishAt` (validator unchanged).
+
+### AR-A2-4: A Redis outage fails fast; the cache degrades except for revocation; readiness reports Redis without failing (AUD-071)
+- Producer: BullMQ waits for a connection before sending anything, so `add` is raced against `JOBS_ENQUEUE_TIMEOUT_MS` (2 s); the producer connection retries a command once and times commands out. The worker's own connection keeps BullMQ's required settings. After a failed hand-over, new outbox rows skip the immediate hand-over for 5 s (the relay takes them) so a burst of requests does not each wait 2 s.
+- Cache: commands time out after `REDIS_COMMAND_TIMEOUT_MS` (1 s). Reads miss and `wrap()` computes, writes are skipped, counters (sign-in throttles) fall back to per-process memory, each failure counted in `school_cache_errors_total` and logged at most every 30 s per operation.
+- Revocation markers (sign-out, password reset, deactivation) never degrade: reading or writing them fails the request with `503` rather than accepting a revoked token or losing a sign-out. AR-A2-5 adds a database fallback for the read side.
+- `GET /ready` reports `redis` and the outbox backlog but stays `200` when Redis is down: every instance shares Redis, so failing readiness everywhere would stop requests that still work. Alerting is on `school_redis_up` instead. (The audit's OPS-018 test expected `503`; this is deliberate.)
+

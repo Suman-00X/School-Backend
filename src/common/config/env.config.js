@@ -168,7 +168,11 @@ const config = {
   /* Jobs and the shared cache. Required in production (src/server.js refuses to start
      without it); without it, development and tests run jobs and cache in-process */
   redisUrl: str("REDIS_URL"),
+  /* Every shared-cache command (revocation markers, throttles, cached lookups) gives up after this */
+  redisCommandTimeoutMs: nonNegative("REDIS_COMMAND_TIMEOUT_MS", 1000) || 1000,
   jobs: {
+    /* Handing a job to BullMQ gives up after this; the outbox keeps it (AUD-071) */
+    enqueueTimeoutMs: nonNegative("JOBS_ENQUEUE_TIMEOUT_MS", 2000) || 2000,
     /* The job outbox (jobs/outbox.js): how often the worker sweeps every school for rows the
        queue has not taken, when such a row counts as stuck, how long sent rows are kept */
     outboxSweepSeconds: nonNegative("OUTBOX_SWEEP_SECONDS", 60) || 60,

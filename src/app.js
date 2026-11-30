@@ -4,6 +4,9 @@ import mongoose from "mongoose";
 import { createHash, timingSafeEqual } from "node:crypto";
 import env from "./common/config/env.config.js";
 import { platformDb, poolStats, saturatedSchools } from "./common/tenancy/context.js";
+import { cacheHealth } from "./common/cache/cache.js";
+import { jobsDriverName } from "./common/jobs/queue.js";
+import { outboxBacklog } from "./common/jobs/outbox.js";
 import { httpMetrics } from "./common/observability/httpMetrics.middleware.js";
 import { renderMetrics } from "./common/observability/metrics.js";
 import { requestLogger, requestStart } from "./common/logging/requestLogger.middleware.js";
@@ -60,20 +63,33 @@ app.get("/health", (req, res) => {
 /* Readiness: the platform database and the MongoDB server answer (for load balancers / Kubernetes).
    `schools` reports schools whose requests are waiting for a database connection (saturated
    pools). They do not make the instance unready: the same school is stalled on every
-   instance, and taking instances out of the balancer would stop the other schools too. */
+   instance, and taking instances out of the balancer would stop the other schools too.
+   `redis` (when configured) and `jobs.outbox` (rows the queue has not taken, as of this
+   process's last sweep) are reported the same way: Redis is shared by every instance, and
+   while it is down requests still work (jobs wait in the outbox, the cache degrades). */
 app.get("/ready", async (req, res) => {
   const checks = { postgres: false, mongo: mongoose.connection.readyState === 1 };
-  try {
-    await platformDb().execute(sql`select 1`);
-    checks.postgres = true;
-  } catch {
-    /* reported below */
-  }
+  const [, redis] = await Promise.all([
+    platformDb()
+      .execute(sql`select 1`)
+      .then(() => {
+        checks.postgres = true;
+      })
+      .catch(() => {
+        /* reported below */
+      }),
+    cacheHealth()
+  ]);
   const ready = checks.postgres && checks.mongo;
   res.status(ready ? 200 : 503).json({
     success: ready,
     message: ready ? "Service is ready" : "Service is not ready",
-    data: { ...checks, schools: { open: poolStats().schools, saturated: saturatedSchools() } }
+    data: {
+      ...checks,
+      ...(redis.configured && { redis: redis.up }),
+      schools: { open: poolStats().schools, saturated: saturatedSchools() },
+      jobs: { driver: jobsDriverName() ?? null, outbox: outboxBacklog() }
+    }
   });
 });
 

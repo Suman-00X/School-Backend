@@ -286,3 +286,75 @@ describe("jobs: delays longer than a 32-bit timer (AUD-010)", () => {
     assert.equal(after.body.data.status, "SCHEDULED");
   });
 });
+
+describe("jobs and cache: an unreachable Redis fails fast and degrades (AUD-071)", () => {
+  it("a request that queues a job answers within seconds and the outbox keeps the job until Redis is back", async () => {
+    defineProbe();
+    const C = "/api/v1/communication";
+    const draft = await request("POST", `${C}/announcements`, {
+      body: { title: "While Redis is down", body: "Kept", audience: { roles: ["STAFF"] } }
+    });
+    await jobs().stopJobs();
+    let first;
+    let second;
+    try {
+      await jobs().startJobs({ redisUrl: "redis://127.0.0.1:1", worker: false, queueName: "test-redis-down" });
+      let started = Date.now();
+      const publishAt = new Date(Date.now() + 3_600_000).toISOString();
+      first = await request("POST", `${C}/announcements/${draft.body.data.id}/publication`, { body: { publishAt } });
+      first.ms = Date.now() - started;
+      started = Date.now();
+      await h.inSchool(() => jobs().enqueue("test.outbox.probe", { mark: "redis-down" }));
+      second = Date.now() - started;
+    } finally {
+      await jobs().stopJobs();
+      await jobs().startJobs();
+    }
+    /* Saved, not hanging: the enqueue gave up after JOBS_ENQUEUE_TIMEOUT_MS (2 s) */
+    assert.equal(first.status, 200);
+    assert.ok(first.ms < 4500, `answered in ${first.ms} ms`);
+    /* Right after a failure the next request does not wait for the timeout again */
+    assert.ok(second < 1000, `second enqueue took ${second} ms`);
+
+    const { rows } = await h.pool.query(
+      `SELECT * FROM job_outbox WHERE sent_at IS NULL AND (payload->>'mark' = 'redis-down' OR payload->>'announcementId' = $1)`,
+      [draft.body.data.id]
+    );
+    assert.equal(rows.length, 2);
+    assert.match(rows.find(r => r.attempts === 1).last_error, /did not answer within/);
+
+    await h.pool.query(`UPDATE job_outbox SET next_attempt_at = now() WHERE sent_at IS NULL`);
+    await jobs().relayOutbox({ tenantIds: [h.tenant.id] });
+    await settleJobs();
+    assert.deepEqual(runs.splice(0), ["redis-down"]);
+  });
+
+  it("the cache degrades (reads miss, counters stay per process), revocation answers 503, /ready reports Redis", async () => {
+    const cacheModule = await import("../../src/common/cache/cache.js");
+    const failing = await cacheModule.createRedisStore("redis://127.0.0.1:1", { commandTimeoutMs: 300 });
+    const previous = cacheModule.swapCacheStore(failing);
+    try {
+      const started = Date.now();
+      assert.equal(await cacheModule.cache.wrap("test:degrade", 60, async () => 42), 42);
+      assert.equal((await cacheModule.cache.increment("test:degrade:count", 60)).value, 1);
+      assert.equal((await cacheModule.cache.increment("test:degrade:count", 60)).value, 2);
+      assert.ok(Date.now() - started < 3000, "bounded by the command timeout");
+
+      /* Revocation markers never degrade silently */
+      const me = await request("GET", "/api/v1/me/notifications/unread-count", { as: h.tokens.admin });
+      assert.equal(me.status, 503);
+      assert.equal(me.body.error.code, "SERVICE_UNAVAILABLE");
+
+      const ready = await request("GET", "/ready", { as: null });
+      assert.equal(ready.status, 200);
+      assert.equal(ready.body.data.redis, false);
+      assert.ok("outbox" in ready.body.data.jobs);
+      const metrics = (await request("GET", "/metrics", { as: "test-metrics-token" })).buffer.toString();
+      assert.match(metrics, /school_redis_up 0/);
+      assert.match(metrics, /school_cache_errors_total\{op="get"\} [1-9]/);
+    } finally {
+      cacheModule.swapCacheStore(previous);
+      await failing.quit();
+    }
+  });
+});

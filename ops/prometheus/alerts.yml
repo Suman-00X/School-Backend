@@ -39,6 +39,13 @@ groups:
         annotations:
           summary: "Queued jobs (emails, SMS, event side effects) are not reaching the queue: check Redis and the worker (job_outbox rows with sent_at null)"
 
+      - alert: SchoolRedisDown
+        expr: min(school_redis_up) < 1
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "Redis is unreachable from {{ $labels.instance }}: jobs wait in the outbox, sign-out and session checks answer 503"
+
       - alert: SchoolPostgresPoolSaturated
         expr: school_pg_pool_connections{state="waiting"} > 0
         for: 5m

@@ -34,9 +34,12 @@ const BATCH = 100;
 const MAX_BATCHES_PER_SWEEP = 20;
 const RETRY_EVERY_MS = 5_000;
 const PURGE_EVERY_MS = 60 * 60 * 1000;
+/* After the queue fails to take a row, new rows skip the immediate hand-over for a while */
+const SKIP_AFTER_FAILURE_MS = 5_000;
+let queueDownUntil = 0;
 
 const relayed = counter("outbox_relayed_total", "Outbox rows handed to the job queue, by outcome", ["outcome"]);
-for (const outcome of ["sent", "failed", "dropped"]) relayed.inc({ outcome }, 0);
+for (const outcome of ["sent", "failed", "dropped", "deferred"]) relayed.inc({ outcome }, 0);
 
 /* Latest sweep figures per school: tenantId -> { pending, stuck, oldestSeconds } */
 const backlog = new Map();
@@ -87,16 +90,23 @@ const handOver = async (rows, dispatch, { where }) => {
   const failed = [];
   let firstError = null;
   for (const row of rows) {
+    /* The queue failed: the rest would only wait for the same timeout one by one */
+    if (firstError) {
+      failed.push(row.id);
+      continue;
+    }
     try {
       await dispatch(jobOf(row));
       sent.push(row.id);
+      queueDownUntil = 0;
     } catch (error) {
       if (error?.unknownJob) {
         dropped.push(row.id);
         logger.error({ err: error, outboxId: row.id, job: row.jobName }, "Outbox row names no defined job; dropped");
       } else {
         failed.push(row.id);
-        firstError ??= error;
+        firstError = error;
+        queueDownUntil = Date.now() + SKIP_AFTER_FAILURE_MS;
       }
     }
   }
@@ -140,6 +150,9 @@ const handOver = async (rows, dispatch, { where }) => {
    jobs: [{ name, data, options: { delayMs, jobId } }] -> [{ id }] */
 export const writeToOutbox = async (jobs, dispatch) => {
   const tenantId = currentTenantId();
+  /* The queue failed moments ago: leave the rows to the relay rather than make this request
+     wait for the enqueue timeout as well */
+  const handNow = Date.now() >= queueDownUntil;
   const rows = [];
   /* A statement takes at most 65,535 parameters */
   for (let i = 0; i < jobs.length; i += 1000) {
@@ -152,13 +165,18 @@ export const writeToOutbox = async (jobs, dispatch) => {
           payload: data,
           runAt: options.delayMs ? new Date(Date.now() + options.delayMs) : null,
           jobId: options.jobId ?? null,
-          nextAttemptAt: sql`now() + make_interval(secs => ${LEASE_SECONDS})`
+          nextAttemptAt: handNow ? sql`now() + make_interval(secs => ${LEASE_SECONDS})` : sql`now()`
         }))
       )
       .returning();
     rows.push(...written);
   }
   await afterCommit(async () => {
+    if (!handNow) {
+      dirty.add(tenantId);
+      relayed.inc({ outcome: "deferred" }, rows.length);
+      return;
+    }
     try {
       await handOver(rows, dispatch, { where: { stage: "after-commit" } });
     } catch (error) {

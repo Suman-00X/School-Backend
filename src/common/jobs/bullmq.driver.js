@@ -1,13 +1,44 @@
 import { Queue, Worker } from "bullmq";
 import IORedis from "ioredis";
+import env from "../config/env.config.js";
+import { logger } from "../logging/logger.js";
 
 const QUEUE = "school-jobs";
 
+/* A promise that gives up after ms (the work itself may still finish later) */
+const within = (promise, ms, what) => {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error(`${what} did not answer within ${ms} ms`)), ms);
+    })
+  ]).finally(() => clearTimeout(timer));
+};
+
 /* Durable jobs on Redis: survive restarts, shared by every API instance,
-   processed by the worker process */
-export const createBullDriver = (redisUrl, { queueName = QUEUE } = {}) => {
-  const connection = new IORedis(redisUrl, { maxRetriesPerRequest: null });
+   processed by the worker process.
+   Producing is bounded (AUD-071): adding a job gives up after JOBS_ENQUEUE_TIMEOUT_MS
+   instead of waiting for Redis for ever (BullMQ waits for a connection before it sends
+   anything); the caller's outbox row keeps the job until Redis takes it. The worker's own
+   connection keeps BullMQ's required settings (blocking reads, unlimited retries). */
+export const createBullDriver = (
+  redisUrl,
+  { queueName = QUEUE, enqueueTimeoutMs = env.jobs.enqueueTimeoutMs } = {}
+) => {
+  const connection = new IORedis(redisUrl, {
+    maxRetriesPerRequest: 1,
+    commandTimeout: enqueueTimeoutMs,
+    connectTimeout: Math.max(enqueueTimeoutMs, 2000)
+  });
+  let warnedAt = 0;
+  connection.on("error", error => {
+    if (Date.now() - warnedAt < 30_000) return;
+    warnedAt = Date.now();
+    logger.warn({ err: error }, "Job queue (Redis) connection failed");
+  });
   const queue = new Queue(queueName, { connection });
+  queue.on("error", () => {});
   let worker = null;
   /* BullMQ leaves a connection it was given open on close(): quit it in stop() */
   let workerConnection = null;
@@ -16,14 +47,20 @@ export const createBullDriver = (redisUrl, { queueName = QUEUE } = {}) => {
     name: "bullmq",
 
     add: (name, data, { delayMs, jobId, definition }) =>
-      queue.add(name, data, {
-        delay: delayMs,
-        jobId,
-        attempts: definition.attempts,
-        backoff: { type: "exponential", delay: definition.backoffMs },
-        removeOnComplete: { count: 1000 },
-        removeOnFail: { count: 5000 }
-      }),
+      within(
+        queue.add(name, data, {
+          delay: delayMs,
+          jobId,
+          attempts: definition.attempts,
+          backoff: { type: "exponential", delay: definition.backoffMs },
+          removeOnComplete: { count: 1000 },
+          removeOnFail: { count: 5000 }
+        }),
+        enqueueTimeoutMs,
+        "The job queue (Redis)"
+      ),
+
+    ping: () => within(connection.ping(), enqueueTimeoutMs, "The job queue (Redis)"),
 
     startWorker: async (definitions, schedules, { logger, runSchedules }) => {
       worker = new Worker(
@@ -48,9 +85,9 @@ export const createBullDriver = (redisUrl, { queueName = QUEUE } = {}) => {
 
     stop: async () => {
       await worker?.close();
-      await workerConnection?.quit();
-      await queue.close();
-      await connection.quit();
+      await workerConnection?.quit().catch(() => workerConnection.disconnect());
+      await within(queue.close(), enqueueTimeoutMs, "Closing the job queue").catch(() => {});
+      await connection.quit().catch(() => connection.disconnect());
     }
   };
 };
