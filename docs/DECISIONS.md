@@ -573,3 +573,8 @@ With managed databases, their **automatic backups and point-in-time recovery are
 - A school is in use while a request (until its response closes) or a job runs inside it, or its pool has a checked-out connection or a waiter. Only schools not in use are closed, least recently used first (`lastUsed` is updated when work ends), in the background.
 - When every school over the cap is busy, the process stays over the cap: refusing or failing requests would be worse than a few extra connections. The connection budget (AR-A1-6) is computed from the cap, so a sustained overshoot shows as `school_tenant_databases_open` above `TENANT_MAX_OPEN`.
 - Suspension (`forgetTenantRecord`) still closes a school's connections at once, running requests included.
+
+### AR-A1-5: A new school's MongoDB indexes are built when it is created (AUD-048)
+- `provisionTenant` builds every registered model's indexes on the school's MongoDB database (`createIndexes`, safe to repeat). Scripts that create schools load every model first.
+- `claimOnce` builds its unique index itself, once per school connection and process, so the once-only guard also holds for schools created before this change.
+- `mongo:sync-indexes` reports a school that fails and carries on with the others (exit code 1), instead of stopping at the first.

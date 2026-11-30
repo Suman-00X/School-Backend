@@ -246,7 +246,7 @@ Database rules that must hold for every write path live in migrations as trigger
 
 ## Onboarding a school
 
-Schools are created by an operator (self-service sign-up is not built). The script creates the school's PostgreSQL database, runs all migrations on it, registers the school, and creates its first admin:
+Schools are created by an operator (self-service sign-up is not built). The script creates the school's PostgreSQL database, runs all migrations on it, registers the school, builds all of its MongoDB indexes (production builds none automatically), and creates its first admin:
 
 ```sh
 npm run school:create -- --name "Green Valley School" --code GVS \

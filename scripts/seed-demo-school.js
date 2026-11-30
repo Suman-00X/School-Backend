@@ -52,9 +52,12 @@ const { hashPassword } = await import("../src/common/crypto/password.js");
 const { users } = await import("../src/database.schema.js");
 const { accountDirectory } = await import("../src/modules/users/accounts/index.js");
 const { seedDemoSchool } = await import("./lib/demo-school/seed.js");
+const { loadMongoModels } = await import("./lib/mongoModels.js");
 const { printAccounts, writeAccountsFile } = await import("./lib/demo-school/print.js");
 
 await startInfrastructure({ runJobs: true });
+/* Every MongoDB model, so the new school gets all of its indexes */
+await loadMongoModels();
 let server;
 try {
   await migratePlatformDatabase();

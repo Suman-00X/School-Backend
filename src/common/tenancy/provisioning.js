@@ -4,11 +4,12 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import env from "../config/env.config.js";
 import { encryptField } from "../crypto/fieldEncryption.js";
+import { modelsOn } from "../database/mongo.js";
 import { tenants } from "../database/platform.schema.js";
 import { conflict, unprocessable } from "../http/errors.js";
 import { logger } from "../logging/logger.js";
 import { adminUrlFor, platformAdminUrl, schoolAdminUrl } from "./adminUrls.js";
-import { listTenantRecords, platformDb, tenantRecordByCode } from "./context.js";
+import { listTenantRecords, platformDb, runInTenant, tenantMongo, tenantRecordByCode } from "./context.js";
 import { PLATFORM_MIGRATIONS, TENANT_MIGRATIONS, migrateDatabase, takeFleetLock } from "./migrator.js";
 import { platformTenants } from "./registry.schema.js";
 
@@ -65,6 +66,18 @@ export const migrateAllTenants = async ({ continueOnError = false, only = [], co
   }
   return [...results.values()];
 };
+
+/* A school's MongoDB indexes. With autoIndex off (production) nothing builds them on its own,
+   so a new school would have only _id until the next `npm run mongo:sync-indexes`, without
+   the unique indexes that make claimOnce and report-card snapshots happen once. Safe to
+   repeat: an existing index is left as it is. Builds the models registered in this process
+   (the API's routes register all; scripts call loadMongoModels first). -> model names */
+export const buildTenantMongoIndexes = tenantId =>
+  runInTenant(tenantId, async () => {
+    const models = modelsOn(tenantMongo());
+    for (const model of models) await model.createIndexes();
+    return models.map(model => model.modelName);
+  });
 
 /* CREATE DATABASE on the shared server (an identifier cannot be a query parameter, so the
    name is validated and quoted) */
@@ -128,6 +141,13 @@ export const provisionTenant = async ({ code, name, timezone, currency, country,
       mongoUrl: mongoUrl ? encryptField(mongoUrl) : null
     })
     .returning();
-  logger.info({ tenant: normalised, database: databaseName }, "School provisioned");
+  const indexed = await buildTenantMongoIndexes(record.id);
+  if (!indexed.length) {
+    logger.warn(
+      { tenant: normalised },
+      "No MongoDB model is registered: run npm run mongo:sync-indexes for this school"
+    );
+  }
+  logger.info({ tenant: normalised, database: databaseName, mongoModels: indexed.length }, "School provisioned");
   return { record, profile };
 };

@@ -531,3 +531,47 @@ describe("database: only idle schools' connections are closed over the cap (AUD-
     });
   });
 });
+
+/* AUD-048: production runs with autoIndex off, so a school created between two
+   `mongo:sync-indexes` runs had no MongoDB index at all, the unique ones included. */
+describe("provisioning: a new school gets its MongoDB indexes (AUD-048)", () => {
+  it("builds every model's indexes for a school created with autoIndex off, as in production", async () => {
+    const mongoose = (await import("mongoose")).default;
+    const provisioning = await import("../../src/common/tenancy/provisioning.js");
+    const { modelsOn } = await import("../../src/common/database/mongo.js");
+    const { claimOnce } = await import("../../src/common/jobs/claims.js");
+    const saved = mongoose.connection.config.autoIndex;
+    mongoose.connection.config.autoIndex = false;
+    try {
+      t.indexSchool = (await provisioning.provisionTenant({ code: "IDX", name: "Index School" })).record;
+      await tenancy().runInTenant(t.indexSchool.id, async () => {
+        const connection = tenancy().tenantMongo();
+        assert.equal(connection.config.autoIndex, false, "nothing is built automatically on this school");
+        const indexesOf = async collection =>
+          (await connection.db.collection(collection).indexes()).map(index => [index.name, Boolean(index.unique)]);
+        assert.ok((await indexesOf("jobclaims")).some(([name, unique]) => name === "key_1" && unique));
+        assert.ok(
+          (await indexesOf("report_snapshots")).some(
+            ([name, unique]) => name === "tenantId_1_publicationId_1_studentId_1" && unique
+          )
+        );
+        for (const model of modelsOn(connection)) {
+          if (!model.schema.indexes().length) continue;
+          const built = await indexesOf(model.collection.collectionName);
+          assert.ok(built.length > 1, `${model.modelName} has its declared indexes`);
+        }
+        assert.equal(await claimOnce("aud-048"), true);
+        assert.equal(await claimOnce("aud-048"), false);
+      });
+      /* Safe to run again */
+      assert.ok((await provisioning.buildTenantMongoIndexes(t.indexSchool.id)).includes("JobClaim"));
+    } finally {
+      mongoose.connection.config.autoIndex = saved;
+    }
+  });
+
+  it("leaves the extra school suspended for the suites after this one", async () => {
+    await h.platformPool.query("UPDATE platform_tenants SET status = 'SUSPENDED' WHERE id = $1", [t.indexSchool.id]);
+    await tenancy().forgetTenantRecord(t.indexSchool.id);
+  });
+});

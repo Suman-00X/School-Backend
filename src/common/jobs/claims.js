@@ -14,10 +14,20 @@ const claimSchema = new mongoose.Schema({
 
 const JobClaim = tenantModel("JobClaim", claimSchema);
 
+/* The unique index must exist before the first claim on a school's database: a duplicate
+   written while it is still building makes the build fail for good. Built here, once per
+   school connection and process, even where autoIndex is off (production), whose
+   Model.init() builds nothing. */
+const indexedConnections = new WeakSet();
+const ensureClaimIndex = async () => {
+  const connection = JobClaim.db;
+  if (indexedConnections.has(connection)) return;
+  await JobClaim.createIndexes();
+  indexedConnections.add(connection);
+};
+
 export const claimOnce = async key => {
-  /* The unique index must exist before the first claim on a school's database: a
-     duplicate written while it is still building makes the build fail for good */
-  await JobClaim.init();
+  await ensureClaimIndex();
   try {
     await JobClaim.create({ key });
     return true;

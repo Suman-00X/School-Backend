@@ -47,12 +47,15 @@ const { authEmails } = await import("../src/modules/auth/shared/utils/authEmails
 const { TOKEN_TTL_HOURS } = await import("../src/modules/auth/shared/constants/auth.constants.js");
 const { isTimeZone } = await import("../src/common/tenancy/tenant.service.js");
 const { accountDirectory } = await import("../src/modules/users/accounts/index.js");
+const { loadMongoModels } = await import("./lib/mongoModels.js");
 const schema = await import("../src/database.schema.js");
 
 if (!isTimeZone(args.timezone)) fail("--timezone must be an IANA time zone such as Asia/Kolkata");
 
 initPostgres(schema);
 await connectMongo();
+/* Every MongoDB model, so the new school gets all of its indexes */
+await loadMongoModels();
 try {
   /* The registry first (idempotent), then the school's own databases */
   await migratePlatformDatabase();
