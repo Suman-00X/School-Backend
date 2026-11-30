@@ -27,7 +27,10 @@ COPY --from=deps --chown=node:node /app/node_modules ./node_modules
 COPY --chown=node:node package.json ./
 COPY --chown=node:node src ./src
 COPY --chown=node:node scripts ./scripts
+# Read at run time: migrations/ and migrations-platform/ (every migration run and every new
+# school migrates the platform registry first), assets/fonts (PDFs), scripts/ (one-off tasks)
 COPY --chown=node:node migrations ./migrations
+COPY --chown=node:node migrations-platform ./migrations-platform
 COPY --chown=node:node assets ./assets
 RUN mkdir -p /app/storage && chown node:node /app/storage
 USER node
