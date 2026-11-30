@@ -998,6 +998,96 @@ describe("Privacy: bulk-import files and rows do not outlive the import (AUD-066
   });
 });
 
+describe("Privacy: data-principal tools (AUD-122)", () => {
+  it("the school names its grievance officer, shown to everyone on My privacy", async () => {
+    await patch(`${P}/settings`, {
+      grievanceOfficer: {
+        name: "Grace Officer",
+        designation: "Vice principal",
+        email: "Privacy@Test.School",
+        responseDays: 15
+      }
+    });
+    const contact = (await get("/api/v1/me/privacy", { as: h.tokens.mother })).data.contact;
+    assert.deepEqual(contact, {
+      name: "Grace Officer",
+      designation: "Vice principal",
+      email: "privacy@test.school",
+      phone: null,
+      responseDays: 15
+    });
+    assert.equal(
+      (await request("PATCH", `${P}/settings`, { body: { grievanceOfficer: { responseDays: 400 } } })).status,
+      400
+    );
+  });
+
+  it("a parent sees and downloads what the school holds about their child, never another child", async () => {
+    const children = (await get("/api/v1/me/students", { as: h.tokens.mother })).data;
+    const child = children[0];
+    const data = (await get(`/api/v1/me/students/${child.id}/data`, { as: h.tokens.mother })).data;
+    assert.equal(data.profile.studentCode, child.studentCode);
+    for (const section of [
+      "account",
+      "parents",
+      "enrolments",
+      "attendance",
+      "marks",
+      "fees",
+      "documents",
+      "consents",
+      "sharedWith"
+    ])
+      assert.ok(section in data, section);
+    assert.ok(data.behaviour.every(r => !("staffOnly" in r)));
+    const mine = new Set(children.map(c => c.id));
+    const other = [world.s1, world.s2, world.s3].find(s => s && !mine.has(s.id));
+    if (other)
+      assert.equal((await request("GET", `/api/v1/me/students/${other.id}/data`, { as: h.tokens.mother })).status, 404);
+
+    const html = await request("GET", `/api/v1/me/students/${child.id}/data?format=html`, { as: h.tokens.mother });
+    assert.equal(html.status, 200);
+    assert.match(html.headers.get("content-type"), /text\/html/);
+    assert.match(html.headers.get("content-disposition"), /attachment; filename="data-/);
+    assert.match(html.buffer.toString(), /<h2>Shared with<\/h2>/);
+    const json = await request("GET", `/api/v1/me/students/${child.id}/data?format=json`, { as: h.tokens.mother });
+    assert.equal(JSON.parse(json.buffer.toString()).profile.studentCode, child.studentCode);
+  });
+
+  it("staff see their own record the same way", async () => {
+    const mine = (await get("/api/v1/me/privacy/data", { as: h.tokens.teacher })).data;
+    assert.equal(mine.about, "me");
+    assert.ok("employment" in mine && "payslips" in mine && "leave" in mine);
+    assert.equal(mine.account.email, "teacher@test.school");
+  });
+
+  it("a correction request becomes a ticket in Privacy and data, with the date the school answers by", async () => {
+    const child = (await get("/api/v1/me/students", { as: h.tokens.mother })).data[0];
+    const first = await post(
+      "/api/v1/me/privacy/requests",
+      { type: "CORRECTION", studentId: child.id, details: "The date of birth is wrong: it should be 2016-05-02" },
+      { as: h.tokens.mother }
+    );
+    assert.match(first.data.ticketNumber, /^HD-/);
+    assert.match(first.data.dueOn, /^\d{4}-\d{2}-\d{2}$/);
+    const ticket = (await get(`/api/v1/me/helpdesk/tickets/${first.data.ticketId}`, { as: h.tokens.mother })).data;
+    assert.equal(ticket.category.name, "Privacy and data");
+    assert.match(ticket.description, /answers by/);
+    await post(
+      "/api/v1/me/privacy/requests",
+      { type: "GRIEVANCE", details: "Complaint about photos" },
+      { as: h.tokens.teacher }
+    );
+    const categories = (await get("/api/v1/helpdesk/categories")).data.filter(c => c.name === "Privacy and data");
+    assert.equal(categories.length, 1, "created once");
+    assert.equal(
+      (await request("POST", "/api/v1/me/privacy/requests", { as: h.tokens.mother, body: { type: "CORRECTION" } }))
+        .status,
+      400
+    );
+  });
+});
+
 describe("Privacy: clean-up", () => {
   it("the students this suite admitted leave and are erased", async () => {
     const ids = [...new Set(admitted)];

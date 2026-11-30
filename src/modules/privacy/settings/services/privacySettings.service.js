@@ -4,7 +4,8 @@ import { db, transaction } from "../../../../common/database/postgres.js";
 import {
   RETENTION_CLASSES,
   RETENTION_CLASS_KEYS,
-  STATUTORY_RETENTION
+  STATUTORY_RETENTION,
+  DEFAULT_RESPONSE_DAYS
 } from "../../shared/constants/privacy.constants.js";
 import { privacySettingsRepository } from "../repositories/privacySettings.repository.js";
 
@@ -47,8 +48,25 @@ const optionsOf = row => ({
   requireAdmissionConsent: row?.requireAdmissionConsent ?? false
 });
 
+/* The grievance officer as the portal shows it */
+const contactOf = row => ({
+  name: row?.grievanceOfficerName ?? null,
+  designation: row?.grievanceOfficerDesignation ?? null,
+  email: row?.grievanceOfficerEmail ?? null,
+  phone: row?.grievanceOfficerPhone ?? null,
+  responseDays: row?.grievanceResponseDays ?? DEFAULT_RESPONSE_DAYS
+});
+const CONTACT_COLUMNS = {
+  name: "grievanceOfficerName",
+  designation: "grievanceOfficerDesignation",
+  email: "grievanceOfficerEmail",
+  phone: "grievanceOfficerPhone",
+  responseDays: "grievanceResponseDays"
+};
+
 const view = row => ({
   ...optionsOf(row),
+  grievanceOfficer: contactOf(row),
   retention: scheduleOf(row),
   updatedAt: row?.updatedAt ?? null,
   updatedBy: row?.updatedBy ?? null
@@ -58,7 +76,12 @@ export const privacySettingsService = {
   get: async ctx => view(await load(ctx.tenantId)),
 
   /* { retention: { <class>: days | null }, options }: null returns a class to its default */
-  update: async (ctx, { retention, ...options }) => {
+  update: async (ctx, { retention, grievanceOfficer, ...rest }) => {
+    const options = { ...rest };
+    for (const [key, column] of Object.entries(CONTACT_COLUMNS)) {
+      const value = grievanceOfficer?.[key];
+      if (value !== undefined) options[column] = value === "" ? null : value;
+    }
     const before = await privacySettingsRepository.findOne(ctx.tenantId);
     const merged = { ...(before?.retention ?? {}) };
     for (const [key, days] of Object.entries(retention ?? {})) {
@@ -98,6 +121,9 @@ export const privacySettingsService = {
     }
     return view(row);
   },
+
+  /* For the portal: the grievance officer and the response time */
+  contact: async tenantId => contactOf(await load(tenantId)),
 
   /* For other modules: the school's privacy options (consent rules) */
   options: async tenantId => optionsOf(await load(tenantId)),

@@ -188,6 +188,33 @@ export const categoryService = {
   /* For tickets */
   findById: (ctx, categoryId, options) => categoryRepository.findById(ctx.tenantId, categoryId, options),
 
+  /* For other modules (privacy requests): the category of this name, created once (last in the
+     school's order) when the school does not have it; a school that renamed or disabled it
+     keeps its choice */
+  ensureNamed: async (ctx, { name, description, raiserGroups }) => {
+    await categoryService.ensureDefaults(ctx);
+    const existing = await categoryRepository.findOne(ctx.tenantId, [sameText(categories.name, name)]);
+    if (existing) return existing;
+    return transaction(async tx => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`helpdesk-category:${ctx.tenantId}`}, 0))`);
+      const again = await categoryRepository.findOne(ctx.tenantId, [sameText(categories.name, name)], { dbc: tx });
+      if (again) return again;
+      const all = await categoryRepository.findMany(ctx.tenantId, { dbc: tx });
+      return categoryRepository.create(
+        ctx.tenantId,
+        {
+          name,
+          description,
+          raiserGroups,
+          allowAnonymous: false,
+          isEnabled: true,
+          sortOrder: Math.max(0, ...all.map(c => c.sortOrder)) + 1
+        },
+        { dbc: tx }
+      );
+    });
+  },
+
   /* The category ids a user handles */
   handledBy: async (ctx, userId) => {
     const rows = await categoryHandlerRepository.ofUser(ctx.tenantId, userId);

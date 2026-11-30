@@ -148,6 +148,29 @@ export const MESSAGE_CONSENT = { SMS: "MESSAGES_SMS", EMAIL: "MESSAGES_EMAIL", W
 
 export const NOTICE_STATUSES = ["DRAFT", "PUBLISHED"];
 
+/* Data-principal requests (AUD-122) go to the helpdesk, in this category (created on first use) */
+export const PRIVACY_CATEGORY = {
+  name: "Privacy and data",
+  description:
+    "See, correct or erase the personal data the school holds, consents, and complaints about how it is used",
+  raiserGroups: ["PARENT", "STUDENT", "TEACHER", "STAFF"]
+};
+export const PRIVACY_REQUEST_TYPES = {
+  CORRECTION: { label: "correction", ticketType: "REQUEST" },
+  ACCESS: { label: "a copy or an explanation of the data held", ticketType: "REQUEST" },
+  ERASURE: { label: "erasure", ticketType: "REQUEST" },
+  GRIEVANCE: { label: "complaint", ticketType: "GRIEVANCE" }
+};
+export const DEFAULT_RESPONSE_DAYS = 30;
+
+/* Who receives a child's data outside the school, for the data-principal's summary (DPDP s. 11) */
+export const RECIPIENTS = [
+  "Government portals the school reports to: UDISE+ (school data) and APAAR (with the parents' consent), when the school exports them",
+  "The company that runs this app for the school, and its hosting providers (databases and file storage)",
+  "The email and SMS providers that deliver the school's messages",
+  "The payment gateway, when fees are paid online (amount, invoice and the payer's details entered at checkout)"
+];
+
 /* How a purge was started */
 export const PURGE_TRIGGERS = ["SCHEDULE", "MANUAL"];
 
