@@ -1,4 +1,4 @@
-import { and, eq, inArray, max } from "drizzle-orm";
+import { and, eq, inArray, max, or, sql } from "drizzle-orm";
 import { db } from "../../../../common/database/postgres.js";
 import { AppError, ERROR_CODES, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { academicYearService } from "../../academic-years/index.js";
@@ -143,6 +143,20 @@ const buildRow = async (ctx, entry, evaluatedBy, load) => {
 /* Teacher profile of the signed-in user (admins and principals have none) */
 const evaluatorOf = async ctx => (await teacherService.findByUserId(ctx, ctx.userId))?.id;
 
+/* The exam papers a teacher may see marks of: every paper of the sections they are class
+   teacher of, and the papers of the subjects they teach elsewhere (deputies included) */
+const papersInScope = scope => {
+  const visible = [
+    scope.classTeacherOf.size && inArray(examPapers.sectionId, [...scope.classTeacherOf]),
+    ...[...scope.subjectsBySection]
+      .filter(([sectionId, subjects]) => subjects.size && !scope.classTeacherOf.has(sectionId))
+      .map(([sectionId, subjects]) =>
+        and(eq(examPapers.sectionId, sectionId), inArray(examPapers.subjectId, [...subjects]))
+      )
+  ].filter(Boolean);
+  return visible.length ? or(...visible) : sql`false`;
+};
+
 export const marksService = {
   /* -> { marks, created } */
   record: async (ctx, entry) => {
@@ -188,19 +202,24 @@ export const marksService = {
   },
 
   /* Year-scoped: one student's marks, one paper's or one section's (any combination),
-     optionally for one exam. A teacher reads the sections they teach. */
+     optionally for one exam. A teacher reads the sections they teach, and in them only the
+     papers they may see (AUD-070, as report cards, D-11): the class teacher every subject of
+     the section, a subject teacher or deputy the subjects they teach there. Asking for a paper
+     of another subject is 403; a section or student lists only the visible papers' marks. */
   list: async (ctx, { page, limit, studentId, examPaperId, sectionId, examId }) => {
     const paper = examPaperId ? await examPaperService.findById(ctx, examPaperId) : null;
     if (examPaperId && !paper) throw notFound("Exam paper");
-    if (ctx.role === "TEACHER") {
+    const scope = await teachingScope.of(ctx);
+    if (scope) {
       const enrollment = studentId && (await enrollmentService.findForStudent(ctx, studentId, ctx.academicYearId));
       if (enrollment) await teachingScope.assertSection(ctx, enrollment.sectionId);
-      if (paper) await teachingScope.assertSection(ctx, paper.sectionId);
+      if (paper) await teachingScope.assertSection(ctx, paper.sectionId, { subjectId: paper.subjectId });
       if (sectionId) await teachingScope.assertSection(ctx, sectionId);
     }
     const papersWhere = [
       examId && eq(examPapers.examId, examId),
-      sectionId && eq(examPapers.sectionId, sectionId)
+      sectionId && eq(examPapers.sectionId, sectionId),
+      scope && papersInScope(scope)
     ].filter(Boolean);
     return marksRepository.list(ctx.tenantId, {
       page,

@@ -608,3 +608,7 @@ With managed databases, their **automatic backups and point-in-time recovery are
 - **Deactivated accounts:** `GET /users?status=INACTIVE` lists them (newest change first), `GET /users/:id` reads one (`isActive: false`), `POST /users/:userId/restore` (`users.accounts.restore`, ADMIN) makes it active again with its old password, profile and history and lists it in the login directory again. Editing a deactivated account still needs a restore first.
 - **Email of a deactivated account:** creating an account (or changing an email) to it answers **409** with `details[0] = { field: "email", reason: "DEACTIVATED_ACCOUNT", userId, role }`; the web app offers Restore. A person returning in another kind of role (a former parent hired as staff) still needs another email.
 - **Not done:** suspending without deactivating (`BLOCKED`) has no endpoint yet.
+
+### AR-C2A-6 (AUD-070): Marks follow the report-card rule
+- A teacher's `GET /academics/marks` lists only papers they may see: every paper of a section they are **class teacher** of; elsewhere (subject teacher or deputy) the papers of the subjects they teach there. `?examPaperId=` of another subject is 403 ("You can only do this for subjects you teach in this section"); `?sectionId=` / `?studentId=` list the visible papers' marks only.
+- Deputies are treated as subject teachers here, as for report cards (D-11).
