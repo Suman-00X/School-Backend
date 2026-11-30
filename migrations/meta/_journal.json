@@ -428,6 +428,20 @@
       "when": 1796057478169,
       "tag": "0060_role_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1796057538169,
+      "tag": "0061_privacy_retention",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796057598169,
+      "tag": "0062_privacy_lifecycle_archive_guard",
+      "breakpoints": true
     }
   ]
 }

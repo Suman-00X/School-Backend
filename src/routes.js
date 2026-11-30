@@ -1,6 +1,7 @@
 import { createRouter } from "./common/http/router.js";
 import { authenticate } from "./common/auth/authenticate.middleware.js";
 import { auditTrail, registerAuditActor } from "./common/audit/audit.middleware.js";
+import { registerAuditRetention } from "./common/audit/auditLog.model.js";
 import { tenantContext } from "./common/tenancy/tenantContext.middleware.js";
 import { registerGrantsResolver, registerRolePolicyResolver } from "./common/auth/grants.js";
 import { registerHandover } from "./common/handover/handovers.js";
@@ -18,11 +19,13 @@ import hrModule from "./modules/hr/index.js";
 import transportModule from "./modules/transport/index.js";
 import inventoryModule from "./modules/inventory/index.js";
 import helpdeskModule from "./modules/helpdesk/index.js";
+import privacyModule from "./modules/privacy/index.js";
 import { authRoutes, publicAuthRoutes } from "./modules/auth/index.js";
 import { paymentWebhookRoutes } from "./modules/finance/payments/index.js";
 import { accessGrants, rolePolicyService } from "./modules/administration/access/index.js";
 import { accountService } from "./modules/users/accounts/index.js";
 import { wardenHandover } from "./modules/hostel/hostels/index.js";
+import { privacySettingsService } from "./modules/privacy/settings/index.js";
 import agentToolRoutes from "./common/agent-tools/agentTools.routes.js";
 import mcpRoutes from "./common/agent-tools/mcp.routes.js";
 /* Registers every module's agent tools */
@@ -38,6 +41,9 @@ registerHandover("hostel", wardenHandover);
 
 /* Audit entries keep a snapshot of who acted */
 registerAuditActor(ctx => accountService.actorOf(ctx, ctx.userId));
+
+/* ...and are kept for the school's audit retention (privacy settings) */
+registerAuditRetention(tenantId => privacySettingsService.retentionDays(tenantId, "auditLog"));
 
 /* API v1, mounted at /api/v1. Every route needs a valid token,
    and every successful write is recorded in the audit trail. */
@@ -67,6 +73,7 @@ v1.use("/hr", hrModule);
 v1.use("/transport", transportModule);
 v1.use("/inventory", inventoryModule);
 v1.use("/helpdesk", helpdeskModule);
+v1.use("/privacy", privacyModule);
 
 /* AI agents: the modules' tools over REST and MCP, as the signed-in user */
 v1.use("/agent-tools", agentToolRoutes);

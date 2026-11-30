@@ -1,5 +1,5 @@
 import { relations, sql } from "drizzle-orm";
-import { date, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { date, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
 import { users } from "../../accounts/models/user.schema.js";
 
@@ -23,7 +23,9 @@ export const students = pgTable(
     apaarId: text("apaar_id"),
     apaarConsentOn: date("apaar_consent_on"),
     motherTongue: text("mother_tongue"),
-    description: text("description")
+    description: text("description"),
+    /* When the retention purge cleared the optional data of a student who left (privacy) */
+    optionalDataPurgedAt: timestamp("optional_data_purged_at", { withTimezone: true })
   },
   t => [
     uniqueIndex("students_tenant_admission_number_uq").on(t.tenantId, t.admissionNumber),
