@@ -165,10 +165,30 @@ describe("CSV student import", () => {
     return request("POST", "/api/v1/administration/imports/students", { as, form });
   };
 
-  it("offers a template", async () => {
+  it("offers a template whose own example row imports as it is (AUD-116)", async () => {
     const template = await request("GET", "/api/v1/administration/imports/students/template", { as: h.tokens.office });
     assert.equal(template.status, 200);
-    assert.match(template.buffer.toString(), /^firstName,lastName,email/);
+    const text = template.buffer.toString();
+    assert.match(text, /^firstName,lastName,email/);
+
+    /* As many cells as columns, and the row passes the row validator (empty cells are left out, as on import) */
+    const [header, sample, end] = text.split("\r\n");
+    assert.equal(end, "");
+    const columns = header.split(",");
+    const cells = sample.split(",");
+    assert.equal(cells.length, columns.length);
+    const { studentRowSchema } =
+      await import("../../src/modules/administration/imports/validators/importRow.validator.js");
+    const row = Object.fromEntries(columns.map((column, i) => [column, cells[i] === "" ? undefined : cells[i]]));
+    const parsed = studentRowSchema.safeParse(row);
+    assert.ok(parsed.success, JSON.stringify(parsed.error?.issues));
+
+    /* Uploaded unchanged: every field maps and the preview accepts the row (Class 1-A exists) */
+    const uploaded = await upload(text);
+    assert.equal(uploaded.status, 201);
+    assert.deepEqual(uploaded.body.data.missingRequired, []);
+    assert.deepEqual(uploaded.body.data.preview, [{ row: 2, ok: true }]);
+    await request("DELETE", `/api/v1/administration/imports/${uploaded.body.data.id}`, { as: h.tokens.office });
   });
 
   const startImport = id => request("POST", `/api/v1/administration/imports/${id}/start`, { as: h.tokens.office });

@@ -47,25 +47,34 @@ export const studentRowSchema = z
     message: "needs parentFirstName, parentLastName and parentRelation"
   });
 
-/* Column order of the downloadable template */
-export const STUDENT_TEMPLATE_COLUMNS = [
-  "firstName",
-  "lastName",
-  "email",
-  "phone",
-  "gender",
-  "dob",
-  "admissionDate",
-  "pen",
-  "apaarId",
-  "className",
-  "sectionName",
-  "parentFirstName",
-  "parentLastName",
-  "parentEmail",
-  "parentPhone",
-  "parentRelation"
+/* The downloadable template: every column with its example, in column order. The header and
+   the sample row both come from this one list, so they cannot drift apart (AUD-116). The
+   example is a Class 1 child (6 when a June-to-March year starts this calendar year: the
+   admission age rule) admitted today; PEN and APAAR id are left empty (optional). */
+const TEMPLATE = [
+  ["firstName", () => "Asha"],
+  ["lastName", () => "Rao"],
+  ["email", () => "asha.rao@example.com"],
+  ["phone", () => "+91 98765 43210"],
+  ["gender", () => "FEMALE"],
+  ["dob", today => `${Number(today.slice(0, 4)) - 6}-04-12`],
+  ["admissionDate", today => today],
+  ["pen", () => ""],
+  ["apaarId", () => ""],
+  ["className", () => "Class 1"],
+  ["sectionName", () => "A"],
+  ["parentFirstName", () => "Meera"],
+  ["parentLastName", () => "Rao"],
+  ["parentEmail", () => "meera.rao@example.com"],
+  ["parentPhone", () => "+91 98765 43211"],
+  ["parentRelation", () => "MOTHER"]
 ];
+
+/* Column order of the downloadable template */
+export const STUDENT_TEMPLATE_COLUMNS = TEMPLATE.map(([column]) => column);
+
+/* The template's example row, column by column ("YYYY-MM-DD" today) */
+export const studentTemplateSample = today => TEMPLATE.map(([, sample]) => sample(today));
 
 /* field -> sheet column header (null unmaps a field) */
 const mapping = z.partialRecord(z.enum(STUDENT_FIELD_NAMES), z.string().trim().min(1).max(200).nullable());

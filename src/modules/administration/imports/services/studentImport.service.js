@@ -17,7 +17,14 @@ import {
 } from "../../shared/utils/studentFields.util.js";
 import { MAX_RECORDED_ERRORS, PREVIEW_ROWS } from "../models/importJob.model.js";
 import { importJobRepository } from "../repositories/importJob.repository.js";
-import { STUDENT_TEMPLATE_COLUMNS, studentRowSchema } from "../validators/importRow.validator.js";
+import {
+  STUDENT_TEMPLATE_COLUMNS,
+  studentRowSchema,
+  studentTemplateSample
+} from "../validators/importRow.validator.js";
+
+/* A CSV cell: quoted when it holds a comma, a quote or a line break */
+const csvCell = value => (/[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
 
 export const IMPORT_COMPLETED = "administration.import.completed";
 
@@ -316,7 +323,8 @@ export const studentImportService = {
     return job.status === "MAPPING" ? { ...rest, ...(await mappingView(ctx, job)) } : rest;
   },
 
-  template: () =>
-    `${STUDENT_TEMPLATE_COLUMNS.join(",")}\r\n` +
-    "Asha,Rao,asha.rao@example.com,+91 98765 43210,FEMALE,2015-04-12,2026-06-01,Class 1,A,Meera,Rao,meera.rao@example.com,+91 98765 43211,MOTHER\r\n"
+  /* The header and an example row built from the same column list (AUD-116) */
+  template: (today = new Date().toISOString().slice(0, 10)) =>
+    [STUDENT_TEMPLATE_COLUMNS, studentTemplateSample(today)].map(row => row.map(csvCell).join(",")).join("\r\n") +
+    "\r\n"
 };
