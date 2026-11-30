@@ -52,9 +52,24 @@ Every school's data is in **its own PostgreSQL database and its own MongoDB data
 |---|---|---|
 | `DATABASE_URL` / `MONGO_URI` | The **pooled** string (host has `-pooler`), database `school_platform`: `postgres://app:…@ep-x-pooler.ap-southeast-1.aws.neon.tech/school_platform?sslmode=require` | The official `mongodb+srv://` string with the database before the `?`: `mongodb+srv://app:…@cluster0.abcde.mongodb.net/school_platform?retryWrites=true&w=majority` |
 | Creating a school's database | `POSTGRES_ADMIN_URL`: the **direct** (non-pooled) string of a role that may create databases. Roles made in the Neon console can. | Nothing to do. MongoDB creates the database on first write |
-| Database user rights | The role owns the databases it creates | The Atlas user needs read/write on `school_*` databases (or on any database) |
+| Database user rights | `POSTGRES_ADMIN_URL`'s role owns the databases it creates; the API connects as a separate least-privilege role (below) | The Atlas user needs read/write on `school_*` databases (or on any database) |
 | Connections | One pool per school, opened on first use. At most `TENANT_MAX_OPEN` (50) pools per process, `TENANT_POOL_MAX` (5) connections each; the least recently used pool closes first. Neon's pooler absorbs this | One connection pool per process, shared by every school's database |
 | Limits to check | Your plan's databases-per-branch limit | None in practice |
+
+### Database roles (least privilege)
+
+| Role | Used by | Rights |
+|---|---|---|
+| Owner (`POSTGRES_ADMIN_URL`, direct connection) | `migrate`, `create-school`, `db-roles`, backups and restores: operator jobs only | Creates databases, owns every table, runs DDL |
+| Runtime (`DATABASE_APP_ROLE`, default `school_app`, the user in `DATABASE_URL`) | API and worker | `SELECT`, `INSERT`, `UPDATE`, `DELETE` on tables, `USAGE` on sequences, read of the migration history. Owns nothing, so it cannot alter or drop tables or **disable the ledger's append-only and archive triggers**; no `TRUNCATE`; not a superuser (so no `session_replication_role`); cannot create databases or roles |
+
+Set-up (once; idempotent):
+```sh
+DATABASE_APP_ROLE=school_app DATABASE_APP_PASSWORD=<random> node scripts/db-roles.js --create   # as POSTGRES_ADMIN_URL
+# DATABASE_URL for the API and worker: postgres://school_app:<password>@<host>/school_platform
+node scripts/db-roles.js --check    # with the API's DATABASE_URL: exit 1 unless the role is least-privileged
+```
+Keep `DATABASE_APP_ROLE` set wherever `db:migrate` runs: every migration run grants the role its rights on what exists (new tables, new schools), and default privileges cover tables created later by the owner. `restore.sh` re-grants too (dumps carry no privileges). Keep `POSTGRES_ADMIN_URL` **out of** the API's and worker's environment (`docker-compose.prod.yml` gives it only to `migrate` and `backup`). On Neon, create the role with the script (as the project owner), not in the console: console roles can create databases. The end-to-end suite runs with the API as such a role with `TEST_DB_ROLE=app npm test`. MongoDB: `npm run mongo:app-role` (see the security checklist).
 
 **How a request finds its school:**
 1. The signed-in user's token carries their school's id.
@@ -414,7 +429,7 @@ On real infrastructure, monthly and after any change to the backup set-up: resto
 - [ ] `ALLOWED_ORIGINS` lists only the real frontends; `TRUST_PROXY_HOPS` matches the load balancer.
 - [ ] TLS is terminated at the proxy or load balancer, with HSTS, body and time limits as in [Edge](#edge-reverse-proxy-tls-and-timeouts); `HTTP_KEEP_ALIVE_TIMEOUT_MS` is above the balancer's idle timeout.
 - [ ] Databases sit on private networks, with TLS in `DATABASE_URL`/`MONGO_URI` (`sslmode=require`, `tls=true`).
-- [ ] The app's database user owns nothing it does not need, and cannot create databases.
+- [ ] The API's database role is the least-privileged runtime role: `node scripts/db-roles.js --check` passes with the API's `DATABASE_URL` (owns nothing, no `TRUNCATE`, cannot create databases or roles, not a superuser).
 - [ ] The application's MongoDB user has the `school_app` role, so published report cards are insert-only even for the application. Self-hosted: `npm run mongo:app-role -- --all --user <user> --password …` with `MONGO_ADMIN_URI`. Atlas does not allow creating roles from the driver: run `npm run mongo:app-role -- --all --dry-run` and create the printed custom role in the Atlas UI. Run it again after releases that add collections, and after adding a school.
 - [ ] `POSTGRES_ADMIN_URL` (the role that creates databases) is used only by operators, not set on the API and worker.
 - [ ] Razorpay webhooks are configured for each school: `payment.captured`, `refund.processed`, `refund.failed`, all pointing at `POST /api/v1/public/payments/razorpay/<schoolId>/webhook`. Settlements are read daily with the school's keys (06:00, the last 7 days); nothing to configure.

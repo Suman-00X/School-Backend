@@ -17,13 +17,22 @@ const RECHECK_MS = 10_000;
 
 gauge("tenant_schemas_behind", "Schools seen with a database behind the code's migrations", () => behind.size);
 
-const versionOf = async pool => {
+/* The newest applied migration; 0 when the database has no history at all; null when the
+   API's role may not read it (then the school is served and a warning says how to fix it) */
+const versionOf = async (pool, record) => {
   try {
     const { rows } = await pool.query("SELECT max(created_at)::bigint AS last FROM drizzle.__drizzle_migrations");
     return rows[0].last === null ? 0 : Number(rows[0].last);
-  } catch {
-    /* no history table, or no right to read it */
-    return null;
+  } catch (error) {
+    if (error.code === "42P01" || error.code === "3F000") return 0;
+    if (error.code === "42501") {
+      logger.warn(
+        { tenant: record.code },
+        "Cannot read the school's schema version: run npm run db:migrate with DATABASE_APP_ROLE set (grants SELECT on drizzle.__drizzle_migrations)"
+      );
+      return null;
+    }
+    throw error;
   }
 };
 
@@ -31,9 +40,9 @@ export const assertSchemaCurrent = async (record, pool) => {
   if (env.tenancy.schemaCheck === "off" || current.has(record.id)) return;
   let seen = behind.get(record.id);
   if (!seen || seen.checkedAt + RECHECK_MS < Date.now()) {
-    const version = await versionOf(pool);
+    const version = await versionOf(pool, record);
     const expected = expectedVersion(TENANT_MIGRATIONS);
-    if (version !== null && version >= expected.when) {
+    if (version === null || version >= expected.when) {
       current.add(record.id);
       behind.delete(record.id);
       return;

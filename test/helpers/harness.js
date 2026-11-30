@@ -30,9 +30,22 @@ export const startHarness = async () => {
   databases = await startInMemoryDatabases();
   storageDir = fs.mkdtempSync(path.join(os.tmpdir(), "school-files-"));
 
+  /* TEST_DB_ROLE=app: the API connects as a least-privilege role, as in production; school
+     creation and migrations use the owner (POSTGRES_ADMIN_URL), which grants it row rights */
+  let runtimeUrl = databases.databaseUrl;
+  if (process.env.TEST_DB_ROLE === "app") {
+    const { createRuntimeRole } = await import("../../src/common/tenancy/roles.js");
+    const admin = new pg.Client({ connectionString: databases.adminUrl });
+    await admin.connect();
+    await createRuntimeRole(admin, "school_app", "school-app-test");
+    await admin.end();
+    runtimeUrl = databases.databaseUrl.replace("//postgres:postgres@", "//school_app:school-app-test@");
+    process.env.DATABASE_APP_ROLE = "school_app";
+  }
+
   Object.assign(process.env, {
     NODE_ENV: "test",
-    DATABASE_URL: databases.databaseUrl,
+    DATABASE_URL: runtimeUrl,
     POSTGRES_ADMIN_URL: databases.adminUrl,
     MONGO_URI: databases.mongoUri,
     JWT_SECRET: "test-secret",
@@ -62,9 +75,10 @@ export const startHarness = async () => {
   h.tenant = tst.profile;
   h.otherTenant = oth.profile;
   h.inSchool = fn => tenancy.runInTenant(h.tenant.id, fn);
-  /* Raw SQL against the test school's own database */
-  h.pool = new pg.Pool({ connectionString: tenancy.databaseUrlFor(tst.record), max: 4 });
-  h.otherPool = new pg.Pool({ connectionString: tenancy.databaseUrlFor(oth.record), max: 2 });
+  /* Raw SQL against the test school's own database (as the owner) */
+  const { schoolAdminUrl } = await import("../../src/common/tenancy/adminUrls.js");
+  h.pool = new pg.Pool({ connectionString: schoolAdminUrl(tst.record), max: 4 });
+  h.otherPool = new pg.Pool({ connectionString: schoolAdminUrl(oth.record), max: 2 });
   h.platformPool = new pg.Pool({ connectionString: databases.databaseUrl, max: 2 });
   h.modules.tenancy = tenancy;
   h.schema = await import("../../src/database.schema.js");

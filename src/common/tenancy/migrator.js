@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import pg from "pg";
 import env from "../config/env.config.js";
+import { grantRuntimeRole } from "./roles.js";
 
 /* Applies a folder of drizzle-kit migrations to one database, with the safeguards the bare
    drizzle migrator lacks (docs/OPERATIONS.md › Migrations):
@@ -169,6 +170,8 @@ export const migrateDatabase = async (url, folder, settings = env.migrations) =>
         migration.when
       ]);
     }
+    /* The API's own role gets row rights on whatever exists now (roles.js) */
+    if (settings.appRole) await grantRuntimeRole(client, settings.appRole);
     await client.query("COMMIT");
     return {
       before: tagOf(migrations, last),

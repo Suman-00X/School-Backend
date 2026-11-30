@@ -58,6 +58,7 @@ const source = path.resolve(sourceArg);
 const { default: env } = await import("../src/common/config/env.config.js");
 const { maintenanceUrl, platformAdminUrl, schoolAdminUrl } = await import("../src/common/tenancy/adminUrls.js");
 const { schoolMongo } = await import("./lib/backup/inventory.js");
+const { grantRuntimeRole } = await import("../src/common/tenancy/roles.js");
 const { drizzle } = await import("drizzle-orm/node-postgres");
 const { eq } = await import("drizzle-orm");
 const { platformTenants } = await import("../src/common/tenancy/registry.schema.js");
@@ -141,6 +142,8 @@ const restorePostgres = async (part, url, { shared }) => {
   const actual = await withPg(url, pgInventory);
   const problems = compareCounts(part.tables, actual.counts);
   if (problems.length) throw fail(`row counts differ: ${problems.slice(0, 5).join("; ")}`);
+  /* Dumps carry no privileges: give the API's own role its row rights back */
+  if (env.migrations.appRole) await withPg(url, client => grantRuntimeRole(client, env.migrations.appRole));
   const rows = Object.values(actual.counts).reduce((sum, n) => sum + n, 0);
   return `${how} ${target.where}, ${Object.keys(actual.counts).length} tables / ${rows} rows match the backup`;
 };

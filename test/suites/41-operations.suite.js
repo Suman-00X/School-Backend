@@ -5,6 +5,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import pg from "pg";
 import { h, request } from "../helpers/harness.js";
 
 /* Operations: HTTP server timing behind a proxy (AUD-075) */
@@ -288,5 +289,61 @@ describe("operations: migration linter", () => {
     assert.equal(changed.code, 1);
     assert.match(changed.output, /0003_homework\.sql: edited after release/);
     fs.rmSync(edited.dir, { recursive: true, force: true });
+  });
+});
+
+/* The API's least-privilege database role (AUD-041) */
+describe("operations: least-privilege database role", () => {
+  it("reads and writes rows, but cannot change tables, switch the ledger guards off, truncate or create databases", async () => {
+    const { createRuntimeRole, grantRuntimeRole, privilegeProblems } =
+      await import("../../src/common/tenancy/roles.js");
+    const { adminUrlFor } = await import("../../src/common/tenancy/adminUrls.js");
+    const ownerUrl = adminUrlFor("school_tst");
+    const owner = new pg.Client({ connectionString: ownerUrl });
+    await owner.connect();
+    await createRuntimeRole(owner, "school_probe", "probe-pass-1");
+    await grantRuntimeRole(owner, "school_probe");
+    const app = new pg.Client({ connectionString: ownerUrl.replace(/\/\/[^@]+@/, "//school_probe:probe-pass-1@") });
+    await app.connect();
+    try {
+      assert.deepEqual(await privilegeProblems(app), []);
+      assert.ok((await privilegeProblems(owner)).some(problem => /superuser/.test(problem)));
+
+      await app.query("BEGIN");
+      await app.query("SELECT count(*) FROM students");
+      await app.query("UPDATE users SET first_name = first_name WHERE id = $1", [h.admin.id]);
+      await app.query("ROLLBACK");
+
+      const refused = async sql => {
+        await app.query("BEGIN");
+        try {
+          await assert.rejects(app.query(sql), error => ["42501"].includes(error.code), sql);
+        } finally {
+          await app.query("ROLLBACK");
+        }
+      };
+      await refused("DROP TABLE students");
+      await refused("ALTER TABLE journal_entries DISABLE TRIGGER ALL");
+      await refused("TRUNCATE stock_movements");
+      await refused("TRUNCATE journal_lines");
+      await refused("SET LOCAL session_replication_role = replica");
+      await refused("CREATE TABLE intruder (id int)");
+      await assert.rejects(app.query("CREATE DATABASE intruder"), error => error.code === "42501");
+      /* The version gate can read the history */
+      const { rows } = await app.query("SELECT count(*)::int AS n FROM drizzle.__drizzle_migrations");
+      assert.ok(rows[0].n > 0);
+      /* TEST_DB_ROLE=app npm test: the API itself runs as such a role */
+      if (process.env.TEST_DB_ROLE === "app") {
+        const { sql } = await import("drizzle-orm");
+        const { rows: who } = await h.inSchool(() =>
+          h.modules.tenancy.tenantDb().execute(sql`SELECT current_user AS u`)
+        );
+        assert.equal(who[0].u, "school_app");
+      }
+    } finally {
+      await app.end();
+      await owner.query("DROP OWNED BY school_probe").catch(() => {});
+      await owner.end();
+    }
   });
 });

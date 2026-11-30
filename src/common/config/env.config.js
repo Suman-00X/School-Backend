@@ -95,7 +95,10 @@ export default {
     lockTimeout: str("MIGRATION_LOCK_TIMEOUT", "5s"),
     statementTimeout: str("MIGRATION_STATEMENT_TIMEOUT", "5min"),
     /* How long a run waits for another run's lock on the same database */
-    lockWaitSeconds: num("MIGRATION_LOCK_WAIT_SECONDS", 60)
+    lockWaitSeconds: num("MIGRATION_LOCK_WAIT_SECONDS", 60),
+    /* The API's least-privilege database role (the user in DATABASE_URL when it is not the
+       owner): every migration run grants it row rights (src/common/tenancy/roles.js) */
+    appRole: str("DATABASE_APP_ROLE")
   },
   /* Optional. Without it, jobs and cache run in-process (fine for dev, single instance) */
   redisUrl: str("REDIS_URL"),
