@@ -25,7 +25,7 @@ app.disable("x-powered-by");
    (e.g. a relation `with: { user: true }`) selects them by mistake */
 const SECRET_FIELDS = new Set(["passwordHash", "refreshHash", "previousRefreshHash", "tokenHash"]);
 app.set("json replacer", (key, value) => (SECRET_FIELDS.has(key) ? undefined : value));
-app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS ?? 0));
+app.set("trust proxy", env.trustProxyHops);
 
 app.use(requestStart);
 /* Access log (API monitoring) first, so its timing covers everything after it */

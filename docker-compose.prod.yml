@@ -58,6 +58,8 @@ x-app: &app
     args: { APP_VERSION: "${APP_VERSION:-unknown}" }
   image: school-backend:${APP_VERSION:-local}
   # Everything else the API reads (SMTP_URL, EMAIL_FROM, SMS_*, METRICS_TOKEN, STORAGE_DRIVER=s3 + S3_*…).
+  # The API and worker refuse to start without real email/SMS drivers and S3 storage; to keep
+  # uploads in the files volume instead (back it up), put ALLOW_LOCAL_STORAGE=true in .env.app.
   # Not .env: that file holds the database owner's password, which only migrate and backup get
   env_file: .env.app
   environment: *app-env

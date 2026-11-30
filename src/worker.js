@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs";
-import { assertReadyToServe } from "./common/config/env.config.js";
+import { assertReadyToServe, productionExceptions } from "./common/config/env.config.js";
 import { logger } from "./common/logging/logger.js";
 import { startInfrastructure, stopInfrastructure } from "./bootstrap.js";
 import { installProcessGuards } from "./common/observability/processGuards.js";
@@ -19,6 +19,9 @@ try {
   process.exit(1);
 }
 
+for (const exception of productionExceptions()) {
+  logger.warn({ setting: exception }, `${exception}=true: a production safeguard is turned off (docs/OPERATIONS.md)`);
+}
 await startInfrastructure({ runJobs: true });
 logger.info("Worker started");
 

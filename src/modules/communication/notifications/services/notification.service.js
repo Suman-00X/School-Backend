@@ -89,6 +89,11 @@ export const notificationService = {
         error: null
       });
     } catch (error) {
+      /* The channel is turned off on this server (SMS_DRIVER=off): nothing to retry */
+      if (error.skipDelivery) {
+        await notificationRepository.setDelivery(notificationId, channel, { status: "SKIPPED", error: error.message });
+        return;
+      }
       await notificationRepository.setDelivery(notificationId, channel, { status: "FAILED", error: error.message });
       throw error;
     }

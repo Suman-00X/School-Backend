@@ -1,7 +1,7 @@
 # DEVELOPMENT STACK ONLY: API + worker + PostgreSQL + MongoDB + Redis on one machine, with
 # fixed passwords (school/school), MongoDB and Redis without authentication, plain HTTP and
 # no backups. Never put real school data in it. For a server, use docker-compose.prod.yml.
-#   cp .env.example .env   # set JWT_SECRET at least
+#   cp .env.example .env   # set JWT_SECRET and DATA_ENCRYPTION_KEY at least (openssl rand -hex 32)
 #   docker compose up -d --build
 #   docker compose run --rm api node scripts/create-school.js --name "Demo School" --code DEMO \
 #     --admin-email admin@demo.school --admin-first Demo --admin-last Admin
@@ -17,6 +17,10 @@ x-app: &app
     MONGO_URI: mongodb://mongo:27017/school_platform
     REDIS_URL: redis://redis:6379
     STORAGE_LOCAL_DIR: /app/storage
+    # Development stack only: production safeguards relaxed (files on the local volume,
+    # console email/SMS, http://localhost URLs). Never set these on a real server.
+    ALLOW_LOCAL_STORAGE: "true"
+    ALLOW_DEVELOPMENT_SETTINGS: "true"
     # Chrome's sandbox needs user namespaces, which Docker's default seccomp profile blocks
     PDF_BROWSER_NO_SANDBOX: "true"
   volumes:

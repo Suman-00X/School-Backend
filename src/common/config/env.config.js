@@ -2,6 +2,12 @@ import dotenv from "dotenv";
 
 dotenv.config({ quiet: true });
 
+/* Configuration, validated once when this module loads (AUD-006): every number must parse,
+   every choice must be one of its values, and the problems are reported together. A typo
+   (RATE_LIMIT_MAX=3OO) stops the process instead of turning a feature off. What only an API
+   or worker must have in production is checked by assertReadyToServe() (end of the file). */
+const problems = [];
+
 const required = ["DATABASE_URL", "MONGO_URI", "JWT_SECRET"];
 const missing = required.filter(key => !process.env[key]?.trim());
 if (missing.length) {
@@ -9,7 +15,6 @@ if (missing.length) {
 }
 
 const str = (key, fallback = undefined) => process.env[key]?.trim() || fallback;
-const num = (key, fallback) => (process.env[key] ? Number(process.env[key]) : fallback);
 const list = key =>
   str(key)
     ? str(key)
@@ -18,19 +23,34 @@ const list = key =>
         .filter(Boolean)
     : [];
 
-/* A count or duration that must be a whole number >= 0 (a typo fails at start-up, not later) */
-const nonNegative = (key, fallback) => {
-  const value = num(key, fallback);
-  if (!Number.isInteger(value) || value < 0) throw new Error(`${key} must be a whole number of 0 or more`);
+/* A count or duration: a whole number >= min (default 0) */
+const nonNegative = (key, fallback, { min = 0 } = {}) => {
+  const raw = str(key);
+  if (raw === undefined) return fallback;
+  const value = /^\d+$/.test(raw) ? Number(raw) : NaN;
+  if (!Number.isSafeInteger(value) || value < min) {
+    problems.push(`${key} must be a whole number of ${min} or more (got "${raw}")`);
+    return fallback;
+  }
   return value;
 };
+const num = nonNegative;
+/* At least 1 (limits, sizes, timeouts that cannot be off) */
+const positive = (key, fallback) => nonNegative(key, fallback, { min: 1 });
 const oneOf = (key, allowed, fallback) => {
   const value = str(key, fallback);
-  if (!allowed.includes(value)) throw new Error(`${key} must be one of ${allowed.join(", ")}`);
+  if (!allowed.includes(value)) {
+    problems.push(`${key} must be one of ${allowed.join(", ")} (got "${value}")`);
+    return fallback;
+  }
   return value;
 };
+const flag = key => {
+  const value = oneOf(key, ["true", "false"], "false");
+  return value === "true";
+};
 
-const nodeEnv = str("NODE_ENV", "development");
+const nodeEnv = oneOf("NODE_ENV", ["development", "test", "production"], "development");
 
 /* "postgres://u:p@host/platform?x" -> "postgres://u:p@host/{database}?x", also for strings
    the URL parser refuses, such as "mongodb://h1:27017,h2:27017/platform?replicaSet=rs" */
@@ -46,13 +66,14 @@ export const withDatabasePlaceholder = url => {
 };
 
 /* Access-log files are the record of who read what; CERT-In expects 180 days of logs */
+const accessLogRetentionDays = nonNegative("ACCESS_LOG_RETENTION_DAYS", 180);
 if (
   nodeEnv === "production" &&
   str("ACCESS_LOG") === "file" &&
-  Number(process.env.ACCESS_LOG_RETENTION_DAYS ?? 180) > 0 &&
-  Number(process.env.ACCESS_LOG_RETENTION_DAYS ?? 180) < 180
+  accessLogRetentionDays > 0 &&
+  accessLogRetentionDays < 180
 ) {
-  throw new Error(
+  problems.push(
     "ACCESS_LOG_RETENTION_DAYS must be at least 180 in production (CERT-In Directions 2022), or 0 to keep every file"
   );
 }
@@ -62,7 +83,7 @@ if (
 const databaseTemplate = (key, baseKey) => {
   const template = str(key, withDatabasePlaceholder(str(baseKey)));
   if (!template?.includes("{database}")) {
-    throw new Error(
+    problems.push(
       str(key)
         ? `${key} must contain {database} (replaced by each school's database name)`
         : `${baseKey} is not a connection string a school's database name can be put into: set ${key} with {database}`
@@ -73,7 +94,7 @@ const databaseTemplate = (key, baseKey) => {
 
 /* The mock gateway accepts any keys and invents payments: never in production */
 if (nodeEnv === "production" && str("PAYMENT_PROVIDER") === "mock") {
-  throw new Error("PAYMENT_PROVIDER=mock is not allowed in production. Remove it (Razorpay is the default).");
+  problems.push("PAYMENT_PROVIDER=mock is not allowed in production. Remove it (Razorpay is the default).");
 }
 
 const config = {
@@ -92,7 +113,12 @@ const config = {
   },
   /* Public base URL of this API (links in emails, payment callbacks, download URLs) */
   appUrl: str("APP_URL", `http://localhost:${num("PORT", 3000)}`),
-  logLevel: str("LOG_LEVEL", nodeEnv === "test" ? "silent" : "info"),
+  trustProxyHops: nonNegative("TRUST_PROXY_HOPS", 0),
+  logLevel: oneOf(
+    "LOG_LEVEL",
+    ["fatal", "error", "warn", "info", "debug", "trace", "silent"],
+    nodeEnv === "test" ? "silent" : "info"
+  ),
   /* Release identifier on every log line (e.g. the git SHA, set by the deploy) */
   appVersion: str("APP_VERSION", "dev"),
   /* Requests and database queries slower than this are logged as warnings */
@@ -100,17 +126,17 @@ const config = {
   slowQueryMs: num("SLOW_QUERY_MS", 500),
   /* One line per HTTP request for monitoring the API (see logging/accessLog.js) */
   accessLog: {
-    mode: str("ACCESS_LOG", { test: "off", production: "stdout" }[nodeEnv] ?? "file"), // file | stdout | off
+    mode: oneOf("ACCESS_LOG", ["file", "stdout", "off"], { test: "off", production: "stdout" }[nodeEnv] ?? "file"),
     dir: str("ACCESS_LOG_DIR", "./logs"),
     /* CERT-In Directions (2022): logs kept 180 days; 0 keeps every file. Production refuses less (below) */
-    retentionDays: num("ACCESS_LOG_RETENTION_DAYS", 180),
+    retentionDays: accessLogRetentionDays,
     /* Exact paths left out, e.g. load-balancer probes: /health,/ready */
     ignore: list("ACCESS_LOG_IGNORE")
   },
 
   /* The PLATFORM database: the registry of schools (see tenancy/context.js) */
   databaseUrl: str("DATABASE_URL"),
-  pgPoolMax: num("PG_POOL_MAX", 10),
+  pgPoolMax: positive("PG_POOL_MAX", 10),
   /* Every PostgreSQL wait is bounded, on the platform pool and every school's pool
      (milliseconds; 0 turns a limit off). See docs/OPERATIONS.md, "Database time limits". */
   postgres: {
@@ -149,10 +175,10 @@ const config = {
     postgresAdminUrl: str("POSTGRES_ADMIN_URL", str("DATABASE_URL")),
     databasePrefix: str("TENANT_DATABASE_PREFIX", "school_"),
     /* Connection pools kept open per process, and connections per school */
-    maxOpenTenants: num("TENANT_MAX_OPEN", 50),
-    poolMaxPerTenant: num("TENANT_POOL_MAX", 5),
+    maxOpenTenants: positive("TENANT_MAX_OPEN", 50),
+    poolMaxPerTenant: positive("TENANT_POOL_MAX", 5),
     /* A school whose database is behind the code's migrations: refuse (503) | warn | off */
-    schemaCheck: str("TENANT_SCHEMA_CHECK", "refuse")
+    schemaCheck: oneOf("TENANT_SCHEMA_CHECK", ["refuse", "warn", "off"], "refuse")
   },
   /* Migration runs (src/common/tenancy/migrator.js): every statement gives up after the lock
      timeout instead of queueing a school's traffic behind it */
@@ -184,14 +210,14 @@ const config = {
 
   auth: {
     /* Access tokens are short; refresh tokens rotate on every use */
-    accessTokenTtlSeconds: num("ACCESS_TOKEN_TTL_SECONDS", 15 * 60),
-    refreshTokenTtlDays: num("REFRESH_TOKEN_TTL_DAYS", 30),
+    accessTokenTtlSeconds: positive("ACCESS_TOKEN_TTL_SECONDS", 15 * 60),
+    refreshTokenTtlDays: positive("REFRESH_TOKEN_TTL_DAYS", 30),
     /* Account lockout after repeated wrong passwords */
-    maxFailedLogins: num("AUTH_MAX_FAILED_LOGINS", 5),
+    maxFailedLogins: positive("AUTH_MAX_FAILED_LOGINS", 5),
     lockoutMinutes: num("AUTH_LOCKOUT_MINUTES", 15),
     /* Sign-in and reset requests per IP + email (refresh and links: 5× per IP) */
-    rateLimitWindowMs: num("AUTH_RATE_LIMIT_WINDOW_MS", 15 * 60 * 1000),
-    rateLimitMax: num("AUTH_RATE_LIMIT_MAX", 10),
+    rateLimitWindowMs: positive("AUTH_RATE_LIMIT_WINDOW_MS", 15 * 60 * 1000),
+    rateLimitMax: positive("AUTH_RATE_LIMIT_MAX", 10),
     /* Each request compares the token with the stored account (status, role), cached this
        long per user; 0 reads the database on every request (common/auth/accountState.js) */
     accountStateTtlSeconds: nonNegative("ACCOUNT_STATE_TTL_SECONDS", 30)
@@ -204,12 +230,12 @@ const config = {
   allowedOrigins: list("ALLOWED_ORIGINS"),
   /* General limits (common/http/security.js): requests without a valid token per IP, and
      signed-in requests per school and user, in each window */
-  rateLimitWindowMs: num("RATE_LIMIT_WINDOW_MS", 15 * 60 * 1000),
-  rateLimitMax: num("RATE_LIMIT_MAX", 1000),
-  rateLimitUserMax: num("RATE_LIMIT_USER_MAX", 1200),
+  rateLimitWindowMs: positive("RATE_LIMIT_WINDOW_MS", 15 * 60 * 1000),
+  rateLimitMax: positive("RATE_LIMIT_MAX", 1000),
+  rateLimitUserMax: positive("RATE_LIMIT_USER_MAX", 1200),
 
   storage: {
-    driver: str("STORAGE_DRIVER", "local"), // local | s3
+    driver: oneOf("STORAGE_DRIVER", ["local", "s3"], "local"),
     localDir: str("STORAGE_LOCAL_DIR", "./storage"),
     s3Bucket: str("S3_BUCKET"),
     s3Region: str("S3_REGION", "ap-south-1"),
@@ -219,17 +245,18 @@ const config = {
        none with S3_ENDPOINT (MinIO, R2… may refuse the header; encrypt the bucket there) */
     s3ServerSideEncryption: str("S3_SSE"),
     s3KmsKeyId: str("S3_SSE_KMS_KEY_ID"),
-    maxUploadBytes: num("MAX_UPLOAD_BYTES", 10 * 1024 * 1024)
+    maxUploadBytes: positive("MAX_UPLOAD_BYTES", 10 * 1024 * 1024)
   },
 
   email: {
-    driver: str("EMAIL_DRIVER", nodeEnv === "production" ? "smtp" : "console"), // smtp | console | memory
+    driver: oneOf("EMAIL_DRIVER", ["smtp", "console", "memory"], nodeEnv === "production" ? "smtp" : "console"),
     smtpUrl: str("SMTP_URL"),
     from: str("EMAIL_FROM", "School <no-reply@example.com>")
   },
 
   sms: {
-    driver: str("SMS_DRIVER", "console"), // http | console | memory
+    /* http | off (SMS not used: deliveries are skipped) | console | memory (development, tests) */
+    driver: oneOf("SMS_DRIVER", ["http", "off", "console", "memory"], nodeEnv === "production" ? "http" : "console"),
     httpUrl: str("SMS_HTTP_URL"),
     apiKey: str("SMS_API_KEY"),
     senderId: str("SMS_SENDER_ID", "SCHOOL")
@@ -237,7 +264,7 @@ const config = {
 
   /* Each school brings its own gateway keys (stored encrypted); mock = no real gateway */
   payments: {
-    provider: str("PAYMENT_PROVIDER", nodeEnv === "production" ? "razorpay" : "mock") // razorpay | mock
+    provider: oneOf("PAYMENT_PROVIDER", ["razorpay", "mock"], nodeEnv === "production" ? "razorpay" : "mock")
   },
 
   /* Online payment orders still waiting are looked up at the gateway after reconcileAfterMinutes,
@@ -252,8 +279,8 @@ const config = {
     browserPath: str("PDF_BROWSER_PATH"),
     /* Containers without user namespaces can't run Chrome's sandbox */
     noSandbox: str("PDF_BROWSER_NO_SANDBOX") === "true",
-    maxPages: num("PDF_MAX_PAGES", 3),
-    timeoutMs: num("PDF_TIMEOUT_MS", 20_000)
+    maxPages: positive("PDF_MAX_PAGES", 3),
+    timeoutMs: positive("PDF_TIMEOUT_MS", 20_000)
   },
 
   sentryDsn: str("SENTRY_DSN"),
@@ -261,17 +288,90 @@ const config = {
   metricsToken: str("METRICS_TOKEN")
 };
 
+if (config.port > 65535) problems.push(`PORT must be at most 65535 (got ${config.port})`);
+/* Explicit production exceptions (productionProblems) */
+const allowed = { localStorage: flag("ALLOW_LOCAL_STORAGE"), developmentSettings: flag("ALLOW_DEVELOPMENT_SETTINGS") };
+
+/* Every problem at once, before anything starts */
+if (problems.length) {
+  throw new Error(`Invalid configuration (see .env.example):\n- ${[...new Set(problems)].join("\n- ")}`);
+}
+
 export default config;
 
-/* What an API or worker process refuses to start with in production. Scripts (migrations,
-   backups, school creation) import this module too and are not held to these. */
+/* What an API or worker process refuses to start with in production (AUD-006, AUD-011).
+   Scripts (migrations, backups, school creation) import this module too and are not held
+   to these. Two explicit exceptions, each logged at every start:
+   - ALLOW_LOCAL_STORAGE=true: uploaded files on this host's disk (one server with a backed-up
+     volume, e.g. docker-compose.prod.yml without S3);
+   - ALLOW_DEVELOPMENT_SETTINGS=true: console/memory email and SMS, http or localhost URLs and
+     no ALLOWED_ORIGINS, for the development stack (docker-compose.yml) only. */
+const LOCAL_HOST = /^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1?\])$/i;
+const urlProblem = (key, value, { development }) => {
+  if (!str(key)) return `${key} is required (the public address people and gateways use)`;
+  let parsed;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return `${key} must be a URL (got "${value}")`;
+  }
+  if (development) return null;
+  if (LOCAL_HOST.test(parsed.hostname)) return `${key} points at this machine (${parsed.hostname})`;
+  if (parsed.protocol !== "https:") return `${key} must use https`;
+  return null;
+};
+/* 32 bytes, as 64 hex characters or base64 (common/crypto/keys.js) */
+const encryptionKeyProblem = raw => {
+  if (!raw) return "DATA_ENCRYPTION_KEY is required (32 bytes, e.g. openssl rand -hex 32)";
+  const bytes = /^[0-9a-f]{64}$/i.test(raw) ? 32 : Buffer.from(raw, "base64").length;
+  return bytes === 32 ? null : "DATA_ENCRYPTION_KEY must be 32 bytes (64 hex characters or base64)";
+};
+
 export const productionProblems = () => {
-  const problems = [];
+  const development = allowed.developmentSettings;
+  const out = [];
+  const add = problem => problem && out.push(problem);
   /* Durable jobs, shared revocation markers, sign-in throttles and rate limits (AUD-011, AUD-042):
      no in-process fallback in production (docs/DECISIONS.md AR-A2-1) */
-  if (!config.redisUrl) problems.push("REDIS_URL is required (durable background jobs and the shared cache)");
-  return problems;
+  if (!config.redisUrl) add("REDIS_URL is required (durable background jobs and the shared cache)");
+  if (Buffer.byteLength(config.jwtSecret ?? "") < 32) {
+    add("JWT_SECRET must be at least 32 bytes (e.g. openssl rand -hex 32)");
+  }
+  add(encryptionKeyProblem(config.dataEncryptionKey));
+  if (config.storage.driver === "local" && !allowed.localStorage) {
+    add(
+      "STORAGE_DRIVER=local keeps uploads on this container's disk: use s3, or set ALLOW_LOCAL_STORAGE=true on a single host with a backed-up volume"
+    );
+  }
+  if (config.storage.driver === "s3" && !config.storage.s3Bucket) add("STORAGE_DRIVER=s3 requires S3_BUCKET");
+  if (config.email.driver === "smtp" && !config.email.smtpUrl) add("EMAIL_DRIVER=smtp requires SMTP_URL");
+  if (["console", "memory"].includes(config.email.driver) && !development) {
+    add(`EMAIL_DRIVER=${config.email.driver} sends no email: use smtp`);
+  }
+  if (config.sms.driver === "http" && !config.sms.httpUrl) add("SMS_DRIVER=http requires SMS_HTTP_URL");
+  if (["console", "memory"].includes(config.sms.driver) && !development) {
+    add(`SMS_DRIVER=${config.sms.driver} sends no SMS: use http, or off if the schools do not use SMS`);
+  }
+  add(urlProblem("APP_URL", config.appUrl, { development }));
+  add(urlProblem("WEB_APP_URL", config.webAppUrl, { development }));
+  if (!config.allowedOrigins.length && !development) {
+    add("ALLOWED_ORIGINS is required (the web app's origin, e.g. https://app.school.example)");
+  }
+  /* 0 must be stated: behind an unstated proxy every client would share the proxy's IP */
+  if (process.env.TRUST_PROXY_HOPS?.trim() === undefined || process.env.TRUST_PROXY_HOPS.trim() === "") {
+    add("TRUST_PROXY_HOPS is required: the number of proxies in front of the API (0 if none)");
+  }
+  return out;
 };
+
+/* The production exceptions in force, logged at every start (src/server.js, src/worker.js) */
+export const productionExceptions = () =>
+  config.isProduction
+    ? [
+        allowed.localStorage && config.storage.driver === "local" && "ALLOW_LOCAL_STORAGE",
+        allowed.developmentSettings && "ALLOW_DEVELOPMENT_SETTINGS"
+      ].filter(Boolean)
+    : [];
 
 /* src/server.js and src/worker.js, before connecting to anything */
 export const assertReadyToServe = processName => {

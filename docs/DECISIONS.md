@@ -773,3 +773,11 @@ With managed databases, their **automatic backups and point-in-time recovery are
 - `/health`, `/ready` and `/metrics` are mounted before every limiter. All counters are shared through Redis (AR-A2-5).
 - Test change: the framework test expected rate-limit headers on `/health`; it now expects none there and checks them on an API route.
 
+### AR-A2-7: Configuration validated at load, production requirements at API/worker start (AUD-006)
+- When the configuration module loads (every process): numbers must be whole numbers (limits and sizes at least 1), choices must be known values (`NODE_ENV`, `STORAGE_DRIVER`, `EMAIL_DRIVER`, `SMS_DRIVER`, `PAYMENT_PROVIDER`, `ACCESS_LOG`, `LOG_LEVEL`, `TENANT_SCHEMA_CHECK`, the `ALLOW_*` flags), and every problem is reported in one error. The earlier load-time refusals (mock gateway, access-log retention, `{database}` templates) now report through the same list.
+- `assertReadyToServe()` (src/server.js, src/worker.js, before connecting): the production requirements listed in OPERATIONS.md. Scripts are not held to them, because the migrate and backup containers share the API's environment but need neither SMTP nor S3.
+- Exceptions are explicit and logged at every start: `ALLOW_LOCAL_STORAGE=true` (a single host; the production compose keeps a `files` volume for it) and `ALLOW_DEVELOPMENT_SETTINGS=true` (console/memory drivers, http/localhost URLs, no `ALLOWED_ORIGINS`), which the development compose file sets. Never relaxed: Redis, the JWT secret, the encryption key, number parsing, the mock gateway.
+- `TRUST_PROXY_HOPS` must be stated in production (0 is accepted and still warns).
+- `SMS_DRIVER=off` is new: for schools that do not use SMS; deliveries are recorded `SKIPPED` ("SMS is turned off") instead of pretending to send. The production default for `SMS_DRIVER` is now `http` (was `console`).
+- `DATA_ENCRYPTION_KEY` is validated at start instead of at the first sign-in (previously `/ready` was green while every sign-in failed).
+
