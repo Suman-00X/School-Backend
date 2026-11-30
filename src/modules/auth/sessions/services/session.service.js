@@ -180,7 +180,7 @@ const rotate = async (sessionId, secret, client) => {
     }
 
     const ctx = { tenantId: session.tenantId, role: "SYSTEM" };
-    const [user] = await accountService.findManyByIds(ctx, [session.userId]);
+    const [user] = await accountService.findManyByIds(ctx, [session.userId], { dbc: tx });
     if (!user || user.status !== "ACTIVE") {
       await authSessionRepository.update(
         session.tenantId,

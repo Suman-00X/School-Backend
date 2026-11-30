@@ -45,9 +45,9 @@ export const accountService = {
     return user;
   },
 
-  /* For other modules: active accounts by id (contact details for messaging) */
-  findManyByIds: (ctx, userIds) =>
-    userIds.length ? userRepository.findMany(ctx.tenantId, { conditions: [inArray(users.id, userIds)] }) : [],
+  /* For other modules: active accounts by id (contact details for messaging; { dbc } inside a transaction) */
+  findManyByIds: (ctx, userIds, { dbc } = {}) =>
+    userIds.length ? userRepository.findMany(ctx.tenantId, { conditions: [inArray(users.id, userIds)], dbc }) : [],
 
   /* For other modules: accounts by id, deactivated ones included (people who have left, by name) */
   findAnyByIds: (ctx, userIds) => (userIds.length ? userRepository.findAnyByIds(ctx.tenantId, userIds) : []),

@@ -296,10 +296,10 @@ export const schedulingRunService = {
       startTime,
       endTime
     }));
-    /* The calendar writes in its own transaction, so the claim's transaction stays open around
-       it: the run's row stays locked (a second apply waits, then finds it applied), and the run
-       is APPLIED only when the write succeeded. A failure or a crash rolls the claim back and
-       the draft stays a draft. */
+    /* The calendar's own transaction becomes a savepoint of the claim's (one connection, see
+       transaction()): the run's row stays locked (a second apply waits, then finds it
+       applied), and the run is APPLIED only together with the calendar write. A failure or a
+       crash rolls both back and the draft stays a draft. */
     const applied = await transaction(async dbc => {
       const claimed = await claim(
         ctx,

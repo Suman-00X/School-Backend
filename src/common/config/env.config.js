@@ -18,6 +18,18 @@ const list = key =>
         .filter(Boolean)
     : [];
 
+/* A count or duration that must be a whole number >= 0 (a typo fails at start-up, not later) */
+const nonNegative = (key, fallback) => {
+  const value = num(key, fallback);
+  if (!Number.isInteger(value) || value < 0) throw new Error(`${key} must be a whole number of 0 or more`);
+  return value;
+};
+const oneOf = (key, allowed, fallback) => {
+  const value = str(key, fallback);
+  if (!allowed.includes(value)) throw new Error(`${key} must be one of ${allowed.join(", ")}`);
+  return value;
+};
+
 const nodeEnv = str("NODE_ENV", "development");
 
 /* "postgres://u:p@host/platform?x" -> "postgres://u:p@host/{database}?x" */
@@ -83,6 +95,23 @@ export default {
   /* The PLATFORM database: the registry of schools (see tenancy/context.js) */
   databaseUrl: str("DATABASE_URL"),
   pgPoolMax: num("PG_POOL_MAX", 10),
+  /* Every PostgreSQL wait is bounded, on the platform pool and every school's pool
+     (milliseconds; 0 turns a limit off). See docs/OPERATIONS.md, "Database time limits". */
+  postgres: {
+    /* Waiting for a free pooled connection: then 503 */
+    connectionTimeoutMs: nonNegative("PG_CONNECTION_TIMEOUT_MS", 5000),
+    /* One statement: then 503 */
+    statementTimeoutMs: nonNegative("PG_STATEMENT_TIMEOUT_MS", 30_000),
+    /* Waiting for a row or table lock held by someone else: then 409 */
+    lockTimeoutMs: nonNegative("PG_LOCK_TIMEOUT_MS", 10_000),
+    /* A transaction left open while the application does something else: the server ends it */
+    idleInTransactionTimeoutMs: nonNegative("PG_IDLE_IN_TRANSACTION_TIMEOUT_MS", 30_000),
+    /* How the three server-side limits are set: connection (startup parameters, every
+       statement), transaction (SET LOCAL in each transaction, for transaction-mode poolers
+       such as Neon's -pooler host, which refuse session settings) or auto (transaction for
+       a -pooler host or ?pgbouncer=true, else connection) */
+    timeoutsVia: oneOf("PG_TIMEOUTS_VIA", ["auto", "connection", "transaction"], "auto")
+  },
   /* The MongoDB server (cluster) the schools' databases live on */
   mongoUri: str("MONGO_URI"),
 

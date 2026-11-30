@@ -58,7 +58,7 @@ const spendLink = async ({ token, password }) => {
     const row = await authTokenRepository.lockByHash(digest(token), { dbc: tx });
     if (!row || row.usedAt || new Date(row.expiresAt) <= new Date()) return { error: LINK_INVALID };
     const ctx = { tenantId: row.tenantId, role: "SYSTEM" };
-    const [user] = await accountService.findManyByIds(ctx, [row.userId]);
+    const [user] = await accountService.findManyByIds(ctx, [row.userId], { dbc: tx });
     if (!user || user.status !== "ACTIVE") return { error: LINK_INVALID };
 
     await accountService.credentials.setPasswordHash(ctx, user.id, passwordHash, { dbc: tx });

@@ -47,6 +47,8 @@ await import("./suites/38-diary.suite.js");
 await import("./suites/39-low-attendance.suite.js");
 await import("./suites/40-helpdesk.suite.js");
 await import("./suites/41-operations.suite.js");
+
+await import("./suites/41-database-resilience.suite.js");
 /* keep last of the feature suites */
 await import("./suites/99-year-end.suite.js");
 /* Every endpoint × every kind of user, on the data the suites above created */

@@ -1,4 +1,10 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
+
+/* The context of module load: no school, no request, no transaction. Jobs start from it,
+   as they would in the worker process, and enter their school themselves (queue.js), so a
+   job queued inside a request's transaction never runs on that transaction's connection. */
+const detached = AsyncLocalStorage.snapshot();
 
 /* In-process job runner with retries and delays. Jobs are lost on restart,
    so production with more than one instance should set REDIS_URL. */
@@ -41,11 +47,13 @@ export const createMemoryDriver = () => {
   const schedule = (name, data, attempt, definition, delayMs = 0) => {
     const token = {};
     pending.set(token, Date.now() + delayMs);
-    const timer = setTimeout(() => {
-      timers.delete(timer);
-      pending.delete(token);
-      run(name, data, attempt, definition);
-    }, delayMs);
+    const timer = detached(() =>
+      setTimeout(() => {
+        timers.delete(timer);
+        pending.delete(token);
+        run(name, data, attempt, definition);
+      }, delayMs)
+    );
     timers.add(timer);
   };
 

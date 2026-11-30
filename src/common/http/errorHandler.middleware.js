@@ -1,5 +1,6 @@
 import { logger } from "../logging/logger.js";
 import { reportError } from "../observability/errorReporter.js";
+import { databaseFailure } from "../database/connectionErrors.js";
 import { duplicateMessage } from "../database/duplicates.js";
 import { AppError, ERROR_CODES } from "./errors.js";
 
@@ -110,13 +111,48 @@ const fromPostgres = (error, input) => {
   }
 };
 
+/* A lost connection, no free connection or a time limit (see database/connectionErrors.js):
+   the caller may try again, so 503 (with Retry-After) or 409, never a 500 */
+const fromDatabaseFailure = error => {
+  switch (databaseFailure(error)) {
+    case "connection":
+      return Object.assign(
+        new AppError(
+          503,
+          ERROR_CODES.SERVICE_UNAVAILABLE,
+          "The school's database is busy or unreachable right now. Please try again in a moment."
+        ),
+        { retryAfterSeconds: 2 }
+      );
+    case "statement-timeout":
+      return Object.assign(
+        new AppError(503, ERROR_CODES.SERVICE_UNAVAILABLE, "This took too long and was stopped. Please try again."),
+        { retryAfterSeconds: 5 }
+      );
+    case "lock-timeout":
+      return new AppError(
+        409,
+        ERROR_CODES.CONFLICT,
+        "Someone else is changing this record right now. Please try again in a moment."
+      );
+    case "deadlock":
+      return new AppError(
+        409,
+        ERROR_CODES.CONFLICT,
+        "This change clashed with another one made at the same moment. Please try again."
+      );
+    default:
+      return null;
+  }
+};
+
 /* Any error -> AppError (safe to show), or null when it is unexpected.
    Also used outside HTTP, e.g. to report per-row errors from background jobs.
    `input` (the request body) lets duplicate messages quote values as they were sent. */
 export const toAppError = (error, { input } = {}) => {
   if (error instanceof AppError) return error;
 
-  const fromDb = fromPostgres(error, input);
+  const fromDb = fromPostgres(error, input) ?? fromDatabaseFailure(error);
   if (fromDb) return fromDb;
 
   /* Errors raised by express/body-parser (e.g. malformed JSON) */
@@ -159,6 +195,11 @@ export const errorHandler = (err, req, res, next) => {
 
   /* What the client was told, for the request log line */
   res.locals.error = { code: appError.code, message: appError.message };
+  /* A database that is down, saturated or slow is worth a line with its cause */
+  if (appError.status >= 500 && !(err instanceof AppError)) {
+    (req.log ?? logger).warn({ err, route: req.routePattern, tenantId: req.context?.tenantId }, appError.message);
+  }
+  if (appError.retryAfterSeconds) res.set("Retry-After", String(appError.retryAfterSeconds));
   return res.status(appError.status).json({
     success: false,
     message: appError.message,

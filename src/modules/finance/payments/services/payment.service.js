@@ -58,7 +58,7 @@ const assertPayable = invoice => {
 };
 
 const receiptNumberFor = async (tenantId, invoice, dbc) => {
-  const year = await academicYearService.findById({ tenantId }, invoice.academicYearId);
+  const year = await academicYearService.findById({ tenantId }, invoice.academicYearId, { dbc });
   return nextReceiptNumber(tenantId, year.startDate, { dbc });
 };
 

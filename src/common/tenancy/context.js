@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import mongoose from "mongoose";
 import pg from "pg";
@@ -61,18 +61,78 @@ const timeQueries = client => {
   client.__timed = true;
   client.query = timed(client.query.bind(client));
 };
-const timePool = pool => {
+
+/* ---- Pools: every wait is bounded (env.postgres) ----
+   - a free connection within PG_CONNECTION_TIMEOUT_MS, else the request gets 503;
+   - statement, lock and idle-in-transaction limits on the server. They are startup
+     parameters of each connection, except behind a transaction-mode pooler (Neon's -pooler
+     host, PgBouncer), which refuses those and session-level SET: there each transaction
+     sets them with SET LOCAL, and single statements rely on the pooler's own limits. */
+const behindPooler = url => {
+  try {
+    const parsed = new URL(url);
+    return parsed.hostname.includes("-pooler") || parsed.searchParams.get("pgbouncer") === "true";
+  } catch {
+    return false;
+  }
+};
+const timeoutsVia = url =>
+  env.postgres.timeoutsVia === "auto" ? (behindPooler(url) ? "transaction" : "connection") : env.postgres.timeoutsVia;
+
+const serverLimits = () =>
+  [
+    ["statement_timeout", env.postgres.statementTimeoutMs],
+    ["lock_timeout", env.postgres.lockTimeoutMs],
+    ["idle_in_transaction_session_timeout", env.postgres.idleInTransactionTimeoutMs]
+  ].filter(([, ms]) => ms > 0);
+
+/* "transaction" mode: the limits as the first statement of every transaction */
+const limitTransactions = (database, limits) => {
+  if (!limits.length) return database;
+  const begin = database.transaction.bind(database);
+  const setLocal = sql`select ${sql.join(
+    limits.map(([name, ms]) => sql`set_config(${name}, ${String(ms)}, true)`),
+    sql`, `
+  )}`;
+  database.transaction = (fn, config) =>
+    begin(async tx => {
+      await tx.execute(setLocal);
+      return fn(tx);
+    }, config);
+  return database;
+};
+
+/* A pool and its drizzle database. `where` names it in log lines ({ tenantId } or
+   { database: "platform" }). */
+const openPool = (connectionString, { max, idleTimeoutMillis, schema, where }) => {
+  const via = timeoutsVia(connectionString);
+  const pool = new pg.Pool({
+    connectionString,
+    max,
+    ...(idleTimeoutMillis && { idleTimeoutMillis }),
+    connectionTimeoutMillis: env.postgres.connectionTimeoutMs,
+    ...(via === "connection" && Object.fromEntries(serverLimits()))
+  });
   pool.query = timed(pool.query.bind(pool));
-  pool.on("connect", timeQueries);
-  return pool;
+  pool.on("connect", client => {
+    timeQueries(client);
+    /* pg-pool listens for errors on idle clients only. A client checked out by a request (a
+       transaction waiting between two statements) that loses its connection (the server
+       ends the session, a failover, the idle-in-transaction limit) would otherwise emit an
+       unhandled 'error' and end the process for every school. With this listener only the
+       request using it fails, and the pool discards the client when it is released. */
+    client.on("error", error => logger.error({ err: error, ...where }, "Database connection lost"));
+  });
+  /* Idle clients: pg-pool removes the client; the listener above has logged it */
+  pool.on("error", () => {});
+  const database = drizzle({ client: pool, ...(schema && { schema }) });
+  return { pool, db: via === "transaction" ? limitTransactions(database, serverLimits()) : database };
 };
 
 export const initTenancy = schema => {
   tenantSchema = schema;
   if (!platform) {
-    const pool = timePool(new pg.Pool({ connectionString: env.databaseUrl, max: env.pgPoolMax }));
-    pool.on("error", error => logger.error({ err: error }, "Platform database connection error"));
-    platform = { pool, db: drizzle({ client: pool }) };
+    platform = openPool(env.databaseUrl, { max: env.pgPoolMax, where: { database: "platform" } });
   }
 };
 
@@ -148,20 +208,18 @@ const evictIdle = async () => {
 };
 
 const open = async record => {
-  const pool = timePool(
-    new pg.Pool({
-      connectionString: databaseUrlFor(record),
-      max: env.tenancy.poolMaxPerTenant,
-      idleTimeoutMillis: 30_000
-    })
-  );
-  pool.on("error", error => logger.error({ err: error, tenantId: record.id }, "School database connection error"));
+  const { pool, db } = openPool(databaseUrlFor(record), {
+    max: env.tenancy.poolMaxPerTenant,
+    idleTimeoutMillis: 30_000,
+    schema: tenantSchema,
+    where: { tenantId: record.id }
+  });
   /* A school's own MongoDB string gets its own connection; otherwise the shared cluster is reused */
   const ownMongo = Boolean(record.mongoUrl);
   const mongo = ownMongo
     ? await mongoose.createConnection(mongoUrlFor(record), { autoIndex: !env.isProduction }).asPromise()
     : mongoose.connection.useDb(record.mongoDatabaseName, { useCache: true });
-  return { pool, db: drizzle({ client: pool, schema: tenantSchema }), mongo, ownMongo, lastUsed: Date.now() };
+  return { pool, db, mongo, ownMongo, lastUsed: Date.now() };
 };
 
 const connectionsFor = async record => {
@@ -205,7 +263,41 @@ const store = () => {
   if (!current) throw new Error("No school context: this code must run inside runInTenant()");
   return current;
 };
-export const tenantDb = () => store().db;
+
+/* ---- Transactions ----
+   transaction(fn) (database/postgres.js) lends its handle to the school's context while fn
+   runs, so whatever fn calls that reaches the database through `db` (a repository called
+   without { dbc }) joins the open transaction instead of taking a second connection from
+   the school's pool. Holding one connection while waiting for another froze whole schools
+   once a few such transactions ran at once (AUD-001). Work that fn starts without awaiting
+   it (a timer, an un-awaited promise) uses the pool again once the transaction has ended. */
+export const runTransaction = (fn, config) => {
+  const current = store();
+  const outer = current.tx?.open ? current.tx : null;
+  const body = async handle => {
+    const tx = { handle, open: true, nested: Promise.resolve() };
+    try {
+      return await storage.run({ ...current, tx }, () => fn(handle));
+    } finally {
+      tx.open = false;
+    }
+  };
+  if (!outer) return current.db.transaction(body, config);
+  /* Inside a transaction: a savepoint on the same connection. A connection's savepoints
+     nest and cannot interleave, so savepoints started side by side take turns. */
+  const run = outer.nested.then(() =>
+    outer.open ? outer.handle.transaction(body) : current.db.transaction(body, config)
+  );
+  outer.nested = run.catch(() => {});
+  return run;
+};
+
+/* The current school's database: its open transaction, if any, else its pool */
+export const tenantDb = () => {
+  const current = store();
+  return current.tx?.open ? current.tx.handle : current.db;
+};
+export const inTransaction = () => Boolean(storage.getStore()?.tx?.open);
 export const tenantMongo = () => store().mongo;
 
 /* Pools for the metrics gauge */

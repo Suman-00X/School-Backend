@@ -175,8 +175,9 @@ export const academicYearService = {
     if (year?.archivedAt) throw conflict(`Academic year ${year.yearName} is archived and read-only`);
   },
 
-  /* For other submodules: null when missing */
-  findById: (ctx, academicYearId) => academicYearRepository.findById(ctx.tenantId, academicYearId),
+  /* For other submodules: null when missing ({ dbc } inside a transaction) */
+  findById: (ctx, academicYearId, { dbc } = {}) =>
+    academicYearRepository.findById(ctx.tenantId, academicYearId, { dbc }),
   findCurrent: ctx =>
     cache.wrap(currentKey(ctx.tenantId), CURRENT_TTL_SECONDS, async () =>
       academicYearRepository.findOne(ctx.tenantId, [eq(academicYears.isCurrent, true)])

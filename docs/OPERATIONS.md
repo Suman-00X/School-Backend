@@ -6,6 +6,7 @@ How to run, deploy, observe, back up and restore the backend. Decisions behind t
 
 - [Environments](#environments)
 - [A database per school](#a-database-per-school)
+- [Database connections and time limits](#database-connections-and-time-limits)
 - [Processes](#processes)
 - [Edge: reverse proxy, TLS and timeouts](#edge-reverse-proxy-tls-and-timeouts)
 - [Deployment pipeline](#deployment-pipeline)
@@ -94,6 +95,22 @@ Refresh tokens and password links carry the school id, so they never need the di
 1. Dump its two databases (see [Backups](#backups-and-restore)).
 2. Restore them on the new servers.
 3. Point its registry row at the new strings.
+
+## Database connections and time limits
+
+**A transaction uses one connection.** Inside `transaction(fn)`, `db` is that transaction: a repository or service that `fn` calls without `{ dbc: tx }` joins it instead of taking a second connection from the school's pool, and a `transaction()` inside it is a savepoint. Work that `fn` starts without awaiting it (a timer, an unawaited promise) uses the pool once the transaction has ended. In-process jobs never inherit a request's transaction. Passing `{ dbc: tx }` is still the clearest style.
+
+**Every wait is bounded** (platform pool and every school's pool; milliseconds, `0` turns one off):
+
+| Variable | Default | What happens when it is reached |
+|---|---|---|
+| `PG_CONNECTION_TIMEOUT_MS` | 5000 | No free pooled connection in time: `503 SERVICE_UNAVAILABLE`, `Retry-After: 2` |
+| `PG_STATEMENT_TIMEOUT_MS` | 30000 | One statement runs longer: cancelled, `503`, `Retry-After: 5` |
+| `PG_LOCK_TIMEOUT_MS` | 10000 | Waiting for a row someone else is changing: `409 "Someone else is changing this record right now…"` |
+| `PG_IDLE_IN_TRANSACTION_TIMEOUT_MS` | 30000 | A transaction left open while the code waits on something else: the server ends the session, the request fails with `503`, the process keeps running |
+| `PG_TIMEOUTS_VIA` | `auto` | `connection`: the three server limits are startup parameters of every connection. `transaction`: `SET LOCAL` at the start of every transaction (needed behind a transaction-mode pooler such as Neon's `-pooler` host or PgBouncer, which refuse session settings; single statements outside a transaction then rely on the pooler's own limits). `auto`: `transaction` when the host contains `-pooler` or the URL has `pgbouncer=true`, else `connection` |
+
+Raise `PG_STATEMENT_TIMEOUT_MS` / `PG_IDLE_IN_TRANSACTION_TIMEOUT_MS` for a one-off script that runs long statements (data migrations run through the same pools; `npm run db:migrate` does not). The migrator's own connections have no limits.
 
 ## Processes
 

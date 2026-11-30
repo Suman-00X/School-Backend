@@ -1,0 +1,340 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { and, eq, sql } from "drizzle-orm";
+import { h, world, request, get, post, person } from "../helpers/harness.js";
+
+/* AUD-001: code inside a transaction never takes a second connection from its school's pool,
+   and every database wait is bounded. Before the fix five concurrent payments (or refreshes)
+   in one school each held a connection and waited for a second one, for ever: the whole
+   school froze. These tests run more than five at once and expect quick, correct answers. */
+
+const A = "/api/v1/academics";
+const F = "/api/v1/finance";
+const AUTH = "/api/v1/auth";
+const t = {};
+
+/* Application modules load after the harness has set the environment */
+let env, db, transaction, nextSequence;
+const load = async () => {
+  env ??= (await import("../../src/common/config/env.config.js")).default;
+  ({ db, transaction } = await import("../../src/common/database/postgres.js"));
+  ({ nextSequence } = await import("../../src/common/sequences/sequence.service.js"));
+};
+
+const tenancy = () => h.modules.tenancy;
+const other = () => h.otherTenant.id;
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/* Fire all at once -> { results, ms } */
+const burst = async calls => {
+  const started = Date.now();
+  const results = await Promise.all(calls.map(call => call()));
+  return { results, ms: Date.now() - started };
+};
+
+/* A request of another user of the same school, sent while a burst runs: answered quickly */
+const bystander = async () => {
+  await sleep(20);
+  const started = Date.now();
+  const res = await request("GET", `${A}/classes`);
+  return { status: res.status, ms: Date.now() - started };
+};
+
+/* Re-open the other school's connections with these settings for fn, then restore them */
+const withSchoolPool = async (settings, fn) => {
+  await load();
+  const saved = { poolMaxPerTenant: env.tenancy.poolMaxPerTenant, postgres: { ...env.postgres } };
+  if (settings.max) env.tenancy.poolMaxPerTenant = settings.max;
+  Object.assign(env.postgres, settings.postgres ?? {});
+  await tenancy().forgetTenantRecord(other());
+  try {
+    return await fn();
+  } finally {
+    env.tenancy.poolMaxPerTenant = saved.poolMaxPerTenant;
+    Object.assign(env.postgres, saved.postgres);
+    await tenancy().forgetTenantRecord(other());
+  }
+};
+const inOther = fn => tenancy().runInTenant(other(), fn);
+
+describe("database: concurrent payments and refreshes in one school (AUD-001)", () => {
+  it("bills three students of a section of their own", async () => {
+    await load();
+    const cls = (await get(`${A}/classes?limit=100`)).data.find(c => c.className === "Class 8");
+    const section = (await post(`${A}/sections`, { classId: cls.id, sectionName: "P" })).data;
+    const studentIds = [];
+    for (const key of ["pool1", "pool2", "pool3"]) {
+      const admitted = await post("/api/v1/users/students", {
+        user: person(key),
+        parents: [],
+        enrollment: { academicYearId: world.y1.id, sectionId: section.id }
+      });
+      studentIds.push(admitted.data.id);
+    }
+    const plan = await post(`${F}/installment-plans`, {
+      name: "Pool test annual",
+      installments: [{ name: "Annual", dueDate: "2026-12-01", sharePercent: 100 }]
+    });
+    const structure = await post(`${F}/fee-structures`, {
+      name: "Pool test fees",
+      classId: cls.id,
+      items: [{ feeHeadId: world.tuition.id, amount: 3000 }],
+      installmentPlanIds: [plan.data.id],
+      defaultInstallmentPlanId: plan.data.id,
+      chargesLateFee: false
+    });
+    t.invoices = (
+      await post(`${F}/invoices/generation`, { feeStructureId: structure.data.id, studentIds })
+    ).data.invoices;
+    assert.equal(t.invoices.length, 3);
+    for (const invoice of t.invoices) assert.equal((await get(`${F}/invoices/${invoice.id}`)).data.balance, 3000);
+  });
+
+  it("takes 12 counter payments of the whole balance at once: one pays, the rest are refused, quickly", async () => {
+    const [invoice] = t.invoices;
+    const pay = () =>
+      request("POST", `${F}/invoices/${invoice.id}/payments`, {
+        as: h.tokens.office,
+        body: { amount: 3000, method: "CASH" }
+      });
+    const [{ results, ms }, watcher] = await Promise.all([burst(Array.from({ length: 12 }, () => pay)), bystander()]);
+    assert.deepEqual(
+      results.map(r => r.status).sort(),
+      [201, ...Array(11).fill(422)],
+      JSON.stringify(results.map(r => r.body?.message))
+    );
+    assert.ok(ms < 5000, `the burst took ${ms} ms`);
+    assert.equal(watcher.status, 200);
+    assert.ok(watcher.ms < 5000, `another request of the school took ${watcher.ms} ms`);
+    const paid = (await get(`${F}/invoices/${invoice.id}`)).data;
+    assert.deepEqual([paid.status, paid.balance, paid.payments.length], ["PAID", 0, 1]);
+  });
+
+  it("takes 12 partial counter payments on two invoices at once, each with its own receipt", async () => {
+    const [, second, third] = t.invoices;
+    const pay = invoiceId => () =>
+      request("POST", `${F}/invoices/${invoiceId}/payments`, {
+        as: h.tokens.office,
+        body: { amount: 100, method: "CASH" }
+      });
+    const { results, ms } = await burst([
+      ...Array.from({ length: 6 }, () => pay(second.id)),
+      ...Array.from({ length: 6 }, () => pay(third.id))
+    ]);
+    assert.deepEqual(
+      results.map(r => r.status),
+      Array(12).fill(201),
+      JSON.stringify(results.map(r => r.body?.message))
+    );
+    assert.ok(ms < 5000, `the burst took ${ms} ms`);
+    const receipts = results.map(r => r.body.data.receiptNumber);
+    assert.equal(new Set(receipts).size, 12, "every payment has its own receipt number");
+    for (const invoice of [second, third]) {
+      const now = (await get(`${F}/invoices/${invoice.id}`)).data;
+      assert.deepEqual([now.amountPaid, now.balance, now.status], [600, 2400, "PARTIALLY_PAID"]);
+    }
+  });
+
+  it("settles one online payment once when 10 confirmations and 3 webhooks arrive together", async () => {
+    const { keySecret, webhookSecret } = world.gatewayKeys;
+    const { gatewaySignature: sign } = h.modules.gateway;
+    const invoice = t.invoices[1];
+    const order = await post(`${F}/invoices/${invoice.id}/payment-orders`, { amount: 2400 }, { as: h.tokens.office });
+    const { orderId } = order.data;
+    const confirm = () =>
+      request("POST", `${F}/payments/confirmations`, {
+        as: h.tokens.office,
+        body: { orderId, paymentId: "pay_pool_1", signature: sign(keySecret, `${orderId}|pay_pool_1`) }
+      });
+    const body = JSON.stringify({
+      event: "payment.captured",
+      payload: { payment: { entity: { id: "pay_pool_1", order_id: orderId, amount: 240000 } } }
+    });
+    const webhook = () =>
+      request("POST", `/api/v1/public/payments/razorpay/${h.tenant.id}/webhook`, {
+        as: null,
+        raw: body,
+        headers: { "x-razorpay-signature": sign(webhookSecret, body) }
+      });
+    const [{ results, ms }, watcher] = await Promise.all([
+      burst([...Array.from({ length: 10 }, () => confirm), ...Array.from({ length: 3 }, () => webhook)]),
+      bystander()
+    ]);
+    assert.deepEqual(
+      results.map(r => r.status),
+      Array(13).fill(200),
+      JSON.stringify(results.map(r => r.body?.message))
+    );
+    assert.ok(ms < 5000, `the burst took ${ms} ms`);
+    assert.ok(watcher.ms < 5000 && watcher.status === 200, `another request took ${watcher.ms} ms`);
+    const paid = (await get(`${F}/invoices/${invoice.id}`)).data;
+    assert.deepEqual([paid.status, paid.balance, paid.amountPaid], ["PAID", 0, 3000]);
+    assert.equal(paid.payments.filter(p => p.status === "SUCCEEDED" && p.amount === 2400).length, 1);
+  });
+
+  it("rotates the refresh tokens of 10 sessions at once, and one session's only once", async () => {
+    const account = person("poolrefresh");
+    const staff = (await post("/api/v1/users/staff", { role: "STAFF", user: account })).data;
+    await post(`${AUTH}/invitations`, { userIds: [staff.userId] }, {}, 200);
+    const link = h.modules.outbox.email.filter(m => m.to === account.email).at(-1);
+    const token = new URL(/https?:\/\/\S+/.exec(link.text)[0]).searchParams.get("token");
+    await post(`${AUTH}/password-resets`, { token, password: "Sunrise2026" }, { as: null }, 200);
+    const sessions = [];
+    for (let i = 0; i < 10; i++) {
+      sessions.push(
+        (
+          await post(
+            `${AUTH}/login`,
+            { schoolCode: "TST", email: account.email, password: "Sunrise2026" },
+            { as: null }
+          )
+        ).data
+      );
+    }
+    const refresh = refreshToken => () => request("POST", `${AUTH}/refresh`, { as: null, body: { refreshToken } });
+
+    const many = await burst(sessions.map(session => refresh(session.refreshToken)));
+    assert.deepEqual(
+      many.results.map(r => r.status),
+      Array(10).fill(200),
+      JSON.stringify(many.results.map(r => r.body?.message))
+    );
+    assert.ok(many.ms < 5000, `10 refreshes took ${many.ms} ms`);
+
+    const same = await burst(Array.from({ length: 8 }, () => refresh(many.results[0].body.data.refreshToken)));
+    assert.deepEqual(same.results.map(r => r.status).sort(), [200, ...Array(7).fill(401)]);
+    assert.ok(same.ms < 5000, `8 refreshes of one session took ${same.ms} ms`);
+    const winner = same.results.find(r => r.status === 200).body.data;
+    await post(`${AUTH}/refresh`, { refreshToken: winner.refreshToken }, { as: null }, 200);
+  });
+});
+
+describe("database: transactions keep to one connection (AUD-001)", () => {
+  it("runs a transaction that reads without its handle on a pool of one connection", async () => {
+    await withSchoolPool({ max: 1 }, () =>
+      inOther(async () => {
+        const started = Date.now();
+        const admins = await transaction(async tx => {
+          await tx.execute(sql`select 1`);
+          /* No handle: `db` (as in a repository called without { dbc }) is the transaction */
+          const [found] = await db.select().from(h.schema.users).where(eq(h.schema.users.role, "ADMIN")).limit(1);
+          const related = await db.query.users.findFirst({ where: eq(h.schema.users.id, found.id) });
+          return [found, related];
+        });
+        assert.equal(admins[0].email, "admin@other.school");
+        assert.equal(admins[1].id, admins[0].id);
+        assert.ok(Date.now() - started < 2000);
+      })
+    );
+  });
+
+  it("runs 6 such transactions at once on a pool of two", async () => {
+    await withSchoolPool({ max: 2 }, () =>
+      inOther(async () => {
+        const { results, ms } = await burst(
+          Array.from(
+            { length: 6 },
+            () => () =>
+              transaction(async tx => {
+                await tx.execute(sql`select pg_sleep(0.05)`);
+                return (await db.select({ id: h.schema.users.id }).from(h.schema.users).limit(1)).length;
+              })
+          )
+        );
+        assert.deepEqual(results, Array(6).fill(1));
+        assert.ok(ms < 3000, `took ${ms} ms`);
+      })
+    );
+  });
+
+  it("makes a transaction inside a transaction a savepoint, and hands the pool back after commit", async () => {
+    const scope = `aud001-${Date.now()}`;
+    const { serialCounters } = await import("../../src/common/database/platform.schema.js");
+    const counter = () =>
+      db
+        .select({ seq: serialCounters.seq })
+        .from(serialCounters)
+        .where(and(eq(serialCounters.tenantId, other()), eq(serialCounters.scope, scope)));
+    await inOther(async () => {
+      let deferred;
+      await transaction(async () => {
+        assert.equal(tenancy().inTransaction(), true);
+        await assert.rejects(
+          transaction(async () => {
+            await nextSequence(other(), scope);
+            throw new Error("inner fails");
+          }),
+          /inner fails/
+        );
+        /* The inner rollback undid only the inner work: the outer transaction goes on */
+        assert.equal(await nextSequence(other(), scope), 1);
+        /* Savepoints started side by side take turns on the one connection */
+        const numbers = await Promise.all([1, 2, 3].map(() => transaction(() => nextSequence(other(), scope))));
+        assert.deepEqual(numbers.sort(), [2, 3, 4]);
+        deferred = sleep(30).then(() => tenancy().inTransaction());
+      });
+      assert.equal(await deferred, false, "work started in the transaction uses the pool once it has ended");
+      assert.deepEqual(await counter(), [{ seq: 4 }]);
+    });
+  });
+});
+
+describe("database: every wait is bounded (AUD-001)", () => {
+  it("sets the server-side limits on the platform pool and the schools' pools", async () => {
+    const { platformDb } = tenancy();
+    const show = async (database, name) => (await database.execute(sql.raw(`show ${name}`))).rows[0][name];
+    assert.equal(await show(platformDb(), "statement_timeout"), "30s");
+    assert.equal(await show(platformDb(), "lock_timeout"), "10s");
+    assert.equal(await show(platformDb(), "idle_in_transaction_session_timeout"), "30s");
+    await inOther(async () => assert.equal(await show(db, "lock_timeout"), "10s"));
+
+    /* Behind a transaction-mode pooler: SET LOCAL in every transaction, nothing per session */
+    await withSchoolPool({ postgres: { timeoutsVia: "transaction", lockTimeoutMs: 1234 } }, () =>
+      inOther(async () => {
+        assert.equal(await transaction(() => show(db, "lock_timeout")), "1234ms");
+        assert.equal(await show(db, "lock_timeout"), "0");
+      })
+    );
+  });
+
+  it("answers 503 with Retry-After when no connection frees up in time, then recovers", async () => {
+    await withSchoolPool({ max: 1, postgres: { connectionTimeoutMs: 300 } }, async () => {
+      const holder = inOther(() => transaction(tx => tx.execute(sql`select pg_sleep(1.2)`)));
+      await sleep(100);
+      const started = Date.now();
+      const busy = await request("GET", `${A}/academic-years`, { as: h.tokens.otherAdmin });
+      assert.equal(busy.status, 503, JSON.stringify(busy.body));
+      assert.equal(busy.body.error.code, "SERVICE_UNAVAILABLE");
+      assert.equal(busy.headers.get("retry-after"), "2");
+      assert.ok(Date.now() - started < 1100, `answered after ${Date.now() - started} ms`);
+      /* The school of the test user is not affected */
+      await get(`${A}/academic-years`);
+      await holder;
+      await get(`${A}/academic-years`, { as: h.tokens.otherAdmin });
+    });
+  });
+
+  it("answers 409 when a row stays locked longer than the lock limit", async () => {
+    await withSchoolPool({ postgres: { lockTimeoutMs: 300 } }, async () => {
+      const holder = await h.otherPool.connect();
+      try {
+        await holder.query("BEGIN");
+        await holder.query("SELECT id FROM tenants FOR UPDATE");
+        const started = Date.now();
+        const locked = await request("PATCH", "/api/v1/administration/settings", {
+          as: h.tokens.otherAdmin,
+          body: { description: "Changed while locked" }
+        });
+        assert.equal(locked.status, 409, JSON.stringify(locked.body));
+        assert.equal(
+          locked.body.message,
+          "Someone else is changing this record right now. Please try again in a moment."
+        );
+        assert.ok(Date.now() - started < 2000);
+      } finally {
+        await holder.query("ROLLBACK");
+        holder.release();
+      }
+    });
+  });
+});

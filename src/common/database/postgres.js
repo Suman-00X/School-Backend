@@ -1,15 +1,18 @@
 import { sql } from "drizzle-orm";
 import { logger } from "../logging/logger.js";
 import { gauge } from "../observability/metrics.js";
-import { closeTenancy, initTenancy, platformDb, poolStats, tenantDb } from "../tenancy/context.js";
+import { closeTenancy, initTenancy, platformDb, poolStats, runTransaction, tenantDb } from "../tenancy/context.js";
 
 /* PostgreSQL. `db` is the CURRENT SCHOOL's database: a proxy that resolves, on each use,
    to the database of the school whose context the code runs in (see tenancy/context.js).
-   Repositories, services and transactions keep using `db` / transaction() unchanged. */
+   Repositories, services and transactions keep using `db` / transaction() unchanged.
+   Inside transaction(fn), `db` is that transaction: a repository called without { dbc }
+   joins it and never takes a second connection from the school's pool. */
 export const db = new Proxy(
   {},
   {
     get: (_, property) => {
+      if (property === "transaction") return transaction;
       const target = tenantDb();
       const value = target[property];
       return typeof value === "function" ? value.bind(target) : value;
@@ -38,5 +41,6 @@ export const connectPostgres = async () => {
 
 export const closePostgres = () => closeTenancy();
 
-/* Run fn(tx) in a transaction on the current school's database */
-export const transaction = fn => tenantDb().transaction(fn);
+/* Run fn(tx) in a transaction on the current school's database. Everything fn awaits that
+   uses `db` runs in it too; a transaction() inside it is a savepoint of it. */
+export const transaction = (fn, config) => runTransaction(fn, config);
