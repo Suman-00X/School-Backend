@@ -106,6 +106,40 @@ export const STATUTORY_RETENTION = {
 export const ERASED_FIRST_NAME = "Erased";
 export const ERASED_TEXT = "[erased]";
 
+/* Consent (AUD-034): per child, per purpose, given or refused by a parent; withdrawn later.
+   Records are append-only; the latest record of a purpose is its status. */
+export const CONSENT_PURPOSES = [
+  "CORE_EDUCATION",
+  "PHOTO_INTERNAL",
+  "PHOTO_PUBLICITY",
+  "MESSAGES_SMS",
+  "MESSAGES_WHATSAPP",
+  "MESSAGES_EMAIL",
+  "GOV_UDISE",
+  "GOV_APAAR"
+];
+export const CONSENT_PURPOSE_LABELS = {
+  CORE_EDUCATION: "Processing the child's data for admission and schooling",
+  PHOTO_INTERNAL: "Photographs for school records and ID cards",
+  PHOTO_PUBLICITY: "Photographs in school publicity (website, social media, prospectus)",
+  MESSAGES_SMS: "Messages by SMS",
+  MESSAGES_WHATSAPP: "Messages by WhatsApp",
+  MESSAGES_EMAIL: "Messages by email",
+  GOV_UDISE: "Sharing with UDISE+ (government school data)",
+  GOV_APAAR: "APAAR id (One Nation One Student ID)"
+};
+/* Parents change these themselves in the portal; core processing goes through the school */
+export const PARENT_CHANGEABLE_PURPOSES = CONSENT_PURPOSES.filter(purpose => purpose !== "CORE_EDUCATION");
+export const CONSENT_STATUSES = ["GIVEN", "REFUSED", "WITHDRAWN"];
+/* How it was given: the admission form, a signed paper form, the parent in the portal, the
+   office on the parent's word, a bulk import, or the old APAAR consent date */
+export const CONSENT_CHANNELS = ["ADMISSION_FORM", "PAPER_FORM", "PORTAL", "OFFICE", "IMPORT", "LEGACY_DATE"];
+/* Notification channel -> the consent that governs it (only an explicit refusal or withdrawal
+   stops a message; no record = the school's operational messages go out) */
+export const MESSAGE_CONSENT = { SMS: "MESSAGES_SMS", EMAIL: "MESSAGES_EMAIL", WHATSAPP: "MESSAGES_WHATSAPP" };
+
+export const NOTICE_STATUSES = ["DRAFT", "PUBLISHED"];
+
 /* How a purge was started */
 export const PURGE_TRIGGERS = ["SCHEDULE", "MANUAL"];
 

@@ -1,4 +1,4 @@
-import { jsonb, pgTable, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, jsonb, pgTable, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { baseColumns } from "../../../../common/database/columns.js";
 import { users } from "../../../users/accounts/models/user.schema.js";
@@ -12,6 +12,10 @@ export const privacySettings = pgTable(
     retention: jsonb("retention")
       .notNull()
       .default(sql`'{}'::jsonb`),
+    /* Government exports leave out students without the matching consent (GOV_UDISE, GOV_APAAR) */
+    governmentExportRequiresConsent: boolean("government_export_requires_consent").notNull().default(false),
+    /* An admission needs the core-processing consent recorded as given */
+    requireAdmissionConsent: boolean("require_admission_consent").notNull().default(false),
     updatedBy: uuid("updated_by").references(() => users.id)
   },
   t => [uniqueIndex("privacy_settings_tenant_uq").on(t.tenantId)]

@@ -110,6 +110,13 @@ const findInScope = async (ctx, studentId) => {
   return student;
 };
 
+/* Steps other modules add to an admission, run inside its transaction (privacy: the consents
+   on the form). A step that throws rolls the admission back. */
+const admissionSteps = [];
+export const addAdmissionStep = step => {
+  admissionSteps.push(step);
+};
+
 /* Reads answer with the fields the caller may see (studentFields, AR-C2A-1) */
 export const studentService = {
   list: async (ctx, { search, ...query }) => {
@@ -143,7 +150,7 @@ export const studentService = {
      their links, and the enrollment in a section, all in one transaction.
      The admission number (ADM26-0001, the admitting year's start year) and the student
      code are generated; the roll number is the next one in the section. */
-  admit: async (ctx, { user, profile, parents, enrollment }) => {
+  admit: async (ctx, { user, profile, parents, enrollment, consents }, { source = "FORM" } = {}) => {
     const placement = await sectionService.getPlacement(ctx, enrollment.academicYearId, enrollment.sectionId);
 
     for (const [index, parent] of parents.entries()) {
@@ -179,6 +186,14 @@ export const studentService = {
         { studentId: student.id, sectionId: enrollment.sectionId, admissionType: enrollment.admissionType },
         { dbc: tx, placement }
       );
+
+      for (const step of admissionSteps) {
+        await step(
+          ctx,
+          { studentId: student.id, parentIds: parentLinks.map(link => link.parentId), consents, source },
+          { dbc: tx }
+        );
+      }
 
       return { ...student, user: toUserSummary(account), parents: parentLinks, enrollment: studentEnrollment };
     });

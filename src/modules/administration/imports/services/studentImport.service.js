@@ -219,20 +219,24 @@ export const studentImportService = {
           const section = sectionByName.get(rowKey(row));
           if (!section) throw unprocessable(`No section ${row.className}-${row.sectionName} in the academic year`);
 
-          await studentService.admit(ctx, {
-            user: {
-              firstName: row.firstName,
-              lastName: row.lastName,
-              email: row.email,
-              phone: row.phone,
-              gender: row.gender,
-              dob: row.dob
+          await studentService.admit(
+            ctx,
+            {
+              user: {
+                firstName: row.firstName,
+                lastName: row.lastName,
+                email: row.email,
+                phone: row.phone,
+                gender: row.gender,
+                dob: row.dob
+              },
+              /* The admission number is generated (a column holding one is ignored) */
+              profile: { admissionDate: row.admissionDate, pen: row.pen, apaarId: row.apaarId },
+              parents: await resolveParent(ctx, row),
+              enrollment: { academicYearId: job.options.academicYearId, sectionId: section.id, admissionType: "NEW" }
             },
-            /* The admission number is generated (a column holding one is ignored) */
-            profile: { admissionDate: row.admissionDate, pen: row.pen, apaarId: row.apaarId },
-            parents: await resolveParent(ctx, row),
-            enrollment: { academicYearId: job.options.academicYearId, sectionId: section.id, admissionType: "NEW" }
-          });
+            { source: "IMPORT" }
+          );
           progress.succeeded++;
         } catch (error) {
           progress.failed++;

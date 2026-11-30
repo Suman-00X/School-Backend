@@ -42,7 +42,13 @@ const scheduleOf = row =>
     };
   });
 
+const optionsOf = row => ({
+  governmentExportRequiresConsent: row?.governmentExportRequiresConsent ?? false,
+  requireAdmissionConsent: row?.requireAdmissionConsent ?? false
+});
+
 const view = row => ({
+  ...optionsOf(row),
   retention: scheduleOf(row),
   updatedAt: row?.updatedAt ?? null,
   updatedBy: row?.updatedBy ?? null
@@ -51,8 +57,8 @@ const view = row => ({
 export const privacySettingsService = {
   get: async ctx => view(await load(ctx.tenantId)),
 
-  /* { retention: { <class>: days | null } }: null returns a class to its default */
-  update: async (ctx, { retention }) => {
+  /* { retention: { <class>: days | null }, options }: null returns a class to its default */
+  update: async (ctx, { retention, ...options }) => {
     const before = await privacySettingsRepository.findOne(ctx.tenantId);
     const merged = { ...(before?.retention ?? {}) };
     for (const [key, days] of Object.entries(retention ?? {})) {
@@ -64,10 +70,14 @@ export const privacySettingsService = {
         ? privacySettingsRepository.update(
             ctx.tenantId,
             before.id,
-            { retention: merged, updatedBy: ctx.userId },
+            { ...options, retention: merged, updatedBy: ctx.userId },
             { dbc: tx }
           )
-        : privacySettingsRepository.create(ctx.tenantId, { retention: merged, updatedBy: ctx.userId }, { dbc: tx })
+        : privacySettingsRepository.create(
+            ctx.tenantId,
+            { ...options, retention: merged, updatedBy: ctx.userId },
+            { dbc: tx }
+          )
     );
     cache.delete(ctx.tenantId);
 
@@ -88,6 +98,9 @@ export const privacySettingsService = {
     }
     return view(row);
   },
+
+  /* For other modules: the school's privacy options (consent rules) */
+  options: async tenantId => optionsOf(await load(tenantId)),
 
   /* For the retention purge and the audit trail: days to keep a class of data in a school */
   retentionDays: async (tenantId, key) => daysOf(await load(tenantId), key)

@@ -3,6 +3,7 @@ import { sms } from "../../../../common/messaging/sms.js";
 import { notFound } from "../../../../common/http/errors.js";
 import { enqueue } from "../../../../common/jobs/queue.js";
 import { accountService } from "../../../users/accounts/index.js";
+import { consentService } from "../../../privacy/consents/index.js";
 import { notificationRepository } from "../repositories/notification.repository.js";
 
 export const DELIVER_JOB = "communication.deliver";
@@ -36,6 +37,16 @@ export const notificationService = {
     if (!notification) return;
     const delivery = notification.deliveries.find(d => d.channel === channel);
     if (!delivery || delivery.status === "SENT") return;
+
+    /* A message about a child whose parents refused or withdrew this channel (privacy consents)
+       is not sent; the in-app notice stays */
+    if (!(await consentService.messageAllowed({ tenantId }, notification.data?.studentId, channel))) {
+      await notificationRepository.setDelivery(notificationId, channel, {
+        status: "SKIPPED",
+        error: `The parents withdrew or refused consent to messages by ${channel === "EMAIL" ? "email" : "SMS"}`
+      });
+      return;
+    }
 
     const [account] = await accountService.findManyByIds({ tenantId }, [notification.userId]);
     const address = channel === "EMAIL" ? account?.email : account?.phone;

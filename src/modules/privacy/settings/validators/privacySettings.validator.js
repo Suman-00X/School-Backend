@@ -15,6 +15,10 @@ const retention = z
 
 export const privacySettingsValidators = {
   update: {
-    body: z.object({ retention: retention.optional() })
+    body: z.object({
+      retention: retention.optional(),
+      governmentExportRequiresConsent: z.boolean().optional(),
+      requireAdmissionConsent: z.boolean().optional()
+    })
   }
 };

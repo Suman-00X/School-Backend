@@ -4,6 +4,7 @@ import { parentProfileSchema } from "../../parents/index.js";
 import { ADMISSION_TYPES } from "../../../academics/shared/constants/academic.constants.js";
 import { PARENT_RELATIONS } from "../../shared/constants/user.constants.js";
 import { personSchema } from "../../shared/validators/person.validator.js";
+import { CONSENT_PURPOSES } from "../../../privacy/shared/constants/privacy.constants.js";
 
 /* null or "" (an emptied field) clears an id entered by mistake */
 const clearable = schema =>
@@ -44,6 +45,13 @@ const admissionParent = z.union([
   z.object({ user: personSchema, profile: parentProfileSchema.default({}), ...parentLink })
 ]);
 
+/* Consents on the admission form (privacy): the parent by position in `parents` */
+const admissionConsent = z.object({
+  purpose: z.enum(CONSENT_PURPOSES),
+  status: z.enum(["GIVEN", "REFUSED"]),
+  givenByParentIndex: z.number().int().min(0).max(3).optional()
+});
+
 const params = idParams("studentId");
 
 export const studentValidators = {
@@ -56,7 +64,12 @@ export const studentValidators = {
         academicYearId: id(),
         sectionId: id(),
         admissionType: z.enum(ADMISSION_TYPES).default("NEW")
-      })
+      }),
+      consents: z
+        .array(admissionConsent)
+        .max(CONSENT_PURPOSES.length)
+        .refine(list => new Set(list.map(c => c.purpose)).size === list.length, "one decision per purpose")
+        .optional()
     })
   },
   /* search: name, admission number, student code, email, phone or current roll number */

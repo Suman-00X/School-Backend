@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { h, world, request, get, post, patch, person } from "../helpers/harness.js";
+import { h, world, call, request, get, post, patch, person, settleJobs, tokenFor } from "../helpers/harness.js";
 
 /* Privacy (AUD-016, AUD-034, AUD-065, AUD-066, AUD-067, AUD-122): what the audit trail keeps,
    retention and purge, erasure of a person, notices and consents, encryption of identifiers,
@@ -10,6 +10,7 @@ const U = "/api/v1/users";
 const P = "/api/v1/privacy";
 const t = {};
 const settle = () => new Promise(resolve => setTimeout(resolve, 150));
+const put = (url, body, options = {}, status = 200) => call("PUT", url, { ...options, body }, status);
 
 /* Smallest valid PNG (1×1) and a PDF */
 const PNG = Buffer.from(
@@ -376,7 +377,7 @@ describe("Privacy: erasing a person (AUD-016a)", () => {
     t.erased = (await admit(t.erase)).data;
     t.erasedMotherId = t.erased.parents[0].parentId;
     t.erasedMotherUserId = (await get(`${U}/parents/${t.erasedMotherId}`)).data.userId;
-    const motherToken = (await import("../helpers/harness.js")).tokenFor(t.erasedMotherUserId, "PARENT");
+    const motherToken = tokenFor(t.erasedMotherUserId, "PARENT");
     const doc = await upload({ ownerType: "STUDENT", ownerId: t.erased.id, category: "DOCUMENT" });
     assert.equal(doc.status, 201);
     const categories = (await get("/api/v1/helpdesk/categories")).data;
@@ -547,5 +548,204 @@ describe("Privacy: erasing a person (AUD-016a)", () => {
     });
     assert.equal(res.status, 422);
     assert.match(res.body.message, /linked to/);
+  });
+});
+
+describe("Privacy: notice and consents (AUD-034)", () => {
+  const N = `${P}/notices`;
+  const C = `${P}/consents`;
+  const GOV = "/api/v1/reports/government-exports";
+  const inYear = () => ({ headers: { "x-academic-year-id": world.y1.id } });
+
+  it("shows the template, marked for review, until the school publishes its own notice", async () => {
+    const mine = (await get("/api/v1/me/privacy", { as: h.tokens.mother })).data;
+    assert.equal(mine.published, false);
+    assert.equal(mine.notice.status, "TEMPLATE");
+    assert.equal(mine.notice.reviewRequired, true);
+    assert.match(mine.notice.body, /^This notice explains how Test (Public )?School uses/);
+    assert.match(mine.notice.body, /To be reviewed by the school/);
+  });
+
+  it("an administrator drafts, edits and publishes versions; the template is refused unchanged", async () => {
+    const draft = (await post(N, { fromTemplate: true })).data;
+    assert.equal(draft.status, "DRAFT");
+    assert.equal(draft.fromTemplate, true);
+    await post(N, {}, {}, 409);
+    const unchanged = await request("POST", `${N}/${draft.id}/publication`);
+    assert.equal(unchanged.status, 422);
+    await patch(`${N}/${draft.id}`, { body: `${draft.body}\nReviewed by the Test School office.` });
+    assert.equal((await request("POST", `${N}/${draft.id}/publication`, { as: h.tokens.principal })).status, 403);
+    const published = await post(`${N}/${draft.id}/publication`, undefined, {}, 200);
+    assert.equal(published.data.version, 1);
+    assert.equal((await request("PATCH", `${N}/${draft.id}`, { body: { title: "Changed" } })).status, 409);
+    t.noticeV1 = published.data;
+  });
+
+  it("everyone acknowledges the version in force once, and again after a new version", async () => {
+    const before = (await get("/api/v1/me/privacy", { as: h.tokens.mother })).data;
+    assert.deepEqual([before.published, before.acknowledged, before.notice.version], [true, false, 1]);
+    const wrong = await request("POST", "/api/v1/me/privacy/acknowledgements", {
+      as: h.tokens.mother,
+      body: { noticeId: crypto.randomUUID() }
+    });
+    assert.equal(wrong.status, 422);
+    const ack = await post(
+      "/api/v1/me/privacy/acknowledgements",
+      { noticeId: t.noticeV1.id },
+      { as: h.tokens.mother },
+      200
+    );
+    assert.equal(ack.data.acknowledged, true);
+    await post("/api/v1/me/privacy/acknowledgements", { noticeId: t.noticeV1.id }, { as: h.tokens.mother }, 200);
+    await post("/api/v1/me/privacy/acknowledgements", { noticeId: t.noticeV1.id }, { as: h.tokens.teacher }, 200);
+    const list = (await get(N)).data;
+    assert.equal(list.notices.find(n => n.id === t.noticeV1.id).acknowledgements, 2);
+
+    const second = (await post(N, { title: "Privacy notice", body: "Version two of our notice." })).data;
+    t.noticeV2 = (await post(`${N}/${second.id}/publication`, undefined, {}, 200)).data;
+    assert.equal(t.noticeV2.version, 2);
+    const after = (await get("/api/v1/me/privacy", { as: h.tokens.mother })).data;
+    assert.deepEqual([after.acknowledged, after.notice.version], [false, 2]);
+  });
+
+  it("records the parents' consents at admission, against the notice in force", async () => {
+    t.consent = distinctive("303");
+    t.consentStudent = (
+      await admit(t.consent, {
+        consents: [
+          { purpose: "CORE_EDUCATION", status: "GIVEN", givenByParentIndex: 0 },
+          { purpose: "PHOTO_PUBLICITY", status: "REFUSED", givenByParentIndex: 0 },
+          { purpose: "GOV_APAAR", status: "GIVEN", givenByParentIndex: 0 },
+          { purpose: "MESSAGES_SMS", status: "GIVEN", givenByParentIndex: 0 }
+        ]
+      })
+    ).data;
+    t.consentMotherId = t.consentStudent.parents[0].parentId;
+    t.consentMotherToken = tokenFor((await get(`${U}/parents/${t.consentMotherId}`)).data.userId, "PARENT");
+    const state = (await get(`${C}?studentId=${t.consentStudent.id}`)).data;
+    const of = purpose => state.purposes.find(p => p.purpose === purpose);
+    assert.equal(of("CORE_EDUCATION").status, "GIVEN");
+    assert.equal(of("CORE_EDUCATION").givenByParentId, t.consentMotherId);
+    assert.equal(of("CORE_EDUCATION").noticeVersion, 2);
+    assert.equal(of("CORE_EDUCATION").channel, "ADMISSION_FORM");
+    assert.equal(of("PHOTO_PUBLICITY").status, "REFUSED");
+    assert.equal(of("GOV_UDISE").status, "NOT_RECORDED");
+    assert.equal(state.history.length, 4);
+    /* The old APAAR consent date follows the record */
+    const profile = (await get(`${U}/students/${t.consentStudent.id}`)).data;
+    assert.ok(profile.apaarConsentOn);
+    /* A bad parent index rolls the whole admission back */
+    const bad = await request("POST", `${U}/students`, {
+      body: {
+        user: person("privconsent-bad"),
+        enrollment: { academicYearId: world.y1.id, sectionId: world.s1A.id },
+        consents: [{ purpose: "CORE_EDUCATION", status: "GIVEN", givenByParentIndex: 2 }]
+      }
+    });
+    assert.equal(bad.status, 422);
+    assert.equal((await get(`${U}/students?search=privconsent-bad`)).meta.total, 0);
+  });
+
+  it("with the school's rule on, an admission needs the core consent", async () => {
+    await patch(`${P}/settings`, { requireAdmissionConsent: true });
+    const refused = await request("POST", `${U}/students`, {
+      body: { user: person("privconsent-none"), enrollment: { academicYearId: world.y1.id, sectionId: world.s1A.id } }
+    });
+    assert.equal(refused.status, 422);
+    assert.match(refused.body.message, /core consent/);
+    await patch(`${P}/settings`, { requireAdmissionConsent: false });
+  });
+
+  it("a parent sees and changes the child's consents; the core consent goes through the school", async () => {
+    const url = `/api/v1/me/students/${t.consentStudent.id}/consents`;
+    const mine = (await get(url, { as: t.consentMotherToken })).data;
+    assert.equal(mine.find(c => c.purpose === "CORE_EDUCATION").changeable, false);
+    assert.equal((await request("GET", url, { as: h.tokens.mother })).status, 404, "not her child");
+    assert.equal(
+      (await request("PUT", `${url}/CORE_EDUCATION`, { as: t.consentMotherToken, body: { given: false } })).status,
+      400
+    );
+    const sms = (await put(`${url}/MESSAGES_SMS`, { given: false }, { as: t.consentMotherToken })).data;
+    assert.equal(sms.find(c => c.purpose === "MESSAGES_SMS").status, "WITHDRAWN");
+    const apaar = (await put(`${url}/GOV_APAAR`, { given: false }, { as: t.consentMotherToken })).data;
+    assert.equal(apaar.find(c => c.purpose === "GOV_APAAR").status, "WITHDRAWN");
+    assert.equal((await get(`${U}/students/${t.consentStudent.id}`)).data.apaarConsentOn, null);
+    const email = (await put(`${url}/MESSAGES_EMAIL`, { given: false }, { as: t.consentMotherToken })).data;
+    assert.equal(email.find(c => c.purpose === "MESSAGES_EMAIL").status, "REFUSED", "never given: refused");
+    const history = (await get(`${C}?studentId=${t.consentStudent.id}`)).data.history;
+    assert.ok(
+      history.some(r => r.purpose === "MESSAGES_SMS" && r.status === "GIVEN"),
+      "the earlier record is kept"
+    );
+  });
+
+  it("a withdrawn channel stops SMS about the child; the in-app notice stays", async () => {
+    const { notificationService } =
+      await import("../../src/modules/communication/notifications/services/notification.service.js");
+    const motherUserId = (await get(`${U}/parents/${t.consentMotherId}`)).data.userId;
+    await h.inSchool(() =>
+      notificationService.notify(
+        { tenantId: h.tenant.id },
+        {
+          userIds: [motherUserId],
+          type: "MESSAGE",
+          title: "Consent check",
+          body: "x",
+          data: { studentId: t.consentStudent.id },
+          channels: ["IN_APP", "SMS"]
+        }
+      )
+    );
+    await settleJobs();
+    const sent = await h.model("Notification").findOne({ userId: motherUserId, title: "Consent check" }).lean();
+    assert.deepEqual(
+      sent.deliveries.map(d => [d.channel, d.status]),
+      [
+        ["IN_APP", "SENT"],
+        ["SMS", "SKIPPED"]
+      ]
+    );
+  });
+
+  it("the office sees every student's status, and records a paper form", async () => {
+    assert.equal((await request("POST", C, { as: h.tokens.teacher, body: {} })).status, 403);
+    const recorded = await post(C, {
+      studentId: t.consentStudent.id,
+      channel: "PAPER_FORM",
+      consents: [{ purpose: "GOV_UDISE", status: "GIVEN", givenByParentId: t.consentMotherId }]
+    });
+    assert.equal(recorded.data.purposes.find(p => p.purpose === "GOV_UDISE").channel, "PAPER_FORM");
+    const wrongParent = await request("POST", C, {
+      body: {
+        studentId: t.consentStudent.id,
+        consents: [{ purpose: "GOV_UDISE", status: "GIVEN", givenByParentId: world.motherId }]
+      }
+    });
+    assert.equal(wrongParent.status, 422);
+    const overview = await get(`${C}/overview?sectionId=${world.s1A.id}&limit=100`, { as: h.tokens.office });
+    const row = overview.data.find(r => r.id === t.consentStudent.id);
+    assert.deepEqual(
+      [row.consents.CORE_EDUCATION, row.consents.GOV_APAAR, row.consents.GOV_UDISE],
+      ["GIVEN", "WITHDRAWN", "GIVEN"]
+    );
+  });
+
+  it("government files leave out a withdrawn APAAR consent, and anyone without consent when the school says so", async () => {
+    await patch("/api/v1/academics/nep-policy", { udiseExport: true, apaarExport: true, udiseCode: "09123456789" });
+    const name = `${t.consent.student.firstName} ${t.consent.student.lastName}`.toUpperCase();
+    const apaar = (
+      await request("GET", `${GOV}/apaar?format=csv&sectionId=${world.s1A.id}`, inYear())
+    ).buffer.toString();
+    assert.ok(!apaar.includes(name), "withdrawn: not in the APAAR file");
+    const readiness = (await get(`${GOV}/readiness?sectionId=${world.s1A.id}`, inYear())).data;
+    assert.ok(readiness.apaar.consentWithdrawn >= 1);
+
+    const udise = () => request("GET", `${GOV}/udise?format=csv&sectionId=${world.s1A.id}`, inYear());
+    assert.ok((await udise()).buffer.toString().includes(name));
+    await patch(`${P}/settings`, { governmentExportRequiresConsent: true });
+    const strict = (await udise()).buffer.toString();
+    assert.ok(strict.includes(name), "consent given: in");
+    assert.ok(!strict.includes("FSTUDENT1 LSTUDENT1"), "no consent recorded: out");
+    await patch(`${P}/settings`, { governmentExportRequiresConsent: false });
   });
 });

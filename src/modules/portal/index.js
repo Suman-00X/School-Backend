@@ -8,6 +8,7 @@ import { portalDiaryRoutes } from "./diary/index.js";
 import { portalCertificateRoutes } from "./certificates/index.js";
 import { portalLeaveRoutes } from "./leave-requests/index.js";
 import { portalHelpdeskRoutes } from "./helpdesk/index.js";
+import { portalPrivacyRoutes } from "./privacy/index.js";
 import { inboxRoutes } from "../communication/notifications/index.js";
 
 /* Portal module (self-service), mounted at /api/v1/me */
@@ -21,6 +22,7 @@ router.use("/", portalDiaryRoutes);
 router.use("/", portalCertificateRoutes);
 router.use("/", portalLeaveRoutes);
 router.use("/helpdesk", portalHelpdeskRoutes);
+router.use("/", portalPrivacyRoutes);
 router.use("/", inboxRoutes);
 router.use("/", profileRoutes);
 

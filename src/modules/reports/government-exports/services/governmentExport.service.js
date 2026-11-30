@@ -17,6 +17,8 @@ import {
   UDISE_RESULT
 } from "../constants/governmentExport.constants.js";
 import { governmentExportQueries } from "../repositories/governmentExport.queries.js";
+import { consentService } from "../../../privacy/consents/index.js";
+import { privacySettingsService } from "../../../privacy/settings/index.js";
 
 /* Student data for the government portals, for schools whose NEP policy opts in:
    UDISE+ (the student profile, SDMS) and APAAR (One Nation One Student ID). The UDISE+
@@ -81,7 +83,7 @@ const CHECKS = {
   fatherName: { label: "Father's name", missing: r => !r.fatherName && !r.guardianName },
   mobile: { label: "Mobile number", missing: r => !mobileOf(r) },
   pen: { label: "PEN", missing: r => !r.pen },
-  apaarConsent: { label: "APAAR consent", missing: r => !r.apaarId && !r.apaarConsentOn },
+  apaarConsent: { label: "APAAR consent", missing: r => !r.apaarId && r.apaarConsent !== "GIVEN" },
   apaarId: { label: "APAAR id", missing: r => !r.apaarId }
 };
 /* APAAR: PEN is mandatory, as the id is generated against it */
@@ -90,8 +92,11 @@ const NEEDS = {
   apaar: ["pen", "dob", "gender", "motherName", "fatherName", "mobile", "apaarConsent"]
 };
 
+/* The parents' APAAR decision (privacy consents: the latest record, or the old consent date) */
+const REFUSAL = { REFUSED: "Consent refused", WITHDRAWN: "Consent withdrawn" };
 const apaarStatus = r =>
-  r.apaarId ? "APAAR id generated" : r.apaarConsentOn ? "Consent given, id pending" : "Consent pending";
+  REFUSAL[r.apaarConsent] ??
+  (r.apaarId ? "APAAR id generated" : r.apaarConsent === "GIVEN" ? "Consent given, id pending" : "Consent pending");
 
 const missingOf = (r, kind) => NEEDS[kind].filter(key => CHECKS[key].missing(r)).map(key => CHECKS[key].label);
 
@@ -107,9 +112,31 @@ const yearOf = ctx => {
   return ctx.academicYear;
 };
 
+/* Each row carries the consents that govern the files (apaarConsent, udiseConsent) */
 const studentsOf = async (ctx, { sectionId }) => {
   if (sectionId && !(await sectionService.findById(ctx, sectionId))) throw notFound("Section");
-  return governmentExportQueries.students(ctx.tenantId, yearOf(ctx).id, { sectionId });
+  const rows = await governmentExportQueries.students(ctx.tenantId, yearOf(ctx).id, { sectionId });
+  const consents = await consentService.statuses(
+    ctx,
+    rows.map(r => r.studentId)
+  );
+  return rows.map(r => ({
+    ...r,
+    apaarConsent: consents.get(r.studentId)?.GOV_APAAR ?? "NOT_RECORDED",
+    udiseConsent: consents.get(r.studentId)?.GOV_UDISE ?? "NOT_RECORDED"
+  }));
+};
+
+/* Who may go into a file (DECISIONS.md AR-C2B-4): a refused or withdrawn APAAR consent always
+   keeps a student out of the APAAR file; with the school's governmentExportRequiresConsent,
+   only students whose consent is given go in (UDISE+: GOV_UDISE, APAAR: GOV_APAAR) */
+const shareable = async (ctx, rows, kind) => {
+  const { governmentExportRequiresConsent } = await privacySettingsService.options(ctx.tenantId);
+  const consentOf = r => (kind === "apaar" ? r.apaarConsent : r.udiseConsent);
+  return rows.filter(r => {
+    if (kind === "apaar" && REFUSAL[r.apaarConsent]) return false;
+    return !governmentExportRequiresConsent || consentOf(r) === "GIVEN";
+  });
 };
 
 const scopeName = rows =>
@@ -182,9 +209,16 @@ export const governmentExportService = {
       students: rows.length,
       ready: { udise: ready("udise"), apaar: ready("apaar") },
       apaar: {
-        generated: rows.filter(r => r.apaarId).length,
-        consentGiven: rows.filter(r => !r.apaarId && r.apaarConsentOn).length,
-        consentPending: rows.filter(r => !r.apaarId && !r.apaarConsentOn).length
+        generated: rows.filter(r => r.apaarId && !REFUSAL[r.apaarConsent]).length,
+        consentGiven: rows.filter(r => !r.apaarId && r.apaarConsent === "GIVEN").length,
+        consentPending: rows.filter(r => !r.apaarId && ["NOT_RECORDED"].includes(r.apaarConsent)).length,
+        consentRefused: rows.filter(r => r.apaarConsent === "REFUSED").length,
+        consentWithdrawn: rows.filter(r => r.apaarConsent === "WITHDRAWN").length
+      },
+      /* Students left out of each file for want of consent (DECISIONS.md AR-C2B-4) */
+      excludedForConsent: {
+        udise: rows.length - (await shareable(ctx, rows, "udise")).length,
+        apaar: rows.length - (await shareable(ctx, rows, "apaar")).length
       },
       missing: Object.entries(missing).map(([key, count]) => ({ key, label: CHECKS[key].label, count })),
       /* The first students with gaps, to fix on their profiles */
@@ -206,7 +240,7 @@ export const governmentExportService = {
      for the year-end progression */
   udise: async (ctx, { sectionId, examId, schemeId }) => {
     const policy = await nepPolicyService.assertExport(ctx, "udise");
-    const rows = await studentsOf(ctx, { sectionId });
+    const rows = await shareable(ctx, await studentsOf(ctx, { sectionId }), "udise");
     const year = yearOf(ctx);
 
     let exam = null;
@@ -373,7 +407,7 @@ export const governmentExportService = {
      with the portal's mandatory fields in its order */
   apaar: async (ctx, { sectionId, pending }) => {
     const policy = await nepPolicyService.assertExport(ctx, "apaar");
-    const all = await studentsOf(ctx, { sectionId });
+    const all = await shareable(ctx, await studentsOf(ctx, { sectionId }), "apaar");
     const rows = pending ? all.filter(r => !r.apaarId) : all;
     const scope = scopeName(all);
     const year = yearOf(ctx);
@@ -402,7 +436,7 @@ export const governmentExportService = {
           key: "consent",
           header: "Parental Consent",
           width: 16,
-          value: r => (r.apaarId || r.apaarConsentOn ? "Consent given" : "Consent pending")
+          value: r => (r.apaarConsent === "GIVEN" || r.apaarId ? "Consent given" : "Consent pending")
         },
         {
           key: "apaarConsentOn",
