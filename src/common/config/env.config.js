@@ -110,7 +110,10 @@ export default {
        statement), transaction (SET LOCAL in each transaction, for transaction-mode poolers
        such as Neon's -pooler host, which refuse session settings) or auto (transaction for
        a -pooler host or ?pgbouncer=true, else connection) */
-    timeoutsVia: oneOf("PG_TIMEOUTS_VIA", ["auto", "connection", "transaction"], "auto")
+    timeoutsVia: oneOf("PG_TIMEOUTS_VIA", ["auto", "connection", "transaction"], "auto"),
+    /* A school whose requests wait this long for a connection is reported as saturated
+       (a warning log line, GET /ready, school_pg_pools_saturated) */
+    saturationMs: nonNegative("PG_POOL_SATURATION_MS", 2000)
   },
   /* The MongoDB server (cluster) the schools' databases live on */
   mongoUri: str("MONGO_URI"),

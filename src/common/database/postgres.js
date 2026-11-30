@@ -33,6 +33,11 @@ gauge("pg_pool_connections", "PostgreSQL pool connections by state (platform + o
   ];
 });
 gauge("tenant_databases_open", "Schools whose databases are connected in this process", () => poolStats().schools);
+gauge(
+  "pg_pools_saturated",
+  "Schools whose requests have waited longer than PG_POOL_SATURATION_MS for a database connection",
+  () => poolStats().saturated
+);
 
 export const connectPostgres = async () => {
   await platformDb().execute(sql`select 1`);

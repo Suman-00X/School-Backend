@@ -46,6 +46,11 @@ groups:
         annotations:
           summary: "A school's database is behind the code and its requests get 503: run npm run db:migrate -- --status"
 
+      - alert: SchoolDatabaseStalled
+        expr: max(school_pg_pools_saturated) > 0
+        for: 1m
+          summary: "A school's requests wait for database connections (GET /ready lists it; see the 'Database pool saturated' log line)"
+
       - alert: SchoolEventLoopBlocked
         expr: school_event_loop_delay_p99_seconds > 0.2
         for: 10m

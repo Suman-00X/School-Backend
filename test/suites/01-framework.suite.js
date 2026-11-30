@@ -11,7 +11,7 @@ describe("framework", () => {
     assert.match(health.headers.get("x-request-id"), /^[0-9a-f-]{36}$/);
 
     const ready = await get("/ready", { as: null });
-    assert.deepEqual(ready.data, { postgres: true, mongo: true });
+    assert.deepEqual(ready.data, { postgres: true, mongo: true, schools: { open: 2, saturated: [] } });
   });
 
   it("echoes a valid incoming X-Request-Id", async () => {

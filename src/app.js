@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import mongoose from "mongoose";
 import { createHash, timingSafeEqual } from "node:crypto";
 import env from "./common/config/env.config.js";
-import { platformDb } from "./common/tenancy/context.js";
+import { platformDb, poolStats, saturatedSchools } from "./common/tenancy/context.js";
 import { httpMetrics } from "./common/observability/httpMetrics.middleware.js";
 import { renderMetrics } from "./common/observability/metrics.js";
 import { requestLogger, requestStart } from "./common/logging/requestLogger.middleware.js";
@@ -57,7 +57,10 @@ app.get("/health", (req, res) => {
   res.json({ success: true, message: "Service is healthy", data: { timestamp: new Date().toISOString() } });
 });
 
-/* Readiness: the platform database and the MongoDB server answer (for load balancers / Kubernetes) */
+/* Readiness: the platform database and the MongoDB server answer (for load balancers / Kubernetes).
+   `schools` reports schools whose requests are waiting for a database connection (saturated
+   pools). They do not make the instance unready: the same school is stalled on every
+   instance, and taking instances out of the balancer would stop the other schools too. */
 app.get("/ready", async (req, res) => {
   const checks = { postgres: false, mongo: mongoose.connection.readyState === 1 };
   try {
@@ -70,7 +73,7 @@ app.get("/ready", async (req, res) => {
   res.status(ready ? 200 : 503).json({
     success: ready,
     message: ready ? "Service is ready" : "Service is not ready",
-    data: checks
+    data: { ...checks, schools: { open: poolStats().schools, saturated: saturatedSchools() } }
   });
 });
 

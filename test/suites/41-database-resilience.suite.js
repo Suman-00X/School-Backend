@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
 import { and, eq, sql } from "drizzle-orm";
 import { h, world, request, get, post, person } from "../helpers/harness.js";
 
@@ -336,5 +336,136 @@ describe("database: every wait is bounded (AUD-001)", () => {
         holder.release();
       }
     });
+  });
+});
+
+/* AUD-004: a database connection that the server ends (an administrator, a failover, the
+   idle-in-transaction limit) fails the one request that used it. Before the fix a client
+   checked out by a transaction had no 'error' listener: its error was an uncaught exception,
+   which ends the API process (the test runner catches it, so it is watched for here). */
+describe("database: a lost connection fails one request, never the process (AUD-004)", () => {
+  const uncaught = [];
+  const watch = error => uncaught.push(error);
+  before(() => process.on("uncaughtExceptionMonitor", watch));
+  after(() => process.off("uncaughtExceptionMonitor", watch));
+
+  const terminate = pid => h.platformPool.query("SELECT pg_terminate_backend($1)", [pid]);
+  const pidOf = async database => (await database.execute(sql`select pg_backend_pid() as pid`)).rows[0].pid;
+  const bothSchoolsAnswer = async () => {
+    await get(`${A}/academic-years`, { as: h.tokens.otherAdmin });
+    await get(`${A}/academic-years`);
+    assert.deepEqual(
+      uncaught.map(error => error.message),
+      [],
+      "no uncaught exception (the API process would have exited)"
+    );
+  };
+
+  it("keeps serving after an idle pooled connection is terminated", async () => {
+    await load();
+    await terminate(await inOther(() => pidOf(db)));
+    await sleep(50);
+    await bothSchoolsAnswer();
+  });
+
+  it("fails only the transaction whose connection is terminated while it waits between statements", async () => {
+    const { databaseFailure } = await import("../../src/common/database/connectionErrors.js");
+    let reportPid;
+    const pid = new Promise(resolve => (reportPid = resolve));
+    const work = inOther(() =>
+      transaction(async tx => {
+        reportPid(await pidOf(tx));
+        await sleep(300);
+        return tx.execute(sql`select 1`);
+      })
+    );
+    await terminate(await pid);
+    const error = await work.then(
+      () => null,
+      failure => failure
+    );
+    assert.ok(error, "the transaction fails");
+    assert.equal(databaseFailure(error), "connection");
+    await bothSchoolsAnswer();
+  });
+
+  it("answers 503 to the request whose connection is terminated mid-statement", async () => {
+    const database = (await h.otherPool.query("SELECT current_database() AS name")).rows[0].name;
+    const holder = await h.otherPool.connect();
+    try {
+      await holder.query("BEGIN");
+      await holder.query("SELECT id FROM tenants FOR UPDATE");
+      const pending = request("PATCH", "/api/v1/administration/settings", {
+        as: h.tokens.otherAdmin,
+        body: { description: "Changed while its connection is ended" }
+      });
+      let waiter;
+      for (let i = 0; i < 100 && !waiter; i++) {
+        await sleep(20);
+        [waiter] = (
+          await h.platformPool.query(
+            "SELECT pid FROM pg_stat_activity WHERE datname = $1 AND wait_event_type = 'Lock'",
+            [database]
+          )
+        ).rows;
+      }
+      assert.ok(waiter, "the request waits for the row lock");
+      await terminate(waiter.pid);
+      const res = await pending;
+      assert.equal(res.status, 503, JSON.stringify(res.body));
+      assert.equal(res.body.error.code, "SERVICE_UNAVAILABLE");
+    } finally {
+      await holder.query("ROLLBACK");
+      holder.release();
+    }
+    await bothSchoolsAnswer();
+  });
+
+  it("does not exit the process for a lost connection that reached no listener", async () => {
+    const { uncaughtExceptionHandler } = await import("../../src/common/observability/processGuards.js");
+    let exitCode = null;
+    const handle = uncaughtExceptionHandler("test", { exit: code => (exitCode = code) });
+    await handle(
+      Object.assign(new Error("terminating connection due to administrator command"), {
+        code: "57P01",
+        severity: "FATAL"
+      })
+    );
+    await handle(new Error("Connection terminated unexpectedly"));
+    assert.equal(exitCode, null);
+    await handle(new TypeError("a real programming error"));
+    assert.equal(exitCode, 1);
+  });
+
+  it("reports a saturated school in /ready, the metrics and the log, and stays ready", async () => {
+    const { logger } = await import("../../src/common/logging/logger.js");
+    const warnings = [];
+    const warn = logger.warn;
+    logger.warn = (fields, message) => warnings.push({ fields, message });
+    try {
+      await withSchoolPool({ max: 1, postgres: { saturationMs: 100, connectionTimeoutMs: 3000 } }, async () => {
+        const holder = inOther(() => transaction(tx => tx.execute(sql`select pg_sleep(0.8)`)));
+        await sleep(50);
+        const waiter = inOther(() => db.execute(sql`select 1`));
+        await sleep(250);
+
+        const ready = await get("/ready", { as: null });
+        assert.equal(ready.data.postgres, true);
+        const [school] = ready.data.schools.saturated;
+        assert.deepEqual([school.tenantId, school.waiting, school.max], [other(), 1, 1]);
+        assert.ok(school.longestWaitMs >= 100);
+        const metrics = await request("GET", "/metrics", { as: "test-metrics-token" });
+        assert.match(metrics.buffer.toString(), /^school_pg_pools_saturated 1$/m);
+
+        await Promise.all([holder, waiter]);
+        assert.deepEqual((await get("/ready", { as: null })).data.schools.saturated, []);
+      });
+    } finally {
+      logger.warn = warn;
+    }
+    const logged = warnings.find(w => w.message === "Database pool saturated: requests wait for a connection");
+    assert.ok(logged, "a warning names the school");
+    assert.equal(logged.fields.tenantId, other());
+    assert.ok(logged.fields.waitedMs >= 100);
   });
 });

@@ -102,6 +102,61 @@ const limitTransactions = (database, limits) => {
   return database;
 };
 
+/* Saturation: requests waiting for one of the pool's connections. pg-pool counts them
+   (waitingCount) but not for how long, so every checkout is timed. A wait longer than
+   PG_POOL_SATURATION_MS is logged (at most once a minute per pool) and reported by
+   GET /ready and school_pg_pools_saturated while it lasts. */
+const SATURATION_LOG_EVERY_MS = 60_000;
+const watchWaits = (pool, where) => {
+  const waits = new Set();
+  let loggedAt = 0;
+  const done = (wait, error) => {
+    waits.delete(wait);
+    const waitedMs = Date.now() - wait.since;
+    const limit = env.postgres.saturationMs;
+    if (!limit || waitedMs < limit || Date.now() - loggedAt < SATURATION_LOG_EVERY_MS) return;
+    loggedAt = Date.now();
+    logger.warn(
+      {
+        ...where,
+        waitedMs,
+        gotConnection: !error,
+        waiting: pool.waitingCount,
+        connections: pool.totalCount,
+        max: pool.options.max
+      },
+      "Database pool saturated: requests wait for a connection"
+    );
+  };
+  const connect = pool.connect.bind(pool);
+  pool.connect = callback => {
+    const wait = { since: Date.now() };
+    waits.add(wait);
+    if (typeof callback === "function") {
+      return connect((error, client, release) => {
+        done(wait, error);
+        callback(error, client, release);
+      });
+    }
+    return connect().then(
+      client => {
+        done(wait);
+        return client;
+      },
+      error => {
+        done(wait, error);
+        throw error;
+      }
+    );
+  };
+  /* -> how long the oldest request still waiting has waited (0: none) */
+  pool.longestWaitMs = () => {
+    let oldest = Infinity;
+    for (const wait of waits) oldest = Math.min(oldest, wait.since);
+    return oldest === Infinity ? 0 : Date.now() - oldest;
+  };
+};
+
 /* A pool and its drizzle database. `where` names it in log lines ({ tenantId } or
    { database: "platform" }). */
 const openPool = (connectionString, { max, idleTimeoutMillis, schema, where }) => {
@@ -114,6 +169,7 @@ const openPool = (connectionString, { max, idleTimeoutMillis, schema, where }) =
     ...(via === "connection" && Object.fromEntries(serverLimits()))
   });
   pool.query = timed(pool.query.bind(pool));
+  watchWaits(pool, where);
   pool.on("connect", client => {
     timeQueries(client);
     /* pg-pool listens for errors on idle clients only. A client checked out by a request (a
@@ -300,7 +356,23 @@ export const tenantDb = () => {
 export const inTransaction = () => Boolean(storage.getStore()?.tx?.open);
 export const tenantMongo = () => store().mongo;
 
-/* Pools for the metrics gauge */
+/* Schools whose requests have waited for a connection longer than PG_POOL_SATURATION_MS
+   (still waiting now) -> [{ tenantId, waiting, longestWaitMs, connections, max }] */
+export const saturatedSchools = () => {
+  const limit = env.postgres.saturationMs;
+  if (!limit) return [];
+  return [...connections.entries()]
+    .map(([tenantId, open]) => ({
+      tenantId,
+      waiting: open.pool.waitingCount,
+      longestWaitMs: open.pool.longestWaitMs(),
+      connections: open.pool.totalCount,
+      max: open.pool.options.max
+    }))
+    .filter(school => school.longestWaitMs >= limit);
+};
+
+/* Pools for the metrics gauges */
 export const poolStats = () => {
   const pools = [platform?.pool, ...[...connections.values()].map(open => open.pool)].filter(Boolean);
   const total = key => pools.reduce((sum, pool) => sum + pool[key], 0);
@@ -308,7 +380,8 @@ export const poolStats = () => {
     total: total("totalCount"),
     idle: total("idleCount"),
     waiting: total("waitingCount"),
-    schools: connections.size
+    schools: connections.size,
+    saturated: saturatedSchools().length
   };
 };
 

@@ -110,6 +110,8 @@ Refresh tokens and password links carry the school id, so they never need the di
 | `PG_IDLE_IN_TRANSACTION_TIMEOUT_MS` | 30000 | A transaction left open while the code waits on something else: the server ends the session, the request fails with `503`, the process keeps running |
 | `PG_TIMEOUTS_VIA` | `auto` | `connection`: the three server limits are startup parameters of every connection. `transaction`: `SET LOCAL` at the start of every transaction (needed behind a transaction-mode pooler such as Neon's `-pooler` host or PgBouncer, which refuse session settings; single statements outside a transaction then rely on the pooler's own limits). `auto`: `transaction` when the host contains `-pooler` or the URL has `pgbouncer=true`, else `connection` |
 
+**A lost connection** (failover, an administrator ending a session, the idle-in-transaction limit) fails the request that was using it with `503`; the pool discards the connection and the process keeps serving every school. **A saturated school** (requests waiting longer than `PG_POOL_SATURATION_MS`, default 2000, for one of its connections) is logged as a warning, listed by `GET /ready` and counted by `school_pg_pools_saturated`.
+
 Raise `PG_STATEMENT_TIMEOUT_MS` / `PG_IDLE_IN_TRANSACTION_TIMEOUT_MS` for a one-off script that runs long statements (data migrations run through the same pools; `npm run db:migrate` does not). The migrator's own connections have no limits.
 
 ## Processes
@@ -127,7 +129,7 @@ The images run as the unprivileged `node` user under `tini`, carry `APP_VERSION`
 
 **Chromium sandbox:** the API and worker print PDFs with Chromium. Chrome's own sandbox needs user namespaces, which Docker's default seccomp profile blocks, so containers set `PDF_BROWSER_NO_SANDBOX=true` (the compose files do). It is not baked into the image: on a runtime that allows user namespaces (for example Kubernetes with a seccomp profile that permits `unshare`/`clone` of user namespaces), leave it unset and keep the sandbox. Either way the renderer runs with JavaScript off and every network request blocked (`src/common/export/htmlPdf.js`).
 
-Health: `GET /health` (liveness, no dependencies) and `GET /ready` (the platform PostgreSQL database and MongoDB answer; use for load-balancer readiness). The API drains connections for up to 15 s on `SIGTERM`.
+Health: `GET /health` (liveness, no dependencies) and `GET /ready` (the platform PostgreSQL database and MongoDB answer; use for load-balancer readiness). `/ready` also lists, under `data.schools.saturated`, schools whose requests have waited longer than `PG_POOL_SATURATION_MS` for a database connection; that alone keeps it `200`, because the same school is stalled on every instance and failing readiness would take the other schools down with it. The API drains connections for up to 15 s on `SIGTERM`.
 
 ## Edge: reverse proxy, TLS and timeouts
 
@@ -257,7 +259,7 @@ It emails the admin, and prints, a 7-day set-password link: `WEB_APP_URL/set-pas
   - `school_http_requests_total{method,route,status}` and `school_http_request_duration_seconds` (route = template such as `/api/v1/academics/sections/:sectionId`, never raw ids)
   - `school_jobs_total{job,outcome=completed|retried|failed}` and `school_job_duration_seconds`
   - `school_unexpected_errors_total{source=http|job}`
-  - `school_pg_pool_connections{state}` (all pools in the process), `school_tenant_databases_open`, memory, uptime, `school_event_loop_delay_p99_seconds`
+  - `school_pg_pool_connections{state}` (all pools in the process), `school_tenant_databases_open`, `school_pg_pools_saturated` (schools waiting longer than `PG_POOL_SATURATION_MS` for a connection), memory, uptime, `school_event_loop_delay_p99_seconds`
 - **Alerts:** starting rules in `ops/prometheus/alerts.yml`. They cover API down, 5xx rate above 2%, p95 latency, failed jobs, PostgreSQL pool saturation and a blocked event loop.
 - **Error tracking:** every unexpected error goes through one function, `reportError`. That covers HTTP 500s and jobs that fail their last attempt. Each is logged and counted. To also send them to Sentry, set `SENTRY_DSN` and `npm install @sentry/node`. Personal data is not sent (`sendDefaultPii: false`, no request bodies).
 
@@ -289,7 +291,9 @@ Every process (API and worker) writes its application log as **one JSON object p
 | `Unhandled error` | error | A 500. Carries the stack (`err`), the route and the tenant. Also sent to error tracking |
 | `Job <name> failed; will retry` / `failed for good` | warn / error | Carries the job name, attempt, tenant and duration |
 | `Slow database query` | warn | Query slower than `SLOW_QUERY_MS`. Carries the SQL shape only, never parameter values |
-| `PostgreSQL connection error`, `MongoDB disconnected` / `reconnected` | error / warn | Database connectivity |
+| `MongoDB connection error`, `MongoDB disconnected` / `reconnected` | error / warn | Database connectivity |
+| `Database connection lost` (with `tenantId` or `database: platform`) | error | The server or network closed a connection (failover, an ended session, the idle-in-transaction limit). Only the request using it fails; the process keeps running |
+| `Database pool saturated: requests wait for a connection` | warn | A school's requests waited longer than `PG_POOL_SATURATION_MS` for a connection (at most once a minute per school). Look for a slow report or a stuck transaction in that school |
 | `Unhandled promise rejection`, `Uncaught exception; exiting` | error / fatal | A bug outside a request or job. On an uncaught exception the process exits and the orchestrator restarts it |
 | `Report snapshot seal mismatch` | error | A published report card was changed outside the application |
 
