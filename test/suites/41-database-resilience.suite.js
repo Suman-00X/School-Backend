@@ -469,3 +469,65 @@ describe("database: a lost connection fails one request, never the process (AUD-
     assert.ok(logged.fields.waitedMs >= 100);
   });
 });
+
+/* AUD-088: above TENANT_MAX_OPEN schools per process, the least recently used pool used to
+   be ended even while a request was using it ("Cannot use a pool after calling end on the
+   pool"), and the school being opened waited for it to drain. */
+describe("database: only idle schools' connections are closed over the cap (AUD-088)", () => {
+  const withCap = async (cap, fn) => {
+    await load();
+    const saved = env.tenancy.maxOpenTenants;
+    env.tenancy.maxOpenTenants = cap;
+    try {
+      return await fn();
+    } finally {
+      env.tenancy.maxOpenTenants = saved;
+    }
+  };
+  const databaseName = async () => (await db.execute(sql`select current_database() as name`)).rows[0].name;
+  /* A request or job that runs two statements with a pause between them */
+  const twoStatements = (tenantId, pause) =>
+    tenancy().runInTenant(tenantId, async () => {
+      await db.execute(sql`select 1`);
+      await pause();
+      return databaseName();
+    });
+
+  it("keeps a running school's connections when another school opens over the cap", async () => {
+    await withCap(1, async () => {
+      const running = twoStatements(h.tenant.id, () => db.execute(sql`select pg_sleep(0.4)`));
+      await sleep(100);
+      const started = Date.now();
+      assert.equal(await tenancy().runInTenant(other(), databaseName), "school_oth");
+      const waited = Date.now() - started;
+      assert.equal(await running, "school_tst");
+      assert.ok(waited < 250, `the other school waited ${waited} ms for the first one`);
+      await sleep(20);
+      assert.equal(tenancy().poolStats().schools, 1, "the school that went idle was closed afterwards");
+    });
+  });
+
+  it("serves two schools alternating under load on a cap of one", async () => {
+    await withCap(1, async () => {
+      const runs = await Promise.all(
+        Array.from({ length: 40 }, async (_, i) => {
+          await sleep(i * 15);
+          return twoStatements(i % 2 ? other() : h.tenant.id, () => sleep(30));
+        })
+      );
+      assert.deepEqual(
+        runs,
+        Array.from({ length: 40 }, (_, i) => (i % 2 ? "school_oth" : "school_tst"))
+      );
+      const responses = await Promise.all(
+        Array.from({ length: 40 }, (_, i) =>
+          request("GET", `${A}/academic-years`, i % 2 ? { as: h.tokens.otherAdmin } : {})
+        )
+      );
+      assert.deepEqual(
+        responses.map(r => r.status),
+        Array(40).fill(200)
+      );
+    });
+  });
+});

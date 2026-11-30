@@ -8,6 +8,7 @@ import { cache } from "../cache/cache.js";
 import { decryptField } from "../crypto/fieldEncryption.js";
 import { forbidden, notFound } from "../http/errors.js";
 import { logger } from "../logging/logger.js";
+import { counter } from "../observability/metrics.js";
 import { dbTimer } from "../observability/requestStats.js";
 import { platformTenants } from "./registry.schema.js";
 import { assertSchemaCurrent } from "./schemaGate.js";
@@ -254,12 +255,28 @@ const closeConnection = async open => {
   await Promise.allSettled([open.pool.end(), open.ownMongo ? open.mongo.close() : null]);
 };
 
-const evictIdle = async () => {
-  if (connections.size <= env.tenancy.maxOpenTenants) return;
-  const oldest = [...connections.entries()].sort((a, b) => a[1].lastUsed - b[1].lastUsed);
-  for (const [tenantId, open] of oldest.slice(0, connections.size - env.tenancy.maxOpenTenants)) {
+/* At most TENANT_MAX_OPEN schools keep their connections open per process. A school's
+   connections are closed only when nothing uses them: no request or job inside the school
+   (`users`), no checked-out connection and nobody waiting for one. When every school over
+   the cap is busy, the cap is exceeded for a while and the next school to go idle is closed
+   then. Closing happens in the background: no request waits for another school's pool to
+   drain (AUD-088). */
+const evictions = counter(
+  "tenant_pool_evictions_total",
+  "Idle school connection pools closed to stay under TENANT_MAX_OPEN"
+);
+const inUse = entry => entry.users > 0 || entry.pool.totalCount > entry.pool.idleCount || entry.pool.waitingCount > 0;
+
+const evictIdle = () => {
+  const excess = connections.size - env.tenancy.maxOpenTenants;
+  if (excess <= 0) return;
+  const idle = [...connections.entries()]
+    .filter(([, entry]) => !inUse(entry))
+    .sort((a, b) => a[1].lastUsed - b[1].lastUsed);
+  for (const [tenantId, entry] of idle.slice(0, excess)) {
     connections.delete(tenantId);
-    await closeConnection(open);
+    evictions.inc();
+    closeConnection(entry);
   }
 };
 
@@ -275,28 +292,39 @@ const open = async record => {
   const mongo = ownMongo
     ? await mongoose.createConnection(mongoUrlFor(record), { autoIndex: !env.isProduction }).asPromise()
     : mongoose.connection.useDb(record.mongoDatabaseName, { useCache: true });
-  return { pool, db, mongo, ownMongo, lastUsed: Date.now() };
+  return { pool, db, mongo, ownMongo, lastUsed: Date.now(), users: 0 };
 };
 
-const connectionsFor = async record => {
+/* -> the school's connections, counted as in use until release(entry). The count is taken
+   in the same step that finds or registers the entry, so an eviction can never slip in
+   between. */
+const acquire = record => {
   const existing = connections.get(record.id);
   if (existing) {
+    existing.users += 1;
     existing.lastUsed = Date.now();
     return existing;
   }
-  if (!opening.has(record.id)) {
-    opening.set(
-      record.id,
-      open(record)
-        .then(async opened => {
-          connections.set(record.id, opened);
-          await evictIdle();
-          return opened;
-        })
-        .finally(() => opening.delete(record.id))
-    );
+  let pending = opening.get(record.id);
+  if (!pending) {
+    pending = { waiters: 0 };
+    pending.entry = open(record)
+      .then(opened => {
+        opened.users = pending.waiters;
+        connections.set(record.id, opened);
+        return opened;
+      })
+      .finally(() => opening.delete(record.id));
+    opening.set(record.id, pending);
   }
-  return opening.get(record.id);
+  pending.waiters += 1;
+  return pending.entry;
+};
+
+const release = entry => {
+  entry.users -= 1;
+  entry.lastUsed = Date.now();
+  evictIdle();
 };
 
 /* Run fn inside a school's databases */
@@ -306,10 +334,30 @@ export const runInTenant = async (tenantId, fn) => {
   const record = tenantId ? await tenantRecord(tenantId) : null;
   if (!record) throw notFound("School");
   if (record.status !== "ACTIVE") throw forbidden("This school's account is suspended. Please contact support.");
-  const { db, mongo, pool } = await connectionsFor(record);
-  /* Refuses a school whose database is behind this code's migrations (schemaGate.js) */
-  await assertSchemaCurrent(record, pool);
-  return storage.run({ tenantId, db, mongo }, fn);
+  const entry = await acquire(record);
+  evictIdle();
+  try {
+    /* Refuses a school whose database is behind this code's migrations (schemaGate.js) */
+    await assertSchemaCurrent(record, entry.pool);
+    return await storage.run({ tenantId, db: entry.db, mongo: entry.mongo, entry }, fn);
+  } finally {
+    release(entry);
+  }
+};
+
+/* Keep the current school's connections counted as in use until done() is called: for
+   work that outlives the function given to runInTenant, such as an HTTP request whose
+   middleware chain returns before the response is sent. -> done (safe to call twice) */
+export const holdCurrentTenant = () => {
+  const entry = storage.getStore()?.entry;
+  if (!entry) return () => {};
+  entry.users += 1;
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    release(entry);
+  };
 };
 
 export const currentTenantId = () => storage.getStore()?.tenantId ?? null;

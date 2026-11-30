@@ -57,6 +57,9 @@ Every school's data is in **its own PostgreSQL database and its own MongoDB data
 | Creating a school's database | `POSTGRES_ADMIN_URL`: the **direct** (non-pooled) string of a role that may create databases. Roles made in the Neon console can. | Nothing to do. MongoDB creates the database on first write |
 | Database user rights | `POSTGRES_ADMIN_URL`'s role owns the databases it creates; the API connects as a separate least-privilege role (below) | The Atlas user needs read/write on `school_*` databases (or on any database) |
 | Connections | One pool per school, opened on first use. At most `TENANT_MAX_OPEN` (50) pools per process, `TENANT_POOL_MAX` (5) connections each; the least recently used pool closes first. Neon's pooler absorbs this | One connection pool per process, shared by every school's database |
+
+| Database user rights | The role owns the databases it creates | The Atlas user needs read/write on `school_*` databases (or on any database) |
+| Connections | One pool per school, opened on first use. At most `TENANT_MAX_OPEN` (50) pools per process, `TENANT_POOL_MAX` (5) connections each; over the cap the least recently used **idle** pool closes (never one with a running request or job). See [connection budget](#database-connections-and-time-limits) | One connection pool per process, shared by every school's database |
 | Limits to check | Your plan's databases-per-branch limit | None in practice |
 
 ### Database roles (least privilege)
@@ -109,6 +112,8 @@ Refresh tokens and password links carry the school id, so they never need the di
 | `PG_LOCK_TIMEOUT_MS` | 10000 | Waiting for a row someone else is changing: `409 "Someone else is changing this record right now…"` |
 | `PG_IDLE_IN_TRANSACTION_TIMEOUT_MS` | 30000 | A transaction left open while the code waits on something else: the server ends the session, the request fails with `503`, the process keeps running |
 | `PG_TIMEOUTS_VIA` | `auto` | `connection`: the three server limits are startup parameters of every connection. `transaction`: `SET LOCAL` at the start of every transaction (needed behind a transaction-mode pooler such as Neon's `-pooler` host or PgBouncer, which refuse session settings; single statements outside a transaction then rely on the pooler's own limits). `auto`: `transaction` when the host contains `-pooler` or the URL has `pgbouncer=true`, else `connection` |
+
+**Closing idle schools' pools.** Above `TENANT_MAX_OPEN` open schools per process, the pool of the least recently used school that is idle (no request or job inside it, no connection checked out, nobody waiting) is closed in the background. A busy school's pool is never closed: when every school over the cap is busy, the process stays over the cap until one goes idle. `school_tenant_pool_evictions_total` counts the closings; a high rate means the cap is too low for the number of active schools (each reopening costs new connections).
 
 **A lost connection** (failover, an administrator ending a session, the idle-in-transaction limit) fails the request that was using it with `503`; the pool discards the connection and the process keeps serving every school. **A saturated school** (requests waiting longer than `PG_POOL_SATURATION_MS`, default 2000, for one of its connections) is logged as a warning, listed by `GET /ready` and counted by `school_pg_pools_saturated`.
 

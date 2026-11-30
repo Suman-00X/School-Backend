@@ -568,3 +568,8 @@ With managed databases, their **automatic backups and point-in-time recovery are
 - Every pooled client gets an `error` listener when it connects, so a connection closed under a checked-out client fails only its request (503) and is discarded on release.
 - The process guard still exits on uncaught exceptions, except a lost database connection (SQLSTATE 08xxx, 57P01-57P03, 25P03, or "Connection terminated"), which is logged and reported instead.
 - `GET /ready` stays `200` when a school's pool is saturated and lists it under `data.schools.saturated` (tenant ids only, no names). A single school's stall exists on every instance, so failing readiness would remove healthy capacity for every other school. Alerting is on `school_pg_pools_saturated` and the warning log line instead.
+
+### AR-A1-4: Over TENANT_MAX_OPEN, only idle schools' pools close; the cap is soft (AUD-088)
+- A school is in use while a request (until its response closes) or a job runs inside it, or its pool has a checked-out connection or a waiter. Only schools not in use are closed, least recently used first (`lastUsed` is updated when work ends), in the background.
+- When every school over the cap is busy, the process stays over the cap: refusing or failing requests would be worse than a few extra connections. The connection budget (AR-A1-6) is computed from the cap, so a sustained overshoot shows as `school_tenant_databases_open` above `TENANT_MAX_OPEN`.
+- Suspension (`forgetTenantRecord`) still closes a school's connections at once, running requests included.
