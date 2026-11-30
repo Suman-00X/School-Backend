@@ -7,7 +7,8 @@ export const ACCESS_MODULES = Object.freeze({
   transport: { label: "Transport", ownerRole: ROLES.TRANSPORT_MANAGER },
   hostel: { label: "Hostel", ownerRole: ROLES.HOSTEL_MANAGER },
   hr: { label: "HR", ownerRole: ROLES.HR_MANAGER },
-  inventory: { label: "Inventory", ownerRole: ROLES.INVENTORY_MANAGER }
+  inventory: { label: "Inventory", ownerRole: ROLES.INVENTORY_MANAGER },
+  helpdesk: { label: "Helpdesk", ownerRole: ROLES.HELPDESK_MANAGER }
 });
 export const ACCESS_MODULE_KEYS = Object.keys(ACCESS_MODULES);
 

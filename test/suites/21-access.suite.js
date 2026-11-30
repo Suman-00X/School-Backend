@@ -125,8 +125,9 @@ describe("access: permission catalogue", () => {
     /* What a role editor offers: grantable permissions only */
     const grantable = await get(`${AC}/permissions?grantable=true`);
     const offered = grantable.data.flatMap(m => m.resources.flatMap(r => r.permissions));
-    assert.ok(offered.length > 20 && offered.every(p => p.grantable && !p.ownerOnly && !p.selfService));
+    assert.ok(offered.length > 20 && offered.every(p => p.grantable && !p.ownerOnly && !p.adminOnly && !p.selfService));
     assert.deepEqual([...new Set(grantable.data.map(m => m.module))].sort(), [
+      "helpdesk",
       "hostel",
       "hr",
       "inventory",

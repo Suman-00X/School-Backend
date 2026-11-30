@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { h, world, request, get, patch, del, settleJobs } from "../helpers/harness.js";
+import { h, world, request, get, patch, del, settleJobs, uuid } from "../helpers/harness.js";
 
 const A = "/api/v1/academics";
 const U = "/api/v1/users";
@@ -13,6 +13,23 @@ describe("teacher record-level scope", () => {
     await get(`${U}/students/${world.s3.id}`, { as: h.tokens.teacher }, 404);
     await get(`${A}/enrollments?sectionId=${world.s2A.id}`, { as: h.tokens.teacher }, 403);
     await get(`${A}/attendance/summary?sectionId=${world.s1A.id}`, { as: h.tokens.student1 }, 403);
+  });
+
+  it("searches students by name, numbers, email or current roll number, within the teacher's scope", async () => {
+    const ids = async (search, as) =>
+      (await get(`${U}/students?search=${encodeURIComponent(search)}`, { as })).data.map(s => s.id).sort();
+    assert.deepEqual(await ids("fstudent1 lstudent1"), [world.s1.id]);
+    assert.deepEqual(await ids(world.s3.admissionNumber.toLowerCase()), [world.s3.id]);
+    assert.deepEqual(await ids(world.s2.studentCode), [world.s2.id]);
+    assert.deepEqual(await ids("student2@test"), [world.s2.id]);
+    /* s2's number was changed by hand to 1A-010 */
+    assert.deepEqual(await ids("1A-010"), [world.s2.id]);
+    /* Wildcards match literally */
+    assert.deepEqual(await ids("%"), []);
+    /* A teacher only finds students of their sections */
+    assert.deepEqual(await ids("Fstudent", h.tokens.teacher), [world.s1.id, world.s2.id].sort());
+    assert.deepEqual(await ids(world.s3.admissionNumber, h.tokens.teacher), []);
+    await get(`${U}/students?search=${"x".repeat(101)}`, {}, 400);
   });
 });
 
@@ -41,6 +58,60 @@ describe("portal (/me)", () => {
     await get(`${ME}/students/${world.s2.id}/attendance`, { as: h.tokens.student1 }, 404);
     await get(`${ME}/students/${world.s3.id}/attendance`, { as: h.tokens.mother }, 404);
     await get(`${ME}/students`, { as: h.tokens.teacher }, 403);
+  });
+
+  it("gives each child's account id and the years they were enrolled in", async () => {
+    const [child] = (await get(`${ME}/students`, { as: h.tokens.student1 })).data;
+    assert.equal(child.userId, world.s1.userId);
+    assert.deepEqual(
+      child.years.map(y => [y.yearName, y.isCurrent, y.section, y.status]),
+      [["2026-27", true, "Class 1-A", "ACTIVE"]]
+    );
+    assert.equal(child.years[0].academicYearId, world.y1.id);
+  });
+
+  it("opens only years the child was enrolled in, and keeps other years read-only", async () => {
+    const as = h.tokens.mother;
+    const next = { as, headers: { "x-academic-year-id": world.y2.id } };
+    for (const page of ["timetable", "attendance", "report-cards", "admit-cards", "homework", "behaviour-remarks", "leave-requests"]) {
+      const res = await request("GET", `${ME}/students/${world.s1.id}/${page}`, next);
+      assert.equal(res.status, 404, page);
+      assert.equal(res.body.message, "Enrollment for this student in the academic year not found", page);
+    }
+    await get(`${ME}/students/${world.s1.id}/diary/days?from=2027-07-01&to=2027-07-31`, next, 404);
+    /* The current year, named or not */
+    await get(`${ME}/students/${world.s1.id}/homework`, { as, headers: { "x-academic-year-id": world.y1.id } });
+    const refused = await request("PUT", `${ME}/students/${world.s1.id}/diary/signature`, { ...next, body: { date: "2026-07-06" } });
+    assert.equal(refused.status, 409);
+    assert.equal(refused.body.message, "Academic year 2027-28 is read-only here: only the current year can be changed");
+    /* Every family write is refused while another year is named, whatever the record */
+    const nextYear = token => ({ as: token, headers: { "x-academic-year-id": world.y2.id } });
+    const writes = [
+      ["POST", `${ME}/students/${world.s1.id}/leave-requests`, as, { fromDate: "2026-07-06", reasonCategory: "ILLNESS", reason: "Fever" }],
+      ["POST", `${ME}/students/${world.s1.id}/leave-requests/${uuid()}/cancellation`, as, {}],
+      ["POST", `${ME}/students/${world.s1.id}/behaviour-remarks/${uuid()}/acknowledgement`, as, undefined],
+      ["POST", `${ME}/homework/${uuid()}/submission`, h.tokens.student1, { content: "My answer" }]
+    ];
+    for (const [method, url, token, body] of writes) {
+      const res = await request(method, url, { ...nextYear(token), body });
+      assert.equal(res.status, 409, url);
+      assert.equal(res.body.message, refused.body.message, url);
+    }
+    /* A header naming no year is refused like everywhere else */
+    const unknown = await request("POST", `${ME}/homework/${uuid()}/submission`, {
+      as: h.tokens.student1,
+      headers: { "x-academic-year-id": uuid() },
+      body: { content: "x" }
+    });
+    assert.equal(unknown.status, 422);
+    /* Another family's child stays 404 before any year check */
+    await get(`${ME}/students/${world.s3.id}/timetable`, { as, headers: { "x-academic-year-id": world.y1.id } }, 404);
+  });
+
+  it("gives families the fee statement in the school's currency", async () => {
+    const statement = await get(`${ME}/students/${world.s2.id}/fees`, { as: h.tokens.mother });
+    assert.equal(statement.data.currency, "INR");
+    await get("/api/v1/administration/settings", { as: h.tokens.mother }, 403);
   });
 
   it("shows attendance, timetable, calendar and published report cards", async () => {
@@ -88,20 +159,20 @@ describe("CSV student import", () => {
 
   it("imports good rows and reports bad ones", async () => {
     const csv = [
-      "First Name,Last Name,Email,Admission Number,Class Name,Section Name,Parent First Name,Parent Last Name,Parent Email,Parent Relation",
-      "Ira,Shah,ira@test.school,ADM-100,Class 1,a,Neel,Shah,neel@test.school,father",
-      "Kabir,Rao,kabir@test.school,ADM-101,Class 1,A,Meera,Rao,mother@test.school,MOTHER",
-      "Bad,Email,not-an-email,ADM-102,Class 1,A,,,,",
-      "No,Section,nosection@test.school,ADM-103,Class 9,Z,,,,",
+      "First Name,Last Name,Email,Admission Number,Class Name,Section Name,Parent First Name,Parent Last Name,Parent Email,Parent Relation,PEN,APAAR ID",
+      "Ira,Shah,ira@test.school,ADM-100,Class 1,a,Neel,Shah,neel@test.school,father,2024 0000 901,",
+      "Kabir,Rao,kabir@test.school,ADM-101,Class 1,A,Meera,Rao,mother@test.school,MOTHER,,123400009012",
+      "Bad,Email,not-an-email,ADM-102,Class 1,A,,,,,,",
+      "No,Section,nosection@test.school,ADM-103,Class 9,Z,,,,,,",
       /* Ira's email, admitted two rows up */
-      "Dup,Email,ira@test.school,ADM-104,Class 1,A,,,,"
+      "Dup,Email,ira@test.school,ADM-104,Class 1,A,,,,,,"
     ].join("\n");
 
     const uploaded = await upload(csv);
     assert.equal(uploaded.status, 201);
     assert.equal(
       uploaded.body.message,
-      "students.csv: 5 row(s), 10 column(s). 9 of 14 fields matched to columns; all required fields are mapped. Review the mapping, then start the import."
+      "students.csv: 5 row(s), 12 column(s). 11 of 16 fields matched to columns; all required fields are mapped. Review the mapping, then start the import."
     );
     assert.equal(uploaded.body.data.status, "MAPPING");
     /* The preview validates the first rows before anything is written */
@@ -128,6 +199,17 @@ describe("CSV student import", () => {
     assert.match(job.data.rowErrors[0].message, /email must be a valid email/);
     assert.match(job.data.rowErrors[1].message, /No section Class 9-Z/);
     assert.match(job.data.rowErrors[2].message, /already exists/);
+    /* Government ids land on the profile (spaces in a PEN are dropped) */
+    const ids = await h.pool.query(
+      "SELECT u.email, s.pen, s.apaar_id FROM students s JOIN users u ON u.id = s.user_id WHERE u.email IN ('ira@test.school', 'kabir@test.school') ORDER BY u.email"
+    );
+    assert.deepEqual(
+      ids.rows.map(r => [r.email, r.pen, r.apaar_id]),
+      [
+        ["ira@test.school", "20240000901", null],
+        ["kabir@test.school", null, "123400009012"]
+      ]
+    );
 
     /* Kabir joined his existing mother */
     const children = await get(`${ME}/students`, { as: h.tokens.mother });
@@ -189,7 +271,7 @@ describe("CSV student import", () => {
     assert.equal(retired.status, 400);
 
     const fixed = await patch(path, { mapping: { email: "E-mail", parentEmail: null } }, { as: h.tokens.office });
-    assert.equal(fixed.message, "Mapping updated: 5 of 14 fields matched to columns; all required fields are mapped");
+    assert.equal(fixed.message, "Mapping updated: 5 of 16 fields matched to columns; all required fields are mapped");
     assert.deepEqual(fixed.data.preview, [{ row: 2, ok: true }]);
 
     /* Not wanted after all */

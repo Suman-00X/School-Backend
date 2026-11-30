@@ -12,7 +12,7 @@ Every page the product needs, built on the existing backend (`/api/v1`). For eac
 - [Rules every page follows](#rules-every-page-follows)
 - [Page templates](#page-templates)
 - [Page index](#page-index)
-- Pages: [Shared](#shared-pages-everyone) · [Administration](#administration) · [People](#people) · [Academics](#academics) · [Finance](#finance) · [Communication](#communication) · [Reports](#reports) · [Files](#files) · [Portal](#portal-students-and-parents) · [Library](#library) · [Transport](#transport) · [Hostel](#hostel) · [HR](#hr) · [Inventory](#inventory) · [Shared components](#shared-components)
+- Pages: [Shared](#shared-pages-everyone) · [Administration](#administration) · [People](#people) · [Academics](#academics) · [Finance](#finance) · [Communication](#communication) · [Reports](#reports) · [Files](#files) · [Portal](#portal-students-and-parents) · [Library](#library) · [Transport](#transport) · [Hostel](#hostel) · [HR](#hr) · [Inventory](#inventory) · [Helpdesk](#helpdesk) · [Shared components](#shared-components)
 - [Gaps found](#gaps-found) · [Endpoints not on a page](#endpoints-not-on-a-page)
 
 ---
@@ -130,6 +130,7 @@ Pages are numbered by area. Each row links to the page.
 |  | AC-15 | [Report cards and result publishing](#ac-15--report-cards-and-result-publishing) | Operations |
 |  | AC-16 | [Homework](#ac-16--homework) | Operations |
 |  | AC-17 | [Academics activity](#ac-17--academics-activity) | Shared |
+|  | AC-18 | [Behaviour](#ac-18--behaviour) | Operations |
 |  | AC-20 | [Daily diary](#ac-20--daily-diary) | Operations |
 | Finance | FI-01 | [Fee heads](#fi-01--fee-heads) | Setup |
 |  | FI-02 | [Installment plans and plan assignments](#fi-02--installment-plans-and-plan-assignments) | Setup |
@@ -161,7 +162,9 @@ Pages are numbered by area. Each row links to the page.
 |  | PO-09 | [Calendar](#po-09--calendar) | Shared |
 |  | PO-10 | [Teacher: my sections and my timetable](#po-10--teacher-my-sections-and-my-timetable) | Self-service |
 |  | PO-11 | [Staff self-service](#po-11--staff-self-service) | Self-service |
+|  | PO-12 | [Behaviour](#po-12--behaviour) | Self-service |
 |  | PO-15 | [Daily diary](#po-15--daily-diary) | Self-service |
+|  | PO-16 | [Helpdesk](#po-16--helpdesk) | Self-service |
 | Library | LB-01 | [Policy and circulation rules](#lb-01--policy-and-circulation-rules) | Setup |
 |  | LB-02 | [Closures](#lb-02--closures) | Setup |
 |  | LB-03 | [Catalogue](#lb-03--catalogue) | Setup (staff view), Shared (browse view) |
@@ -189,6 +192,14 @@ Pages are numbered by area. Each row links to the page.
 |  | IN-03 | [Items](#in-03--items) | Setup |
 |  | IN-04 | [Stock movements](#in-04--stock-movements) | Operations |
 |  | IN-05 | [Inventory reports](#in-05--inventory-reports) | Operations |
+| Helpdesk | HD-01 | [My tickets and raise a ticket](#hd-01--my-tickets-and-raise-a-ticket) | Self-service |
+|  | HD-02 | [My ticket](#hd-02--my-ticket) | Self-service |
+|  | HD-03 | [Queue](#hd-03--queue) | Operations |
+|  | HD-04 | [Ticket (handlers)](#hd-04--ticket-handlers) | Operations |
+|  | HD-05 | [Helpdesk dashboard](#hd-05--helpdesk-dashboard) | Operations |
+|  | HD-06 | [Categories](#hd-06--categories) | Setup |
+|  | HD-07 | [Helpdesk activity](#hd-07--helpdesk-activity) | Shared |
+|  | HD-08 | [FAQs](#hd-08--faqs) | Self-service |
 | Shared components | MA-01 | [Module activity tab](#ma-01--module-activity-tab) | Shared |
 
 ---
@@ -476,7 +487,7 @@ These pages are used by every role: signing in, setting and resetting a password
 
 ## Administration
 
-Administration is where the school is set up and watched over: the school profile and logo, CSV imports of students, the central audit log, and access control for the add-on modules (operator roles, operator and owner assignments, handovers), plus user accounts. Settings, roles and imports are Setup work done by ADMIN (imports also by STAFF); the audit log, assignments, handovers and accounts are Operations. Module owners (LIBRARIAN, TRANSPORT_MANAGER, HOSTEL_MANAGER, HR_MANAGER, INVENTORY_MANAGER, or a staff member made owner) reach AD-04 and AD-05 for their own modules only.
+Administration is where the school is set up and watched over: the school profile and logo, CSV imports of students, the central audit log, and access control for the add-on modules (operator roles, operator and owner assignments, handovers), plus user accounts. Settings, roles and imports are Setup work done by ADMIN (imports also by STAFF); the audit log, assignments, handovers and accounts are Operations. Module owners (LIBRARIAN, TRANSPORT_MANAGER, HOSTEL_MANAGER, HR_MANAGER, INVENTORY_MANAGER, HELPDESK_MANAGER, or a staff member made owner) reach AD-04 and AD-05 for their own modules only.
 
 ### AD-01 · School settings and logo
 **Route:** `/administration/settings` · **Type:** Setup · **Who:** read: ADMIN, PRINCIPAL, ACCOUNTANT, STAFF, module owners (`administration.settings.read`); edit: ADMIN (`administration.settings.update`)
@@ -776,6 +787,7 @@ People covers the school's records of students, parents, teachers and staff (the
 - **Fees tab:** statement for the year: `installmentPlan`, `concessions[]`, `totals { gross, concessions, lateFees, billed, paid, refunded, balance, overdue }`, `credit.balance`, `invoices[]`, `payments[]`, `refunds[]`
 - **Attendance tab:** summary for a date range (day percentage, per-subject figures on period-wise ranges)
 - **Results tab:** report cards / published snapshots per exam
+- **Behaviour tab** (`academics.behaviourRemarks.read`; teachers: entries of their sections and their own): the year's counts per kind, **merit points** (net, earned, lost) and acknowledgements waiting (`GET /academics/behaviour-remarks/students/:studentId/summary`), a small **Merit points by month** line (`GET /academics/behaviour-remarks/trends?studentId=`), and the log book (kind tabs) with severity, points and "Staff only" marks. Entries open the AC-18 drawer. See D-81, D-88.
 
 **Actions**
 | Action | Permission / roles | API |
@@ -976,7 +988,7 @@ People covers the school's records of students, parents, teachers and staff (the
 | GET | `/files?ownerType=STAFF&ownerId=:staffId` | Documents panel |
 
 **Layout**
-- List: filter role → `role` (`ADMIN`, `PRINCIPAL`, `ACCOUNTANT`, `STAFF`, `HR_MANAGER`, `LIBRARIAN`, `TRANSPORT_MANAGER`, `HOSTEL_MANAGER`, `INVENTORY_MANAGER`). Columns: code, name, role badge, designation, department, phone, email. "New staff member" (ADMIN only).
+- List: filter role → `role` (`ADMIN`, `PRINCIPAL`, `ACCOUNTANT`, `STAFF`, `HR_MANAGER`, `LIBRARIAN`, `TRANSPORT_MANAGER`, `HOSTEL_MANAGER`, `INVENTORY_MANAGER`, `HELPDESK_MANAGER`). Columns: code, name, role badge, designation, department, phone, email. "New staff member" (ADMIN only).
 - Create form: role select first (with a one-line description of each; module manager roles labelled "Owner of Library/Transport/Hostel/HR/Inventory"), then person and employment fields. Role cannot be changed after creation: say so under the select.
 - Detail page: profile card (edit drawer, ADMIN), "Access" panel (modules and sources, as AD-06) with "Manage access" link to AD-05, "Documents" panel, "Account" link to AD-06.
 - 409 duplicate email; 403 "Only an administrator can invite staff with privileged roles" if a non-ADMIN tries to invite.
@@ -1706,6 +1718,40 @@ The academic side of the school: years, classes, sections, subjects, who teaches
 
 ### AC-17 · Academics activity
 **Route:** `/academics/activity` · **Type:** Shared · **Who:** ADMIN (`academics.activity.read`). Uses the shared Module activity component with `GET /academics/activity` and `GET /academics/activity/:auditLogId`.
+
+### AC-18 · Behaviour
+**Route:** `/academics/behaviour` (`?tab=follow-ups`, `trends`, `leaderboard`, `categories`) · **Type:** Operations · **Who:** ADMIN, PRINCIPAL, TEACHER read (`academics.behaviourRemarks.read`) and write (`academics.behaviourRemarks.record`), follow-ups (`academics.behaviourFollowUps.read`, `.manage`); ADMIN, PRINCIPAL edit the categories (`academics.behaviourCategories.manage`; the Categories tab is hidden for others). TEACHER: entries of the sections they teach plus their own (also in trends and leaderboards). See D-81, D-88.
+
+**Log** (tab): the year's entries, newest first. Filters: section, student, kind, severity, category, from/to, shown to (family or staff only), parent seen or not. Columns: date, student (links to PE-02's Behaviour tab), section, kind + severity badges, category, points (+3 / −2), remark, written by, family (Seen / Waiting / Staff only) and open follow-ups. **Write a remark** and a row open the drawer:
+- Kind (radios); **Severity** (radios Low, Moderate, High, Critical) only for a concern or an incident; **About**: the school's active categories that suit the kind (`polarity`); **Merit points** defaulted from the category (earned for appreciation 0..50, lost for concern/incident −50..0; hidden for a note); date; remark; action taken; **Staff only** switch.
+- An open entry also shows **Follow-ups** (add: action from a creatable list, assigned to (staff picker), due by, note, "Share with the family"; per follow-up **Mark done** with an outcome, **Cancel**, **Reopen**; overdue shown in red) and **Staff notes** (private thread: add, remove your own; management removes any). Someone who may not change the entry sees it read-only, with follow-ups and notes still usable.
+
+**Follow-ups** (tab): the year's follow-ups, open and overdue first; filters whose (assigned to me / everyone's; teachers start with theirs), status (default Open), overdue only. A row opens its entry.
+
+**Trends** (tab): scope pickers class → section, or a student; from/to (default the year). Tiles: entries, appreciation, concerns and incidents, net merit points. Charts: entries per month by kind (columns, legend), net merit points per month (line), by category (bars with count and net points), concerns and incidents by severity (bars). **Students to watch**: most concerns and incidents in the last 30 days against the 30 before, rising first. **Month by month** table (the charts' data).
+
+**Leaderboard** (tab): pick a section (default the first) or a class (all its sections, with a Section column). Rank (equal net points share it), student, net, earned, lost, appreciation, concerns, incidents.
+
+**Categories** (tab, management): the list in teachers' order with ↑ ↓ to reorder, used for (any entry / praise only / problems only), default points, entries using it, status. A row opens **Edit category** (name, description, used for, default points); **Add a category**; menu: **Deactivate** / **Use again**, **Remove** (only while no entry uses it).
+
+**APIs**
+| Method | Path | Used for |
+|---|---|---|
+| GET | `/academics/behaviour-remarks?sectionId=&studentId=&kind=&severity=&categoryId=&staffOnly=&from=&to=&unacknowledged=&page=&limit=` | Log (rows with `openFollowUps`) |
+| POST | `/academics/behaviour-remarks` | Write `{ studentId, occurredOn, kind, severity?, categoryId, points?, staffOnly?, remark, actionTaken? }` |
+| GET | `/academics/behaviour-remarks/:remarkId` | The entry with `followUps[]` and `notes[]` |
+| PATCH / DELETE | `/academics/behaviour-remarks/:remarkId` | Change (asks for a new acknowledgement) / remove (with its follow-ups and notes) |
+| GET | `/academics/behaviour-remarks/students/:studentId/summary` | PE-02 tiles (`points { net, earned, lost }`) |
+| POST / DELETE | `/academics/behaviour-remarks/:remarkId/notes`, `/notes/:noteId` | Staff notes |
+| POST | `/academics/behaviour-remarks/:remarkId/follow-ups` | Add `{ actionType, note?, assignedTo?, dueDate?, sharedWithFamily? }` |
+| GET | `/academics/behaviour-follow-ups?mine=&assignedTo=&status=&overdue=&studentId=&remarkId=` | Follow-ups tab |
+| GET | `/academics/behaviour-follow-ups/assignees` | Staff picker |
+| PATCH | `/academics/behaviour-follow-ups/:followUpId` | Details, reassign, `status` OPEN / DONE / CANCELLED, `outcome` |
+| GET | `/academics/behaviour-remarks/trends?classId=&sectionId=&studentId=&from=&to=` (at most one of the three) | Trends tab |
+| GET | `/academics/behaviour-remarks/leaderboard?sectionId=` or `?classId=` | Leaderboard tab |
+| GET | `/academics/behaviour-categories?includeInactive=` | Category pickers; the Categories tab (`true`) |
+| POST / PATCH / DELETE | `/academics/behaviour-categories`, `/:categoryId` | Add; rename, points, `active: false/true`; remove an unused one |
+| PUT | `/academics/behaviour-categories/order` | Reorder `{ categoryIds }` |
 
 ### AC-19 · Certificates
 **Route:** `/academics/certificates` (`?tab=formats&format=TRANSFER` opens a format) · **Type:** Operations · **Who:** ADMIN, PRINCIPAL, STAFF read and issue (`academics.certificates.read`, `.issue`); ADMIN, PRINCIPAL cancel (`.cancel`) and edit formats (`academics.certificateFormats.manage`; STAFF read them).
@@ -2895,23 +2941,25 @@ Every child-scoped endpoint returns 404 for a child the caller is not linked to,
 |---|---|---|
 | Place a hold | `library.holds.own` (a parent sends `borrowerUserId`) | `POST /library/my-holds` |
 | Cancel a hold | `library.holds.own` | `POST /library/my-holds/:holdId/cancellation` |
+| Renew a loan | `library.loans.renewOwn` (own loans; a parent: a child's) | `POST /library/my-loans/:loanId/renewal` |
 | Find a book to reserve | everyone | `GET /library/catalogue` |
 
 **APIs**
 | Method | Path | Used for |
 |---|---|---|
-| GET | `/library/my-loans?status=&overdue=&withFine=&bookId=&page=&limit=` | Loans tab (paginated). A parent gets every child's loans |
-| GET | `/library/my-holds?status=&open=&bookId=&page=&limit=` | Holds tab (paginated). A parent gets every child's holds |
+| GET | `/library/my-loans?status=&overdue=&withFine=&bookId=&borrowerUserId=&page=&limit=` | Loans tab (paginated). A parent gets every child's loans, or one child's with `borrowerUserId` |
+| GET | `/library/my-holds?status=&open=&bookId=&borrowerUserId=&page=&limit=` | Holds tab (paginated). A parent gets every child's holds, or one child's |
+| POST | `/library/my-loans/:loanId/renewal` | Renew: 422 when out of renewals, overdue, others wait, or the borrower is blocked |
 | POST | `/library/my-holds` | `{ bookId, notNeededAfter?, borrowerUserId? }` |
 | POST | `/library/my-holds/:holdId/cancellation` | Cancel own or own child's hold |
-| GET | `/library/my-fines` | Fines tab: an array of accounts (one for self, one per child for a parent) |
+| GET | `/library/my-fines?borrowerUserId=` | Fines tab: an array of accounts (one for self, one per child for a parent, or just the one asked for) |
 | GET | `/library/catalogue`, `/library/catalogue/:bookId` | Search and pick a book for a hold |
 
 **Layout**
 - Loans tab: sub-filters "On loan" (`status=ISSUED`), "Overdue" (`overdue=true`), "History". Columns: title, accession no., issued, due (red with "N days overdue"), returned, fine (`fineOutstanding`, with "still growing" when `fineIsFinal` is false).
 - Holds tab: open holds first (`open=true`). Columns: title, status, queue position ("You are 2nd in line"), "Collect by `pickupBy`" when READY, and a Cancel button for WAITING or READY with confirmation. "Reserve a book" opens a catalogue search drawer, then asks for an optional "not needed after" date.
 - Fines tab: a card per account showing the outstanding amount and credit. When `canBorrow` is false, show the `blocks` reasons in a warning box. Below come loans with fines, then payments.
-- Parents: the API returns all children. Filter the rows client-side to the selected child (by `borrowerUserId`, `borrower.id` on fines), and send that child's user id as `borrowerUserId` when placing a hold.
+- Parents: the API returns all children, or the selected child with `borrowerUserId` (404 for anyone else), and send that child's user id as `borrowerUserId` when placing a hold.
   - 422 "Parents cannot borrow books; send borrowerUserId…" if it is missing.
   - 404 "Borrower" for a user who is not your child.
 - Other hold errors (shown as a toast): 409 "… already has a hold on …", 422 "… already has … on loan", and 422 for the hold limit or a book that cannot be lent.
@@ -3082,6 +3130,22 @@ Every child-scoped endpoint returns 404 for a child the caller is not linked to,
 **Notes / Gap:**
 - **Gap:** an employee cannot open one of their own requests by id: `GET /hr/leave-requests/:requestId` is for HR only. Use the list row.
 
+### PO-12 · Behaviour
+**Route:** `/me/students/:studentId/behaviour` (My school side list) · **Type:** Self-service · **Who:** STUDENT and PARENT read (`portal.behaviour.read`); PARENT acknowledges (`portal.behaviour.acknowledge`). Staff-only entries, staff notes and follow-ups not shared with the family never reach these endpoints. See D-81, D-88.
+
+**Layout**
+- Tiles: entries per kind, **merit points** (net; earned · lost), waiting for acknowledgement.
+- **Entries per month** (columns by kind) and **Merit points by month** (line), when the year has entries.
+- The log book (tabs All / To acknowledge for parents): kind, severity, category, points, date, remark, action taken, the **follow-ups the school shared** (action, due date, status; never the note or the outcome), who wrote it, and **Acknowledge** for a parent.
+
+**APIs**
+| Method | Path | Used for |
+|---|---|---|
+| GET | `/me/students/:studentId/behaviour-remarks?kind=&severity=&categoryId=&from=&to=&unacknowledged=` | The log (each entry's shared `followUps[]`) |
+| GET | `/me/students/:studentId/behaviour-remarks/summary` | Tiles |
+| GET | `/me/students/:studentId/behaviour-remarks/trends?from=&to=` | Charts |
+| POST | `/me/students/:studentId/behaviour-remarks/:remarkId/acknowledgement` | A parent's acknowledgement |
+
 ### PO-15 · Daily diary
 **Route:** `/me/students/:studentId/diary?date=` (My school side list, after Homework) · **Type:** Self-service · **Who:** STUDENT and PARENT read (`portal.diary.read`); PARENT signs (`portal.diary.sign`).
 
@@ -3095,6 +3159,29 @@ Every child-scoped endpoint returns 404 for a child the caller is not linked to,
 **Layout**
 - ‹ date › with Today. The day as in AC-20 (homework links to PO-03's detail). Signature card: who signed and when; "Changed after it was signed" asks to sign again; a parent gets a note box ("Note to the class teacher") and **Sign the diary** / **Sign again**. A day with nothing written can still be signed to send a note.
 - Recent days (30): date, lines, Signed / Not signed / Changed; a row opens that day.
+
+### PO-16 · Helpdesk
+**Route:** `/me/students/:studentId/helpdesk` and `…/helpdesk/:ticketId` (My school side list, last) · **Type:** Self-service · **Who:** STUDENT and PARENT (`portal.helpdesk.raise`). The same pages as HD-01/HD-02 on the portal's routes. Tickets are the person's own, not the picked child's: every child shows the same list (parents get an **About** column). Not tied to the academic year. See D-89.
+
+**Layout**
+- Tabs **My tickets** / **FAQs** (`?tab=faqs`).
+- My tickets: list as HD-01 (tabs All / Open / In progress / Waiting for you / Resolved / Closed, search).
+- FAQs: as HD-08's reader view, the published FAQs for students or parents.
+- **Raise ticket** drawer as HD-01 (with "Check these articles first"), plus **About which child** for parents (defaults to the picked child; "Not about one child" allowed; disabled when anonymous). A student's tickets are about themselves.
+- Ticket page as HD-02, with an "All tickets" link back.
+
+**APIs**
+| Method | Path | Used for |
+|---|---|---|
+| GET | `/me/helpdesk/categories` | Categories the role may raise in |
+| GET | `/me/helpdesk/tickets?status=&type=&categoryId=&q=` | The list |
+| POST | `/me/helpdesk/tickets` | Raise `{ categoryId, type, priority, subject, description, studentId?, isAnonymous? }` |
+| GET | `/me/helpdesk/tickets/:ticketId` | The ticket, public replies and timeline |
+| POST | `/me/helpdesk/tickets/:ticketId/replies` · `/reopening` · `/rating` · `/withdrawal` | Reply, reopen, rate, withdraw |
+| POST | `/me/helpdesk/tickets/:ticketId/attachments` | One file per upload (`messageId` for a reply) |
+| GET | `/me/helpdesk/tickets/:ticketId/attachments/:fileId/download-url` | Open a file |
+| GET | `/me/helpdesk/faqs?q=&categoryId=&limit=` | FAQs tab; the raise drawer's suggestions |
+| PUT | `/me/helpdesk/faqs/:faqId/vote` | `{ helpful }` |
 
 ---
 
@@ -3206,7 +3293,7 @@ The library module runs the school library: lending terms, the catalogue and its
 | PATCH | `/library/books/:bookId` | Edit book |
 | DELETE | `/library/books/:bookId` | Remove book |
 | GET | `/library/books/:bookId/copies?status=` | Copies tab (paginated) |
-| POST | `/library/books/:bookId/copies` | `{ count, price, acquiredOn, source, itemType, conditionNotes }`. Returns `{ book, copies }` with the new accession numbers |
+| POST | `/library/books/:bookId/copies` | `{ count, price, acquiredOn, source, itemType, conditionNotes }`. Returns the array of new copies, with their accession numbers |
 | GET | `/library/copies?accessionNumber=&barcode=&status=&bookId=` | Scan lookup; copy list across books |
 | GET | `/library/copies/:copyId` | Copy drawer (with `book`) |
 | PATCH | `/library/copies/:copyId` | Edit copy |
@@ -3258,6 +3345,7 @@ The library module runs the school library: lending terms, the catalogue and its
 **APIs**
 | Method | Path | Used for |
 |---|---|---|
+| GET | `/library/borrowers?search=&role=&page=&limit=` | Borrower picker: `{ userId, name, role, className, admissionNumber }`, by name, admission number or class |
 | GET | `/library/borrowers/:userId/account` | Borrower panel: blocks, fines, credit, payments |
 | GET | `/library/loans?borrowerUserId=&status=ISSUED` | The borrower's open loans |
 | GET | `/library/holds?borrowerUserId=&status=READY` | Holds waiting at the desk for this borrower |
@@ -4220,6 +4308,131 @@ Inventory is the school store: item categories, vendors, items with stock on han
 - **Valuation:** a KPI tile for total stock value (in `currency`) and one for item count. A horizontal bar chart of `stockValue` by category. Table: category, items, items in stock, stock value, with a total row.
 - **Consumption:** date range picker (default: this month). KPI tiles: issued value, returned value, net value. Table: SKU, item, category, unit, issued (qty/value), returned (qty/value), net (qty/value). Top-10 chart by `netValue`.
 - Export buttons per tab ("CSV", "Excel"). Unlike other exports, these endpoints return JSON when `format` is omitted. The download returns the file itself, so fetch it with the bearer token and save the blob.
+
+---
+
+## Helpdesk
+
+Queries, requests, complaints, grievances and suggestions, in the style of common HR case-management tools (D-89). Everyone signed in raises tickets in a **category** their role may use (Parents, Students, Teachers, Non-teaching staff); the category's **handlers** (any employee) work them. Helpdesk is an add-on module owned by **HELPDESK_MANAGER** (like HR): ADMIN and HELPDESK_MANAGER see every ticket (`helpdesk.tickets.manage`), edit the categories (`helpdesk.categories.manage`), write the FAQs (`helpdesk.faqs.manage`) and read the dashboard (`helpdesk.reports.read`); only ADMIN creates and removes categories (`helpdesk.categories.create`). The principal is a handler where added, or is given the module in Access control. Employees raise in the staff app (HD-01, `/helpdesk/me/*`, `helpdesk.tickets.raise`); students and parents in the portal (PO-16, `/me/helpdesk/*`). **Anonymous** tickets (only in categories that allow it) never show the raiser to handlers or admins, anywhere: the raiser, their replies, actions and files are shown as "Anonymous". **Internal notes** are never returned to the raiser. The rail module **Helpdesk** has the header tabs My tickets, FAQs, Queue, Dashboard, Categories and Activity; the right panel's Quick add has "Raise a ticket" (`/helpdesk/my-tickets?raise=1`). Notifications of type `HELPDESK` open the raiser's ticket (`data.raisedByMe`) or the handler's ticket page.
+
+Statuses: Open → In progress → On hold (waiting on the raiser) → Resolved → Closed; Reopened (the raiser, within 7 days of the resolution); Withdrawn (the raiser, while it is open). Resolved tickets close themselves after 7 days. No SLA (D-89: due times, overdue and response-time figures are switched off).
+
+---
+
+### HD-01 · My tickets and raise a ticket
+**Route:** `/helpdesk/my-tickets` (tab My tickets) · **Type:** Self-service · **Who:** every employee (`helpdesk.tickets.raise`).
+
+**Layout**
+- Intro line + **Raise ticket**. Card: status tabs (All, Open, In progress, Waiting for you = On hold, Resolved, Closed) and a search (number or subject).
+- Table: number, subject (type · category), status (+ Anonymous), "With" (the assignee, or "Not picked up yet"), last update, your rating ("Rate it" when due). A row opens HD-02.
+- **Raise ticket** drawer: Type (segmented: Query, Request, Complaint, Grievance, Suggestion), Category (Select of the raisable categories, with description; the hint says whether anonymous is allowed), Priority (RadioGroup Low / Medium / High / Urgent), Subject (its hint says when FAQs may answer it), Description, **About a student** (optional; server-searched Select of the students the person may name: a teacher's sections, anyone enrolled for other staff; disabled when anonymous), Files (up to 10, uploaded after the ticket is created), a reserved line with **Stay anonymous** where the category allows it, and last **Check these articles first**: up to 5 FAQs of the category (and general ones) matching the subject, expandable, with "Was this helpful?".
+
+**APIs**
+| Method | Path | Used for |
+|---|---|---|
+| GET | `/helpdesk/me/categories` | Category picker |
+| GET | `/helpdesk/me/students?q=&limit=` | About a student |
+| GET | `/helpdesk/me/faqs?categoryId=&q=&limit=5` | Check these articles first |
+| GET | `/helpdesk/me/tickets?status=&q=&page=` | Table |
+| POST | `/helpdesk/me/tickets` | Raise |
+| POST | `/helpdesk/me/tickets/:ticketId/attachments` | Files, one per upload |
+
+### HD-02 · My ticket
+**Route:** `/helpdesk/my-tickets/:ticketId` (drill-in) · **Type:** Self-service · **Who:** the raiser.
+
+**Layout**
+- Header card: number, status, priority, type, Anonymous; **Reopen** (within the window) and **Withdraw** (while open); a line on where it stands ("The school needs something from you…").
+- When resolved or closed: the resolution (who, when) and **How satisfied are you?** (1–5 stars + comment, once).
+- The conversation: the description first (with its files), then replies (yours as "You") and status notes (on hold, resolved, closed, moved), oldest first. The reply box (with files, up to 5) while the ticket is open; replying to an On hold ticket puts it back In progress.
+- Right: Details (category, type, about, who sees your name, being handled by, dates) and History (the public timeline).
+
+**APIs**
+| Method | Path | Used for |
+|---|---|---|
+| GET | `/helpdesk/me/tickets/:ticketId` | Ticket, `messages`, `timeline`, `attachments`, `canReply` / `canReopen` / `reopenUntil` / `canRate` / `canWithdraw` |
+| POST | `…/replies` `{ body }` · `…/reopening` `{ reason }` · `…/rating` `{ rating, comment? }` · `…/withdrawal` `{ reason? }` | Actions |
+| POST / GET | `…/attachments` (`messageId`) · `…/attachments/:fileId/download-url` | Files |
+
+### HD-03 · Queue
+**Route:** `/helpdesk/queue` (tab Queue) · **Type:** Operations · **Who:** every employee by key (`helpdesk.tickets.handle`); the list holds the categories the person handles and tickets assigned to them, every ticket for ADMIN/HELPDESK_MANAGER. Someone who handles nothing sees "You don't handle any helpdesk category yet".
+
+**Layout**
+- View tabs with counts (`meta.counts`): Assigned to me, Unassigned, All open (default), Resolved & closed, All.
+- Filter bar: Category (the person's categories; all for managers), Type, Priority, Status, Search (number, subject, text — never the raiser's name).
+- Table: number, subject (category · type), raised by (name and role, or an **Anonymous** badge), priority, status, assignee, raised. A row opens HD-04.
+
+**APIs**
+| Method | Path | Used for |
+|---|---|---|
+| GET | `/helpdesk/tickets?view=&categoryId=&type=&priority=&status=&q=&page=` | Table, `meta.counts`, `meta.scope` |
+| GET | `/helpdesk/categories` | Category filter |
+
+### HD-04 · Ticket (handlers)
+**Route:** `/helpdesk/tickets/:ticketId` (drill-in; the Queue tab stays active) · **Type:** Operations · **Who:** the category's handlers, the assignee, ADMIN/HELPDESK_MANAGER.
+
+**Layout** (a typical case view)
+- Header card: number, status, priority, Anonymous; subject; "category · raised … by <name or Anonymous raiser>".
+- Left: the conversation (description and files, replies, **internal notes** on a dashed amber card, status notes) and the reply box with a **Reply to raiser / Internal note** switch and files (uploaded onto the reply once sent). A closed ticket takes internal notes only.
+- Right: **Properties** — status with the allowed moves (In progress, Put on hold, Resolve, Close; "Take back up" from Resolved; each opens a dialog with the note the raiser sees: required for On hold and Resolve, and for Close unless resolved), Assignee (Select of the category's handlers, clearable) and **Assign to me** (for its handlers), Priority, Type (Selects, saved on change), Category with **Transfer** (dialog: new category + an internal note). **Raised by** (name, role, group, about student; or the anonymous notice). **Dates** (raised, resolved, closed, the raiser's rating). **Timeline** (every event; grey dots are handler-only).
+
+**APIs**
+| Method | Path | Used for |
+|---|---|---|
+| GET | `/helpdesk/tickets/:ticketId` | Ticket, `nextStatuses`, thread, `handlers` |
+| PATCH | `/helpdesk/tickets/:ticketId` | Priority / type |
+| PUT | `/helpdesk/tickets/:ticketId/assignment` | `{ assigneeId }` or `null` |
+| POST | `/helpdesk/tickets/:ticketId/transfer` | `{ categoryId, note? }`; a handler who does not handle the new category goes back to the queue |
+| PUT | `/helpdesk/tickets/:ticketId/status` | `{ status, note }` |
+| POST | `/helpdesk/tickets/:ticketId/replies` | `{ body, internal }` |
+| POST / GET | `…/attachments` (`messageId` required) · `…/attachments/:fileId/download-url` | Files |
+
+### HD-05 · Helpdesk dashboard
+**Route:** `/helpdesk/dashboard` (tab Dashboard) · **Type:** Operations · **Who:** ADMIN, HELPDESK_MANAGER (`helpdesk.reports.read`).
+
+**Layout**
+- Raised from / To (default: the last 12 months); open figures are as of now.
+- Tiles: Open now (unassigned), Raised in range (anonymous), Resolved in range (closed, withdrawn), Satisfaction (average of 5, ratings). No SLA tiles (D-89).
+- Charts, each with a Table toggle: tickets by month (raised vs resolved, columns), open now by status (stacked bar), satisfaction (ratings by stars), by category (raised; tooltip: open, rating), by type and priority.
+
+**APIs**
+| Method | Path | Used for |
+|---|---|---|
+| GET | `/helpdesk/reports/summary?from=&to=` | Everything on the page |
+
+### HD-06 · Categories
+**Route:** `/helpdesk/categories` (tab Categories) · **Type:** Setup · **Who:** ADMIN, HELPDESK_MANAGER (`helpdesk.categories.manage`); **New category** and remove only for ADMIN (`helpdesk.categories.create`).
+
+**Layout**
+- Table in the order raisers see: up/down arrows (reorder), category (description), who may raise, handlers ("None yet" warns: new tickets then go to the helpdesk managers and admins), anonymous, enabled; edit, and remove (admins).
+- Drawer: name, description, who may raise (checkboxes), handlers (MultiSelect of employees), anonymous tickets (switch), takes new tickets (switch). Remove works only for a category that never had a ticket; otherwise the page offers to disable it.
+
+**APIs**
+| Method | Path | Used for |
+|---|---|---|
+| GET | `/helpdesk/categories` | Table (with `handlers`) |
+| GET | `/helpdesk/categories/handler-options` | Handler picker |
+| POST / PATCH / DELETE | `/helpdesk/categories[/:categoryId]` | Create, edit (`handlerIds` replaces the handlers), remove |
+| PUT | `/helpdesk/categories/order` | `{ categoryIds }` |
+
+### HD-07 · Helpdesk activity
+**Route:** `/helpdesk/activity` · **Type:** Shared · **Who:** ADMIN and the helpdesk's owners (`helpdesk.activity.read`). The module's slice of the audit trail (MA-01). An anonymous raiser's own writes are never recorded, so the log can't name them.
+
+### HD-08 · FAQs
+**Route:** `/helpdesk/faqs` (tab FAQs; `?tab=manage` for Manage) · **Type:** Self-service · **Who:** every employee reads (`helpdesk.tickets.raise`); Manage for ADMIN and HELPDESK_MANAGER (`helpdesk.faqs.manage`). a typical helpdesk knowledge base. Students and parents read the same in PO-16.
+
+**Layout**
+- Intro + **Raise ticket** (opens HD-01's drawer). Tabs FAQs / Manage (managers only).
+- FAQs: a search; without one, the published FAQs for the person's group in cards per category ("General" for none), in the school's order; with one, the best matches first. A question opens its answer (plain text, as written) with **Was this helpful? Yes / No** (the person's answer shows; they can change it).
+- Manage: filter bar (Status Published / Draft, search, **New FAQ**); table: question (category), who reads it, status, helpful (yes · no), order, updated (when, by whom); edit and remove (confirm). Drawer: question, answer (plain text), category (Select with "General"), who reads it (checkboxes), Published / Draft (switch), order.
+
+**APIs**
+| Method | Path | Used for |
+|---|---|---|
+| GET | `/helpdesk/me/faqs?q=` | FAQs tab |
+| PUT | `/helpdesk/me/faqs/:faqId/vote` | `{ helpful }` |
+| GET | `/helpdesk/faqs?status=&q=&page=` | Manage table (with `votes`) |
+| POST / PATCH / DELETE | `/helpdesk/faqs[/:faqId]` | Create, edit (`isPublished` publishes or takes it back to draft), remove |
+| GET | `/helpdesk/categories` | Category picker |
 
 ---
 

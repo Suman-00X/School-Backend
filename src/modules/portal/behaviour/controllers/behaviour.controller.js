@@ -16,6 +16,13 @@ export const portalBehaviourController = {
       "Behaviour summary retrieved successfully"
     ),
 
+  trends: async (req, res) =>
+    ok(
+      res,
+      await portalBehaviourService.trends(req.context, req.params.studentId, req.query),
+      "Behaviour trends retrieved successfully"
+    ),
+
   acknowledge: async (req, res) => {
     const { remark, already } = await portalBehaviourService.acknowledge(
       req.context,

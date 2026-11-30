@@ -151,8 +151,21 @@ export const messages = {
         }
       : {
           title: `${kindLabel} recorded for ${studentName}`,
-          body: `A teacher wrote a remark about ${studentName} (${categoryLabel}) on ${occurredOn}. Please read it in the behaviour log${kind === "NOTE" ? "" : " and acknowledge it"}.`
+          /* Every entry waits for a parent's acknowledgement (D-81), notes too */
+          body: `A teacher wrote a remark about ${studentName} (${categoryLabel}) on ${occurredOn}. Please read it in the behaviour log and acknowledge it.`
         },
+
+  /* A high or critical concern or incident, to the principal and the class teacher */
+  behaviourEscalated: ({ studentName, sectionName, kindLabel, severityLabel, categoryLabel, occurredOn }) => ({
+    title: `${severityLabel} ${kindLabel.toLowerCase()}: ${studentName}${sectionName ? ` (${sectionName})` : ""}`,
+    body: `A teacher recorded a ${severityLabel.toLowerCase()}-severity ${kindLabel.toLowerCase()} (${categoryLabel}) on ${occurredOn}. Open the behaviour log to read it and decide on a follow-up.`
+  }),
+
+  /* A follow-up on a behaviour remark, to the member of staff it is assigned to */
+  behaviourFollowUpAssigned: ({ studentName, actionType, dueDate }) => ({
+    title: `Follow-up for you: ${actionType} (${studentName})`,
+    body: `You have a behaviour follow-up for ${studentName}${dueDate ? `, due ${dueDate}` : ""}. Open Behaviour › Follow-ups to see it.`
+  }),
 
   /* A reminder or note in the daily diary: to the whole section, or to one family */
   diaryEntry: ({ kindLabel, sectionName, studentName, date, preview }) =>
@@ -190,5 +203,62 @@ export const messages = {
   importCompleted: ({ succeeded, failed }) => ({
     title: "Student import finished",
     body: `${succeeded} student(s) admitted, ${failed} row(s) need attention. Open the import to see the report.`
+  }),
+
+  /* Helpdesk. To handlers, an anonymous raiser is never named (raiserName null). */
+  helpdeskTicketRaised: ({ ticketNumber, subject, typeLabel, categoryName, raiserName }) => ({
+    title: `New ticket ${ticketNumber}: ${subject}`,
+    body: `${typeLabel} in ${categoryName}, raised ${raiserName ? `by ${raiserName}` : "anonymously"}. Open Helpdesk › Queue to pick it up.`
+  }),
+
+  helpdeskTicketAssigned: ({ ticketNumber, subject, categoryName }) => ({
+    title: `Ticket ${ticketNumber} assigned to you`,
+    body: `"${subject}" (${categoryName}) is yours to work on. Open Helpdesk › Queue › Assigned to me.`
+  }),
+
+  helpdeskTicketTransferred: ({ ticketNumber, subject, from, to }) => ({
+    title: `Ticket ${ticketNumber} moved to ${to}`,
+    body: `"${subject}" was moved from ${from} to ${to}. Open Helpdesk › Queue to pick it up.`
+  }),
+
+  helpdeskReplyToRaiser: ({ ticketNumber, subject, authorName }) => ({
+    title: `Reply on your ticket ${ticketNumber}`,
+    body: `${authorName} replied on "${subject}". Open Helpdesk to read it and answer.`
+  }),
+
+  helpdeskReplyFromRaiser: ({ ticketNumber, subject, raiserName }) => ({
+    title: `New reply on ticket ${ticketNumber}`,
+    body: `${raiserName ?? "The raiser"} replied on "${subject}".`
+  }),
+
+  /* To the raiser, when a handler moves their ticket on */
+  helpdeskStatusChanged: ({ ticketNumber, subject, status, note, reopenDays }) =>
+    ({
+      IN_PROGRESS: {
+        title: `Your ticket ${ticketNumber} is being worked on`,
+        body: `The school is working on "${subject}".${note ? ` Note: ${note}` : ""}`
+      },
+      ON_HOLD: {
+        title: `Your ticket ${ticketNumber} needs your reply`,
+        body: `About "${subject}": ${note} Reply on the ticket so the school can carry on.`
+      },
+      RESOLVED: {
+        title: `Your ticket ${ticketNumber} is resolved`,
+        body: `"${subject}": ${note} If the problem is not solved, reopen the ticket within ${reopenDays} days.`
+      },
+      CLOSED: {
+        title: `Your ticket ${ticketNumber} was closed`,
+        body: `"${subject}" was closed.${note ? ` ${note}` : ""}`
+      }
+    })[status],
+
+  helpdeskTicketReopened: ({ ticketNumber, subject, raiserName }) => ({
+    title: `Ticket ${ticketNumber} reopened`,
+    body: `${raiserName ?? "The raiser"} reopened "${subject}": it needs another look.`
+  }),
+
+  helpdeskTicketWithdrawn: ({ ticketNumber, subject, raiserName }) => ({
+    title: `Ticket ${ticketNumber} withdrawn`,
+    body: `${raiserName ?? "The raiser"} withdrew "${subject}"; nothing more is needed.`
   })
 };

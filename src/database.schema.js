@@ -34,7 +34,9 @@ export * from "./modules/academics/report-cards/models/resultPublication.schema.
 export * from "./modules/academics/assessment-schemes/models/assessmentScheme.schema.js";
 export * from "./modules/academics/nep-policy/models/nepPolicy.schema.js";
 export * from "./modules/academics/holistic-progress/models/holisticProgress.schema.js";
+export * from "./modules/academics/behaviour-remarks/models/behaviourCategory.schema.js";
 export * from "./modules/academics/behaviour-remarks/models/behaviourRemark.schema.js";
+export * from "./modules/academics/behaviour-remarks/models/behaviourFollowUp.schema.js";
 export * from "./modules/academics/diary/models/diary.schema.js";
 export * from "./modules/academics/student-leaves/models/studentLeave.schema.js";
 export * from "./modules/academics/calendar/models/calendarEvent.schema.js";
@@ -96,6 +98,11 @@ export * from "./modules/inventory/categories/models/category.schema.js";
 export * from "./modules/inventory/vendors/models/vendor.schema.js";
 export * from "./modules/inventory/items/models/item.schema.js";
 export * from "./modules/inventory/stock/models/stockMovement.schema.js";
+
+/* helpdesk */
+export * from "./modules/helpdesk/categories/models/category.schema.js";
+export * from "./modules/helpdesk/tickets/models/ticket.schema.js";
+export * from "./modules/helpdesk/faqs/models/faq.schema.js";
 
 /* administration */
 export * from "./modules/administration/access/models/operatorRole.schema.js";

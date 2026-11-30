@@ -1,5 +1,16 @@
 /* What a file belongs to, and what kind of file it is */
-export const OWNER_TYPES = ["TENANT", "STUDENT", "STAFF", "HOMEWORK", "SUBMISSION", "ANNOUNCEMENT", "GENERAL"];
+export const OWNER_TYPES = [
+  "TENANT",
+  "STUDENT",
+  "STAFF",
+  "HOMEWORK",
+  "SUBMISSION",
+  "ANNOUNCEMENT",
+  "GENERAL",
+  /* Helpdesk: a raiser's files on their ticket, and files on a reply */
+  "HELPDESK_TICKET",
+  "HELPDESK_MESSAGE"
+];
 /* Owners managed through /api/v1/files. Files of other owners (homework, submissions,
    the school logo) are reached only through their module, which applies its own access rules. */
 export const DIRECT_OWNER_TYPES = ["STUDENT", "STAFF", "GENERAL"];

@@ -8,7 +8,8 @@ const MANAGERS = [
   ["transportManager", "TRANSPORT_MANAGER"],
   ["hostelManager", "HOSTEL_MANAGER"],
   ["hrManager", "HR_MANAGER"],
-  ["inventoryManager", "INVENTORY_MANAGER"]
+  ["inventoryManager", "INVENTORY_MANAGER"],
+  ["helpdeskManager", "HELPDESK_MANAGER"]
 ];
 
 describe("module administrators", () => {

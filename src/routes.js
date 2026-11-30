@@ -17,6 +17,7 @@ import libraryModule from "./modules/library/index.js";
 import hrModule from "./modules/hr/index.js";
 import transportModule from "./modules/transport/index.js";
 import inventoryModule from "./modules/inventory/index.js";
+import helpdeskModule from "./modules/helpdesk/index.js";
 import { authRoutes, publicAuthRoutes } from "./modules/auth/index.js";
 import { paymentWebhookRoutes } from "./modules/finance/payments/index.js";
 import { accessGrants } from "./modules/administration/access/index.js";
@@ -63,6 +64,7 @@ v1.use("/library", libraryModule);
 v1.use("/hr", hrModule);
 v1.use("/transport", transportModule);
 v1.use("/inventory", inventoryModule);
+v1.use("/helpdesk", helpdeskModule);
 
 /* AI agents: the modules' tools over REST and MCP, as the signed-in user */
 v1.use("/agent-tools", agentToolRoutes);

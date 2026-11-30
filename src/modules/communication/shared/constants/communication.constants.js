@@ -23,7 +23,9 @@ export const NOTIFICATION_TYPES = [
   "FEE_REMINDER",
   "IMPORT_COMPLETED",
   /* Teachers: asked to cover an absent teacher's lesson, or no longer */
-  "SUBSTITUTION"
+  "SUBSTITUTION",
+  /* Helpdesk tickets: new ones for handlers, assignments, replies and status changes */
+  "HELPDESK"
 ];
 
 export const ANNOUNCEMENT_STATUSES = ["DRAFT", "SCHEDULED", "PUBLISHED"];

@@ -38,7 +38,8 @@ const OWNER_ROLES = {
   transport: "TRANSPORT_MANAGER",
   hostel: "HOSTEL_MANAGER",
   hr: "HR_MANAGER",
-  inventory: "INVENTORY_MANAGER"
+  inventory: "INVENTORY_MANAGER",
+  helpdesk: "HELPDESK_MANAGER"
 };
 const ASSIGNABLE = [
   "PRINCIPAL",
@@ -49,6 +50,7 @@ const ASSIGNABLE = [
   "TRANSPORT_MANAGER",
   "HOSTEL_MANAGER",
   "INVENTORY_MANAGER",
+  "HELPDESK_MANAGER",
   "TEACHER"
 ];
 /* An owner by assignment also reaches the access endpoints (OWNER_ACCESS_KEYS) */
@@ -59,10 +61,11 @@ const OWNER_ACCESS_KEYS = [
 ];
 
 const byKey = new Map(permissions.map(p => [p.key, p]));
-const grantable = module => permissions.filter(p => p.module === module && !p.ownerOnly && !p.selfService);
+const grantable = module =>
+  permissions.filter(p => p.module === module && !p.ownerOnly && !p.adminOnly && !p.selfService);
 const reads = module => grantable(module).filter(p => p.key.endsWith(".read"));
 const ownerKeys = module => [
-  ...permissions.filter(p => p.module === module && !p.selfService).map(p => p.key),
+  ...permissions.filter(p => p.module === module && !p.selfService && !p.adminOnly).map(p => p.key),
   ...OWNER_ACCESS_KEYS
 ];
 
@@ -89,6 +92,12 @@ const BUILT_IN = [
     label: "INVENTORY_MANAGER",
     role: "INVENTORY_MANAGER",
     account: () => world.inventoryManager.userId
+  },
+  {
+    key: "helpdeskManager",
+    label: "HELPDESK_MANAGER",
+    role: "HELPDESK_MANAGER",
+    account: () => world.helpdeskManager.userId
   }
 ];
 
@@ -178,7 +187,7 @@ const USERS = [...BUILT_IN.map(user => ({ ...user, grants: new Set() })), ...CUS
    by role or holds a grant for the permission */
 const allows = (user, permission) => {
   if (permission.roles.includes(user.role)) return true;
-  if (permission.selfService || !ASSIGNABLE.includes(user.role)) return false;
+  if (permission.selfService || permission.adminOnly || !ASSIGNABLE.includes(user.role)) return false;
   return OWNER_ROLES[permission.module] === user.role || user.grants.has(permission.key);
 };
 
@@ -246,6 +255,8 @@ const queryDefaults = () => ({
 const EXTRA_QUERY = {
   "/api/v1/academics/result-policies/resolution": ["sectionId"],
   "/api/v1/academics/class-subjects": ["classId"],
+  "/api/v1/academics/marks": ["studentId"],
+  "/api/v1/academics/behaviour-remarks/leaderboard": ["sectionId"],
   "/api/v1/me/students/:studentId/report-cards/pdf": ["examId"]
 };
 
@@ -302,6 +313,11 @@ const POOLS = {
       const homework = await request("GET", `/api/v1/academics/homework/${chosen.homeworkId}`);
       return (homework.body?.data?.attachments ?? []).map(file => file.id);
     }
+    /* A helpdesk ticket's files: its own and its replies' */
+    if (chosen.ticketId) {
+      const ticket = (await request("GET", `/api/v1/helpdesk/tickets/${chosen.ticketId}`)).body?.data;
+      return [...(ticket?.attachments ?? []), ...(ticket?.messages ?? []).flatMap(m => m.attachments)].map(f => f.id);
+    }
     return [];
   },
   /* Payslips are listed per payroll run */
@@ -313,7 +329,7 @@ const POOLS = {
 /* chosen: the ids already picked for the path's earlier params */
 const pool = async (name, chosen = {}) => {
   /* A file belongs to the homework or submission in the path */
-  if (name === "fileId" && (chosen.submissionId || chosen.homeworkId)) return POOLS.fileId(chosen);
+  if (name === "fileId" && (chosen.submissionId || chosen.homeworkId || chosen.ticketId)) return POOLS.fileId(chosen);
   return [...new Set([seedIds.get(name), ...((await POOLS[name]?.(chosen)) ?? [])].filter(Boolean))];
 };
 
@@ -584,11 +600,13 @@ describe("API matrix", () => {
       assert.deepEqual(missing, []);
     });
 
-    it("D-51: teachers hold nothing in the non-academic modules beyond self-service and leave types", () => {
+    it("D-51: teachers hold nothing in the non-academic modules beyond self-service, leave types and helpdesk handling", () => {
       const held = permissions
         .filter(p => OWNER_ROLES[p.module] && p.roles.includes("TEACHER") && !p.selfService)
-        .map(p => p.key);
-      assert.deepEqual(held, ["hr.leaveTypes.read"]);
+        .map(p => p.key)
+        .sort();
+      /* Helpdesk (D-89): any employee may be a category's handler; the service narrows it */
+      assert.deepEqual(held, ["helpdesk.categories.read", "helpdesk.tickets.handle", "hr.leaveTypes.read"]);
     });
 
     it("students and parents change nothing outside their own sign-in, portal and self-service", () => {
