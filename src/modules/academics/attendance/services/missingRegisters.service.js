@@ -10,8 +10,12 @@ import { ATTENDANCE_MODE_KINDS, WEEKDAY_NAMES } from "../../shared/constants/aca
 import { substitutionService } from "../../substitutions/index.js";
 import { teacherAssignmentService, teachingScope } from "../../teacher-assignments/index.js";
 import { timetableService } from "../../timetable/index.js";
-import { attendanceFreePeriodRepository, attendanceSessionRepository } from "../repositories/attendance.repository.js";
-import { freeView, groupBy, registerLabel, sectionLabel } from "./attendance.service.js";
+import {
+  attendanceFreePeriodRepository,
+  attendancePolicyRepository,
+  attendanceSessionRepository
+} from "../repositories/attendance.repository.js";
+import { freeView, groupBy, lockState, namesOf, registerLabel, sectionLabel } from "./attendance.service.js";
 import { registerKey } from "./attendanceCalculation.service.js";
 import { attendanceModeService } from "./attendanceMode.service.js";
 
@@ -24,7 +28,9 @@ import { attendanceModeService } from "./attendanceMode.service.js";
    Only expected registers count: working days, the school's mode on that date, and on
    period-wise days only the periods the timetable fills on that weekday. Sections with
    no students expect none. A period marked free expects no register: it is listed apart,
-   as is a leisure period (its teacher was away and nobody was planned to cover it). */
+   as is a leisure period (its teacher was away and nobody was planned to cover it).
+   Each row says whether its date is locked (D-08): taking the register late then needs an
+   override role and a reason. */
 
 const nameOf = teacher => `${teacher.user?.firstName ?? ""} ${teacher.user?.lastName ?? ""}`.trim();
 const personOf = teacher => ({ teacherId: teacher.id, userId: teacher.userId, name: nameOf(teacher) });
@@ -96,11 +102,13 @@ const collect = async (ctx, academicYear, { from, to, sectionId }) => {
     .filter(section => withStudents.has(section.id) && (!sectionId || section.id === sectionId))
     .sort((a, b) => a.class.classOrder - b.class.classOrder || a.sectionName.localeCompare(b.sectionName));
   const inRange = { sectionIds: sections.map(section => section.id), from: range.from, to: range.to };
-  const [sessions, freePeriods, coverage] = await Promise.all([
+  const [sessions, freePeriods, coverage, policy] = await Promise.all([
     attendanceSessionRepository.findInRange(ctx.tenantId, inRange),
     attendanceFreePeriodRepository.findInRange(ctx.tenantId, inRange),
-    substitutionService.coverage(ctx, academicYear, range.from, range.to)
+    substitutionService.coverage(ctx, academicYear, range.from, range.to),
+    attendancePolicyRepository.ensure(ctx.tenantId)
   ]);
+  const markers = await namesOf(ctx, freePeriods.map(row => row.markedBy));
   /* How an away teacher's lesson was covered: { away, plan } (a plan for a teacher who
      was not away after all is ignored) */
   const coverOf = (slot, date) => {
@@ -170,7 +178,8 @@ const collect = async (ctx, academicYear, { from, to, sectionId }) => {
           }),
           subject: subject && { id: subject.id, subjectName: subject.subjectName },
           ...answerableFor(register, section, { teachers, subjectTeacherOf, substituteOf }),
-          ...(freePeriod && { free: { ...freeView(freePeriod), leisure } })
+          ...lockState(policy, date, today),
+          ...(freePeriod && { free: { ...freeView(freePeriod, markers), leisure } })
         });
       }
     }

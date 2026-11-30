@@ -5,8 +5,8 @@ import { MAX_ROOM_CAPACITY, ROOM_STATUSES } from "../../shared/constants/hostel.
 const fields = z.object({
   /* Stored upper-case, spaces collapsed: "g 12" -> "G 12" */
   roomNumber: name(20).toUpperCase(),
-  /* 0 = ground floor; negative for basements */
-  floor: z.number().int().min(-5).max(200).optional(),
+  /* 0 = ground floor; negative for basements; null clears it */
+  floor: z.number().int().min(-5).max(200).nullable().optional(),
   capacity: z.number().int().min(1).max(MAX_ROOM_CAPACITY),
   roomType: optionalText(50),
   monthlyFee: z.number().min(0).max(10_000_000).multipleOf(0.01).optional(),

@@ -4,6 +4,7 @@ import { uploadFile } from "../../../../common/http/upload.middleware.js";
 import { validate } from "../../../../common/validation/validate.middleware.js";
 import { resolveAcademicYear as inYear } from "../../../academics/academic-years/index.js";
 import { ANY_ALLOWED_TYPE } from "../../../files/shared/constants/file.constants.js";
+import { currentYearOnly } from "../../shared/middlewares/currentYearOnly.middleware.js";
 import { portalHomeworkController as controller } from "../controllers/homework.controller.js";
 import { PORTAL_HOMEWORK_PERMISSIONS as can } from "../permissions/homework.permissions.js";
 import { portalHomeworkValidators as rules } from "../validators/homework.validator.js";
@@ -24,6 +25,8 @@ router.get(
 router.post(
   "/homework/:homeworkId/submission",
   authorize(can.submit),
+  /* Before the upload: nothing is stored for a refused write */
+  currentYearOnly,
   uploadFile("file", { allowed: ANY_ALLOWED_TYPE, optional: true }),
   validate(rules.submit),
   controller.submit

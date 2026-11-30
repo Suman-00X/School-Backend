@@ -81,6 +81,13 @@ describe("files", () => {
   it("serves files only through short-lived signed links", async () => {
     const list = await get(`/api/v1/files?ownerType=STUDENT&ownerId=${world.s3.id}`);
     assert.equal(list.meta.total, 1);
+    /* The uploader comes with their name; the list filters by category */
+    assert.equal(list.data[0].uploadedBy, world.office.userId);
+    assert.equal(list.data[0].uploadedByName, "Foffice Loffice");
+    assert.equal((await get(`/api/v1/files/${world.studentDoc.id}`)).data.uploadedByName, "Foffice Loffice");
+    assert.equal((await get(`/api/v1/files?ownerId=${world.s3.id}&category=DOCUMENT`)).meta.total, 1);
+    assert.equal((await get(`/api/v1/files?ownerId=${world.s3.id}&category=PHOTO`)).meta.total, 0);
+    await get("/api/v1/files?category=LOGO", {}, 400);
 
     const link = await get(`/api/v1/files/${world.studentDoc.id}/download-url`);
     const file = await fetchSigned(link.data.url);
@@ -220,9 +227,14 @@ describe("homework", () => {
     const s1 = roster.data.students.find(s => s.studentId === world.s1.id);
     assert.equal(s1.status, "SUBMITTED");
     assert.ok(roster.data.students.filter(s => s.status === "NOT_SUBMITTED").length >= 1);
+    /* Staff see what was attached (the resubmission kept the first file) */
+    assert.deepEqual(
+      s1.submission.attachments.map(a => [a.id, a.fileName]),
+      [[world.submission.attachments[0].id, "answers.pdf"]]
+    );
 
     const fileLink = await get(
-      `${A}/homework/${world.homework.id}/submissions/${world.submission.id}/attachments/${world.submission.attachments[0].id}/download-url`,
+      `${A}/homework/${world.homework.id}/submissions/${world.submission.id}/attachments/${s1.submission.attachments[0].id}/download-url`,
       { as: h.tokens.teacher }
     );
     assert.deepEqual((await fetchSigned(fileLink.data.url)).buffer, PDF);
@@ -316,5 +328,25 @@ describe("homework", () => {
     assert.equal(allowed.body.message, "Homework submitted (late)");
 
     await del(`${A}/homework/${world.homework.id}`, { as: h.tokens.teacher }, 409);
+  });
+
+  it("clears maxMarks with null, unless a submission has marks", async () => {
+    const graded = await request("PATCH", `${A}/homework/${world.homework.id}`, {
+      as: h.tokens.teacher,
+      body: { maxMarks: null }
+    });
+    assert.equal(graded.status, 409);
+    assert.equal(graded.body.message, "1 submission(s) already have marks: the homework must stay marked out of maxMarks");
+
+    const quiz = (
+      await post(
+        `${A}/homework`,
+        { sectionId: world.s1A.id, subjectId: world.math.id, title: "Quick quiz", dueDate: dueIn3(), maxMarks: 5 },
+        { as: h.tokens.teacher }
+      )
+    ).data;
+    const cleared = await patch(`${A}/homework/${quiz.id}`, { maxMarks: null }, { as: h.tokens.teacher });
+    assert.equal(cleared.data.maxMarks, null);
+    await del(`${A}/homework/${quiz.id}`, { as: h.tokens.teacher });
   });
 });

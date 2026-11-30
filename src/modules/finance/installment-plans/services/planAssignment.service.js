@@ -7,6 +7,7 @@ import { sectionService } from "../../../academics/sections/index.js";
 import { studentService } from "../../../users/students/index.js";
 import { feeStructureService } from "../../fee-structures/index.js";
 import { INVOICES_ISSUED, invoiceIssuingService } from "../../invoices/index.js";
+import { withUserNames } from "../../shared/utils/userNames.util.js";
 import { studentInstallmentPlans } from "../models/installmentPlan.schema.js";
 import { planAssignmentRepository } from "../repositories/installmentPlan.repository.js";
 import { installmentPlanService } from "./installmentPlan.service.js";
@@ -108,8 +109,8 @@ const announce = async (ctx, result) => {
 
 export const planAssignmentService = {
   /* Year-scoped: students with an explicitly assigned plan */
-  list: (ctx, { page, limit, installmentPlanId, studentId }) =>
-    planAssignmentRepository.list(ctx.tenantId, {
+  list: async (ctx, { page, limit, installmentPlanId, studentId }) => {
+    const result = await planAssignmentRepository.list(ctx.tenantId, {
       page,
       limit,
       conditions: [
@@ -125,7 +126,9 @@ export const planAssignmentService = {
           with: { user: { columns: { firstName: true, lastName: true } } }
         }
       }
-    }),
+    });
+    return { ...result, rows: await withUserNames(ctx, result.rows, ["assignedBy"]) };
+  },
 
   /* One student's plan for the year. Unpaid invoices issued under the old plan are
      cancelled and re-issued under the new one; once anything is paid it is refused. */

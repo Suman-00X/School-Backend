@@ -669,6 +669,7 @@ describe("finance: refund rules (D-63)", () => {
       set.body.message,
       "Finance settings saved: accountants refund up to 250.00 per payment without approval"
     );
+    assert.deepEqual([set.body.data.updatedBy, set.body.data.updatedByName], [h.admin.id, "Ada Admin"]);
 
     const small = await post(
       `${F}/payments/${q.cash.id}/refunds`,

@@ -3,6 +3,7 @@ import { publish } from "../../../../common/events/events.js";
 import { conflict, forbidden, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { addDays, isoWeekday, minDate } from "../../../../common/utils/date.util.js";
+import { accountService } from "../../../users/accounts/index.js";
 import { academicYearService } from "../../academic-years/index.js";
 import { calendarService } from "../../calendar/index.js";
 import { enrollmentService } from "../../enrollments/index.js";
@@ -199,13 +200,32 @@ const assertTimetabledReader = async (ctx, section, { date, kind, periodNumber }
   throw forbidden(OUTSIDE_SCOPE);
 };
 
-/* A free period, as shown with the day's registers */
-export const freeView = free => ({
+/* Display names of accounts, people who have left included -> Map(userId -> name) */
+export const namesOf = async (ctx, userIds) => {
+  const ids = [...new Set(userIds.filter(Boolean))];
+  const accounts = await accountService.findAnyByIds(ctx, ids);
+  return new Map(accounts.map(user => [user.id, `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || null]));
+};
+
+/* A free period, as shown with the day's registers (names: from namesOf) */
+export const freeView = (free, names) => ({
   id: free.id,
   reason: free.reason,
   markedBy: free.markedBy,
+  markedByName: names?.get(free.markedBy) ?? null,
   markedAt: free.markedAt
 });
+
+/* A lock override of a register or free period, or null */
+export const overrideView = (row, names) =>
+  row.lockOverriddenAt
+    ? {
+        reason: row.lockOverrideReason,
+        by: row.lockOverriddenBy,
+        byName: names?.get(row.lockOverriddenBy) ?? null,
+        at: row.lockOverriddenAt
+      }
+    : null;
 
 /* "Period 2 (English)", "Forenoon" … */
 export const registerLabel = ({ kind, periodNumber, periodName, subjectName }) => {
@@ -379,9 +399,63 @@ export const attendanceService = {
         }),
         subject: subject && { id: subject.id, subjectName: subject.subjectName },
         takenBy: ctx.userId,
+        takenByName: (await namesOf(ctx, [ctx.userId])).get(ctx.userId) ?? null,
         substitute: result.substitute
       },
       summary: { rosterSize: roster.length, marked: records.length, unmarked: roster.length - records.length, counts }
+    };
+  },
+
+  /* Remove one student's mark from a register: the student is unmarked again. Whoever may
+     take the register may do it, under the same edit-window lock (D-08) and archived-year
+     rules. A register goes with its last mark (a register nobody is marked in is not taken).
+     -> { studentId, date, kind, periodNumber, label, registerRemoved, overridden } */
+  removeMark: async (ctx, { sectionId, date, kind: requestedKind, periodNumber = 0, studentId, overrideReason }) => {
+    const kind = requestedKind ?? (periodNumber ? "PERIOD" : "DAY");
+    const { section, academicYear } = await loadSection(ctx, sectionId);
+    await academicYearService.assertWritable(ctx, academicYear.id);
+
+    const lesson = kind === "PERIOD" ? await lessonAt(ctx, section, date, periodNumber) : null;
+    if (lesson) await assertPeriodRecorder(ctx, section, lesson, date);
+    else await assertSessionRecorder(ctx, section, kind);
+
+    const today = await tenantToday(ctx.tenantId);
+    const { id: policyId } = await attendancePolicyRepository.ensure(ctx.tenantId);
+    const result = await transaction(async tx => {
+      const policy = await policyForWrite(ctx, policyId, date, today, tx);
+      const session = await attendanceSessionRepository.lockAt(
+        ctx.tenantId,
+        { sectionId, date, kind, periodNumber },
+        { dbc: tx }
+      );
+      const mark = session
+        ? await attendanceRecordRepository.findMark(ctx.tenantId, { sessionId: session.id, studentId }, { dbc: tx })
+        : null;
+      if (!mark) throw notFound("Attendance mark for this student in the register");
+      const override = checkLock(ctx, policy, date, today, overrideReason);
+
+      await attendanceRecordRepository.update(ctx.tenantId, mark.id, { isActive: false }, { dbc: tx });
+      const left = await attendanceRecordRepository.countInSession(ctx.tenantId, session.id, { dbc: tx });
+      if (!left || override) {
+        await attendanceSessionRepository.update(
+          ctx.tenantId,
+          session.id,
+          { ...(!left && { isActive: false }), ...override },
+          { dbc: tx }
+        );
+      }
+      return { session, registerRemoved: !left, override };
+    });
+
+    return {
+      studentId,
+      sectionId,
+      date,
+      kind,
+      periodNumber,
+      label: registerLabel({ kind, periodNumber, periodName: lesson?.period.name }),
+      registerRemoved: result.registerRemoved,
+      overridden: Boolean(result.override)
     };
   },
 
@@ -419,6 +493,10 @@ export const attendanceService = {
           teacher: lesson.teacher
         }));
     }
+    const names = await namesOf(ctx, [
+      ...sessions.flatMap(session => [session.takenBy, session.lockOverriddenBy]),
+      ...free.flatMap(row => [row.markedBy, row.lockOverriddenBy])
+    ]);
     const taken = new Map(sessions.map(session => [registerKey(session), session]));
     const freed = new Map(free.map(row => [registerKey({ kind: "PERIOD", periodNumber: row.periodNumber }), row]));
     const all = [...expected];
@@ -448,12 +526,11 @@ export const attendanceService = {
         taken: Boolean(session),
         takenAt: session?.takenAt ?? null,
         takenBy: session?.takenBy ?? null,
+        takenByName: names.get(session?.takenBy) ?? null,
         substitute: session?.isSubstitute ?? false,
         /* A free period: no register, counted in nobody's attendance */
-        free: freePeriod ? freeView(freePeriod) : null,
-        lockOverride: session?.lockOverriddenAt
-          ? { reason: session.lockOverrideReason, by: session.lockOverriddenBy, at: session.lockOverriddenAt }
-          : null
+        free: freePeriod ? freeView(freePeriod, names) : null,
+        lockOverride: session ? overrideView(session, names) : null
       };
     });
 
@@ -469,6 +546,7 @@ export const attendanceService = {
         taken: false,
         takenAt: null,
         takenBy: null,
+        takenByName: null,
         substitute: false,
         free: null,
         lockOverride: null
@@ -486,6 +564,7 @@ export const attendanceService = {
       taken: one ? one.taken : due.length > 0 && due.every(r => r.taken),
       takenAt: one?.takenAt ?? null,
       takenBy: one?.takenBy ?? null,
+      takenByName: one?.takenByName ?? null,
       substitute: one?.substitute ?? false,
       free: one?.free ?? null,
       ...lockState(policy, date, today),

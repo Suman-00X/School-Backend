@@ -1,4 +1,6 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import { describeDuplicates } from "../../../../common/database/duplicates.js";
+import { db } from "../../../../common/database/postgres.js";
 import { createRepository } from "../../../../common/database/repository.js";
 import { users } from "../../../users/accounts/models/user.schema.js";
 import { students } from "../../../users/students/models/student.schema.js";
@@ -39,6 +41,32 @@ export const enrollmentRepository = {
     return forUpdate ? query.for("update", { of: studentEnrollments }) : query;
   },
 
+  /* The row holding a roll number in a section, or null. Any row counts, removed ones too, as
+     the (section, roll number) index covers them all; exceptId leaves out the row being changed. */
+  findRollNumberHolder: async (tenantId, sectionId, rollNumber, { dbc = db, exceptId } = {}) => {
+    const [row] = await dbc
+      .select({
+        id: studentEnrollments.id,
+        studentId: studentEnrollments.studentId,
+        isActive: studentEnrollments.isActive,
+        firstName: users.firstName,
+        lastName: users.lastName
+      })
+      .from(studentEnrollments)
+      .innerJoin(students, eq(students.id, studentEnrollments.studentId))
+      .innerJoin(users, eq(users.id, students.userId))
+      .where(
+        and(
+          eq(studentEnrollments.tenantId, tenantId),
+          eq(studentEnrollments.sectionId, sectionId),
+          eq(studentEnrollments.rollNumber, rollNumber),
+          exceptId && ne(studentEnrollments.id, exceptId)
+        )
+      )
+      .limit(1);
+    return row ?? null;
+  },
+
   /* Give rows new roll numbers ([{ id, rollNumber }]). Two steps, so that numbers can swap
      between rows without meeting the (section, roll number) unique index half-way. */
   setRollNumbers: async (tenantId, changes, { dbc }) => {
@@ -58,3 +86,8 @@ export const enrollmentRepository = {
       WHERE e.id = v.id AND e.tenant_id = ${tenantId}`);
   }
 };
+
+describeDuplicates({
+  /* A race the service's own check (which names the section) did not see */
+  student_enrollments_section_roll_uq: ({ rollNumber }) => `Roll number ${rollNumber} is already used in the section`
+});

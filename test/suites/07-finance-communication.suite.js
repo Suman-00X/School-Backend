@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { todayIn } from "../../src/common/utils/date.util.js";
-import { h, world, request, call, get, post, patch, settleJobs } from "../helpers/harness.js";
+import { h, world, request, call, get, post, patch, del, settleJobs } from "../helpers/harness.js";
 
 const F = "/api/v1/finance";
 const ME = "/api/v1/me";
@@ -48,6 +48,7 @@ describe("finance: structures, concessions, invoices", () => {
       ]
     });
     assert.equal(termly.data.installmentCount, 3);
+    assert.equal(termly.data.inUse, false);
     world.termly = termly.data;
 
     /* The school default: 10 a day after 5 grace days, at most 500 */
@@ -83,6 +84,7 @@ describe("finance: structures, concessions, invoices", () => {
       ]
     );
     assert.equal(structure.data.chargesLateFee, true);
+    assert.equal(structure.data.inUse, false);
     world.structure = structure.data;
     world.term1 = structure.data.installmentPlans[0].installments.find(i => i.name === "Term 1");
     await post(`${F}/fee-structures`, base, { as: h.tokens.office }, 403);
@@ -117,6 +119,23 @@ describe("finance: structures, concessions, invoices", () => {
     });
     assert.equal(twice.status, 409);
     assert.equal(twice.body.message, "Fstudent2 Lstudent2 already has Sibling for 2026-27");
+
+    /* How often each is granted, and by whom */
+    assert.equal(granted.data.grantedByName, "Ada Admin");
+    assert.equal((await get(`${F}/concessions/${sibling.id}`)).data.grantCount, 1);
+    const concessions = (await get(`${F}/concessions`)).data;
+    assert.deepEqual(
+      concessions.map(c => [c.name, c.grantCount]),
+      [
+        ["Sibling", 1],
+        ["Transport waiver", 1]
+      ]
+    );
+    const grants = (await get(`${F}/concession-grants?concessionId=${sibling.id}`)).data;
+    assert.deepEqual(
+      grants.map(g => [g.grantedBy, g.grantedByName]),
+      [[h.admin.id, "Ada Admin"]]
+    );
   });
 
   it("issues invoices by installment plan with concessions, exactly once", async () => {
@@ -168,6 +187,31 @@ describe("finance: structures, concessions, invoices", () => {
     assert.equal(list.meta.total, 4);
   });
 
+  it("keeps the fee heads, structures and plans that invoices use", async () => {
+    assert.equal((await get(`${F}/fee-structures/${world.structure.id}`)).data.inUse, true);
+    assert.equal((await get(`${F}/installment-plans/${world.termly.id}`)).data.inUse, true);
+
+    const used = await request("DELETE", `${F}/fee-heads/${world.transport.id}`);
+    assert.equal(used.status, 409);
+    assert.equal(used.body.error.code, "CONFLICT");
+    assert.equal(
+      used.body.message,
+      "Transport is used by 1 fee structure, 1 concession and 4 invoices; it can no longer be removed"
+    );
+
+    const spare = (await post(`${F}/fee-heads`, { name: "Spare", code: "SPARE" })).data;
+    assert.equal(spare.inUse, false);
+    assert.deepEqual(
+      (await get(`${F}/fee-heads`)).data.map(head => [head.code, head.inUse]),
+      [
+        ["SPARE", false],
+        ["TRANSPORT", true],
+        ["TUITION", true]
+      ]
+    );
+    await del(`${F}/fee-heads/${spare.id}`);
+  });
+
   it("cancels unpaid invoices and allows re-issuing", async () => {
     /* Ira: the Class 1 student who is not one of the mother's children */
     const children = (await get(`${ME}/students`, { as: h.tokens.mother })).data.map(s => s.id);
@@ -192,6 +236,7 @@ describe("finance: payments", () => {
     assert.match(paid.message, /^Payment received\. Receipt RCPT26-0{5}1$/);
     assert.equal(paid.data.invoice.status, "PARTIALLY_PAID");
     assert.equal(paid.data.invoice.balance, 4400);
+    assert.equal(paid.data.receivedByName, "Foffice Loffice");
     world.cashPayment = paid.data;
 
     const tooMuch = await request("POST", `${F}/invoices/${world.inv2.id}/payments`, {
@@ -357,8 +402,23 @@ describe("finance: payments", () => {
     const portal = await get(`${ME}/students/${world.s2.id}/fees`, { as: h.tokens.mother });
     assert.equal(portal.data.payments.length, 2);
 
+    assert.equal(statement.data.currency, "INR");
+    assert.equal(portal.data.currency, "INR");
+    const portalInvoice = await get(`${ME}/students/${world.s2.id}/invoices/${world.inv2.id}`, { as: h.tokens.mother });
+    assert.equal(portalInvoice.data.currency, "INR");
+
     const cash = await get(`${F}/payments?method=CASH`);
     assert.equal(cash.meta.total, 1);
+
+    /* By invoice, and by who received them (the office's counter payment and two orders) */
+    const forInvoice = await get(`${F}/payments?invoiceId=${world.inv2.id}`);
+    assert.equal(forInvoice.meta.total, 2);
+    assert.ok(forInvoice.data.every(p => p.invoiceId === world.inv2.id));
+    const byOffice = await get(`${F}/payments?receivedBy=${world.office.userId}`);
+    assert.equal(byOffice.meta.total, 3);
+    assert.ok(byOffice.data.every(p => p.receivedByName === "Foffice Loffice"));
+    const detail = await get(`${F}/invoices/${world.inv2.id}`);
+    assert.deepEqual(detail.data.payments.map(p => p.receivedByName).sort(), ["Fmother Lmother", "Foffice Loffice"]);
   });
 
   it("applies the school's default late-fee rule to overdue invoices, idempotently", async () => {

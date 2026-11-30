@@ -79,6 +79,15 @@ describe("inventory: catalogue", () => {
     assert.equal((await get(`${I}/vendors?q=${encodeURIComponent("%")}`)).meta.total, 0, "LIKE wildcards are literal");
     const renamed = await patch(`${I}/vendors/${world.labVendor.id}`, { notes: "Delivers on Mondays" });
     assert.equal(renamed.data.notes, "Delivers on Mondays");
+
+    /* null clears the phone, email and tax id; the tax id is then free for another vendor */
+    const spare = (
+      await post(`${I}/vendors`, { name: "Spare Co", phone: "080 1234 5678", email: "a@spare.example", taxId: "29PQRST6789K1Z2" })
+    ).data;
+    const cleared = await patch(`${I}/vendors/${spare.id}`, { phone: null, email: null, taxId: null });
+    assert.deepEqual([cleared.data.phone, cleared.data.email, cleared.data.taxId], [null, null, null]);
+    await post(`${I}/vendors`, { name: "Spare Two", taxId: "29PQRST6789K1Z2" });
+    await patch(`${I}/vendors/${spare.id}`, { email: "" }, {}, 400);
     await post(`${I}/vendors`, { name: "X" }, { as: h.tokens.teacher }, 403);
   });
 

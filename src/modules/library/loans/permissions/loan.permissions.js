@@ -9,5 +9,7 @@ export const LOAN_PERMISSIONS = definePermissions("library.loans", {
   /* Forgiving money: never given to an operator */
   waiveFine: { roles: FINE_WAIVERS, ownerOnly: true, label: "Waive fines" },
   /* GET /library/my-loans, /library/my-fines */
-  readOwn: { roles: EVERYONE, selfService: true, label: "View own loans and fines" }
+  readOwn: { roles: EVERYONE, selfService: true, label: "View own loans and fines" },
+  /* POST /library/my-loans/:loanId/renewal (a parent: a child's loan) */
+  renewOwn: { roles: EVERYONE, selfService: true, label: "Renew own loans" }
 });

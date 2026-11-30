@@ -14,6 +14,17 @@ export const studentRowSchema = z
     gender: z.string().trim().toUpperCase().pipe(z.enum(GENDERS)).optional(),
     dob: date().optional(),
     admissionDate: date().optional(),
+    /* Spreadsheets may write the ids with spaces ("2024 0000 001") */
+    pen: z
+      .string()
+      .transform(v => v.replace(/\s/g, ""))
+      .pipe(z.string().regex(/^\d{11}$/, "must be the 11-digit PEN from UDISE+"))
+      .optional(),
+    apaarId: z
+      .string()
+      .transform(v => v.replace(/\s/g, ""))
+      .pipe(z.string().regex(/^\d{12}$/, "must be the 12-digit APAAR id"))
+      .optional(),
     className: text(50),
     sectionName: z.string().trim().toUpperCase().min(1).max(5),
     parentFirstName: optionalText(100),
@@ -36,6 +47,8 @@ export const STUDENT_TEMPLATE_COLUMNS = [
   "gender",
   "dob",
   "admissionDate",
+  "pen",
+  "apaarId",
   "className",
   "sectionName",
   "parentFirstName",

@@ -5,7 +5,7 @@ import { attendanceService } from "../../attendance/index.js";
 import { enrollmentService } from "../../enrollments/index.js";
 import { examPaperService } from "../../exams/index.js";
 import { nepPolicyService } from "../../nep-policy/index.js";
-import { reportCardService, subjectGroups } from "../../report-cards/index.js";
+import { reportCardService, reportSnapshotService, subjectGroups } from "../../report-cards/index.js";
 import { sectionService } from "../../sections/index.js";
 import { teachingScope } from "../../teacher-assignments/index.js";
 import { HPC_ABILITIES, HPC_REFLECTIONS, levelsFor } from "../constants/holisticProgress.constants.js";
@@ -59,9 +59,22 @@ const recordView = (record, subjects) => {
   };
 };
 
-/* What the exam's result says, for the card (null when the student has no line) */
+/* What the exam's result says, for the card (null when the student has no line). Once the
+   exam is published: the published report card families see (resultSource PUBLISHED), so
+   marks edited later don't change it. Before that, or for a student the publication has no
+   card for: the live result (PROVISIONAL). A published card that fails its seal gives no
+   result (integrity TAMPERED; the alert is raised by the snapshot read). */
 const academicOf = async (ctx, studentId, examId) => {
-  const report = (await reportCardService.forStudent(ctx, studentId, { examId })).reports[0];
+  const published = await reportSnapshotService.publishedReports(ctx, { examId }, [studentId]);
+  const source = published && {
+    resultSource: "PUBLISHED",
+    publishedVersion: published.publication.version,
+    publishedAt: published.publication.publishedAt
+  };
+  if (published?.tampered.has(studentId))
+    return { ...source, integrity: "TAMPERED", policy: null, percentage: null, grade: null, result: null, subjects: [] };
+  const frozen = published?.reports.get(studentId);
+  const report = frozen ?? (await reportCardService.forStudent(ctx, studentId, { examId })).reports[0];
   if (!report) return null;
   const line = l => ({
     subjectId: l.subject.id,
@@ -70,6 +83,9 @@ const academicOf = async (ctx, studentId, examId) => {
     percentage: report.display?.marks === false ? null : (l.percentage ?? null)
   });
   return {
+    ...(frozen
+      ? { ...source, integrity: "VERIFIED" }
+      : { resultSource: "PROVISIONAL", publishedVersion: null, publishedAt: null, integrity: null }),
     policy: report.policy?.name ?? null,
     percentage: report.display?.marks === false ? null : report.percentage,
     grade: report.grade,

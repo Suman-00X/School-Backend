@@ -357,6 +357,9 @@ describe("finance: installment plans (D-17)", () => {
       [t.st33.id]
     );
     assert.equal(monthly.data[0].plan.name, "Monthly");
+    assert.equal(monthly.data[0].assignedByName, "Ada Admin");
+    const quarterly = await get(`${F}/plan-assignments?studentId=${t.st32.id}`);
+    assert.equal(quarterly.data[0].assignedByName, "Faccountant Laccountant");
   });
 });
 
@@ -683,6 +686,7 @@ describe("finance: each school's own Razorpay keys (D-20)", () => {
     assert.equal(settings.data.keySecret, `****${keySecret.slice(-4)}`);
     assert.equal(settings.data.webhookUrl.endsWith(webhookUrl(h.tenant.id)), true);
     assert.equal(settings.data.simulated, true);
+    assert.equal(settings.data.configuredByName, "Ada Admin");
     const body = JSON.stringify(settings);
     assert.ok(!body.includes(keySecret) && !body.includes(webhookSecret), "secrets are never returned");
 

@@ -231,9 +231,9 @@ export const holdService = {
     return present(ctx, hold);
   },
 
-  /* Self-service: holds of the signed-in person (a parent: their children's) */
-  myHolds: async (ctx, { page, limit, ...filters }) => {
-    const ids = await borrowers.visibleTo(ctx);
+  /* Self-service: holds of the signed-in person (a parent: their children's, or one child's) */
+  myHolds: async (ctx, { page, limit, borrowerUserId, ...filters }) => {
+    const ids = await borrowers.visibleFilter(ctx, borrowerUserId);
     if (!ids.length) return { rows: [], meta: buildPageMeta(page, limit, 0) };
     return presentAll(
       ctx,

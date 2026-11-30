@@ -1,4 +1,4 @@
-import { eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
 import { scoped } from "../../../../common/database/repository.js";
 import { publish } from "../../../../common/events/events.js";
@@ -122,11 +122,25 @@ export const homeworkService = {
     };
   },
 
-  /* bucketId moves the homework into a bucket (null: out of it); other changes refresh its item */
+  /* bucketId moves the homework into a bucket (null: out of it); other changes refresh its item.
+     maxMarks null: no longer marked out of marks, unless it stays in a bucket or has marks given. */
   update: async (ctx, homeworkId, { bucketId, ...data }) => {
     const homework = await loadForStaff(ctx, homeworkId);
     if (data.dueDate && data.dueDate < homework.assignedOn)
       throw unprocessable("dueDate cannot be before the day it was set");
+    if (data.maxMarks === null && homework.maxMarks !== null) {
+      const staysInBucket = bucketId !== null && (bucketId || (await assessmentService.forHomework(ctx, homeworkId)));
+      if (staysInBucket) {
+        throw unprocessable(
+          "This homework counts toward an assessment bucket, which needs maxMarks: take it out of the bucket (bucketId: null) to clear maxMarks"
+        );
+      }
+      const marked = await submissionRepository.count(ctx.tenantId, [
+        eq(homeworkSubmissions.homeworkId, homeworkId),
+        isNotNull(homeworkSubmissions.marksAwarded)
+      ]);
+      if (marked) throw conflict(`${marked} submission(s) already have marks: the homework must stay marked out of maxMarks`);
+    }
     if (bucketId) {
       await assessmentService.assertHomeworkBucket(ctx, bucketId, {
         academicYearId: homework.academicYearId,
@@ -164,14 +178,16 @@ export const homeworkService = {
     return fileService.downloadUrl(ctx, fileId, { ownerType: "HOMEWORK", ownerId: homeworkId });
   },
 
-  /* Every student of the section with their submission */
+  /* Every student of the section with their submission and its attachments (file metadata;
+     staff open one through .../submissions/:submissionId/attachments/:fileId/download-url) */
   submissions: async (ctx, homeworkId) => {
     const homework = await loadForStaff(ctx, homeworkId);
     const [roster, submissions] = await Promise.all([
       enrollmentService.findRoster(ctx, homework.sectionId),
       submissionRepository.findMany(ctx.tenantId, { conditions: [eq(homeworkSubmissions.homeworkId, homeworkId)] })
     ]);
-    const byStudent = new Map(submissions.map(s => [s.studentId, s]));
+    const attachments = await Promise.all(submissions.map(s => fileService.forOwner(ctx, "SUBMISSION", s.id)));
+    const byStudent = new Map(submissions.map((s, i) => [s.studentId, { ...s, attachments: attachments[i] }]));
     return {
       homework: { id: homework.id, title: homework.title, dueDate: homework.dueDate, maxMarks: homework.maxMarks },
       students: roster.map(e => {

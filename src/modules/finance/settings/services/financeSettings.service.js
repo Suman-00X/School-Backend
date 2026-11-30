@@ -1,3 +1,4 @@
+import { withUserName } from "../../shared/utils/userNames.util.js";
 import { financeSettingsRepository as settings } from "../repositories/financeSettings.repository.js";
 
 const DEFAULTS = { refundApprovalLimit: 0 };
@@ -9,7 +10,7 @@ const view = row => ({
 });
 
 export const financeSettingsService = {
-  get: async ctx => view(await settings.findOne(ctx.tenantId, [])),
+  get: async ctx => withUserName(ctx, view(await settings.findOne(ctx.tenantId, [])), ["updatedBy"]),
 
   /* Administrator: change the settings (the row is created on first change) */
   update: async (ctx, changes) => {

@@ -1,5 +1,5 @@
 import { describeDuplicates } from "../../../../common/database/duplicates.js";
-import { and, asc, desc, eq, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lte, notInArray, sql } from "drizzle-orm";
 import { createRepository, scoped } from "../../../../common/database/repository.js";
 import { db } from "../../../../common/database/postgres.js";
 import {
@@ -24,6 +24,22 @@ export const employeeSalaryRepository = {
     queryKey: "employeeSalaries",
     orderBy: [desc(employeeSalaries.effectiveFrom), desc(employeeSalaries.createdAt)]
   }),
+
+  /* Ids of each employee's revision in force on `day` (the latest effective on or before it),
+     optionally for some employees only. A query: await it, or use it as a subquery. */
+  inForceIds: (tenantId, day, { userIds } = {}) =>
+    db
+      .selectDistinctOn([employeeSalaries.userId], { id: employeeSalaries.id })
+      .from(employeeSalaries)
+      .where(
+        scoped(
+          employeeSalaries,
+          tenantId,
+          lte(employeeSalaries.effectiveFrom, day),
+          userIds && inArray(employeeSalaries.userId, userIds)
+        )
+      )
+      .orderBy(employeeSalaries.userId, desc(employeeSalaries.effectiveFrom), desc(employeeSalaries.createdAt)),
 
   insertLines: (tenantId, salaryId, lines, { dbc = db } = {}) =>
     lines.length ? dbc.insert(employeeSalaryLines).values(lines.map(line => ({ ...line, salaryId, tenantId }))) : null,

@@ -21,20 +21,55 @@ const currentYear = async ctx => {
 const sectionName = section => (section ? `${section.class?.className}-${section.sectionName}` : null);
 
 export const learningService = {
-  /* Students the caller can see, with their current class and roll number */
+  /* Students the caller can see, with their current class and roll number, and every year
+     they were enrolled in (newest first): the years the portal's pages can be switched to */
   students: async ctx => {
     const ids = await studentAccess.visibleStudentIds(ctx);
     const [students, year] = await Promise.all([
       studentService.findManyByIds(ctx, ids),
       academicYearService.findCurrent(ctx)
     ]);
+    /* Siblings share years: each is read once */
+    const yearsById = new Map();
+    const yearOf = id => {
+      if (!yearsById.has(id)) yearsById.set(id, academicYearService.findById(ctx, id));
+      return yearsById.get(id);
+    };
 
     return Promise.all(
       students.map(async student => {
         const enrollment = year ? await enrollmentService.findForStudent(ctx, student.id, year.id) : null;
         const section = enrollment ? await sectionService.findById(ctx, enrollment.sectionId) : null;
+        const enrollments = await enrollmentService.findAllForStudent(ctx, student.id);
+        const years = (
+          await Promise.all(
+            enrollments.map(async e => {
+              const [y, inSection] = await Promise.all([
+                yearOf(e.academicYearId),
+                sectionService.findById(ctx, e.sectionId)
+              ]);
+              return (
+                y && {
+                  academicYearId: y.id,
+                  yearName: y.yearName,
+                  startDate: y.startDate,
+                  endDate: y.endDate,
+                  isCurrent: Boolean(y.isCurrent),
+                  archived: Boolean(y.archivedAt),
+                  sectionId: e.sectionId,
+                  section: sectionName(inSection),
+                  rollNumber: e.rollNumber,
+                  status: e.status
+                }
+              );
+            })
+          )
+        )
+          .filter(Boolean)
+          .sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)));
         return {
           id: student.id,
+          userId: student.userId,
           studentCode: student.studentCode,
           admissionNumber: student.admissionNumber,
           firstName: student.user?.firstName,
@@ -47,7 +82,8 @@ export const learningService = {
                 rollNumber: enrollment.rollNumber,
                 status: enrollment.status
               }
-            : null
+            : null,
+          years
         };
       })
     );
@@ -56,23 +92,27 @@ export const learningService = {
   /* The caller's children (or themselves) whose attendance this year is under the threshold */
   attendanceAlerts: async ctx => lowAttendanceService.forStudents(ctx, await learningService.students(ctx)),
 
+  /* The section's week in the year (the header's, else the current one) */
   timetable: async (ctx, studentId) => {
-    await studentAccess.assert(ctx, studentId);
-    const year = await currentYear(ctx);
-    const enrollment = await enrollmentService.findForStudent(ctx, studentId, year.id);
+    const enrollment = await studentAccess.assertYear(ctx, studentId);
     if (!enrollment) throw notFound("Current enrollment");
     return timetableService.forSection(ctx, enrollment.sectionId);
   },
 
   attendance: async (ctx, studentId, query) => {
-    await studentAccess.assert(ctx, studentId);
-    return attendanceService.studentAttendance(ctx, studentId, query);
+    await studentAccess.assertYear(ctx, studentId);
+    return attendanceService.studentAttendance(ctx, studentId, { ...query, academicYearId: ctx.academicYearId });
   },
 
-  /* The published version of each exam and assessment scheme, exactly as published (report snapshots) */
+  /* The published version of each exam and assessment scheme, exactly as published (report snapshots).
+     ?academicYearId= (older clients) names the year like the header; either must be one the student
+     was enrolled in. */
   reportCards: async (ctx, studentId, query) => {
-    await studentAccess.assert(ctx, studentId);
-    return reportSnapshotService.forFamily(ctx, studentId, query);
+    await studentAccess.assertYear(ctx, studentId);
+    return reportSnapshotService.forFamily(ctx, studentId, {
+      ...query,
+      academicYearId: query.academicYearId ?? ctx.academicYearId
+    });
   },
 
   /* Rendered from the published snapshot, never from live marks */
@@ -81,10 +121,10 @@ export const learningService = {
     return reportCardPdfService.renderSnapshot(ctx, await reportSnapshotService.familySnapshot(ctx, studentId, query));
   },
 
-  /* This year's issued admit cards (none for a student who is not eligible) */
+  /* The year's issued admit cards (none for a student who is not eligible) */
   admitCards: async (ctx, studentId) => {
-    await studentAccess.assert(ctx, studentId);
-    return admitCardService.forStudent(ctx, studentId);
+    await studentAccess.assertYear(ctx, studentId);
+    return admitCardService.forStudent(ctx, studentId, { academicYearId: ctx.academicYearId });
   },
 
   admitCardPdf: async (ctx, studentId, admitCardId) => {

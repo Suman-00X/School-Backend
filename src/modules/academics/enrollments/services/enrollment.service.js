@@ -2,7 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { createCrudService } from "../../../../common/crud/crudService.js";
 import { db, transaction } from "../../../../common/database/postgres.js";
 import { publish } from "../../../../common/events/events.js";
-import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
+import { AppError, ERROR_CODES, conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { studentService } from "../../../users/students/index.js";
 import { sectionService } from "../../sections/index.js";
 import { teachingScope } from "../../teacher-assignments/index.js";
@@ -61,6 +61,34 @@ const transfersInForce = async (ctx, studentIds, { dbc = db } = {}) => {
   return new Map(rows.map(row => [row.studentId, row.serialNumber]));
 };
 
+const sectionLabel = section => `${section.class?.className}-${section.sectionName}`;
+
+/* 409 when a row of the section already holds the roll number (students who left and removed
+   rows keep theirs: the numbers are unique across all of them). Names the section and, unless
+   the row was removed, the student, with the field for forms. */
+const assertRollNumberFree = async (ctx, section, rollNumber, { dbc, exceptId } = {}) => {
+  const holder = await enrollmentRepository.findRollNumberHolder(ctx.tenantId, section.id, rollNumber, {
+    dbc,
+    exceptId
+  });
+  if (!holder) return;
+  const where = `already used in ${sectionLabel(section)}`;
+  const by = holder.isActive ? `, by ${[holder.firstName, holder.lastName].filter(Boolean).join(" ")}` : "";
+  throw new AppError(409, ERROR_CODES.CONFLICT, `Roll number ${rollNumber} is ${where}${by}`, [
+    { location: "body", field: "rollNumber", message: `is ${where}${by}` }
+  ]);
+};
+
+/* The next number of the section's series that no row holds yet (a number typed in by hand
+   may be ahead of the series) */
+const freeRollNumber = async (ctx, placement, { dbc }) => {
+  for (;;) {
+    const candidate = await nextRollNumber(ctx.tenantId, placement, { dbc });
+    if (!(await enrollmentRepository.findRollNumberHolder(ctx.tenantId, placement.section.id, candidate, { dbc })))
+      return candidate;
+  }
+};
+
 const transferReason = serialNumber =>
   `A transfer certificate is in force (${serialNumber}): mark the student as left, or cancel the TC first`;
 
@@ -96,14 +124,7 @@ export const enrollmentService = {
       throw conflict("The student is already enrolled in this academic year");
     }
 
-    if (rollNumber) {
-      const taken = await enrollmentRepository.exists(
-        ctx.tenantId,
-        [eq(enrollments.sectionId, place.section.id), eq(enrollments.rollNumber, rollNumber)],
-        { dbc }
-      );
-      if (taken) throw conflict("This roll number is already taken in the section");
-    }
+    if (rollNumber) await assertRollNumberFree(ctx, place.section, rollNumber, { dbc });
 
     return enrollmentRepository.create(
       ctx.tenantId,
@@ -111,7 +132,7 @@ export const enrollmentService = {
         academicYearId,
         studentId,
         sectionId: place.section.id,
-        rollNumber: rollNumber ?? (await nextRollNumber(ctx.tenantId, place, { dbc })),
+        rollNumber: rollNumber ?? (await freeRollNumber(ctx, place, { dbc })),
         admissionType,
         description,
         status: "ACTIVE"
@@ -126,6 +147,13 @@ export const enrollmentService = {
 
     if (data.sectionId && !(await sectionService.isInAcademicYear(ctx, existing.academicYearId, data.sectionId))) {
       throw unprocessable("The new section must belong to the same academic year as the enrollment");
+    }
+    /* A new number, or the old one carried into another section */
+    const sectionId = data.sectionId ?? existing.sectionId;
+    const rollNumber = data.rollNumber ?? existing.rollNumber;
+    if (sectionId !== existing.sectionId || rollNumber !== existing.rollNumber) {
+      const section = await sectionService.findById(ctx, sectionId);
+      await assertRollNumberFree(ctx, section, rollNumber, { exceptId: enrollmentId });
     }
     const updated = await enrollmentRepository.update(ctx.tenantId, enrollmentId, data);
     if (data.status === "LEFT" && existing.status !== "LEFT") await announceLeaving(ctx, updated);

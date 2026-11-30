@@ -5,6 +5,9 @@ import { ADMISSION_TYPES } from "../../../academics/shared/constants/academic.co
 import { PARENT_RELATIONS } from "../../shared/constants/user.constants.js";
 import { personSchema } from "../../shared/validators/person.validator.js";
 
+/* null or "" (an emptied field) clears an id entered by mistake */
+const clearable = schema => z.preprocess(v => (typeof v === "string" && !v.trim() ? null : v), schema.nullable().optional());
+
 /* The admission number is generated on admission (ADM26-0001) and never changes;
    one sent by a client is ignored, like any unknown field */
 const profileSchema = z.object({
@@ -12,10 +15,9 @@ const profileSchema = z.object({
   bloodGroup: optionalText(10),
   category: optionalText(50),
   religion: optionalText(50),
-  /* null clears an id entered by mistake */
-  pen: z.string().trim().regex(/^\d{11}$/, "must be the 11-digit PEN from UDISE+").nullable().optional(),
-  apaarId: z.string().trim().regex(/^\d{12}$/, "must be the 12-digit APAAR id").nullable().optional(),
-  apaarConsentOn: date().nullable().optional(),
+  pen: clearable(z.string().trim().regex(/^\d{11}$/, "must be the 11-digit PEN from UDISE+")),
+  apaarId: clearable(z.string().trim().regex(/^\d{12}$/, "must be the 12-digit APAAR id")),
+  apaarConsentOn: clearable(date()),
   motherTongue: optionalText(50),
   description: optionalText()
 });
@@ -46,7 +48,8 @@ export const studentValidators = {
       })
     })
   },
-  list: { query: listQuery() },
+  /* search: name, admission number, student code, email, phone or current roll number */
+  list: { query: listQuery({ search: z.string().trim().max(100).optional() }) },
   getById: { params },
   update: { params, body: patchBody(profileSchema) },
 

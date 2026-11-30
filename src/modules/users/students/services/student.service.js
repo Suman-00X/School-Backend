@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { ROLES } from "../../../../common/auth/roles.js";
 import { createCrudService } from "../../../../common/crud/crudService.js";
 import { db, transaction } from "../../../../common/database/postgres.js";
@@ -9,6 +9,7 @@ import { sectionService } from "../../../academics/sections/index.js";
 import { enrollmentService } from "../../../academics/enrollments/index.js";
 import { studentEnrollments } from "../../../academics/enrollments/models/enrollment.schema.js";
 import { teachingScope } from "../../../academics/teacher-assignments/index.js";
+import { users } from "../../accounts/models/user.schema.js";
 import { USER_SUMMARY_COLUMNS, toUserSummary } from "../../shared/constants/user.constants.js";
 import { nextAdmissionNumber, nextStudentCode } from "../../shared/utils/codes.util.js";
 import { students } from "../models/student.schema.js";
@@ -55,8 +56,51 @@ const scopeCondition = async ctx => {
   );
 };
 
+/* ?search=: part of the name (first, middle, last, or first and last), the admission number,
+   student code, email or phone, or the roll number the student holds now (their ACTIVE
+   enrollment, whichever year). Any case; LIKE wildcards in the input match literally. */
+const searchCondition = (tenantId, search) => {
+  const pattern = `%${search.replace(/[\\%_]/g, char => `\\${char}`)}%`;
+  return or(
+    ilike(students.admissionNumber, pattern),
+    ilike(students.studentCode, pattern),
+    inArray(
+      students.userId,
+      db
+        .select({ id: users.id })
+        .from(users)
+        .where(
+          and(
+            eq(users.tenantId, tenantId),
+            or(
+              ilike(sql`concat_ws(' ', ${users.firstName}, ${users.middleName}, ${users.lastName})`, pattern),
+              ilike(sql`concat_ws(' ', ${users.firstName}, ${users.lastName})`, pattern),
+              ilike(users.email, pattern),
+              ilike(users.phone, pattern)
+            )
+          )
+        )
+    ),
+    inArray(
+      students.id,
+      db
+        .select({ id: studentEnrollments.studentId })
+        .from(studentEnrollments)
+        .where(
+          and(
+            eq(studentEnrollments.tenantId, tenantId),
+            eq(studentEnrollments.isActive, true),
+            eq(studentEnrollments.status, "ACTIVE"),
+            ilike(studentEnrollments.rollNumber, pattern)
+          )
+        )
+    )
+  );
+};
+
 export const studentService = {
-  list: async (ctx, query) => base.list(ctx, query, [await scopeCondition(ctx)].filter(Boolean)),
+  list: async (ctx, { search, ...query }) =>
+    base.list(ctx, query, [await scopeCondition(ctx), search && searchCondition(ctx.tenantId, search)].filter(Boolean)),
 
   getById: async (ctx, studentId) => {
     const scope = await scopeCondition(ctx);

@@ -298,6 +298,16 @@ describe("scheduling: exam timetables", () => {
     assert.ok(events.some(e => e.examId === t.exam.id));
   });
 
+  it("applies an exam draft once when it is sent twice at once, marking it applied with the papers", async () => {
+    const run = (await post(`${S}/exam-timetable/runs`, { examId: t.exam.id, seed: 12 })).data;
+    const both = await Promise.all([1, 2].map(() => request("POST", `${S}/runs/${run.id}/apply`, { body: {} })));
+    assert.deepEqual(both.map(r => r.status).sort(), [200, 409]);
+    assert.equal((await get(`${S}/runs/${run.id}`)).data.status, "APPLIED");
+    const papers = (await get(`${A}/exams/${t.exam.id}/papers?limit=100`)).data;
+    const at = new Map(run.result.rows.map(r => [r.paperId, r.examDate]));
+    assert.ok(papers.every(p => p.examDate === at.get(p.id)));
+  });
+
   it("reports a window too short and refuses to apply it", async () => {
     const run = (
       await post(`${S}/exam-timetable/runs`, { examId: t.exam.id, startDate: "2029-11-05", endDate: "2029-11-06" })

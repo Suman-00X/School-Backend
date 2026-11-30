@@ -27,6 +27,8 @@ const expiringDocuments = (vehicle, today, windowDays) => {
 const withCompliance = (vehicle, today, windowDays = DEFAULT_EXPIRY_WINDOW_DAYS) =>
   vehicle && { ...vehicle, expiringDocuments: expiringDocuments(vehicle, today, windowDays) };
 
+const routeSummary = route => route && { id: route.id, name: route.name, code: route.code };
+
 const assertRegistrationFree = async (ctx, registrationNumber, exceptId) => {
   const existing = await vehicleRepository.findOne(ctx.tenantId, [eq(vehicles.registrationNumber, registrationNumber)]);
   if (existing && existing.id !== exceptId) {
@@ -50,7 +52,17 @@ export const vehicleService = {
         compliance && or(...VEHICLE_DOCUMENTS.map(({ field }) => lte(vehicles[field], limitDate)))
       ].filter(Boolean)
     });
-    return { ...result, rows: result.rows.map(row => withCompliance(row, today, expiringWithinDays)) };
+    const routes = await routeService.findManyByVehicles(
+      ctx,
+      result.rows.map(row => row.id)
+    );
+    return {
+      ...result,
+      rows: result.rows.map(row => ({
+        ...withCompliance(row, today, expiringWithinDays),
+        route: routeSummary(routes.find(route => route.vehicleId === row.id) ?? null)
+      }))
+    };
   },
 
   /* With the route the vehicle serves (or null) */
@@ -60,14 +72,14 @@ export const vehicleService = {
     const route = await routeService.findByVehicle(ctx, vehicleId);
     return {
       ...withCompliance(vehicle, await tenantToday(ctx.tenantId)),
-      route: route && { id: route.id, name: route.name, code: route.code }
+      route: routeSummary(route)
     };
   },
 
   create: async (ctx, data) => {
     await assertRegistrationFree(ctx, data.registrationNumber);
     const vehicle = await vehicleRepository.create(ctx.tenantId, data);
-    return withCompliance(vehicle, await tenantToday(ctx.tenantId));
+    return { ...withCompliance(vehicle, await tenantToday(ctx.tenantId)), route: null };
   },
 
   /* Capacity and retirement are checked against the route the vehicle serves,

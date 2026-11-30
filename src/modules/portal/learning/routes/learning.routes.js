@@ -12,17 +12,20 @@ const router = createRouter();
 router.get("/students", authorize(can.students), controller.students);
 /* Children (or the student) under the school's low-attendance threshold, for the home warning */
 router.get("/attendance-alerts", authorize(can.students), controller.attendanceAlerts);
-router.get("/students/:studentId/timetable", authorize(can.students), validate(rules.student), controller.timetable);
+/* Year-bound pages: the year in X-Academic-Year-Id (one the student was enrolled in), else the current one */
+router.get("/students/:studentId/timetable", authorize(can.students), validate(rules.student), inYear, controller.timetable);
 router.get(
   "/students/:studentId/attendance",
   authorize(can.students),
   validate(rules.attendance),
+  inYear,
   controller.attendance
 );
 router.get(
   "/students/:studentId/report-cards",
   authorize(can.students),
   validate(rules.reportCards),
+  inYear,
   controller.reportCards
 );
 
@@ -34,7 +37,13 @@ router.get(
 );
 
 /* Admit cards the school has issued (exam eligibility met) */
-router.get("/students/:studentId/admit-cards", authorize(can.students), validate(rules.student), controller.admitCards);
+router.get(
+  "/students/:studentId/admit-cards",
+  authorize(can.students),
+  validate(rules.student),
+  inYear,
+  controller.admitCards
+);
 router.get(
   "/students/:studentId/admit-cards/:admitCardId/pdf",
   authorize(can.students),

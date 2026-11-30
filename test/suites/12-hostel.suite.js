@@ -1166,3 +1166,112 @@ describe("hostel: changing and removing hostels", () => {
     assert.match(boys.body.message, /^Boys Hostel still has \d+ current or upcoming allocation\(s\)/);
   });
 });
+
+describe("hostel: clearing fields, rooms on resources and the boys/girls rule in availability", () => {
+  it("clears a hostel's phone and a room's floor with null", async () => {
+    const hostel = await patch(`${HS}/hostels/${t.boys.id}`, { contactPhone: null });
+    assert.equal(hostel.data.contactPhone, null);
+    await patch(`${HS}/hostels/${t.boys.id}`, { contactPhone: "+91 80 1234 5678" });
+    const room = await patch(`${HS}/rooms/${t.r102.id}`, { floor: null });
+    assert.equal(room.data.floor, null);
+    await patch(`${HS}/rooms/${t.r102.id}`, { floor: 1 });
+    await patch(`${HS}/hostels/${t.boys.id}`, { contactPhone: "" }, {}, 400);
+  });
+
+  it("names the room of each resource assignment", async () => {
+    /* A room locker tied to the bed in room 101; a day scholar's laundry plan has no room */
+    const locker = (await get(`${HS}/resource-assignments/${t.lockerHold.id}`)).data;
+    assert.deepEqual([locker.room.roomNumber, locker.room.id], ["101", t.r101.id]);
+    const [laundry] = (await get(`${HS}/resource-assignments?studentId=${t.kabir.id}&phase=CURRENT`)).data;
+    assert.equal(laundry.room, null);
+  });
+
+  it("lists free beds only in hostels the student (or gender) may stay in", async () => {
+    const url = `${HS}/bed-availability?fromDate=2027-06-01`;
+    const names = response => response.data.hostels.map(x => x.name);
+    assert.deepEqual(names(await get(url)), ["Boys Hostel", "Girls Hostel"]);
+    /* s3's recorded gender is MALE */
+    const forS3 = await get(`${url}&studentId=${world.s3.id}`);
+    assert.deepEqual([names(forS3), forS3.data.studentId, forS3.data.gender], [["Boys Hostel"], world.s3.id, "MALE"]);
+    assert.deepEqual(names(await get(`${url}&gender=FEMALE`)), ["Girls Hostel"]);
+    /* Only co-ed hostels take OTHER, and the one left has no rooms */
+    assert.deepEqual(names(await get(`${url}&gender=OTHER`)), []);
+    await get(`${url}&studentId=${world.s3.id}&gender=MALE`, {}, 400);
+    await get(`${url}&studentId=${uuid()}`, {}, 422);
+  });
+});
+
+describe("hostel: cancelling a transfer's booking", () => {
+  it("gives the old bed back with the resources that moved or ended with it, or says why it cannot", async () => {
+    /* The loser moves from bed 2 of room 101 to room 103 on 2027-01-01 (suite above) */
+    const old = (await get(`${HS}/allocations/${t.loserR101.id}`)).data;
+    const name = nameOf(old.student);
+    const [vegNew] = (await get(`${HS}/resource-assignments?allocationId=${t.loserR103.id}`)).data;
+    const url = `${HS}/allocations/${t.loserR103.id}/cancellation`;
+
+    /* Someone else has the old bed for part of the stay: refused, nothing changes */
+    const blocker = (
+      await post(`${HS}/allocations`, {
+        studentId: t.kabir.id,
+        roomId: t.r101.id,
+        bedNumber: 2,
+        fromDate: "2027-01-01",
+        toDate: "2027-02-15"
+      })
+    ).data;
+    const taken = await request("POST", url, { body: {} });
+    assert.equal(taken.status, 409);
+    assert.equal(
+      taken.body.message,
+      `Cancelling this transfer would give ${name} back bed 2 in Room 101, Boys Hostel from ${old.fromDate} to 2027-03-31, ` +
+        "but it is booked by Kabir Rao from 2027-01-01 to 2027-02-15. " +
+        "Transfer this booking to another bed instead, or cancel it with restorePrevious: false to leave the student without a bed"
+    );
+    assert.equal((await get(`${HS}/allocations/${t.loserR103.id}`)).data.status, "ACTIVE");
+    await post(`${HS}/allocations/${blocker.id}/cancellation`, {}, {}, 200);
+
+    const res = await post(url, { reason: "Changed their mind" }, { as: h.tokens.hostelManager }, 200);
+    assert.equal(
+      res.message,
+      `Booking of bed 3 in Room 103, Boys Hostel for ${name} from 2027-01-01 to 2027-03-31 cancelled; ` +
+        `they keep bed 2 in Room 101, Boys Hostel from ${old.fromDate} to 2027-03-31`
+    );
+    assert.deepEqual([res.data.status, res.data.restoredAllocation.id], ["CANCELLED", t.loserR101.id]);
+    assert.deepEqual(res.data.resourcesNotRestored, []);
+    const back = (await get(`${HS}/allocations/${t.loserR101.id}`)).data;
+    assert.deepEqual([back.status, back.toDate, back.endReason, back.phase], ["ACTIVE", "2027-03-31", null, "CURRENT"]);
+
+    /* The room locker that ended with the old bed runs on with it; the mess plan is one piece again */
+    const locker = (await get(`${HS}/resource-assignments/${t.lockerHold.id}`)).data;
+    assert.deepEqual([locker.status, locker.toDate, locker.endReason], ["ACTIVE", "2027-03-31", null]);
+    const veg = (await get(`${HS}/resource-assignments/${t.vegLoser.id}`)).data;
+    assert.deepEqual([veg.toDate, veg.endReason, veg.allocationId], ["2027-03-31", null, t.loserR101.id]);
+    assert.equal((await get(`${HS}/resource-assignments/${vegNew.id}`)).data.status, "CANCELLED");
+  });
+
+  it("ties the booking's hostel-wide resources to the old bed, or cancels without it when asked", async () => {
+    /* s3 moves to room 103 from tomorrow, with a mess plan booked on the new bed */
+    const [plan] = (await get(`${HS}/resource-assignments?allocationId=${t.s3R103.id}`)).data;
+    const res = await post(`${HS}/allocations/${t.s3R103.id}/cancellation`, {}, {}, 200);
+    assert.equal(res.data.restoredAllocation.id, t.s3Current.id);
+    const back = (await get(`${HS}/allocations/${t.s3Current.id}`)).data;
+    assert.deepEqual([back.toDate, back.endReason], [null, null]);
+    const kept = (await get(`${HS}/resource-assignments/${plan.id}`)).data;
+    assert.deepEqual([kept.status, kept.allocationId, kept.room.roomNumber], ["ACTIVE", t.s3Current.id, "101"]);
+
+    /* Moved again, then cancelled without the old bed: the student keeps no bed from tomorrow */
+    const moved = (
+      await post(`${HS}/allocations/${t.s3Current.id}/transfer`, { roomId: t.r103.id, bedNumber: 2, fromDate: tomorrow })
+    ).data;
+    const without = await post(`${HS}/allocations/${moved.id}/cancellation`, { restorePrevious: false }, {}, 200);
+    assert.equal(
+      without.message,
+      `Booking of bed 2 in Room 103, Boys Hostel for Fstudent5 Lstudent5 from ${tomorrow} (no end date) cancelled`
+    );
+    assert.equal(without.data.restoredAllocation, null);
+    const ended = (await get(`${HS}/allocations/${t.s3Current.id}`)).data;
+    assert.deepEqual([ended.toDate, ended.endReason], [today, "TRANSFERRED"]);
+    assert.equal((await get(`${HS}/resource-assignments/${plan.id}`)).data.status, "CANCELLED");
+    await post(`${HS}/allocations/${moved.id}/cancellation`, { restorePrevious: "yes" }, {}, 400);
+  });
+});

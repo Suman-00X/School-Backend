@@ -93,6 +93,20 @@ export const attendanceValidators = {
       .transform(q => ({ ...q, kind: q.kind ?? (q.periodNumber ? "PERIOD" : undefined) }))
       .refine(...periodFitsKind)
   },
+  /* One student's mark in one register (kind and periodNumber as for GET /register) */
+  removeMark: {
+    params: idParams("studentId"),
+    query: z
+      .object({
+        sectionId: id(),
+        date: date(),
+        kind: z.enum(ATTENDANCE_KINDS).optional(),
+        periodNumber: z.coerce.number().pipe(periodNumber()).default(0),
+        /* Required (and only allowed for override roles) once the register is locked */
+        overrideReason: optionalText(500)
+      })
+      .refine(...periodFitsKind)
+  },
   summary: { query: range.and(z.object({ sectionId: id() })) },
   cover: { params: idParams("sectionId") },
   lowAttendance: { query: z.object({ sectionId: id().optional() }) },

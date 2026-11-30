@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, ilike, or } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { sum } from "../../../../common/money/money.js";
@@ -13,6 +13,18 @@ import { monthBounds, monthLabel, monthOf } from "../../shared/utils/period.util
 import { payrollRuns, payslips } from "../models/payroll.schema.js";
 import { payrollRunRepository, payslipRepository } from "../repositories/payroll.repository.js";
 import { employeeSalaryService } from "./employeeSalary.service.js";
+
+/* ?search= on a run's payslips: case-insensitive part of the employee's name or code, the
+   payslip number or the designation (LIKE wildcards in the input match literally) */
+const matchesSearch = search => {
+  if (!search) return undefined;
+  const pattern = `%${search.replace(/[\\%_]/g, char => `\\${char}`)}%`;
+  return or(
+    ...[payslips.employeeName, payslips.employeeCode, payslips.payslipNumber, payslips.designation].map(column =>
+      ilike(column, pattern)
+    )
+  );
+};
 
 const groupBy = (items, keyOf) => {
   const groups = new Map();
@@ -164,8 +176,12 @@ export const payrollRunService = {
     return { ...run, monthLabel: monthLabel(run.month) };
   },
 
-  payslips: async (ctx, runId, { page, limit }) => {
+  payslips: async (ctx, runId, { page, limit, search }) => {
     await payrollRunService.getById(ctx, runId);
-    return payslipRepository.list(ctx.tenantId, { page, limit, conditions: [eq(payslips.runId, runId)] });
+    return payslipRepository.list(ctx.tenantId, {
+      page,
+      limit,
+      conditions: [eq(payslips.runId, runId), matchesSearch(search)].filter(Boolean)
+    });
   }
 };

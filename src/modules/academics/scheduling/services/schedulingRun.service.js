@@ -209,6 +209,7 @@ export const schedulingRunService = {
   teacherPreview: async (ctx, runId, teacherId) => {
     const run = await loadRun(ctx, runId);
     if (run.kind !== "CLASS_TIMETABLE") throw unprocessable("This run is an exam timetable; it has no weekly grid");
+    if (!(await teacherService.exists(ctx, teacherId))) throw notFound("Teacher");
     const academicYear = await academicYearService.findById(ctx, run.academicYearId);
     const planned = new Set(run.result.sectionIds);
     const keep = new Set(run.result.keepSlotIds);

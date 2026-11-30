@@ -19,7 +19,8 @@ const paperLine = async studentId => {
 
 describe("admit cards", () => {
   it("keeps issued cards' papers in step with the exam's schedule", async () => {
-    t.paper = (await get(papersUrl(), inYear())).data.find(p => p.id === world.paper.id);
+    /* (world.paper is the inventory's A4 paper by now) */
+    [t.paper] = (await get(`${papersUrl()}?sectionId=${world.s1A.id}`, inYear())).data;
     const generated = await post(`${A}/exams/${world.exam.id}/admit-cards`, {}, inYear(), 200);
     assert.ok(generated.data.issued > 0);
     const before = await paperLine(world.s1.id);
@@ -27,12 +28,12 @@ describe("admit cards", () => {
 
     /* Another room: the card shows it once the change has been handled */
     const original = t.paper;
-    await patch(`${A}/exams/${world.exam.id}/papers/${world.paper.id}`, { room: "Hall 7" });
+    await patch(`${papersUrl()}/${t.paper.id}`, { room: "Hall 7" });
     await settleJobs();
     assert.equal((await paperLine(world.s1.id)).room, "Hall 7");
     assert.equal((await paperLine(world.s1.id)).startTime, before.startTime, "the rest is unchanged");
 
-    if (original.room) await patch(`${A}/exams/${world.exam.id}/papers/${world.paper.id}`, { room: original.room });
+    if (original.room) await patch(`${papersUrl()}/${t.paper.id}`, { room: original.room });
     await settleJobs();
     await h.pool.query("DELETE FROM admit_cards WHERE tenant_id = $1", [h.tenant.id]);
   });

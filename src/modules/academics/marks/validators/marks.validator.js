@@ -1,5 +1,5 @@
 import { z } from "../../../../common/validation/zod.js";
-import { bulkBody, id, listQuery, optionalText } from "../../../../common/validation/schemas.js";
+import { bulkBody, id, idParams, listQuery, optionalText } from "../../../../common/validation/schemas.js";
 import { ABSENCE_REASONS } from "../../shared/constants/academic.constants.js";
 
 /* Marks, or a grade alone for papers graded without marks (Art, Conduct), or an absence */
@@ -33,5 +33,17 @@ export const marksValidators = {
       message: "must not contain the same student and paper twice"
     })
   },
-  list: { query: listQuery({ studentId: id(), examId: id().optional() }) }
+  /* One student's marks, a paper's or a section's (at least one of the three), optionally for one exam */
+  list: {
+    query: listQuery({
+      studentId: id().optional(),
+      examPaperId: id().optional(),
+      sectionId: id().optional(),
+      examId: id().optional()
+    }).refine(q => q.studentId || q.examPaperId || q.sectionId, {
+      path: ["studentId"],
+      message: "is required unless examPaperId or sectionId is given"
+    })
+  },
+  remove: { params: idParams("marksId") }
 };

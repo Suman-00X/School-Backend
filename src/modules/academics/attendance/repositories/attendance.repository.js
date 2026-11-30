@@ -41,6 +41,26 @@ export const attendanceSessionRepository = {
     return row;
   },
 
+  /* Lock the register of (section, date, kind, period) for the rest of the transaction
+     (removing a mark vs retaking the register) -> the register, or null */
+  lockAt: async (tenantId, { sectionId, date, kind, periodNumber }, { dbc }) => {
+    const [row] = await dbc
+      .select()
+      .from(attendanceSessions)
+      .where(
+        scoped(
+          attendanceSessions,
+          tenantId,
+          eq(attendanceSessions.sectionId, sectionId),
+          eq(attendanceSessions.date, date),
+          eq(attendanceSessions.kind, kind),
+          eq(attendanceSessions.periodNumber, periodNumber)
+        )
+      )
+      .for("update");
+    return row ?? null;
+  },
+
   /* Was the register of one period taken? */
   periodTaken: (tenantId, { sectionId, date, periodNumber }, { dbc = db } = {}) =>
     attendanceSessionRepository.exists(
@@ -103,6 +123,18 @@ export const attendanceRecordRepository = {
           updatedAt: new Date()
         }
       }),
+
+  /* A student's mark in a register, or null */
+  findMark: (tenantId, { sessionId, studentId }, { dbc = db } = {}) =>
+    attendanceRecordRepository.findOne(
+      tenantId,
+      [eq(attendanceRecords.sessionId, sessionId), eq(attendanceRecords.studentId, studentId)],
+      { dbc }
+    ),
+
+  /* How many marks a register still has */
+  countInSession: (tenantId, sessionId, { dbc = db } = {}) =>
+    attendanceRecordRepository.count(tenantId, [eq(attendanceRecords.sessionId, sessionId)], { dbc }),
 
   /* Marks of a section and/or a student in [from, to] (every kind) */
   findInRange: (tenantId, { sectionId, studentId, academicYearId, from, to }) =>

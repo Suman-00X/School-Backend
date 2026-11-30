@@ -12,6 +12,8 @@ import {
   checkLock,
   closureOf,
   loadSection,
+  namesOf,
+  overrideView,
   periodOf,
   policyForWrite,
   registerLabel,
@@ -40,8 +42,11 @@ const periodNames = async (ctx, rows) => {
   return new Map(periods.map(period => [`${period.academicYearId}|${period.periodNumber}`, period.name]));
 };
 
-/* -> { id, section, date, periodNumber, label, reason, markedBy, markedAt, lockOverride } */
-const view = (row, section, names) => ({
+/* The names behind the rows (who marked, who overrode) -> Map(userId -> name) */
+const peopleOf = (ctx, rows) => namesOf(ctx, rows.flatMap(row => [row.markedBy, row.lockOverriddenBy]));
+
+/* -> { id, section, date, periodNumber, label, reason, markedBy, markedByName, markedAt, lockOverride } */
+const view = (row, section, names, people) => ({
   id: row.id,
   section: { id: section.id, label: sectionLabel(section) },
   date: row.date,
@@ -53,10 +58,9 @@ const view = (row, section, names) => ({
   }),
   reason: row.reason,
   markedBy: row.markedBy,
+  markedByName: people.get(row.markedBy) ?? null,
   markedAt: row.markedAt,
-  lockOverride: row.lockOverriddenAt
-    ? { reason: row.lockOverrideReason, by: row.lockOverriddenBy, at: row.lockOverriddenAt }
-    : null
+  lockOverride: overrideView(row, people)
 });
 
 export const freePeriodService = {
@@ -109,7 +113,10 @@ export const freePeriodService = {
     });
 
     const row = await attendanceFreePeriodRepository.findById(ctx.tenantId, result.id);
-    return { created: result.created, freePeriod: view(row, section, await periodNames(ctx, [row])) };
+    return {
+      created: result.created,
+      freePeriod: view(row, section, await periodNames(ctx, [row]), await peopleOf(ctx, [row]))
+    };
   },
 
   /* Free periods by date and bell order (filters: section, from/to). A teacher sees their sections'. */
@@ -122,8 +129,8 @@ export const freePeriodService = {
       limit,
       with: { section: { with: { class: { columns: { className: true } } } } }
     });
-    const names = await periodNames(ctx, rows);
-    return { rows: rows.map(row => view(row, row.section, names)), meta };
+    const [names, people] = await Promise.all([periodNames(ctx, rows), peopleOf(ctx, rows)]);
+    return { rows: rows.map(row => view(row, row.section, names, people)), meta };
   },
 
   /* Remove a free period, so the period's register can be taken. -> the removed free period */
@@ -141,6 +148,6 @@ export const freePeriodService = {
       return attendanceFreePeriodRepository.update(ctx.tenantId, row.id, { isActive: false, ...override }, { dbc: tx });
     });
     if (!removed) throw notFound("Free period");
-    return view(removed, section, await periodNames(ctx, [removed]));
+    return view(removed, section, await periodNames(ctx, [removed]), await peopleOf(ctx, [removed]));
   }
 };

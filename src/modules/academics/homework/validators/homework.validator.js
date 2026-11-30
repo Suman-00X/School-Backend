@@ -35,7 +35,9 @@ export const homeworkValidators = {
         title: text(200),
         description: optionalText(5000),
         dueDate: date(),
-        maxMarks: z.number().positive().max(1000),
+        /* null: no longer marked out of marks (refused while it counts toward a bucket or
+           a submission has marks) */
+        maxMarks: z.number().positive().max(1000).nullable(),
         allowLateSubmission: z.boolean(),
         /* null takes the homework out of its bucket */
         bucketId: id().nullable()

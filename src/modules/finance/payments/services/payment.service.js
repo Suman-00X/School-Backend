@@ -13,6 +13,7 @@ import { financePostings } from "../../ledger/index.js";
 import { paymentSettingsService } from "../../payment-settings/index.js";
 import { MIN_ONLINE_PAYMENT, OPEN_INVOICE_STATUSES } from "../../shared/constants/finance.constants.js";
 import { nextReceiptNumber } from "../../shared/utils/codes.util.js";
+import { withUserName, withUserNames } from "../../shared/utils/userNames.util.js";
 import { payments } from "../models/payment.schema.js";
 import { paymentRepository } from "../repositories/payment.repository.js";
 import { refundService } from "./refund.service.js";
@@ -264,32 +265,41 @@ export const paymentService = {
     return { handled: Boolean(payment) };
   },
 
-  list: (ctx, { page, limit, studentId, method, status, from, to }) =>
-    paymentRepository.list(ctx.tenantId, {
+  /* receivedBy: who recorded it at the counter (or started the online payment) */
+  list: async (ctx, { page, limit, studentId, invoiceId, receivedBy, method, status, from, to }) => {
+    const result = await paymentRepository.list(ctx.tenantId, {
       page,
       limit,
       with: withDetails,
       orderBy: desc(payments.paidAt),
       conditions: [
         studentId && eq(payments.studentId, studentId),
+        invoiceId && eq(payments.invoiceId, invoiceId),
+        receivedBy && eq(payments.receivedBy, receivedBy),
         method && eq(payments.method, method),
         status && eq(payments.status, status),
         from && to && between(payments.paidAt, new Date(`${from}T00:00:00Z`), new Date(`${to}T23:59:59Z`))
       ].filter(Boolean)
-    }),
+    });
+    return { ...result, rows: await withUserNames(ctx, result.rows, ["receivedBy"]) };
+  },
 
   getById: async (ctx, paymentId) => {
     const payment = await paymentRepository.findById(ctx.tenantId, paymentId, { with: withDetails });
     if (!payment) throw notFound("Payment");
-    return payment;
+    return withUserName(ctx, payment, ["receivedBy"]);
   },
 
   /* For other submodules */
-  forInvoice: (ctx, invoiceId) =>
-    paymentRepository.findMany(ctx.tenantId, {
-      conditions: [eq(payments.invoiceId, invoiceId)],
-      orderBy: desc(payments.createdAt)
-    }),
+  forInvoice: async (ctx, invoiceId) =>
+    withUserNames(
+      ctx,
+      await paymentRepository.findMany(ctx.tenantId, {
+        conditions: [eq(payments.invoiceId, invoiceId)],
+        orderBy: desc(payments.createdAt)
+      }),
+      ["receivedBy"]
+    ),
 
   forStudent: (ctx, studentId, invoiceIds) =>
     invoiceIds.length

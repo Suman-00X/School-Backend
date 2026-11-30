@@ -68,7 +68,16 @@ export const employeeSalaryValidators = {
       notes: optionalText(500)
     })
   },
-  list: { query: listQuery({ userId: id().optional() }) },
+  list: {
+    query: listQuery({
+      userId: id().optional(),
+      /* true: only the revision in force today, one per employee (their current salary) */
+      current: z
+        .enum(["true", "false"])
+        .transform(value => value === "true")
+        .optional()
+    })
+  },
   getById: { params: idParams("salaryId") }
 };
 
@@ -78,7 +87,8 @@ export const payrollRunValidators = {
   create: { body: z.object({ month: month(), notes: optionalText(500) }) },
   list: { query: listQuery({ status: z.enum(PAYROLL_RUN_STATUSES).optional() }) },
   getById: { params: runParams },
-  payslips: { params: runParams, query: listQuery() }
+  /* search: employee name or code, payslip number or designation */
+  payslips: { params: runParams, query: listQuery({ search: z.string().trim().max(100).optional() }) }
 };
 
 export const payslipValidators = {

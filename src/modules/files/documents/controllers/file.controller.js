@@ -2,6 +2,7 @@ import { created, done, ok, paginated } from "../../../../common/http/responses.
 import { unprocessable } from "../../../../common/http/errors.js";
 import { studentService } from "../../../users/students/index.js";
 import { staffService } from "../../../users/staff/index.js";
+import { accountService } from "../../../users/accounts/index.js";
 import { DIRECT_OWNER_TYPES } from "../../shared/constants/file.constants.js";
 import { fileService } from "../services/file.service.js";
 
@@ -19,19 +20,34 @@ const checkOwner = async (ctx, { ownerType, ownerId }) => {
   return ownerId;
 };
 
+/* Rows keep the uploader's user id; add their name (people who have left included) */
+const withUploaderNames = async (ctx, files) => {
+  const accounts = await accountService.findAnyByIds(ctx, [...new Set(files.map(f => f.uploadedBy).filter(Boolean))]);
+  const names = new Map(accounts.map(a => [a.id, `${a.firstName} ${a.lastName}`.trim()]));
+  return files.map(f => ({ ...f, uploadedByName: names.get(f.uploadedBy) ?? null }));
+};
+
 export const fileController = {
   upload: async (req, res) => {
     const ownerId = await checkOwner(req.context, req.body);
     const file = await fileService.store(req.context, req.file, { ...req.body, ownerId });
-    return created(res, file, `${file.fileName} uploaded successfully`);
+    const [named] = await withUploaderNames(req.context, [file]);
+    return created(res, named, `${file.fileName} uploaded successfully`);
   },
 
-  list: async (req, res) =>
-    paginated(res, await fileService.list(req.context, { ...req.query, ...direct }), "Files retrieved successfully"),
+  list: async (req, res) => {
+    const page = await fileService.list(req.context, { ...req.query, ...direct });
+    return paginated(
+      res,
+      { ...page, rows: await withUploaderNames(req.context, page.rows) },
+      "Files retrieved successfully"
+    );
+  },
 
   getById: async (req, res) => {
     const { storageKey: _key, ...file } = await fileService.getById(req.context, req.params.fileId, direct);
-    return ok(res, file, "File retrieved successfully");
+    const [named] = await withUploaderNames(req.context, [file]);
+    return ok(res, named, "File retrieved successfully");
   },
 
   downloadUrl: async (req, res) =>

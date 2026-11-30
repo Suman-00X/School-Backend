@@ -17,7 +17,11 @@ export const fileValidators = {
     })
   },
   list: {
-    query: listQuery({ ownerType: z.enum(DIRECT_OWNER_TYPES).optional(), ownerId: z.string().max(64).optional() })
+    query: listQuery({
+      ownerType: z.enum(DIRECT_OWNER_TYPES).optional(),
+      ownerId: z.string().max(64).optional(),
+      category: z.enum(["PHOTO", "DOCUMENT"]).optional()
+    })
   },
   byId: { params: z.object({ fileId: objectId() }) }
 };

@@ -69,7 +69,7 @@ describe("finance: general ledger, chart of accounts", () => {
       asAccountant()
     );
     assert.equal(charges.message, "Ledger account 5100 Bank and gateway charges created");
-    assert.deepEqual([charges.data.isSystem, charges.data.normalBalance], [false, "DEBIT"]);
+    assert.deepEqual([charges.data.isSystem, charges.data.normalBalance, charges.data.inUse], [false, "DEBIT", false]);
     t.charges = charges.data;
     t.fines = (
       await post(`${L}/accounts`, { code: "4810", name: "Library fine income", accountType: "INCOME" }, asAccountant())
@@ -410,6 +410,19 @@ describe("finance: general ledger, manual entries and reports", () => {
     );
     await post(`${L}/journal-entries/${reversed.data.id}/reversal`, { reason: "x" }, {}, 422);
 
+    /* The reversed entry names its reversal; the reversal is not reversed itself */
+    const original = await get(`${L}/journal-entries/${t.settlement.id}`);
+    assert.deepEqual(original.data.reversedBy, { id: reversed.data.id, entryNumber: reversed.data.entryNumber });
+    assert.equal(reversed.data.reversedBy, null);
+    const listed = (await get(`${L}/journal-entries?sourceId=${t.settlement.sourceId}`)).data;
+    assert.deepEqual(
+      listed.map(e => [e.id, e.reversedBy?.id ?? null]).sort(),
+      [
+        [t.settlement.id, reversed.data.id],
+        [reversed.data.id, null]
+      ].sort()
+    );
+
     const automatic = (await journalOf("PAYMENT", world.cashPayment.id))[0];
     const refused = await request("POST", `${L}/journal-entries/${automatic.id}/reversal`, { body: { reason: "x" } });
     assert.equal(refused.status, 422);
@@ -418,6 +431,8 @@ describe("finance: general ledger, manual entries and reports", () => {
     const inUse = await request("DELETE", `${L}/accounts/${t.charges.id}`);
     assert.equal(inUse.status, 409);
     assert.equal(inUse.body.message, "5100 Bank and gateway charges has journal entries; it can no longer be removed");
+    assert.equal((await get(`${L}/accounts/${t.charges.id}`)).data.inUse, true);
+    assert.equal((await accounts()).find(a => a.code === "1000").inUse, true);
   });
 
   it("lists and shows journal entries, only the school's own", async () => {

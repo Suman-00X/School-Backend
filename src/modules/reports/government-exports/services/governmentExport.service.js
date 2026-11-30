@@ -1,7 +1,8 @@
-import { notFound, unprocessable } from "../../../../common/http/errors.js";
+import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
+import { assessmentSchemeService } from "../../../academics/assessment-schemes/index.js";
 import { attendanceService } from "../../../academics/attendance/index.js";
 import { nepPolicyService } from "../../../academics/nep-policy/index.js";
-import { reportCardService } from "../../../academics/report-cards/index.js";
+import { reportCardService, reportSnapshotService } from "../../../academics/report-cards/index.js";
 import { sectionService } from "../../../academics/sections/index.js";
 import { CLASS_LEVELS } from "../../../academics/shared/constants/academic.constants.js";
 import {
@@ -119,6 +120,43 @@ const daysAttended = async (ctx, rows) => {
   return days;
 };
 
+/* 4.5.1 from the report cards families see: each student's published card of the exam or
+   scheme (PUBLISHED, so marks edited after publishing don't change the file); before an
+   exam is published, or for a student its publication has no card for, the exam's live
+   result (PROVISIONAL). A card failing its seal gives no result. A scheme is only taken
+   published (its weighted result is what the year's report card says).
+   -> { publication, resultOf: Map(studentId -> { result, percentage, resultSource }), tampered } */
+const resultsOf = async (ctx, rows, { exam, scheme }) => {
+  const published = await reportSnapshotService.publishedReports(
+    ctx,
+    exam ? { examId: exam.id } : { schemeId: scheme.id },
+    rows.map(r => r.studentId)
+  );
+  const resultOf = new Map();
+  for (const [studentId, report] of published?.reports ?? [])
+    resultOf.set(studentId, {
+      result: report.result,
+      percentage: report.display?.marks ? report.percentage : null,
+      resultSource: "PUBLISHED"
+    });
+  const tampered = published?.tampered ?? new Set();
+  const sectionOf = new Map(
+    rows.filter(r => !resultOf.has(r.studentId) && !tampered.has(r.studentId)).map(r => [r.studentId, r.sectionId])
+  );
+  if (exam && sectionOf.size) {
+    for (const sheet of await reportCardService.forExam(ctx, exam)) {
+      for (const s of sheet.students)
+        if (sectionOf.get(s.studentId) === sheet.section.id)
+          resultOf.set(s.studentId, {
+            result: s.result,
+            percentage: sheet.display.marks ? s.percentage : null,
+            resultSource: "PROVISIONAL"
+          });
+    }
+  }
+  return { publication: published?.publication ?? null, resultOf, tampered };
+};
+
 export const governmentExportService = {
   /* How many students each file is ready for, and what is missing (one section or all) */
   readiness: async (ctx, { sectionId }) => {
@@ -155,32 +193,40 @@ export const governmentExportService = {
     };
   },
 
-  /* The UDISE+ student profile (DCF 4.1 and 4.2); with an exam, its result and the days
-     attended so far (4.5), for the year-end progression */
-  udise: async (ctx, { sectionId, examId }) => {
+  /* The UDISE+ student profile (DCF 4.1 and 4.2); with an exam, or an assessment scheme's
+     published weighted result (the year's), the result and the days attended so far (4.5),
+     for the year-end progression */
+  udise: async (ctx, { sectionId, examId, schemeId }) => {
     const policy = await nepPolicyService.assertExport(ctx, "udise");
     const rows = await studentsOf(ctx, { sectionId });
     const year = yearOf(ctx);
 
     let exam = null;
-    const resultOf = new Map();
+    let scheme = null;
+    let results = { publication: null, resultOf: new Map(), tampered: new Set() };
     let attended = new Map();
     if (examId) {
       exam = await reportCardService.loadExam(ctx, examId);
       if (exam.academicYearId !== year.id) throw unprocessable("The exam is in another academic year");
-      for (const sheet of await reportCardService.forExam(ctx, exam)) {
-        if (sectionId && sheet.section.id !== sectionId) continue;
-        for (const s of sheet.students)
-          resultOf.set(s.studentId, { result: s.result, percentage: sheet.display.marks ? s.percentage : null });
-      }
+    } else if (schemeId) {
+      scheme = await assessmentSchemeService.getById(ctx, schemeId);
+      if (scheme.academicYearId !== year.id) throw unprocessable("The assessment scheme is in another academic year");
+    }
+    if (exam || scheme) {
+      results = await resultsOf(ctx, rows, { exam, scheme });
+      if (scheme && !results.publication)
+        throw conflict(`Results for ${scheme.name} are not published. The file takes a scheme's result once published; until then, pick an exam.`);
       attended = await daysAttended(ctx, rows);
     }
-    const resultPending = r => exam && resultOf.has(r.studentId) && !UDISE_RESULT[resultOf.get(r.studentId).result];
+    const { publication, resultOf, tampered } = results;
+    const resultName = exam?.examName ?? scheme?.name;
+    const resultPending = r => resultOf.has(r.studentId) && !UDISE_RESULT[resultOf.get(r.studentId).result];
+    const provisional = r => resultOf.get(r.studentId)?.resultSource === "PROVISIONAL";
 
     const scope = scopeName(rows);
     return {
       fileName: `udise-plus-students-${policy.udiseCode}-${scope ?? year.yearName}`,
-      title: `UDISE+ student profile (DCF 2025-26, Part B): UDISE code ${policy.udiseCode}, ${scope ? `${scope}, ` : ""}${year.yearName}${exam ? `, result of ${exam.examName}` : ""}`,
+      title: `UDISE+ student profile (DCF 2025-26, Part B): UDISE code ${policy.udiseCode}, ${scope ? `${scope}, ` : ""}${year.yearName}${resultName ? `, result of ${resultName} (${publication ? `published, version ${publication.version}` : "provisional: not published"})` : ""}`,
       rows,
       columns: [
         { key: "academicYear", header: "Academic Year", value: () => year.yearName },
@@ -252,7 +298,11 @@ export const governmentExportService = {
             [
               ...missingOf(r, "udise").map(label => `${label} missing`),
               ...uncoded(r),
-              ...(resultPending(r) ? ["Result not decided yet"] : [])
+              ...(resultPending(r) ? ["Result not decided yet"] : []),
+              ...(provisional(r)
+                ? [`Result provisional: ${publication ? `not in the published results of ${resultName}` : `${resultName} is not published`}`]
+                : []),
+              ...(tampered.has(r.studentId) ? ["Published report card failed its integrity check: result left out"] : [])
             ].join("; ")
         }
       ]

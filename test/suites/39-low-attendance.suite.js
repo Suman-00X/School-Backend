@@ -14,8 +14,18 @@ const LOW = `${A}/attendance/low-attendance`;
 const ME = "/api/v1/me";
 
 const t = {};
-const isLow = (totals, { threshold, minDays }) =>
-  totals.percentage !== null && totals.countableDays >= minDays && totals.percentage < threshold;
+/* Over the days the student was marked (an untaken register is not their absence);
+   period-wise years: the period percentage */
+const markedPercentage = totals =>
+  totals.basis === "PERIODS"
+    ? totals.periods.percentage
+    : totals.countableDays > totals.unmarked
+      ? Math.round((totals.attendedDays / (totals.countableDays - totals.unmarked)) * 1000) / 10
+      : null;
+const isLow = (totals, { threshold, minDays }) => {
+  const percentage = markedPercentage(totals);
+  return percentage !== null && totals.countableDays - totals.unmarked >= minDays && percentage < threshold;
+};
 const alerts = async token =>
   (await get(`${ME}/notifications?limit=100&type=ATTENDANCE_LOW`, { as: token })).data;
 const runAlerts = async () => {
@@ -58,6 +68,12 @@ describe("Low attendance", () => {
     assert.equal(own.role, "CLASS_TEACHER");
     assert.equal(own.section.name, "Class 1-A");
     assert.deepEqual(own.students.map(s => s.studentId).sort(), [...t.expected].sort());
+    /* Each one's percentage is over their marked days, not the summary's */
+    for (const student of own.students) {
+      const totals = summary.students.find(s => s.studentId === student.studentId);
+      assert.equal(student.percentage, markedPercentage(totals));
+      assert.equal(student.countedDays, Math.round((totals.countableDays - totals.unmarked) * 100) / 100);
+    }
     const percentages = own.students.map(s => s.percentage);
     assert.deepEqual(percentages, [...percentages].sort((a, b) => a - b));
     assert.equal(mine.data.sections[0].role, "CLASS_TEACHER");
@@ -94,7 +110,7 @@ describe("Low attendance", () => {
       const [attended, countable] =
         unit === "PERIODS"
           ? [(await ownAttendance(student.studentId)).data.periods.attended, null]
-          : [student.attendedDays, student.countableDays];
+          : [student.attendedDays, student.countedDays];
       if (unit === "DAYS") {
         /* count more full days reach 99%; one fewer does not */
         assert.ok((attended + count) / (countable + count) >= 0.99);

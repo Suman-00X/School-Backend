@@ -236,6 +236,26 @@ describe("library: policy, circulation rules and catalogue", () => {
     assert.equal(duplicate.body.message, "A book with ISBN 9780306406157 is already in the catalogue: The Hobbit");
     await patch(`${L}/books/${lib.wings.id}`, { isbn: "9780306406157" }, { as: h.tokens.librarian }, 409);
 
+    /* A PATCH clears the category and the year with null (the category also with "") */
+    const dated = await patch(
+      `${L}/books/${lib.wings.id}`,
+      { category: "Biography", publishedYear: 1999 },
+      { as: h.tokens.librarian }
+    );
+    assert.deepEqual([dated.data.category, dated.data.publishedYear], ["Biography", 1999]);
+    const cleared = await patch(
+      `${L}/books/${lib.wings.id}`,
+      { category: null, publishedYear: null },
+      { as: h.tokens.librarian }
+    );
+    assert.deepEqual([cleared.data.category, cleared.data.publishedYear], [null, null]);
+    await patch(`${L}/books/${lib.wings.id}`, { category: "Biography" }, { as: h.tokens.librarian });
+    assert.equal(
+      (await patch(`${L}/books/${lib.wings.id}`, { category: " " }, { as: h.tokens.librarian })).data.category,
+      null
+    );
+    await patch(`${L}/books/${lib.wings.id}`, { publishedYear: "1999" }, { as: h.tokens.librarian }, 400);
+
     await post(`${L}/books`, { title: "No subject", subjectId: uuid() }, { as: h.tokens.librarian }, 422);
     await post(`${L}/books`, { title: "Teacher's book" }, { as: h.tokens.teacher }, 403);
     await post(`${L}/books`, { authors: ["Nobody"] }, { as: h.tokens.librarian }, 400);
@@ -625,6 +645,26 @@ describe("library: circulation", () => {
     assert.equal(noGain.status, 422);
     assert.equal(noGain.body.message, `Renewing today would not extend the due date (${long.data.dueDate})`);
     await giveBack(long.data.id);
+
+    /* Families renew from self-service on the same terms: a parent for a child, never someone else's loan */
+    await rule(lib.mediaRule.id, { maxRenewals: 1 });
+    const dvd = await issue({
+      accessionNumber: "ACC-000011",
+      borrowerUserId: world.s2.userId,
+      dueDate: addDays(today(), 1)
+    });
+    await rule(lib.mediaRule.id, { maxRenewals: 0 });
+    const mine = `${L}/my-loans/${dvd.data.id}/renewal`;
+    await post(mine, {}, { as: h.tokens.student1 }, 404);
+    await post(mine, {}, { as: h.tokens.teacher }, 404);
+    await post(`${L}/my-loans/${uuid()}/renewal`, {}, { as: h.tokens.mother }, 404);
+    const byParent = await post(mine, {}, { as: h.tokens.mother }, 200);
+    assert.deepEqual([byParent.data.dueDate, byParent.data.renewalCount], [await nextOpen(addDays(today(), 7)), 1]);
+    assert.equal(byParent.message, `Cosmos (ACC-000011) renewed. Due ${byParent.data.dueDate} (renewal 1)`);
+    const again = await request("POST", mine, { as: h.tokens.mother });
+    assert.equal(again.status, 422);
+    assert.equal(again.body.message, "This loan has already been renewed 1 time(s), the most the library allows");
+    await giveBack(dvd.data.id);
   });
 
   it("records a back-dated loan with a reason, audited, and accrues its late fine daily", async () => {
@@ -922,6 +962,15 @@ describe("library: circulation", () => {
       "Fstudent1 Lstudent1 owes 75.00 in library fines, above the limit of 50.00; collect a payment first. " +
         "A librarian may override this with a reason"
     );
+    /* Self-service renewals respect the same blocks; the desk can still renew */
+    const [open] = (await get(`${L}/my-loans?status=ISSUED`, { as: h.tokens.student1 })).data;
+    const selfRenewal = await request("POST", `${L}/my-loans/${open.id}/renewal`, { as: h.tokens.student1 });
+    assert.equal(selfRenewal.status, 422);
+    assert.equal(
+      selfRenewal.body.message,
+      "Fstudent1 Lstudent1 owes 75.00 in library fines, above the limit of 50.00; collect a payment first. " +
+        "Ask at the library desk to renew it"
+    );
     await policy({ fineBlockThreshold: 100 });
 
     const account = await get(`${L}/borrowers/${world.s1.userId}/account`, { as: h.tokens.principal });
@@ -966,6 +1015,44 @@ describe("library: circulation", () => {
     await get(`${L}/loans?overdue=yes`, { as: h.tokens.librarian }, 400);
   });
 
+  it("finds borrowers by name, admission number or class for the desk", async () => {
+    const byName = await get(`${L}/borrowers?search=FSTUDENT1`, { as: h.tokens.librarian });
+    assert.deepEqual(
+      byName.data.map(b => [b.userId, b.name, b.role]),
+      [[world.s1.userId, "Fstudent1 Lstudent1", "STUDENT"]]
+    );
+    assert.equal(byName.data[0].admissionNumber, "ADM26-0001");
+    const byAdmission = await get(`${L}/borrowers?search=adm26-0002`, { as: h.tokens.principal });
+    assert.deepEqual(
+      byAdmission.data.map(b => b.userId),
+      [world.s2.userId]
+    );
+    const byClass = await get(`${L}/borrowers?search=${encodeURIComponent(byName.data[0].className)}&limit=100`, {
+      as: h.tokens.librarian
+    });
+    assert.ok(byClass.data.some(b => b.userId === world.s1.userId) && byClass.data.every(b => b.role === "STUDENT"));
+
+    const teachers = await get(`${L}/borrowers?role=TEACHER&limit=100`, { as: h.tokens.librarian });
+    assert.ok(teachers.data.some(b => b.userId === world.teacher.userId));
+    assert.ok(teachers.data.every(b => b.role === "TEACHER" && b.className === null));
+    const everyone = await get(`${L}/borrowers?limit=100`, { as: h.tokens.librarian });
+    const names = everyone.data.map(b => b.name);
+    assert.deepEqual(
+      names,
+      [...names].sort((a, b) => a.localeCompare(b)),
+      "sorted by name"
+    );
+    assert.ok(
+      everyone.data.every(b => b.role !== "PARENT"),
+      "parents do not borrow"
+    );
+    assert.equal((await get(`${L}/borrowers?search=%25`, { as: h.tokens.librarian })).meta.total, 0);
+
+    await get(`${L}/borrowers?role=PARENT`, { as: h.tokens.librarian }, 400);
+    await get(`${L}/borrowers`, { as: h.tokens.teacher }, 403);
+    await get(`${L}/borrowers`, { as: h.tokens.mother }, 403);
+  });
+
   it("shows each person their own loans and fines, and parents their children's only", async () => {
     const mine = await get(`${L}/my-loans`, { as: h.tokens.student1 });
     assert.equal(mine.meta.total, 3);
@@ -976,6 +1063,22 @@ describe("library: circulation", () => {
     const borrowers = new Set(family.data.map(l => l.borrowerUserId));
     assert.ok(borrowers.has(world.s1.userId) && borrowers.has(world.s2.userId));
     assert.ok(!borrowers.has(world.s3.userId), "not someone else's child");
+    /* A parent picks one child; anyone else's id is "not found" */
+    const oneChild = await get(`${L}/my-loans?limit=100&borrowerUserId=${world.s2.userId}`, { as: h.tokens.mother });
+    assert.ok(oneChild.meta.total > 0 && oneChild.data.every(l => l.borrowerUserId === world.s2.userId));
+    await get(`${L}/my-loans?borrowerUserId=${world.s3.userId}`, { as: h.tokens.mother }, 404);
+    await get(`${L}/my-loans?borrowerUserId=${world.s2.userId}`, { as: h.tokens.student1 }, 404);
+    assert.equal(
+      (await get(`${L}/my-loans?borrowerUserId=${world.s1.userId}`, { as: h.tokens.student1 })).meta.total,
+      mine.meta.total
+    );
+    const s2Only = await get(`${L}/my-fines?borrowerUserId=${world.s2.userId}`, { as: h.tokens.mother });
+    assert.deepEqual(
+      s2Only.data.map(a => a.borrower.id),
+      [world.s2.userId]
+    );
+    await get(`${L}/my-fines?borrowerUserId=${world.s3.userId}`, { as: h.tokens.mother }, 404);
+    await get(`${L}/my-holds?borrowerUserId=${world.s3.userId}`, { as: h.tokens.mother }, 404);
 
     const fines = await get(`${L}/my-fines`, { as: h.tokens.mother });
     const owed = id => fines.data.find(a => a.borrower.id === id)?.finesOutstanding;
@@ -1070,6 +1173,8 @@ describe("library: holds", () => {
       mine.data.map(x => [x.book.title, x.borrower.name, x.queuePosition]),
       [["Malgudi Days", "Fstudent2 Lstudent2", 1]]
     );
+    assert.equal((await get(`${L}/my-holds?borrowerUserId=${world.s2.userId}`, { as: h.tokens.mother })).meta.total, 1);
+    assert.equal((await get(`${L}/my-holds?borrowerUserId=${world.s1.userId}`, { as: h.tokens.mother })).meta.total, 0);
     const queue = await get(`${L}/catalogue/${lib.malgudi.id}`, { as: h.tokens.student1 });
     assert.equal(queue.data.availability.holdsWaiting, 2);
   });
@@ -1078,6 +1183,10 @@ describe("library: holds", () => {
     const res = await request("POST", `${L}/loans/${lib.malgudiS1.id}/renewal`, { as: h.tokens.librarian });
     assert.equal(res.status, 422);
     assert.equal(res.body.message, "2 readers are waiting for this book; it must be returned, not renewed");
+    const own = await request("POST", `${L}/my-loans/${lib.malgudiS1.id}/renewal`, { as: h.tokens.student1 });
+    assert.equal(own.status, 422);
+    assert.equal(own.body.message, res.body.message);
+    await post(`${L}/my-loans/${lib.malgudiTeacher.id}/renewal`, {}, { as: h.tokens.mother }, 404);
   });
 
   it("keeps a returned copy for the first in the queue, and lends it to them only", async () => {

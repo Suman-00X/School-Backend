@@ -17,6 +17,14 @@ router.get("/policy", authorize(can.read), controller.getPolicy);
 router.patch("/policy", authorize(can.managePolicy), validate(rules.updatePolicy), controller.updatePolicy);
 router.post("/", authorize(can.record), validate(rules.record), controller.record);
 router.get("/register", authorize(can.read), validate(rules.register), controller.register);
+/* Remove one student's mark: who may take the register, under the same lock; the
+   register goes with its last mark */
+router.delete(
+  "/register/students/:studentId",
+  authorize(can.record),
+  validate(rules.removeMark),
+  controller.removeMark
+);
 router.get("/summary", authorize(can.read), validate(rules.summary), controller.summary);
 /* Registers nobody took, and who answers for each. `inYear` unless sectionId names one. */
 router.get(

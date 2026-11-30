@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { h, world, request, get, patch } from "../helpers/harness.js";
+import { h, world, request, get, patch, post, del } from "../helpers/harness.js";
 
 /* NEP 2020 options a school opts into (academics/nep-policy): the Holistic Progress Card
    (academics/holistic-progress) and the UDISE+ / APAAR student files
@@ -167,9 +167,12 @@ describe("UDISE+ and APAAR files", () => {
     assert.equal(res.data.apaarId, "123456789012");
     const taken = await request("PATCH", `${U}/students/${world.s2.id}`, { body: { pen: "20240000001" } });
     assert.equal(taken.status, 409);
+    assert.equal(taken.body.message, "Another student already has the PEN 20240000001");
     await patch(`${U}/students/${world.s2.id}`, { pen: "20240000002", apaarConsentOn: "2026-07-02" });
-    /* null clears */
+    /* null clears, and so does an emptied field */
     assert.equal((await patch(`${U}/students/${world.s2.id}`, { pen: null })).data.pen, null);
+    await patch(`${U}/students/${world.s2.id}`, { pen: "20240000002" });
+    assert.equal((await patch(`${U}/students/${world.s2.id}`, { pen: "" })).data.pen, null);
   });
 
   it("reports readiness", async () => {
@@ -213,5 +216,121 @@ describe("UDISE+ and APAAR files", () => {
   it("is for the school office, not teachers", async () => {
     assert.equal((await request("GET", `${GOV}/readiness`, { as: h.tokens.teacher, ...inYear() })).status, 403);
     assert.equal((await request("GET", `${GOV}/readiness`, { as: h.tokens.office, ...inYear() })).status, 200);
+  });
+});
+
+/* The Mid Term is published (suite 05): the card and the file take the published report card,
+   not live marks; withdrawn, they follow the marks and say PROVISIONAL. Restores it after. */
+describe("HPC and UDISE+ results: the published report card, else provisional", () => {
+  const RESULT = "4.5.1 (a) Result (1-Promoted/Passed, 3-Detained/Not Passed, 4-Promoted without Exam, 5-Dropout, 6-Repeater by Choice)";
+  const PERCENT = "4.5.1 (b) % of Overall Marks Obtained";
+  const CHECK = "To check before upload (not part of the format)";
+  const publication = () => `${A}/exams/${world.exam.id}/result-publication`;
+
+  /* RFC 4180 cells of one line (quoted cells may hold commas) */
+  const cells = line => {
+    const out = [""];
+    let quoted = false;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (quoted && c === '"' && line[i + 1] === '"') (out[out.length - 1] += '"'), i++;
+      else if (c === '"') quoted = !quoted;
+      else if (c === "," && !quoted) out.push("");
+      else out[out.length - 1] += c;
+    }
+    return out;
+  };
+  const udiseRows = async query => {
+    const res = await request("GET", `${GOV}/udise?format=csv&${query}`, inYear());
+    assert.equal(res.status, 200, res.buffer.toString().slice(0, 300));
+    /* trim() drops the BOM too */
+    const [header, ...lines] = res.buffer.toString().trim().split("\r\n").map(cells);
+    return lines.map(line => Object.fromEntries(header.map((name, i) => [name, line[i]])));
+  };
+  /* s1's line (PEN 20240000001, set above) */
+  const udiseOfS1 = async () =>
+    (await udiseRows(`sectionId=${world.s1A.id}&examId=${world.exam.id}`)).find(r => r["Student National Code (PEN)"] === "20240000001");
+  const familyCard = async () =>
+    (await get(`/api/v1/me/students/${world.s1.id}/report-cards?examId=${world.exam.id}`, { as: h.tokens.student1 })).data.reports[0];
+  const liveCard = async () => (await get(`${A}/report-cards/students/${world.s1.id}?examId=${world.exam.id}`)).data.reports[0];
+  const setEnglish = marksObtained =>
+    post(`${A}/marks`, { studentId: world.s1.id, examPaperId: world.englishPaper.id, marksObtained }, {}, 200);
+
+  it("keeps the published card when a mark is edited after publishing", async () => {
+    const marks = (await get(`${A}/marks?studentId=${world.s1.id}&examId=${world.exam.id}`)).data;
+    t.english = marks.find(m => m.examPaperId === world.englishPaper.id).marksObtained;
+    t.published = await familyCard();
+    const before = (await get(card())).data.academic;
+    assert.deepEqual(
+      [before.resultSource, before.integrity, before.publishedVersion, before.percentage],
+      ["PUBLISHED", "VERIFIED", t.published.version, t.published.percentage]
+    );
+
+    await setEnglish(t.english - 15);
+    const live = await liveCard();
+    assert.notEqual(live.percentage, t.published.percentage, "the live result moved");
+    assert.equal((await familyCard()).percentage, t.published.percentage, "families still see the published card");
+
+    const after = (await get(card())).data.academic;
+    assert.deepEqual(
+      [after.resultSource, after.percentage, after.grade, after.result],
+      ["PUBLISHED", t.published.percentage, t.published.grade, t.published.result]
+    );
+    const row = await udiseOfS1();
+    assert.equal(row[PERCENT], String(t.published.percentage));
+    assert.equal(row[RESULT], t.published.result === "PASS" ? "1" : "3");
+    assert.doesNotMatch(row[CHECK], /provisional/i);
+    const pdf = await request("GET", `${card()}/pdf`);
+    assert.equal(pdf.status, 200);
+  });
+
+  it("follows live marks and says PROVISIONAL while not published", async () => {
+    await del(publication());
+    const live = await liveCard();
+    const academic = (await get(card())).data.academic;
+    assert.deepEqual(
+      [academic.resultSource, academic.publishedVersion, academic.integrity, academic.percentage],
+      ["PROVISIONAL", null, null, live.percentage]
+    );
+    const row = await udiseOfS1();
+    assert.equal(row[PERCENT], String(live.percentage));
+    assert.match(row[CHECK], /Result provisional: Mid Term is not published/);
+    assert.equal((await request("GET", `${card()}/pdf`)).status, 200);
+  });
+
+  it("is the published card again once re-published (marks restored)", async () => {
+    await setEnglish(t.english);
+    const republished = await post(publication(), {}, {}, 200);
+    const academic = (await get(card())).data.academic;
+    assert.deepEqual(
+      [academic.resultSource, academic.publishedVersion, academic.percentage],
+      ["PUBLISHED", republished.data.publication.version, t.published.percentage]
+    );
+    assert.equal((await familyCard()).version, republished.data.publication.version);
+  });
+
+  it("takes an assessment scheme's published weighted result with schemeId", async () => {
+    const both = await request("GET", `${GOV}/udise?format=csv&examId=${world.exam.id}&schemeId=${world.exam.id}`, inYear());
+    assert.equal(both.status, 400);
+    const unknown = await request("GET", `${GOV}/udise?format=csv&schemeId=7d0e5f3c-3b1a-4c2e-9f4d-2a6b8c1d0e9f`, inYear());
+    assert.equal(unknown.status, 404);
+
+    /* The annual scheme of suite 15 (published there) */
+    const scheme = (await get(`${A}/assessment-schemes`, inYear())).data.find(s => s.name === "Annual");
+    assert.ok(scheme, "the annual scheme of suite 15");
+    const snapshots = (await get(`${A}/report-cards/snapshots?schemeId=${scheme.id}&limit=100`)).data.filter(
+      s => s.publicationStatus === "CURRENT"
+    );
+    assert.ok(snapshots.length);
+    const rows = await udiseRows(`schemeId=${scheme.id}`);
+    const byAdmission = new Map(rows.map(r => [r["4.2.1 Admission Number in Present School"], r]));
+    const matched = snapshots.filter(s => s.student.admissionNumber && byAdmission.has(s.student.admissionNumber));
+    assert.ok(matched.length, "students of the scheme are in the file");
+    for (const s of matched) {
+      const row = byAdmission.get(s.student.admissionNumber);
+      assert.equal(row[PERCENT], s.report.display?.marks ? String(s.report.percentage ?? "") : "");
+      assert.equal(row[RESULT], { PASS: "1", FAIL: "3" }[s.report.result] ?? "");
+      assert.doesNotMatch(row[CHECK], /provisional/i);
+    }
   });
 });

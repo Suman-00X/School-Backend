@@ -1,4 +1,4 @@
-import { eq, gte, lte } from "drizzle-orm";
+import { asc, desc, eq, gte, lte } from "drizzle-orm";
 import { hasPermission } from "../../../../common/auth/grants.js";
 import { transaction } from "../../../../common/database/postgres.js";
 import { conflict, forbidden, notFound, unprocessable } from "../../../../common/http/errors.js";
@@ -76,6 +76,12 @@ const listConditions = ({ status, userId, leaveTypeId, from, to }) =>
     from && gte(leaveRequests.toDate, from),
     to && lte(leaveRequests.fromDate, to)
   ].filter(Boolean);
+
+/* "-days" -> days descending; ties go to the latest leave, then the latest application */
+const sortOrder = (sort = "-fromDate") => {
+  const column = leaveRequests[sort.replace(/^-/, "")];
+  return [sort.startsWith("-") ? desc(column) : asc(column), desc(leaveRequests.fromDate), desc(leaveRequests.createdAt)];
+};
 
 export const leaveRequestService = {
   /* An employee applies for themselves. Leave types that need no approval are approved at once. */
@@ -204,16 +210,23 @@ export const leaveRequestService = {
     return { ...(await leaveRequestService.getById(ctx, requestId)), clearedDates };
   },
 
-  list: (ctx, { page, limit, ...filters }) =>
-    leaveRequestRepository.list(ctx.tenantId, { page, limit, with: withDetails, conditions: listConditions(filters) }),
-
-  /* The signed-in employee's own requests */
-  mine: (ctx, { page, limit, ...filters }) =>
+  list: (ctx, { page, limit, sort, ...filters }) =>
     leaveRequestRepository.list(ctx.tenantId, {
       page,
       limit,
       with: withDetails,
-      conditions: listConditions({ ...filters, userId: ctx.userId })
+      conditions: listConditions(filters),
+      orderBy: sortOrder(sort)
+    }),
+
+  /* The signed-in employee's own requests */
+  mine: (ctx, { page, limit, sort, ...filters }) =>
+    leaveRequestRepository.list(ctx.tenantId, {
+      page,
+      limit,
+      with: withDetails,
+      conditions: listConditions({ ...filters, userId: ctx.userId }),
+      orderBy: sortOrder(sort)
     }),
 
   getById: async (ctx, requestId) => {

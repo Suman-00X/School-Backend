@@ -2,6 +2,7 @@ import env from "../../../../common/config/env.config.js";
 import { decryptField, encryptField } from "../../../../common/crypto/fieldEncryption.js";
 import { notFound, unprocessable } from "../../../../common/http/errors.js";
 import { paymentGateway } from "../../../../common/payments/gateway.js";
+import { withUserName } from "../../shared/utils/userNames.util.js";
 import { paymentGatewayAccountRepository as accounts } from "../repositories/paymentGatewayAccount.repository.js";
 
 export const NOT_SET_UP = "Online payments are not set up for this school";
@@ -33,7 +34,10 @@ const view = (ctx, account) => {
 };
 
 export const paymentSettingsService = {
-  get: async ctx => view(ctx, await accounts.findWithSecrets(ctx.tenantId)),
+  get: async ctx => {
+    const settings = view(ctx, await accounts.findWithSecrets(ctx.tenantId));
+    return settings.configured ? withUserName(ctx, settings, ["configuredBy"]) : settings;
+  },
 
   /* Write-only secrets: replaced as a set, encrypted before they reach the database */
   replace: async (ctx, { keyId, keySecret, webhookSecret }) => {

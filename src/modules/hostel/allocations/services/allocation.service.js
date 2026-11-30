@@ -116,6 +116,45 @@ const pickBed = async (ctx, { room, hostel, student, bedNumber, range, continuin
   return lowest;
 };
 
+/* The allocation a transfer booking was moved from, locked, while it still ends where the
+   transfer left it (the day before the booking, or cancelled when moved before it began);
+   null for other bookings, or when the old allocation has changed since */
+const transferredFrom = async (ctx, booking, { dbc }) => {
+  if (booking.source !== "TRANSFER" || !booking.previousAllocationId) return null;
+  const previous = await hostelAllocationRepository.lockForUpdate(ctx.tenantId, booking.previousAllocationId, { dbc });
+  if (previous?.endReason !== "TRANSFERRED") return null;
+  const endsBefore = previous.status === "ACTIVE" && previous.toDate === addDays(booking.fromDate, -1);
+  const movedBeforeStart = previous.status === "CANCELLED" && previous.fromDate === booking.fromDate;
+  return endsBefore || movedBeforeStart ? previous : null;
+};
+
+/* The old bed can be given back for `range`: the room still takes residents, under the
+   boys/girls rule, and nobody else has the bed (nor the student another one) on those days */
+const assertCanRestore = async (ctx, previous, booking, range, { dbc }) => {
+  const target = (await lockRooms(ctx, [previous.roomId], { dbc })).get(previous.roomId);
+  const student = await residents.load(ctx, previous.studentId);
+  const bed = target ? `bed ${previous.bedNumber} in ${roomLabel(target.room, target.hostel)}` : "their old bed";
+  const refuse = why =>
+    conflict(
+      `Cancelling this transfer would give ${student.name} back ${bed} ${describeRange(range)}, but ${why}. ` +
+        "Transfer this booking to another bed instead, or cancel it with restorePrevious: false to leave the student without a bed"
+    );
+  if (!target) throw refuse("the room no longer exists");
+  const { room, hostel } = target;
+  if (room.status !== "AVAILABLE") {
+    throw refuse(`the room is ${room.status === "CLOSED" ? "closed" : "under maintenance"}`);
+  }
+  if (previous.bedNumber > room.capacity) throw refuse(`the room now has ${room.capacity} bed(s)`);
+  const mismatch = genderMismatch(hostel, student.account);
+  if (mismatch) throw refuse(mismatch.replace(`${student.name} cannot`, "they cannot"));
+  const exceptIds = [previous.id, booking.id];
+  const holder = (await allocationService.bookedBeds(ctx, [room.id], range, { dbc, exceptIds })).find(
+    other => other.bedNumber === previous.bedNumber
+  );
+  if (holder) throw refuse(`it is booked by ${fullName(holder.student.user)} ${describeRange(holder)}`);
+  await assertStudentFree(ctx, student, range, { dbc, exceptIds });
+};
+
 export const allocationService = {
   /* Filters: phase (as of today), activeOn (one day), fromDate/toDate (overlapping a range) */
   list: async (ctx, { page, limit, hostelId, roomId, studentId, phase, activeOn, fromDate, toDate }) => {
@@ -270,25 +309,57 @@ export const allocationService = {
     return allocationService.getById(ctx, allocationId);
   },
 
-  /* A booking that has not started (today at the earliest) is withdrawn; its resources too */
-  cancel: async (ctx, allocationId, { reason }) => {
+  /* A booking that has not started (today at the earliest) is withdrawn; its resources too.
+     A booking made by a transfer gives back the bed the student moved from (restorePrevious,
+     default true): the old allocation runs on to this booking's end, with the resources that
+     moved or ended with it (see resourceAssignmentService.undoTransfer). When that bed cannot
+     be given back (booked by someone else since, room closed), the cancel is refused (409);
+     restorePrevious: false cancels anyway and leaves the student without a bed for those dates.
+     -> the cancelled booking, with restoredAllocation (or null) and resourcesNotRestored */
+  cancel: async (ctx, allocationId, { reason, restorePrevious = true }) => {
     const day = await today(ctx);
-    await transaction(async tx => {
-      const current = await hostelAllocationRepository.lockForUpdate(ctx.tenantId, allocationId, { dbc: tx });
-      if (!current) throw notFound("Allocation");
-      if (current.status === "CANCELLED") throw conflict("This allocation is already cancelled");
-      if (current.fromDate < day) {
-        throw unprocessable(`This allocation started on ${current.fromDate}; vacate it instead of cancelling`);
-      }
-      const updated = await hostelAllocationRepository.update(
-        ctx.tenantId,
-        allocationId,
-        { status: "CANCELLED", ...ending(ctx, "CANCELLED"), notes: appendNote(current.notes, reason) },
-        { dbc: tx }
-      );
-      await resourceAssignmentService.followAllocation(ctx, current, updated, { dbc: tx });
-    });
-    return allocationService.getById(ctx, allocationId);
+    const restored = await guardOverlaps(() =>
+      transaction(async tx => {
+        const current = await hostelAllocationRepository.lockForUpdate(ctx.tenantId, allocationId, { dbc: tx });
+        if (!current) throw notFound("Allocation");
+        if (current.status === "CANCELLED") throw conflict("This allocation is already cancelled");
+        if (current.fromDate < day) {
+          throw unprocessable(`This allocation started on ${current.fromDate}; vacate it instead of cancelling`);
+        }
+        const previous = restorePrevious ? await transferredFrom(ctx, current, { dbc: tx }) : null;
+        const range = previous && { fromDate: previous.fromDate, toDate: current.toDate };
+        if (previous) await assertCanRestore(ctx, previous, current, range, { dbc: tx });
+
+        /* The booking goes first: the student cannot hold both beds on the same day */
+        const updated = await hostelAllocationRepository.update(
+          ctx.tenantId,
+          allocationId,
+          { status: "CANCELLED", ...ending(ctx, "CANCELLED"), notes: appendNote(current.notes, reason) },
+          { dbc: tx }
+        );
+        let notRestored = [];
+        if (previous) {
+          const back = await hostelAllocationRepository.update(
+            ctx.tenantId,
+            previous.id,
+            { status: "ACTIVE", toDate: range.toDate, endReason: null, endedAt: null, endedBy: null },
+            { dbc: tx }
+          );
+          notRestored = await resourceAssignmentService.undoTransfer(
+            ctx,
+            { previous, restored: back, cancelled: current },
+            { dbc: tx }
+          );
+        }
+        await resourceAssignmentService.followAllocation(ctx, current, updated, { dbc: tx });
+        return previous && { id: previous.id, notRestored };
+      })
+    );
+    return {
+      ...(await allocationService.getById(ctx, allocationId)),
+      restoredAllocation: restored ? await allocationService.getById(ctx, restored.id) : null,
+      resourcesNotRestored: restored?.notRestored ?? []
+    };
   },
 
   /* Move a resident to another bed from fromDate (default today, or the start of a booking that

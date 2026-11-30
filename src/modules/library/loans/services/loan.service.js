@@ -319,8 +319,10 @@ export const loanService = {
   },
 
   /* New due date = today + the loan's period (next open day); not when overdue,
-     out of renewals, or while other readers wait for the title */
-  renew: async (ctx, loanId) => {
+     out of renewals, or while other readers wait for the title. selfService: the
+     borrower's blocks (other overdue items, fines above the limit) also refuse it,
+     since no librarian is there to judge them. */
+  renew: async (ctx, loanId, { selfService = false } = {}) => {
     const today = await tenantToday(ctx.tenantId);
     await transaction(async tx => {
       const loan = await lockLoan(ctx, loanId, tx);
@@ -339,6 +341,14 @@ export const loanService = {
           `${plural(waiting, "reader is", "readers are")} waiting for this book; it must be returned, not renewed`
         );
       }
+      if (selfService) {
+        const policy = await libraryPolicyService.get(ctx, { dbc: tx });
+        const borrower = { id: loan.borrowerUserId, name: await borrowers.nameOf(ctx, loan.borrowerUserId) };
+        const blocks = await loanStanding.blocks(ctx, borrower, { dbc: tx, today, policy });
+        if (blocks.length) {
+          throw unprocessable(`${blocks.map(b => b.message).join(". ")}. Ask at the library desk to renew it`);
+        }
+      }
       const dueDate = await libraryCalendar.nextOpenDay(ctx, addDays(today, loan.loanDays));
       if (dueDate <= loan.dueDate) {
         throw unprocessable(`Renewing today would not extend the due date (${loan.dueDate})`);
@@ -346,6 +356,13 @@ export const loanService = {
       await loanRepository.update(ctx.tenantId, loanId, { dueDate, renewalCount: loan.renewalCount + 1 }, { dbc: tx });
     });
     return loanService.getById(ctx, loanId);
+  },
+
+  /* Self-service renewal: your own loan, or (a parent) a child's; anyone else's is "not found" */
+  renewMine: async (ctx, loanId) => {
+    const loan = await loanRepository.findById(ctx.tenantId, loanId);
+    if (!loan || !(await borrowers.visibleTo(ctx)).includes(loan.borrowerUserId)) throw notFound("Loan");
+    return loanService.renew(ctx, loanId, { selfService: true });
   },
 
   list: async (ctx, { page, limit, ...filters }) => {
@@ -399,9 +416,10 @@ export const loanService = {
     return (await loanView.presentAll(ctx, loans, today)).filter(loan => toMinor(loan.fineOutstanding) > 0);
   },
 
-  /* Self-service: the signed-in person's loans and history; a parent sees their children's */
-  myLoans: async (ctx, { page, limit, ...filters }) => {
-    const borrowerIds = await borrowers.visibleTo(ctx);
+  /* Self-service: the signed-in person's loans and history; a parent sees their children's
+     (or one child's, with borrowerUserId) */
+  myLoans: async (ctx, { page, limit, borrowerUserId, ...filters }) => {
+    const borrowerIds = await borrowers.visibleFilter(ctx, borrowerUserId);
     if (!borrowerIds.length) return { rows: [], meta: buildPageMeta(page, limit, 0) };
     const today = await tenantToday(ctx.tenantId);
     return presentPage(

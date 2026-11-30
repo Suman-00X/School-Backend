@@ -23,7 +23,8 @@ export const holdValidators = {
   list: { query: listQuery({ ...filters, borrowerUserId: id().optional() }) },
   getById: { params },
   cancel: { params, body: z.object({ reason: optionalText(500) }) },
-  myHolds: { query: listQuery(filters) },
+  /* borrowerUserId: one of the people the caller may see (a parent: one child) */
+  myHolds: { query: listQuery({ ...filters, borrowerUserId: id().optional() }) },
   /* A parent names the child; everyone else reserves for themselves */
   placeMine: { body: z.object({ ...placement, borrowerUserId: id().optional() }) },
   cancelMine: { params }

@@ -28,7 +28,14 @@ export const isLive = (assignment, today) => statusOf(assignment, today) === "AC
 
 /* Whether an operator role of `module` may carry this catalogue entry */
 export const operatorGrantable = (entry, module) =>
-  Boolean(entry && ACCESS_MODULES[module] && entry.module === module && !entry.ownerOnly && !entry.selfService);
+  Boolean(
+    entry &&
+    ACCESS_MODULES[module] &&
+    entry.module === module &&
+    !entry.ownerOnly &&
+    !entry.adminOnly &&
+    !entry.selfService
+  );
 
 /* Never held through ownership: who owns a module stays ADMIN's decision. It is not a
    permission of any owned module, so ownerHolds() leaves it out anyway; listed so it stays so. */
@@ -37,7 +44,7 @@ const NEVER_FOR_OWNERS = new Set([ACCESS_PERMISSIONS.manageOwners.key]);
 /* An owner is the administrator inside their module (D-67): every permission of the module,
    ADMIN-only ones included, whatever roles it lists. Self-service follows the account's role. */
 export const ownerHolds = (entry, module) =>
-  Boolean(entry && ACCESS_MODULES[module] && entry.module === module && !entry.selfService) &&
+  Boolean(entry && ACCESS_MODULES[module] && entry.module === module && !entry.selfService && !entry.adminOnly) &&
   !NEVER_FOR_OWNERS.has(entry.key);
 
 /* What an owner of the module holds in it */

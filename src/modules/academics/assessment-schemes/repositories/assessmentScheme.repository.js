@@ -1,5 +1,5 @@
 import { describeDuplicates } from "../../../../common/database/duplicates.js";
-import { and, asc, eq, notInArray } from "drizzle-orm";
+import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { createRepository, scoped } from "../../../../common/database/repository.js";
 import { db } from "../../../../common/database/postgres.js";
 import { assessmentSchemeBuckets, assessmentSchemeExams, assessmentSchemes } from "../models/assessmentScheme.schema.js";
@@ -36,6 +36,14 @@ export const assessmentSchemeRepository = {
           ...(kept.length ? [notInArray(assessmentSchemeBuckets.id, kept)] : [])
         )
       );
+    /* Kept buckets first take a name nobody uses (their id), so two of them can swap names
+       without passing through a duplicate */
+    if (kept.length) {
+      await dbc
+        .update(assessmentSchemeBuckets)
+        .set({ name: sql`${assessmentSchemeBuckets.id}::text` })
+        .where(scoped(assessmentSchemeBuckets, tenantId, inArray(assessmentSchemeBuckets.id, kept)));
+    }
     for (const [index, { id, name, weight }] of items.entries()) {
       if (id) {
         await dbc

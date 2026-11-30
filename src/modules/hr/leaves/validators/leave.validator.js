@@ -10,7 +10,7 @@ import {
   patchBody,
   text
 } from "../../../../common/validation/schemas.js";
-import { LEAVE_DECISIONS, LEAVE_REQUEST_STATUSES } from "../../shared/constants/hr.constants.js";
+import { LEAVE_DECISIONS, LEAVE_REQUEST_SORTS, LEAVE_REQUEST_STATUSES } from "../../shared/constants/hr.constants.js";
 
 const typeFields = z.object({
   name: name(100),
@@ -30,7 +30,10 @@ const requestFilters = {
   status: z.enum(LEAVE_REQUEST_STATUSES).optional(),
   leaveTypeId: id().optional(),
   from: date().optional(),
-  to: date().optional()
+  to: date().optional(),
+  /* -fromDate (latest leave first, the default), fromDate (soonest first), -createdAt / createdAt
+     (by when applied), -days / days (by length) */
+  sort: z.enum(LEAVE_REQUEST_SORTS).default("-fromDate")
 };
 
 export const leaveTypeValidators = {

@@ -6,6 +6,7 @@ import { academicYearService } from "../../../academics/academic-years/index.js"
 import { feeHeadService } from "../../fee-heads/index.js";
 import { installmentPlanService } from "../../installment-plans/index.js";
 import { invoiceIssuingService } from "../../invoices/index.js";
+import { withUserName, withUserNames } from "../../shared/utils/userNames.util.js";
 import { studentConcessions } from "../models/concession.schema.js";
 import { concessionRepository, studentConcessionRepository } from "../repositories/concession.repository.js";
 
@@ -28,6 +29,15 @@ const checkFeeHeads = async (ctx, feeHeadIds) => {
 
 const grantView = grant => ({ ...grant, concession: view(grant.concession) });
 
+/* grantCount: live grants in every year (a granted concession keeps its type, value and fee heads) */
+const withGrantCounts = async (ctx, concessions) => {
+  const counts = await studentConcessionRepository.countsByConcession(
+    ctx.tenantId,
+    concessions.map(concession => concession.id)
+  );
+  return concessions.map(concession => ({ ...concession, grantCount: counts.get(concession.id) ?? 0 }));
+};
+
 export const concessionService = {
   list: async (ctx, { page, limit, category }) => {
     const result = await concessionRepository.list(ctx.tenantId, {
@@ -36,13 +46,13 @@ export const concessionService = {
       with: withFeeHeads,
       conditions: [category && eq(concessionRepository.table.category, category)].filter(Boolean)
     });
-    return { ...result, rows: result.rows.map(view) };
+    return { ...result, rows: await withGrantCounts(ctx, result.rows.map(view)) };
   },
 
   getById: async (ctx, concessionId) => {
     const concession = await concessionRepository.findById(ctx.tenantId, concessionId, { with: withFeeHeads });
     if (!concession) throw notFound("Concession");
-    return view(concession);
+    return (await withGrantCounts(ctx, [view(concession)]))[0];
   },
 
   create: async (ctx, { feeHeadIds = [], ...data }) => {
@@ -83,9 +93,7 @@ export const concessionService = {
 
   remove: async (ctx, concessionId) => {
     const concession = await concessionService.getById(ctx, concessionId);
-    const grants = await studentConcessionRepository.count(ctx.tenantId, [
-      eq(studentConcessions.concessionId, concessionId)
-    ]);
+    const grants = concession.grantCount;
     if (grants) throw conflict(`${concession.name} is granted to ${grants} student(s); revoke the grants first`);
     return concessionRepository.softDelete(ctx.tenantId, concessionId);
   },
@@ -125,7 +133,12 @@ export const concessionService = {
         recalculated: await invoiceIssuingService.recalculateUnpaid(ctx, studentId, year.id, { dbc: tx })
       };
     });
-    return { ...grant, concession: view(concession), studentName: nameOf(student), recalculatedInvoices: recalculated };
+    return {
+      ...(await withUserName(ctx, grant, ["grantedBy"])),
+      concession: view(concession),
+      studentName: nameOf(student),
+      recalculatedInvoices: recalculated
+    };
   },
 
   listGrants: async (ctx, { page, limit, studentId, academicYearId, concessionId }) => {
@@ -145,7 +158,7 @@ export const concessionService = {
         }
       }
     });
-    return { ...result, rows: result.rows.map(grantView) };
+    return { ...result, rows: await withUserNames(ctx, result.rows.map(grantView), ["grantedBy"]) };
   },
 
   revoke: async (ctx, grantId) => {
@@ -161,7 +174,12 @@ export const concessionService = {
       if (!removed) throw notFound("Concession grant");
       return invoiceIssuingService.recalculateUnpaid(ctx, grant.studentId, grant.academicYearId, { dbc: tx });
     });
-    return { ...grantView(grant), isActive: false, studentName: nameOf(student), recalculatedInvoices: recalculated };
+    return {
+      ...(await withUserName(ctx, grantView(grant), ["grantedBy"])),
+      isActive: false,
+      studentName: nameOf(student),
+      recalculatedInvoices: recalculated
+    };
   },
 
   /* For other submodules: grants of a year (oldest first), with their templates.

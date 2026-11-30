@@ -27,6 +27,7 @@ const datesInOrder = [
 
 const marks = () => z.coerce.number().min(0).max(1000);
 const time = () => z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, "must be a time like 09:30");
+const room = () => z.string().trim().min(1).max(30);
 
 const paperShape = z.object({
   sectionId: id(),
@@ -38,7 +39,7 @@ const paperShape = z.object({
   examDate: date().optional(),
   startTime: time().optional(),
   endTime: time().optional(),
-  room: z.string().trim().min(1).max(30).optional(),
+  room: room().optional(),
   maxMarks: marks()
     .refine(value => value > 0, "must be greater than 0")
     .optional(),
@@ -76,15 +77,34 @@ export const examValidators = {
   },
   list: { query: listQuery() },
   getById: { params },
-  update: { params, body: patchBody(examFields) },
+  /* null clears the type, the dates and the scale (the school's default scale then applies) */
+  update: {
+    params,
+    body: patchBody(
+      examFields.extend({
+        examType: z.enum(EXAM_TYPES).nullable(),
+        startDate: date().nullable(),
+        endDate: date().nullable(),
+        gradeScaleId: id().nullable()
+      })
+    ).refine(...datesInOrder)
+  },
   remove: { params },
 
   /* /exams/:examId/papers */
   listPapers: { params, query: listQuery({ sectionId: id().optional() }) },
   createPaper: { params, body: paperFields },
+  /* null clears the date, the times and the room (unscheduled again) */
   updatePaper: {
     params: paperParams,
-    body: patchBody(paperShape.omit({ sectionId: true, subjectId: true, gradingType: true, component: true }))
+    body: patchBody(
+      paperShape.omit({ sectionId: true, subjectId: true, gradingType: true, component: true }).extend({
+        examDate: date().nullable(),
+        startTime: time().nullable(),
+        endTime: time().nullable(),
+        room: room().nullable()
+      })
+    )
   },
   removePaper: { params: paperParams }
 };

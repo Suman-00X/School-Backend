@@ -40,6 +40,9 @@ export const STUDENT_FIELDS = [
     required: false,
     synonyms: ["admission date", "date of admission", "joining date"]
   },
+  /* Government ids (D-82), kept on the student profile */
+  { field: "pen", label: "PEN", required: false, synonyms: ["pen", "pen number", "permanent education number", "udise pen"] },
+  { field: "apaarId", label: "APAAR ID", required: false, synonyms: ["apaar", "apaar id", "apaar number", "abc id"] },
   { field: "className", label: "Class", required: true, synonyms: ["class", "class name", "grade", "standard", "std"] },
   { field: "sectionName", label: "Section", required: true, synonyms: ["section", "section name", "division", "div"] },
   {

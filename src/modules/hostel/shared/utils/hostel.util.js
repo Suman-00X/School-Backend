@@ -15,11 +15,16 @@ export const freeBeds = (capacity, taken) => {
   return Array.from({ length: capacity }, (_, i) => i + 1).filter(bed => !occupied.has(bed));
 };
 
+/* Whether a hostel takes residents of this account gender. No gender (not recorded) is not blocked. */
+export const admitsGender = (hostel, gender) => {
+  const required = GENDER_FOR_RESIDENTS[hostel.residentGender];
+  return !required || !gender || gender === required;
+};
+
 /* null when the person may live in the hostel, otherwise why not.
    An account without a gender is not blocked: the school has not recorded it. */
 export const genderMismatch = (hostel, user) => {
-  const required = GENDER_FOR_RESIDENTS[hostel.residentGender];
-  if (!required || !user?.gender || user.gender === required) return null;
+  if (admitsGender(hostel, user?.gender)) return null;
   const residents = hostel.residentGender === "BOYS" ? "boys" : "girls";
   return `${fullName(user)} cannot stay in ${hostel.name}: it is a ${residents}' hostel and their recorded gender is ${user.gender}`;
 };

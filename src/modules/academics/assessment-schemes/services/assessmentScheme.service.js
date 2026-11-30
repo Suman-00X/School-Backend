@@ -1,6 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
-import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
+import { AppError, ERROR_CODES, conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { assessmentService } from "../../assessments/index.js";
 import { examService } from "../../exams/index.js";
 import { resultPolicyService } from "../../result-policies/index.js";
@@ -97,7 +97,10 @@ export const assessmentSchemeService = {
     if (exams || buckets) {
       const total = weightTotal({ exams: exams ?? scheme.exams, buckets: buckets ?? scheme.buckets });
       if (total !== 10_000) {
-        throw unprocessable(`Exam and bucket weights must add up to 100 (they add up to ${total / 100})`);
+        /* Names the field sent, as the create validator does */
+        throw new AppError(422, ERROR_CODES.UNPROCESSABLE_ENTITY, `Exam and bucket weights must add up to 100 (they add up to ${total / 100})`, [
+          { location: "body", field: exams ? "exams" : "buckets", message: "weights must add up to 100" }
+        ]);
       }
     }
     if (buckets) await assertBuckets(ctx, scheme, buckets);

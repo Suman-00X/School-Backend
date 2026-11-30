@@ -36,6 +36,14 @@ export const attendanceController = {
     return result.created ? created(res, result, message) : ok(res, result, message);
   },
 
+  removeMark: async (req, res) => {
+    const result = await attendanceService.removeMark(req.context, { ...req.query, studentId: req.params.studentId });
+    const message = `Mark removed from the ${result.label.toLowerCase()} register of ${result.date}${
+      result.registerRemoved ? ": it was the last one, so the register is no longer taken" : ""
+    }${result.overridden ? " (locked register changed by override)" : ""}`;
+    return ok(res, result, message);
+  },
+
   register: async (req, res) =>
     ok(res, await attendanceService.register(req.context, req.query), "Attendance register retrieved successfully"),
 

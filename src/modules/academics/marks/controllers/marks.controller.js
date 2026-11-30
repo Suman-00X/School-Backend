@@ -16,5 +16,8 @@ export const marksController = {
   },
 
   list: async (req, res) =>
-    paginated(res, await marksService.list(req.context, req.query), "Marks retrieved successfully")
+    paginated(res, await marksService.list(req.context, req.query), "Marks retrieved successfully"),
+
+  remove: async (req, res) =>
+    ok(res, await marksService.remove(req.context, req.params.marksId), "Marks cleared successfully")
 };

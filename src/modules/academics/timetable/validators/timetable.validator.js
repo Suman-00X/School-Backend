@@ -12,6 +12,8 @@ const periodFields = z.object({
   isBreak: z.boolean().optional()
 });
 
+const room = () => z.string().trim().min(1).max(30);
+
 const slotFields = z.object({
   sectionId: id(),
   /* ISO weekday: 1 = Monday … 7 = Sunday */
@@ -20,7 +22,7 @@ const slotFields = z.object({
   subjectId: id(),
   /* Defaults to the teacher assigned to the subject in the section */
   teacherId: id().optional(),
-  room: z.string().trim().min(1).max(30).optional()
+  room: room().optional()
 });
 
 const ordered = p => !p.startTime || !p.endTime || p.endTime > p.startTime;
@@ -32,7 +34,11 @@ export const timetableValidators = {
   removePeriod: { params: idParams("periodId") },
 
   createSlot: { body: slotFields },
-  updateSlot: { params: idParams("slotId"), body: patchBody(slotFields.omit({ sectionId: true })) },
+  /* null clears the room */
+  updateSlot: {
+    params: idParams("slotId"),
+    body: patchBody(slotFields.omit({ sectionId: true }).extend({ room: room().nullable() }))
+  },
   removeSlot: { params: idParams("slotId") },
 
   sectionGrid: { params: idParams("sectionId") },

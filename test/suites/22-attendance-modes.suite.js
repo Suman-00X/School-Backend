@@ -533,6 +533,10 @@ describe("attendance modes: period by period (Class 6)", () => {
     assert.equal(retake.body.message, "Period 2 (English) attendance updated for 3 student(s)");
     assert.deepEqual([retake.body.data.session.takenBy, retake.body.data.session.substitute], [t.eng6.userId, true]);
     await settleJobs();
+    /* Who took it, by name too */
+    const period2 = await get(`${A}/attendance/register?sectionId=${t.s6A.id}&date=2026-08-06&periodNumber=2`);
+    assert.deepEqual([period2.data.takenBy, period2.data.takenByName], [t.eng6.userId, "Feng6 Leng6"]);
+    assert.equal(retake.body.data.session.takenByName, "Feng6 Leng6");
 
     /* The class teacher taking someone else's period stands in for them */
     const classTeacher = await lesson("2026-08-13", 1, ["ABSENT", "EXCUSED", "PRESENT"], h.tokens.ct6);
@@ -692,6 +696,63 @@ describe("attendance modes: lock, reports and races", () => {
     const one = await get(`${A}/attendance/register?sectionId=${t.s6A.id}&date=2026-08-06&periodNumber=1`);
     assert.equal(one.data.lockOverride.reason, "Register correction");
     await patch(`${A}/attendance/policy`, { editWindowDays: 365 });
+  });
+
+  it("removes a mark under the rules of taking the register; the register goes with its last mark", async () => {
+    /* 5-A, Tue 14 July (a daily day): taken, then emptied again mark by mark */
+    const date = "2026-07-14";
+    const day = () => get(`${A}/attendance/register?sectionId=${t.s5A.id}&date=${date}`);
+    const statusOf = (sheet, key) => sheet.data.students.find(s => s.studentId === t[key].id).status;
+    const remove = (key, as = h.tokens.admin, query = "") =>
+      request("DELETE", `${A}/attendance/register/students/${t[key].id}?sectionId=${t.s5A.id}&date=${date}${query}`, {
+        as
+      });
+
+    const taken = await record({ sectionId: t.s5A.id, date, records: marks(["a5", "b5"], ["LATE", "PRESENT"]) }, h.tokens.ct5);
+    assert.equal(taken.status, 201);
+    assert.equal(taken.body.data.session.takenByName, "Fct5 Lct5");
+
+    /* Only who may take the daily register: not a subject teacher of the section, nor other roles */
+    const subjectTeacher = await remove("a5", h.tokens.sci6);
+    assert.deepEqual(
+      [subjectTeacher.status, subjectTeacher.body.message],
+      [403, "Only the class teacher of Class 5-A or its deputy can take its daily register"]
+    );
+    assert.equal((await remove("a5", h.tokens.office)).status, 403);
+    assert.equal((await remove("a6")).status, 404, "not in the register");
+    assert.equal((await remove("a5", h.tokens.admin, "&kind=PERIOD")).status, 400);
+
+    const removed = await remove("a5", h.tokens.ct5);
+    assert.equal(removed.status, 200);
+    assert.equal(removed.body.message, `Mark removed from the day register of ${date}`);
+    assert.deepEqual([removed.body.data.registerRemoved, removed.body.data.overridden], [false, false]);
+    let sheet = await day();
+    assert.deepEqual([sheet.data.taken, statusOf(sheet, "a5"), statusOf(sheet, "b5")], [true, null, "PRESENT"]);
+    assert.equal((await remove("a5")).status, 404);
+
+    /* Locked: override roles only, with a reason, as for retaking it */
+    await patch(`${A}/attendance/policy`, { editWindowDays: 0 });
+    const locked = await remove("b5", h.tokens.ct5);
+    assert.deepEqual(
+      [locked.status, locked.body.message],
+      [403, `The register for ${date} was locked after ${date}. Only ADMIN can change it now.`]
+    );
+    const noReason = await remove("b5");
+    assert.deepEqual(
+      [noReason.status, noReason.body.message],
+      [422, `The register for ${date} is locked: give an overrideReason to change it`]
+    );
+    const last = await remove("b5", h.tokens.admin, "&overrideReason=Marked%20in%20the%20wrong%20register");
+    assert.equal(last.status, 200);
+    assert.equal(
+      last.body.message,
+      `Mark removed from the day register of ${date}: it was the last one, so the register is no longer taken (locked register changed by override)`
+    );
+    assert.deepEqual([last.body.data.registerRemoved, last.body.data.overridden], [true, true]);
+    await patch(`${A}/attendance/policy`, { editWindowDays: 365 });
+
+    sheet = await day();
+    assert.deepEqual([sheet.data.taken, sheet.data.takenBy, statusOf(sheet, "b5")], [false, null, null]);
   });
 
   it("exports the register grid at each day's granularity, across the school's switch", async () => {
@@ -1082,6 +1143,11 @@ describe("attendance modes: registers nobody took", () => {
       ["Class teacher of Class 5-A", "TWO_SESSIONS", "AFTERNOON"]
     );
     assert.deepEqual(res.data.byTeacher, [{ teacherId: t.ct5.id, name: "Fct5 Lct5", missing: 1 }]);
+    /* Each row says whether its date is locked (taking it late then needs an override) */
+    const { editWindowDays } = (await get(`${A}/attendance/policy`)).data;
+    const [row] = res.data.registers;
+    assert.equal(row.editableUntil, addDays(row.date, editWindowDays));
+    assert.equal(row.locked, row.editableUntil < todayIn("Asia/Kolkata"));
 
     /* 6-A over the same days: no session was taken on the two-session days */
     const six = await missing(`from=2026-08-03&to=2026-08-07&sectionId=${t.s6A.id}`);
@@ -1245,6 +1311,7 @@ describe("attendance modes: free periods (Class 6)", () => {
       "Period 1 of Class 6-A on 2026-09-03 is free: reason updated"
     );
     assert.deepEqual([again.data.id, again.data.reason], [t.freeP1.id, "Science teacher at a workshop"]);
+    assert.deepEqual([marked.data.markedByName, again.data.markedByName], ["Fct6 Lct6", "Fprincipal Lprincipal"]);
 
     await expect(
       await free({ reason: "x" }, h.tokens.sci6),
@@ -1340,6 +1407,7 @@ describe("attendance modes: free periods (Class 6)", () => {
       missing.data.freePeriods.map(r => [r.label, r.responsible.name, r.free.reason]),
       [["Period 1 (Science)", "Fsci6 Lsci6", "Science teacher at a workshop"]]
     );
+    assert.equal(missing.data.freePeriods[0].free.markedByName, "Fprincipal Lprincipal");
     const sci6 = await get(`${A}/attendance/missing-registers?from=2026-09-03&to=2026-09-03`, { as: h.tokens.sci6 });
     assert.deepEqual([sci6.data.total, sci6.data.freePeriods.length], [0, 1], "nothing to answer for");
 

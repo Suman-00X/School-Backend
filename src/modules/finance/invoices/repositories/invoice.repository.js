@@ -61,6 +61,19 @@ export const invoiceRepository = {
           )
       : [],
 
+  /* The ids among `ids` that some invoice refers to through `column` (structure, plan) -> Set */
+  idsWithInvoices: async (tenantId, column, ids, { dbc = db } = {}) =>
+    ids.length
+      ? new Set(
+          (
+            await dbc
+              .selectDistinct({ id: column })
+              .from(invoices)
+              .where(scoped(invoices, tenantId, inArray(column, [...new Set(ids)])))
+          ).map(row => row.id)
+        )
+      : new Set(),
+
   /* Lines with the concessions on each: [{ ..., concessions: [{ concessionId, name, amount }] }] */
   insertLines: async (tenantId, invoiceId, lines, { dbc = db } = {}) => {
     const rows = lines.map(({ concessions: _applied, ...line }) => ({

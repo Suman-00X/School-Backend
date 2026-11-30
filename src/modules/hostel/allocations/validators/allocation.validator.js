@@ -1,5 +1,6 @@
 import { z } from "../../../../common/validation/zod.js";
 import { date, id, idParams, listQuery, optionalText } from "../../../../common/validation/schemas.js";
+import { GENDERS } from "../../../users/shared/constants/user.constants.js";
 import { BOOKING_PHASES, MAX_ROOM_CAPACITY } from "../../shared/constants/hostel.constants.js";
 
 /* Omit to take the lowest bed free for the whole stay. Whether it exists is checked against the room's capacity. */
@@ -55,7 +56,15 @@ export const allocationValidators = {
       .refine(...ordered)
   },
   vacate: { params, body: z.object({ vacatedOn: date().optional(), notes: optionalText(500) }) },
-  cancel: { params, body: z.object({ reason: optionalText(500) }) },
+  cancel: {
+    params,
+    body: z.object({
+      reason: optionalText(500),
+      /* A booking made by a transfer: give back the bed the student moved from (refused when it
+         is no longer free); false cancels without it */
+      restorePrevious: z.boolean().default(true)
+    })
+  },
   transfer: {
     params,
     body: z.object({
@@ -73,9 +82,14 @@ export const allocationValidators = {
         /* Omit for "from fromDate on, with no end" */
         toDate: date().optional(),
         hostelId: id().optional(),
-        roomType: z.string().trim().min(1).max(50).optional()
+        roomType: z.string().trim().min(1).max(50).optional(),
+        /* Only hostels this student may stay in (the boys/girls rule, by their recorded gender) */
+        studentId: id().optional(),
+        /* Or only hostels that take this gender (before a student is chosen) */
+        gender: z.enum(GENDERS).optional()
       })
       .refine(...ordered)
+      .refine(query => !(query.studentId && query.gender), { message: "send studentId or gender, not both", path: ["gender"] })
   },
   rollover: {
     body: z.object({

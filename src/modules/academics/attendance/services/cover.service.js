@@ -10,7 +10,7 @@ import { substitutionService } from "../../substitutions/index.js";
 import { teachingScope } from "../../teacher-assignments/index.js";
 import { periodService, timetableService } from "../../timetable/index.js";
 import { attendanceFreePeriodRepository, attendanceSessionRepository } from "../repositories/attendance.repository.js";
-import { freeView, sectionLabel } from "./attendance.service.js";
+import { freeView, namesOf, sectionLabel } from "./attendance.service.js";
 import { MODE_TEXT, attendanceModeService } from "./attendanceMode.service.js";
 
 const nameOf = user => `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim() || null;
@@ -93,10 +93,10 @@ export const coverService = {
       sectionSubjectService.findForSections(ctx, [sectionId]),
       substitutionService.forSectionOn(ctx, sectionId, date)
     ]);
-    const subjects = await subjectService.findManyByIds(
-      ctx,
-      taught.map(row => row.subjectId)
-    );
+    const [subjects, names] = await Promise.all([
+      subjectService.findManyByIds(ctx, taught.map(row => row.subjectId)),
+      namesOf(ctx, [...sessions.map(session => session.takenBy), ...free.map(row => row.markedBy)])
+    ]);
     return {
       date,
       section: { id: section.id, label: sectionLabel(section) },
@@ -121,9 +121,10 @@ export const coverService = {
               : null,
             taken: Boolean(session),
             takenBy: session?.takenBy ?? null,
+            takenByName: names.get(session?.takenBy) ?? null,
             substitute: session?.isSubstitute ?? false,
             subjectTaught: session?.subjectId ? { id: session.subjectId, subjectName: session.subjectName } : null,
-            free: freePeriod ? freeView(freePeriod) : null,
+            free: freePeriod ? freeView(freePeriod, names) : null,
             /* How the absent teacher's lesson is covered today (substitution planning) */
             planned: plan
               ? {

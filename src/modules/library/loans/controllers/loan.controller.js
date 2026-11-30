@@ -1,5 +1,6 @@
 import { created, ok, paginated } from "../../../../common/http/responses.js";
 import { formatAmount } from "../../shared/utils/circulation.util.js";
+import { borrowers } from "../../shared/services/borrowers.service.js";
 import { fineService } from "../services/fine.service.js";
 import { loanService } from "../services/loan.service.js";
 
@@ -65,6 +66,11 @@ export const loanController = {
     return ok(res, loan, `Loan renewed. Due ${loan.dueDate} (renewal ${loan.renewalCount})`);
   },
 
+  renewMine: async (req, res) => {
+    const loan = await loanService.renewMine(req.context, req.params.loanId);
+    return ok(res, loan, `${book(loan)} renewed. Due ${loan.dueDate} (renewal ${loan.renewalCount})`);
+  },
+
   payFine: async (req, res) => {
     const payment = await fineService.payFine(req.context, req.params.loanId, req.body);
     return created(
@@ -90,6 +96,9 @@ export const loanController = {
     return ok(res, account, `Library account of ${account.borrower.name}`);
   },
 
+  borrowers: async (req, res) =>
+    paginated(res, await borrowers.search(req.context, req.query), "Borrowers retrieved successfully"),
+
   myFines: async (req, res) =>
-    ok(res, await fineService.myAccounts(req.context), "Library accounts retrieved successfully")
+    ok(res, await fineService.myAccounts(req.context, req.query), "Library accounts retrieved successfully")
 };

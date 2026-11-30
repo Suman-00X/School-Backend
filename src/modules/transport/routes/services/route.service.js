@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import { sameText } from "../../../../common/database/duplicates.js";
 import { transaction } from "../../../../common/database/postgres.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
@@ -213,6 +213,12 @@ export const routeService = {
   lockByVehicle: (ctx, vehicleId, { dbc }) => routeRepository.lockByVehicle(ctx.tenantId, vehicleId, { dbc }),
 
   findByVehicle: (ctx, vehicleId) => routeRepository.findOne(ctx.tenantId, [eq(routes.vehicleId, vehicleId)]),
+
+  /* The routes these vehicles serve (at most one each) */
+  findManyByVehicles: (ctx, vehicleIds) =>
+    vehicleIds.length
+      ? routeRepository.findMany(ctx.tenantId, { conditions: [inArray(routes.vehicleId, [...new Set(vehicleIds)])] })
+      : [],
 
   /* Route with vehicle and active stops in order; null when missing */
   findWithStops: (ctx, routeId) => routeRepository.findById(ctx.tenantId, routeId, { with: withDetails }),

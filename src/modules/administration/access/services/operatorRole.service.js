@@ -33,6 +33,7 @@ const assertPermissions = (module, keys) => {
       return `${key} belongs to the ${moduleLabel(entry.module)} module, not ${moduleLabel(module)}`;
     }
     if (entry.ownerOnly) return `"${entry.label}" (${key}) is reserved for the module's owners`;
+    if (entry.adminOnly) return `"${entry.label}" (${key}) is reserved for administrators`;
     if (entry.selfService) return `"${entry.label}" (${key}) is self-service and follows the account's role`;
     return null;
   });

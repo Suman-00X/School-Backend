@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { h, world, request, get, post, patch, del, settleJobs } from "../helpers/harness.js";
+import { h, world, request, get, post, patch, del, settleJobs, tokenFor } from "../helpers/harness.js";
 
 /* Admission numbers are generated (ADM26-0001); roll numbers follow the school's rule
    (alphabetical, or last year's published final result) when they are assigned. Class 11
@@ -338,6 +338,62 @@ describe("roll numbers", () => {
     ]);
 
     await patch(`${A}/enrollments/policy`, { rollNumberOrder: "ALPHABETICAL" }, { as });
+  });
+
+  it("names the clash when a number is already used, and skips numbers typed in ahead", async () => {
+    const zed = (await roster(t.s12A, world.y2)).find(row => row.studentId === t.zed.id);
+    const taken = await request("PATCH", `${A}/enrollments/${zed.id}`, { body: { rollNumber: "12A-001" } });
+    assert.equal(taken.status, 409);
+    assert.equal(taken.body.error.code, "CONFLICT");
+    assert.equal(taken.body.message, "Roll number 12A-001 is already used in Class 12-A, by aarav Shah");
+    assert.deepEqual(taken.body.error.details, [
+      { location: "body", field: "rollNumber", message: "is already used in Class 12-A, by aarav Shah" }
+    ]);
+    /* Its own number is no clash */
+    await patch(`${A}/enrollments/${zed.id}`, { rollNumber: "12A-009", description: "Checked" });
+
+    /* The number carried into another section that holds it */
+    const moved = await request("PATCH", `${A}/enrollments/${zed.id}`, {
+      body: { sectionId: t.s12B.id, rollNumber: "12B-001" }
+    });
+    assert.equal(moved.status, 409);
+    assert.equal(moved.body.message, "Roll number 12B-001 is already used in Class 12-B, by Arjun Nair");
+
+    /* Enrolling with a number someone holds (Zara left 11-A and was not promoted) */
+    const enrolled = await request("POST", `${A}/enrollments`, {
+      ...inYear(world.y2),
+      body: { studentId: t.zara.id, sectionId: t.s12A.id, rollNumber: "12A-002" }
+    });
+    assert.equal(enrolled.status, 409);
+    assert.equal(enrolled.body.message, "Roll number 12A-002 is already used in Class 12-A, by emile Adams");
+
+    /* A number typed in ahead of the series is skipped, not given twice */
+    await patch(`${A}/enrollments/${zed.id}`, { rollNumber: "12A-010" });
+    const ivy = await admit("ivy", { firstName: "Ivy", lastName: "Sen" }, t.s12A, world.y2);
+    assert.equal(ivy.enrollment.rollNumber, "12A-011");
+  });
+
+  it("lets a family open every year the student was enrolled in", async () => {
+    const as = tokenFor(t.aarav.userId, "STUDENT");
+    const ME = `/api/v1/me/students/${t.aarav.id}`;
+    const [me] = (await get("/api/v1/me/students", { as })).data;
+    assert.deepEqual(
+      me.years.map(y => [y.yearName, y.isCurrent, y.section, y.rollNumber, y.status]),
+      [
+        ["2027-28", false, "Class 12-A", "12A-001", "ACTIVE"],
+        ["2026-27", true, "Class 11-A", "11A-002", "LEFT"]
+      ]
+    );
+    const next = { as, ...inYear(world.y2) };
+    assert.equal((await get(`${ME}/timetable`, next)).data.section.name, "Class 12-A");
+    assert.equal((await get(`${ME}/attendance`, next)).data.academicYearId, world.y2.id);
+    const cards = (await get(`${ME}/report-cards`, next)).data;
+    assert.deepEqual([cards.academicYearId, cards.student.section.name, cards.reports.length], [world.y2.id, "Class 12-A", 0]);
+    assert.equal((await get(`${ME}/homework`, next)).meta.total, 0);
+    /* The current year still shows last year's section and its published result */
+    const current = (await get(`${ME}/report-cards`, { as })).data;
+    assert.equal(current.student.section.name, "Class 11-A");
+    assert.ok(current.reports.some(report => report.exam?.examName === "Class 11 Annual"));
   });
 
   it("refuses an archived year", async () => {

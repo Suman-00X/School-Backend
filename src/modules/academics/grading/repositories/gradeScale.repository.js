@@ -1,7 +1,10 @@
 import { describeDuplicates } from "../../../../common/database/duplicates.js";
-import { and, asc, desc, eq, ne } from "drizzle-orm";
-import { createRepository } from "../../../../common/database/repository.js";
+import { and, asc, desc, eq, ne, or } from "drizzle-orm";
+import { createRepository, scoped } from "../../../../common/database/repository.js";
 import { db } from "../../../../common/database/postgres.js";
+/* The tables only: exams and result policies themselves import grading */
+import { exams } from "../../exams/models/exam.schema.js";
+import { resultPolicies } from "../../result-policies/models/resultPolicy.schema.js";
 import { gradeBands, gradeScales } from "../models/gradeScale.schema.js";
 
 export const gradeScaleRepository = {
@@ -10,6 +13,29 @@ export const gradeScaleRepository = {
     queryKey: "gradeScales",
     orderBy: [desc(gradeScales.isDefault), asc(gradeScales.name)]
   }),
+
+  /* What uses a scale: exams (any year) and result policies -> { exams, policies } (names) */
+  usage: async (tenantId, scaleId, { dbc = db } = {}) => {
+    const [examRows, policyRows] = await Promise.all([
+      dbc
+        .select({ name: exams.examName })
+        .from(exams)
+        .where(scoped(exams, tenantId, eq(exams.gradeScaleId, scaleId)))
+        .orderBy(asc(exams.examName)),
+      dbc
+        .select({ name: resultPolicies.name })
+        .from(resultPolicies)
+        .where(
+          scoped(
+            resultPolicies,
+            tenantId,
+            or(eq(resultPolicies.gradeScaleId, scaleId), eq(resultPolicies.coScholasticScaleId, scaleId))
+          )
+        )
+        .orderBy(asc(resultPolicies.name))
+    ]);
+    return { exams: examRows.map(row => row.name), policies: policyRows.map(row => row.name) };
+  },
 
   clearDefault: (tenantId, exceptId, { dbc = db } = {}) =>
     dbc

@@ -20,7 +20,8 @@ const fields = z.object({
   /* null removes the warden */
   wardenUserId: id().nullable().optional(),
   address: optionalText(500),
-  contactPhone: phone().optional(),
+  /* null clears it */
+  contactPhone: phone().nullable().optional(),
   description: optionalText()
 });
 

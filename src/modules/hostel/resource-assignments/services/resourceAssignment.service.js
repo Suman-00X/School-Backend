@@ -40,15 +40,24 @@ const resourceColumns = {
   }
 };
 
+const roomColumns = { columns: { id: true, roomNumber: true, floor: true } };
+
 const withDetails = {
-  resource: resourceColumns,
+  resource: { ...resourceColumns, with: { room: roomColumns } },
   student: studentColumns,
-  allocation: { columns: { id: true, roomId: true, bedNumber: true, fromDate: true, toDate: true, status: true } }
+  allocation: {
+    columns: { id: true, roomId: true, bedNumber: true, fromDate: true, toDate: true, status: true },
+    with: { room: roomColumns }
+  }
 };
 
 const isActive = eq(assignments.status, "ACTIVE");
 const today = ctx => tenantToday(ctx.tenantId);
 const present = (row, day) => row && { ...row, phase: phaseOf(row, day) };
+/* `room`: the room of the bed it is tied to, else the room the resource belongs to (null for
+   a standalone hostel-wide resource) */
+const presentDetailed = (row, day) =>
+  row && { ...present(row, day), room: row.allocation?.room ?? row.resource?.room ?? null };
 const appendNote = (existing, note) => (note ? (existing ? `${existing}\n${note}` : note) : undefined);
 const ending = (ctx, reason) => ({ endReason: reason, endedAt: new Date(), endedBy: ctx.userId ?? null });
 const reopened = { endReason: null, endedAt: null, endedBy: null };
@@ -124,13 +133,13 @@ export const resourceAssignmentService = {
         activeOn && coversDay(assignments, activeOn)
       ].filter(Boolean)
     });
-    return { ...result, rows: result.rows.map(row => present(row, day)) };
+    return { ...result, rows: result.rows.map(row => presentDetailed(row, day)) };
   },
 
   getById: async (ctx, assignmentId) => {
     const row = await repository.findById(ctx.tenantId, assignmentId, { with: withDetails });
     if (!row) throw notFound("Resource assignment");
-    return present(row, await today(ctx));
+    return presentDetailed(row, await today(ctx));
   },
 
   /* Tied to a bed (allocationId): within the allocation's dates, which are also the default,
@@ -402,6 +411,83 @@ export const resourceAssignmentService = {
       );
     }
     return resourceAssignmentService.followAllocation(ctx, before, ended, { dbc });
+  },
+
+  /* A transfer undone: its booking (`cancelled`) is withdrawn and the old allocation runs on
+     again (`previous` as it was, `restored` as it is now). Call after both are saved and before
+     the booking's own resources are cancelled.
+     - On the booking: pieces split off by the transfer rejoin the assignment they continued, and
+       hostel-wide resources of the old bed's hostel are tied to the old bed again.
+     - On the old bed: what ended (or was cancelled) with it runs on with it again, when the
+       resource still has room. -> [{ assignmentId, resource, reason }] that could not come back */
+  undoTransfer: async (ctx, { previous, restored, cancelled }, { dbc }) => {
+    const onBooking = await repository.findMany(ctx.tenantId, {
+      dbc,
+      conditions: [eq(assignments.allocationId, cancelled.id), isActive],
+      with: { resource: resourceColumns }
+    });
+    for (const row of onBooking) {
+      const split =
+        row.previousAssignmentId &&
+        (await repository.findOne(
+          ctx.tenantId,
+          [
+            eq(assignments.id, row.previousAssignmentId),
+            eq(assignments.allocationId, previous.id),
+            eq(assignments.endReason, "TRANSFERRED"),
+            isActive
+          ],
+          { dbc }
+        ));
+      if (split) {
+        /* Cancel the piece first: the two must not hold the resource on the same day */
+        await repository.update(ctx.tenantId, row.id, { status: "CANCELLED", ...ending(ctx, "CANCELLED") }, { dbc });
+        await repository.update(ctx.tenantId, split.id, { toDate: row.toDate, ...reopened }, { dbc });
+      } else if (row.resource.roomId === null && row.resource.hostelId === previous.hostelId) {
+        await repository.update(ctx.tenantId, row.id, { allocationId: previous.id }, { dbc });
+      }
+    }
+
+    const endedWithBed = await repository.findMany(ctx.tenantId, {
+      dbc,
+      conditions: [
+        eq(assignments.allocationId, previous.id),
+        eq(assignments.endReason, "BED_ENDED"),
+        ...(previous.status === "CANCELLED"
+          ? [eq(assignments.status, "CANCELLED")]
+          : [isActive, eq(assignments.toDate, previous.toDate)])
+      ]
+    });
+    if (!endedWithBed.length) return [];
+    const locked = await resourceService.lockForUpdate(
+      ctx,
+      endedWithBed.map(row => row.resourceId),
+      { dbc }
+    );
+    const resources = new Map(locked.map(resource => [resource.id, resource]));
+    const student = await residents.load(ctx, previous.studentId);
+    const notRestored = [];
+
+    for (const row of endedWithBed) {
+      const resource = resources.get(row.resourceId);
+      const entry = { assignmentId: row.id, resource: resource && { id: resource.id, name: resourceLabel(resource) } };
+      /* A cancelled one keeps its own dates (within the bed's); an ended one runs to the bed's end */
+      const range = {
+        fromDate: row.fromDate,
+        toDate: previous.status === "CANCELLED" ? earlierEnd(row.toDate, restored.toDate) : restored.toDate
+      };
+      let reason = null;
+      if (!resource) reason = "The resource no longer exists";
+      else if (resource.status !== "AVAILABLE") reason = `${resourceLabel(resource)} is out of service`;
+      else if (range.toDate !== null && range.toDate < range.fromDate) reason = "It falls outside the bed's dates";
+      else reason = (await problemWith(ctx, { resource, student, range, exceptIds: [row.id] }, { dbc }))?.message;
+      if (reason) {
+        notRestored.push({ ...entry, reason });
+        continue;
+      }
+      await repository.update(ctx.tenantId, row.id, { ...range, status: "ACTIVE", ...reopened }, { dbc });
+    }
+    return notRestored;
   },
 
   /* A leaver: every current assignment ends on `day`, every upcoming one is cancelled

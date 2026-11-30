@@ -31,6 +31,9 @@ export const paymentValidators = {
   list: {
     query: listQuery({
       studentId: id().optional(),
+      invoiceId: id().optional(),
+      /* The user who received it */
+      receivedBy: id().optional(),
       method: z.enum(PAYMENT_METHODS).optional(),
       status: z.enum(PAYMENT_STATUSES).optional(),
       from: date().optional(),

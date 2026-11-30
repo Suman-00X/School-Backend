@@ -13,6 +13,8 @@ export const LEAVE_REQUEST_STATUSES = ["PENDING", "APPROVED", "REJECTED", "CANCE
 /* Requests that hold days (block overlaps, count against the quota) */
 export const OPEN_LEAVE_STATUSES = ["PENDING", "APPROVED"];
 export const LEAVE_DECISIONS = ["APPROVED", "REJECTED"];
+/* ?sort= on leave request lists: a field, "-" first for descending (default -fromDate) */
+export const LEAVE_REQUEST_SORTS = ["-fromDate", "fromDate", "-createdAt", "createdAt", "-days", "days"];
 
 export const SALARY_COMPONENT_KINDS = ["EARNING", "DEDUCTION"];
 export const SALARY_CALCULATIONS = ["FIXED", "PERCENT_OF_BASIC"];

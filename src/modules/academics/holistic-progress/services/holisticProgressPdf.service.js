@@ -98,6 +98,12 @@ const draw = (doc, { tenant, logo, card }) => {
     if (parts.length) doc.text(parts.join("    "));
     const graded = card.academic.subjects.filter(l => l.grade);
     if (graded.length) doc.fontSize(9).text(graded.map(l => `${l.subjectName}: ${l.grade}`).join("   ·   "));
+    /* The published report card, else the live result, said so (as on the scheme's PDF) */
+    const note =
+      card.academic.integrity === "TAMPERED"
+        ? "The published report card failed its integrity check, so its result is left out. The school has been alerted."
+        : card.academic.resultSource === "PROVISIONAL" && "Provisional: these results are not published yet";
+    if (note) doc.fontSize(8).fillColor("#555").text(note).fillColor("#000");
   }
 
   doc

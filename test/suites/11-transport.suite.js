@@ -506,6 +506,10 @@ describe("transport: rules on routes and vehicles in use", () => {
 
     const vehicle = await get(`${T}/vehicles/${world.spare.id}`);
     assert.deepEqual(vehicle.data.route, { id: world.r1.id, name: "North Loop", code: "R1" });
+    /* The list names each vehicle's route too */
+    const listed = (await get(`${T}/vehicles?limit=100`)).data;
+    const routeOf = id => listed.find(v => v.id === id).route;
+    assert.deepEqual([routeOf(world.spare.id)?.code, routeOf(world.bus.id)], ["R1", null]);
 
     await del(`${T}/routes/${world.r1.id}`, {}, 409);
     await del(`${T}/vehicles/${world.oldBus.id}`, { as: h.tokens.transportManager });

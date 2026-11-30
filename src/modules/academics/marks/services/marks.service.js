@@ -1,6 +1,7 @@
 import { and, eq, inArray, max } from "drizzle-orm";
 import { db } from "../../../../common/database/postgres.js";
-import { unprocessable } from "../../../../common/http/errors.js";
+import { AppError, ERROR_CODES, notFound, unprocessable } from "../../../../common/http/errors.js";
+import { academicYearService } from "../../academic-years/index.js";
 import { teacherService } from "../../../users/teachers/index.js";
 import { enrollmentService } from "../../enrollments/index.js";
 import { examPaperService, examService } from "../../exams/index.js";
@@ -11,6 +12,13 @@ import { sectionService } from "../../sections/index.js";
 import { teachingScope } from "../../teacher-assignments/index.js";
 import { marks } from "../models/marks.schema.js";
 import { marksRepository } from "../repositories/marks.repository.js";
+
+const withStudent = {
+  student: {
+    columns: { id: true, admissionNumber: true },
+    with: { user: { columns: { firstName: true, lastName: true } } }
+  }
+};
 
 const withPaper = {
   examPaper: {
@@ -143,18 +151,35 @@ export const marksService = {
     return { marks: await marksRepository.findById(ctx.tenantId, id, { with: withPaper }), created };
   },
 
-  /* -> { created, updated } */
+  /* All or nothing, like the other bulk endpoints: every entry is checked, and when any
+     is refused nothing is saved and every refused entry is listed (details: marks.<index>).
+     -> { created, updated } */
   recordMany: async (ctx, entries) => {
     const evaluatedBy = await evaluatorOf(ctx);
     const load = loader(ctx);
     const rows = [];
+    const refused = [];
     for (const [index, entry] of entries.entries()) {
       try {
         rows.push(await buildRow(ctx, entry, evaluatedBy, load));
       } catch (error) {
-        if (error.status) error.message = `marks[${index}]: ${error.message}`;
-        throw error;
+        if (!error.status) throw error;
+        refused.push({ index, status: error.status, message: error.message });
       }
+    }
+    if (refused.length) {
+      /* One status when every refusal agrees (all 403), else 422 */
+      const status = refused.every(r => r.status === refused[0].status) ? refused[0].status : 422;
+      const summary = refused
+        .slice(0, 3)
+        .map(r => `marks[${r.index}]: ${r.message}`)
+        .join("; ");
+      throw new AppError(
+        status,
+        status === 403 ? ERROR_CODES.FORBIDDEN : ERROR_CODES.UNPROCESSABLE_ENTITY,
+        `${refused.length} of ${entries.length} entries cannot be saved, so none were: ${summary}${refused.length > 3 ? "; ..." : ""}`,
+        refused.map(r => ({ location: "body", field: `marks.${r.index}`, message: r.message }))
+      );
     }
 
     const result = await marksRepository.upsert(ctx.tenantId, rows);
@@ -162,26 +187,50 @@ export const marksService = {
     return { created, updated: result.length - created };
   },
 
-  /* Year-scoped: one student's marks, optionally for one exam */
-  list: async (ctx, { page, limit, studentId, examId }) => {
+  /* Year-scoped: one student's marks, one paper's or one section's (any combination),
+     optionally for one exam. A teacher reads the sections they teach. */
+  list: async (ctx, { page, limit, studentId, examPaperId, sectionId, examId }) => {
+    const paper = examPaperId ? await examPaperService.findById(ctx, examPaperId) : null;
+    if (examPaperId && !paper) throw notFound("Exam paper");
     if (ctx.role === "TEACHER") {
-      const enrollment = await enrollmentService.findForStudent(ctx, studentId, ctx.academicYearId);
+      const enrollment = studentId && (await enrollmentService.findForStudent(ctx, studentId, ctx.academicYearId));
       if (enrollment) await teachingScope.assertSection(ctx, enrollment.sectionId);
+      if (paper) await teachingScope.assertSection(ctx, paper.sectionId);
+      if (sectionId) await teachingScope.assertSection(ctx, sectionId);
     }
+    const papersWhere = [examId && eq(examPapers.examId, examId), sectionId && eq(examPapers.sectionId, sectionId)].filter(
+      Boolean
+    );
     return marksRepository.list(ctx.tenantId, {
       page,
       limit,
-      with: withPaper,
+      with: { ...withPaper, ...withStudent },
       conditions: [
         eq(marks.academicYearId, ctx.academicYearId),
-        eq(marks.studentId, studentId),
-        examId &&
+        studentId && eq(marks.studentId, studentId),
+        examPaperId && eq(marks.examPaperId, examPaperId),
+        papersWhere.length &&
           inArray(
             marks.examPaperId,
-            db.select({ id: examPapers.id }).from(examPapers).where(eq(examPapers.examId, examId))
+            db
+              .select({ id: examPapers.id })
+              .from(examPapers)
+              .where(and(...papersWhere))
           )
       ].filter(Boolean)
     });
+  },
+
+  /* Clear one entry (the student has no result in the paper again): who may record it may
+     clear it; archived years are read-only. Recording it again brings the row back. */
+  remove: async (ctx, marksId) => {
+    const entry = await marksRepository.findById(ctx.tenantId, marksId, { with: withPaper });
+    if (!entry) throw notFound("Marks");
+    await academicYearService.assertWritable(ctx, entry.academicYearId);
+    const paper = await examPaperService.findById(ctx, entry.examPaperId);
+    if (paper) await teachingScope.assertSection(ctx, paper.sectionId, { subjectId: paper.subjectId });
+    await marksRepository.softDelete(ctx.tenantId, marksId);
+    return entry;
   },
 
   /* For other submodules */

@@ -293,6 +293,10 @@ describe("results: policies", () => {
     assert.equal(board.data.subjects.length, 5);
     assert.equal(board.data.exemptTreatment, "EXCLUDE");
     t.board = board.data;
+    /* A scale a policy grades with cannot be removed */
+    const inUse = await request("DELETE", `${A}/grade-scales/${t.coScale.id}`);
+    assert.equal(inUse.status, 409);
+    assert.match(inUse.body.message, /^Co-scholastic is used by the result policy Board Secondary\./);
 
     const passFail = await post(`${A}/result-policies`, { name: "Pass/fail tests", gradingMode: "PASS_FAIL" });
     assert.equal(passFail.data.rankingMethod, "NONE", "pass/fail turns ranking off");
@@ -1265,6 +1269,29 @@ describe("results: teacher assessment buckets", () => {
     });
     assert.equal(unbalanced.status, 422);
     assert.equal(unbalanced.body.message, "Exam and bucket weights must add up to 100 (they add up to 110)");
+    assert.equal(unbalanced.body.error.details[0].field, "buckets");
+
+    /* Two buckets can swap names in one change */
+    const exams = [
+      { examId: t.term1.id, weight: 30 },
+      { examId: t.term2.id, weight: 40 }
+    ];
+    const two = await patch(scheme(), {
+      exams,
+      buckets: [
+        { id: t.bucket.id, name: "Projects", weight: 15 },
+        { name: "Teacher assessments", weight: 15 }
+      ]
+    });
+    const other = two.data.buckets.find(b => b.id !== t.bucket.id);
+    const swapped = await patch(scheme(), {
+      buckets: [
+        { id: t.bucket.id, name: "Teacher assessments", weight: 15 },
+        { id: other.id, name: "Projects", weight: 15 }
+      ]
+    });
+    assert.equal(swapped.data.buckets.find(b => b.id === t.bucket.id).name, "Teacher assessments");
+    assert.equal(swapped.data.buckets.find(b => b.id === other.id).name, "Projects");
 
     const renamed = await patch(scheme(), {
       exams: [

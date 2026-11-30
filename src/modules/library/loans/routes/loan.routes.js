@@ -18,15 +18,18 @@ loanRoutes.post("/:loanId/renewal", authorize(can.circulate), validate(rules.ren
 loanRoutes.post("/:loanId/fine-payment", authorize(can.circulate), validate(rules.payFine), controller.payFine);
 loanRoutes.post("/:loanId/fine-waiver", authorize(can.waiveFine), validate(rules.waiveFine), controller.waiveFine);
 
-/* /api/v1/library/borrowers/:userId/account: loans out, fines, credit and blocks */
+/* /api/v1/library/borrowers: the desk's borrower search; /:userId/account: loans out, fines, credit and blocks */
 export const borrowerRoutes = createRouter();
 
+borrowerRoutes.get("/", authorize(can.read), validate(rules.borrowers), controller.borrowers);
 borrowerRoutes.get("/:userId/account", authorize(can.read), validate(rules.account), controller.account);
 
 /* /api/v1/library/my-loans: the signed-in person's loans and history (a parent: their children's) */
 export const myLoanRoutes = createRouter();
 
 myLoanRoutes.get("/", authorize(can.readOwn), validate(rules.myLoans), controller.myLoans);
+/* Renew your own loan (a parent: a child's), on the same terms as at the desk */
+myLoanRoutes.post("/:loanId/renewal", authorize(can.renewOwn), validate(rules.renewMine), controller.renewMine);
 
 /* /api/v1/library/my-fines: the signed-in person's library account (a parent: each child's) */
 export const myFineRoutes = createRouter();

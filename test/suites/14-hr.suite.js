@@ -351,6 +351,34 @@ describe("hr: leave", () => {
     assert.equal(removed.body.message, "Leave type removed successfully");
     await post(`${HR}/leave-types`, { name: "Study Leave", code: "STUDY", annualQuotaDays: 5 }, {}, 201);
   });
+
+  it("sorts leave requests by leave dates, application time or length", async () => {
+    const sorted = async (sort, key, url = `${HR}/leave-requests`, as = h.tokens.principal) => {
+      const rows = (await get(`${url}?sort=${sort}&limit=100`, { as })).data;
+      assert.ok(rows.length >= (url === `${ME}/leave-requests` ? 1 : 2), `${sort}: enough requests to compare`);
+      const values = rows.map(r => r[key]);
+      const descending = sort.startsWith("-");
+      assert.deepEqual(
+        values,
+        [...values].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0) * (descending ? -1 : 1)),
+        `sorted by ${sort}`
+      );
+      return rows;
+    };
+    /* The default is the latest leave first */
+    const byDefault = (await get(`${HR}/leave-requests?limit=100`, { as: h.tokens.principal })).data;
+    assert.deepEqual(
+      byDefault.map(r => r.id),
+      (await sorted("-fromDate", "fromDate")).map(r => r.id)
+    );
+    await sorted("fromDate", "fromDate");
+    await sorted("createdAt", "createdAt");
+    await sorted("-createdAt", "createdAt");
+    await sorted("-days", "days");
+    await sorted("days", "days");
+    await sorted("fromDate", "fromDate", `${ME}/leave-requests`, h.tokens.teacher);
+    await get(`${HR}/leave-requests?sort=reason`, {}, 400);
+  });
 });
 
 describe("hr: payroll", () => {
@@ -686,6 +714,48 @@ describe("hr: payroll", () => {
     assert.equal(snapshot.data.monthlyBasic, 30000);
     assert.equal(snapshot.data.netPay, 34713.33);
     assert.equal(snapshot.data.run.status, "FINALIZED");
+  });
+
+  it("searches a run's payslips by employee, code or payslip number", async () => {
+    const url = `${P}/payroll-runs/${world.run.id}/payslips`;
+    const byName = (await get(`${url}?search=${encodeURIComponent("fteacher lteacher")}`)).data;
+    assert.deepEqual(
+      byName.map(s => s.id),
+      [world.teacherSlip.id]
+    );
+    const byNumber = await get(`${url}?search=${world.teacher2Slip.payslipNumber.toLowerCase()}`);
+    assert.deepEqual([byNumber.meta.total, byNumber.data[0].id], [1, world.teacher2Slip.id]);
+    assert.equal((await get(`${url}?search=PSL-202609`)).meta.total, 3);
+    assert.equal((await get(`${url}?search=${encodeURIComponent("%")}`)).meta.total, 0, "LIKE wildcards are literal");
+    assert.equal((await get(`${url}?search=nobody`)).meta.total, 0);
+  });
+
+  it("marks each employee's current salary: the revision in force today", async () => {
+    const today = todayIn("Asia/Kolkata");
+    /* teacher2: April, then a raise from October */
+    const raised = today >= "2026-10-01";
+    const history = (await get(`${P}/employee-salaries?userId=${teacher2Id()}`)).data;
+    assert.deepEqual(
+      history.map(s => [s.effectiveFrom, s.isCurrent]),
+      [
+        ["2026-10-01", raised],
+        ["2026-04-01", !raised]
+      ]
+    );
+    const current = await get(`${P}/employee-salaries?current=true&limit=100`, { as: h.tokens.accountant });
+    assert.ok(current.data.every(s => s.isCurrent && s.effectiveFrom <= today));
+    const people = current.data.map(s => s.userId);
+    assert.equal(new Set(people).size, people.length, "one per employee");
+    /* The teacher's September revision replaced June's */
+    const teacher = current.data.find(s => s.userId === teacherId());
+    assert.deepEqual([teacher.effectiveFrom, teacher.monthlyBasic], ["2026-09-01", 50000]);
+    const one = await get(`${P}/employee-salaries?userId=${teacher2Id()}&current=true`);
+    assert.deepEqual(
+      one.data.map(s => s.effectiveFrom),
+      [raised ? "2026-10-01" : "2026-04-01"]
+    );
+    assert.equal((await get(`${P}/employee-salaries/${teacher.id}`)).data.isCurrent, true);
+    await get(`${P}/employee-salaries?current=yes`, {}, 400);
   });
 
   it("shows employees only their own finalized payslips (also as PDF)", async () => {

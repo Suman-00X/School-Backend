@@ -229,7 +229,7 @@ export const studentImportService = {
               dob: row.dob
             },
             /* The admission number is generated (a column holding one is ignored) */
-            profile: { admissionDate: row.admissionDate },
+            profile: { admissionDate: row.admissionDate, pen: row.pen, apaarId: row.apaarId },
             parents: await resolveParent(ctx, row),
             enrollment: { academicYearId: job.options.academicYearId, sectionId: section.id, admissionType: "NEW" }
           });

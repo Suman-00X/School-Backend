@@ -4,8 +4,9 @@ import { homeworkService } from "../../../academics/homework/index.js";
 import { studentAccess } from "../../shared/services/studentAccess.service.js";
 
 export const portalHomeworkService = {
+  /* The year's homework (X-Academic-Year-Id: a year the student was enrolled in) */
   list: async (ctx, studentId, query) => {
-    await studentAccess.assert(ctx, studentId);
+    await studentAccess.assertYear(ctx, studentId);
     return homeworkService.forStudent(ctx, studentId, query);
   },
 

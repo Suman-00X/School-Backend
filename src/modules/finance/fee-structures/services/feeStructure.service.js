@@ -36,6 +36,15 @@ const view = ({ plans, ...structure }) => ({
     .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name))
 });
 
+/* inUse: invoices have been issued from it, so its items are frozen and it cannot be removed */
+const withUsage = async (ctx, structures) => {
+  const used = await invoiceService.structuresWithInvoices(
+    ctx,
+    structures.map(structure => structure.id)
+  );
+  return structures.map(structure => ({ ...structure, inUse: used.has(structure.id) }));
+};
+
 const checkReferences = async (ctx, { classId, items, lateFeeRuleId }) => {
   if (classId && !(await classService.exists(ctx, classId)))
     throw unprocessable("classId does not refer to an existing class");
@@ -88,13 +97,13 @@ export const feeStructureService = {
       ].filter(Boolean),
       with: withChildren
     });
-    return { ...result, rows: result.rows.map(view) };
+    return { ...result, rows: await withUsage(ctx, result.rows.map(view)) };
   },
 
   getById: async (ctx, structureId) => {
     const structure = await feeStructureRepository.findById(ctx.tenantId, structureId, { with: withChildren });
     if (!structure) throw notFound("Fee structure");
-    return view(structure);
+    return (await withUsage(ctx, [view(structure)]))[0];
   },
 
   create: async (ctx, { items, installmentPlanIds, defaultInstallmentPlanId, ...data }) => {

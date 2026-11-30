@@ -65,7 +65,6 @@ const shape = async (ctx, academicYear, event, { uncategorised = false } = {}) =
   if (categories) {
     if (!row.category && !uncategorised) throw unprocessable(`Pick what kind of ${eventType.toLowerCase()} it is`);
     if (row.category && !categories.includes(row.category)) throw unprocessable(`${row.category} is not a kind of ${eventType.toLowerCase()}`);
-    if (!categories.includes(row.category)) throw unprocessable(`${row.category} is not a kind of ${eventType.toLowerCase()}`);
   } else row.category = null;
   if (eventType !== "EXAM" && !row.title) throw unprocessable("Give the event a title");
 
@@ -139,9 +138,22 @@ const syncExamDates = async (ctx, exam, window) => {
   if (exam.startDate !== window.startDate || exam.endDate !== window.endDate) await examService.update(ctx, exam.id, window);
 };
 
+/* The stored event, in a year that can still be changed (create checks the same through
+   resolveAcademicYear; triggers hold the line in the database too) */
+const loadWritable = async (ctx, eventId) => {
+  const existing = await calendarEventRepository.findById(ctx.tenantId, eventId);
+  if (!existing) throw notFound("Calendar event");
+  await academicYearService.assertWritable(ctx, existing.academicYearId);
+  return existing;
+};
+
 export const calendarService = {
   getById: base.getById,
-  remove: base.remove,
+
+  remove: async (ctx, eventId) => {
+    await loadWritable(ctx, eventId);
+    return base.remove(ctx, eventId);
+  },
 
   /* Year-scoped; optional date window and type */
   list: (ctx, { page, limit, from, to, eventType }) =>
@@ -182,9 +194,9 @@ export const calendarService = {
     return created;
   },
 
+  /* Dates stay within the event's academic year (shape), as on create */
   update: async (ctx, eventId, { timetable, ...data }) => {
-    const existing = await calendarEventRepository.findById(ctx.tenantId, eventId);
-    if (!existing) throw notFound("Calendar event");
+    const existing = await loadWritable(ctx, eventId);
     const year = await academicYearService.findById(ctx, existing.academicYearId);
     const merged = { ...existing, ...data };
 

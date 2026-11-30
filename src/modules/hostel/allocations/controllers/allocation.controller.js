@@ -37,10 +37,12 @@ export const allocationController = {
 
   cancel: async (req, res) => {
     const allocation = await allocationService.cancel(req.context, req.params.allocationId, req.body);
+    const back = allocation.restoredAllocation;
     return ok(
       res,
       allocation,
-      `Booking of ${bedLabel(allocation)} for ${studentName(allocation)} ${describeRange(allocation)} cancelled`
+      `Booking of ${bedLabel(allocation)} for ${studentName(allocation)} ${describeRange(allocation)} cancelled` +
+        (back ? `; they keep ${bedLabel(back)} ${describeRange(back)}` : "")
     );
   },
 

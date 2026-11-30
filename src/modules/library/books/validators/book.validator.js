@@ -3,6 +3,10 @@ import { id, idParams, listQuery, name, optionalText, patchBody, text } from "..
 import { ITEM_TYPES } from "../../shared/constants/library.constants.js";
 import { booleanQuery, isbn } from "../../shared/utils/schemas.util.js";
 
+/* Optional; on a PATCH null (or "") clears it */
+const clearable = schema =>
+  z.preprocess(v => (typeof v === "string" && !v.trim() ? null : v), schema.nullable().optional());
+
 const fields = z.object({
   title: text(300),
   subtitle: optionalText(300),
@@ -10,15 +14,16 @@ const fields = z.object({
   /* Hyphens and spaces are accepted and removed; null clears it */
   isbn: isbn().nullable().optional(),
   publisher: optionalText(200),
-  publishedYear: z
-    .number()
-    .int()
-    .min(1000)
-    .refine(year => year <= new Date().getFullYear() + 1, { message: "must not be in the future" })
-    .optional(),
+  publishedYear: clearable(
+    z
+      .number()
+      .int()
+      .min(1000)
+      .refine(year => year <= new Date().getFullYear() + 1, { message: "must not be in the future" })
+  ),
   edition: optionalText(50),
   language: optionalText(50),
-  category: name(100).optional(),
+  category: clearable(name(100)),
   itemType: z.enum(ITEM_TYPES).optional(),
   subjectId: id().nullable().optional(),
   shelfLocation: optionalText(50),

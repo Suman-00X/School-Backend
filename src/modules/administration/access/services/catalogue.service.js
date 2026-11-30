@@ -11,6 +11,7 @@ export const describePermission = entry => ({
   label: entry.label,
   roles: entry.roles,
   ownerOnly: entry.ownerOnly,
+  adminOnly: entry.adminOnly,
   selfService: entry.selfService,
   /* May be put in an operator role */
   grantable: operatorGrantable(entry, entry.module)

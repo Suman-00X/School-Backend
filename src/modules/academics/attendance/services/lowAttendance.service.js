@@ -6,36 +6,55 @@ import { teachingScope } from "../../teacher-assignments/index.js";
 import { LowAttendanceFlag } from "../models/lowAttendanceFlag.model.js";
 import { attendancePolicyRepository } from "../repositories/attendance.repository.js";
 import { attendanceService, sectionLabel } from "./attendance.service.js";
+import { percentOf } from "./attendanceCalculation.service.js";
 
 /* Low attendance (D-85): a student whose attendance for the year so far is under the school's
-   threshold (default 75%) once they have at least `lowAttendanceMinDays` countable days, so
-   one absence in the first week does not count. The percentage is the one the attendance
-   pages show (days, or periods in a period-wise year). Teachers see it for their sections,
-   families for their children, and both are alerted once when a student falls below. */
+   threshold (default 75%) once they have at least `lowAttendanceMinDays` counted days, so
+   one absence in the first week does not count. Only days the student was marked count: a
+   register nobody took is the school's gap, not the child's absence (the summary pages still
+   count it against them, D-07). In a period-wise year it is the period percentage, which
+   already counts only the periods taken. Teachers see it for their sections, families for
+   their children, and both are alerted once when a student falls below. */
 
 const ruleOf = policy => ({ threshold: policy.lowAttendanceThreshold, minDays: policy.lowAttendanceMinDays });
 
-const isLow = (rule, totals) =>
-  totals.percentage !== null && totals.countableDays >= rule.minDays && totals.percentage < rule.threshold;
+const round2 = value => Math.round(value * 100) / 100;
 
-/* Fully attended days (or periods) in a row that bring the student back to the threshold:
-   (attended + n) / (countable + n) >= threshold */
-const toRecover = (rule, totals) => {
+/* A summary's totals over the marked days only. An unmarked day adds credit 0 and countable 1. */
+const markedTotals = totals => {
+  const countedDays = round2(totals.countableDays - totals.unmarked);
   const [unit, attended, countable] =
     totals.basis === "PERIODS"
       ? ["PERIODS", totals.periods.attended, totals.periods.held - totals.periods.excused]
-      : ["DAYS", totals.attendedDays, totals.countableDays];
+      : ["DAYS", totals.attendedDays, countedDays];
+  return {
+    basis: totals.basis,
+    unit,
+    attended,
+    countable,
+    attendedDays: totals.attendedDays,
+    countedDays,
+    percentage: percentOf(attended, countable)
+  };
+};
+
+const isLow = (rule, marked) =>
+  marked.percentage !== null && marked.countedDays >= rule.minDays && marked.percentage < rule.threshold;
+
+/* Fully attended days (or periods) in a row that bring the student back to the threshold:
+   (attended + n) / (countable + n) >= threshold */
+const toRecover = (rule, { unit, attended, countable }) => {
   if (rule.threshold >= 100) return null;
   const share = rule.threshold / 100;
   return { unit, count: Math.max(1, Math.ceil((share * countable - attended) / (1 - share) - 1e-9)) };
 };
 
-const studentView = (rule, totals) => ({
-  percentage: totals.percentage,
-  basis: totals.basis,
-  attendedDays: totals.attendedDays,
-  countableDays: totals.countableDays,
-  toRecover: toRecover(rule, totals)
+const studentView = (rule, marked) => ({
+  percentage: marked.percentage,
+  basis: marked.basis,
+  attendedDays: marked.attendedDays,
+  countedDays: marked.countedDays,
+  toRecover: toRecover(rule, marked)
 });
 
 const currentYear = async ctx => {
@@ -48,13 +67,14 @@ const currentYear = async ctx => {
 const lowInSection = async (ctx, rule, section) => {
   const summary = await attendanceService.sectionSummary(ctx, { sectionId: section.id });
   return summary.students
-    .filter(student => isLow(rule, student))
-    .map(student => ({
+    .map(student => ({ student, marked: markedTotals(student) }))
+    .filter(({ marked }) => isLow(rule, marked))
+    .map(({ student, marked }) => ({
       studentId: student.studentId,
       rollNumber: student.rollNumber,
       firstName: student.firstName,
       lastName: student.lastName,
-      ...studentView(rule, student)
+      ...studentView(rule, marked)
     }))
     .sort((a, b) => a.percentage - b.percentage);
 };
@@ -116,14 +136,14 @@ export const lowAttendanceService = {
     const flagged = await Promise.all(
       students.map(async student => {
         if (!student.current) return null;
-        const totals = await attendanceService.studentAttendance(ctx, student.id, {});
-        return isLow(rule, totals)
+        const marked = markedTotals(await attendanceService.studentAttendance(ctx, student.id, {}));
+        return isLow(rule, marked)
           ? {
               studentId: student.id,
               firstName: student.firstName,
               lastName: student.lastName,
               section: student.current.section,
-              ...studentView(rule, totals)
+              ...studentView(rule, marked)
             }
           : null;
       })

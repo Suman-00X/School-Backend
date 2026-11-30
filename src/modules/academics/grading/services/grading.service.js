@@ -1,11 +1,17 @@
 import { asc, eq } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
-import { notFound, unprocessable } from "../../../../common/http/errors.js";
+import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { GRADE_SCALE_TEMPLATES } from "../../shared/constants/gradeScaleTemplates.constants.js";
 import { gradeBands, gradeScales } from "../models/gradeScale.schema.js";
 import { gradeBandRepository, gradeScaleRepository } from "../repositories/gradeScale.repository.js";
 
 const withBands = { bands: { orderBy: [asc(gradeBands.minPercent)] } };
+
+/* "Mid Term", "Mid Term and Final", "Mid Term, Final and 3 more" */
+const listNames = names => {
+  const shown = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more`] : names;
+  return shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}` : shown[0];
+};
 
 /* Bands must tile 0–100 exactly: sorted, starting at 0, each starting where
    the previous ended, the last ending at 100 */
@@ -75,7 +81,17 @@ export const gradingService = {
     return gradingService.getById(ctx, scaleId);
   },
 
+  /* Refused while an exam or a result policy uses the scale (their grades come from it) */
   remove: async (ctx, scaleId) => {
+    const scale = await gradingService.getById(ctx, scaleId);
+    const { exams, policies } = await gradeScaleRepository.usage(ctx.tenantId, scaleId);
+    if (exams.length || policies.length) {
+      const users = [
+        exams.length && `${exams.length === 1 ? "the exam" : "the exams"} ${listNames(exams)}`,
+        policies.length && `${policies.length === 1 ? "the result policy" : "the result policies"} ${listNames(policies)}`
+      ].filter(Boolean);
+      throw conflict(`${scale.name} is used by ${users.join(" and ")}. Pick another scale there before removing it.`);
+    }
     const row = await gradeScaleRepository.softDelete(ctx.tenantId, scaleId);
     if (!row) throw notFound("Grade scale");
     return row;

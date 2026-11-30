@@ -2,7 +2,7 @@ import { and, eq, inArray, lt } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { fromMinor, sum, toMinor } from "../../../../common/money/money.js";
-import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
+import { getTenant, tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { academicYearService } from "../../../academics/academic-years/index.js";
 import { concessionService } from "../../concessions/index.js";
 import { creditService } from "../../credits/index.js";
@@ -10,6 +10,7 @@ import { installmentPlanService } from "../../installment-plans/index.js";
 import { paymentService, refundService } from "../../payments/index.js";
 import { EXECUTED_REFUND_STATUSES, OPEN_INVOICE_STATUSES } from "../../shared/constants/finance.constants.js";
 import { statusFor } from "../../shared/utils/invoiceMath.util.js";
+import { withUserName } from "../../shared/utils/userNames.util.js";
 import { invoices } from "../models/invoice.schema.js";
 import { invoiceRepository } from "../repositories/invoice.repository.js";
 import { postInvoice } from "./invoicePosting.service.js";
@@ -88,7 +89,9 @@ export const invoiceService = {
       paymentService.forInvoice(ctx, invoiceId),
       creditService.appliedTo(ctx, invoiceId)
     ]);
-    return { ...view(invoice, await tenantToday(ctx.tenantId)), payments, creditApplications };
+    const detail = view(invoice, await tenantToday(ctx.tenantId));
+    const lateFeeWaiver = detail.lateFeeWaiver && (await withUserName(ctx, detail.lateFeeWaiver, ["waivedBy"]));
+    return { ...detail, lateFeeWaiver, payments, creditApplications };
   },
 
   /* Only invoices with nothing paid can be cancelled (locked: a payment may be arriving) */
@@ -116,6 +119,7 @@ export const invoiceService = {
       : await academicYearService.findCurrent(ctx);
     if (!year) throw unprocessable("No academic year found for this statement");
     const today = await tenantToday(ctx.tenantId);
+    const school = await getTenant(ctx.tenantId);
 
     const rows = await invoiceRepository.findMany(ctx.tenantId, {
       conditions: [eq(invoices.studentId, studentId), eq(invoices.academicYearId, year.id)],
@@ -146,6 +150,8 @@ export const invoiceService = {
     return {
       studentId,
       academicYearId: year.id,
+      /* The school's currency (families cannot read the school settings) */
+      currency: school?.currency ?? "INR",
       /* null: each fee structure's default plan */
       installmentPlan: plan ? { id: plan.id, name: plan.name, installmentCount: plan.installments.length } : null,
       concessions: grants.map(grant => ({
@@ -187,6 +193,13 @@ export const invoiceService = {
 
   existsForPlan: (ctx, installmentPlanId) =>
     invoiceRepository.exists(ctx.tenantId, [eq(invoices.installmentPlanId, installmentPlanId)]),
+
+  /* Which of these structures or plans have invoices (cancelled ones too): Set of ids */
+  structuresWithInvoices: (ctx, feeStructureIds) =>
+    invoiceRepository.idsWithInvoices(ctx.tenantId, invoices.feeStructureId, feeStructureIds),
+
+  plansWithInvoices: (ctx, installmentPlanIds) =>
+    invoiceRepository.idsWithInvoices(ctx.tenantId, invoices.installmentPlanId, installmentPlanIds),
 
   existsForStructurePlan: (ctx, feeStructureId, installmentPlanId) =>
     invoiceRepository.exists(ctx.tenantId, [

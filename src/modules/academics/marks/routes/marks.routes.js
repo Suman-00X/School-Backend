@@ -13,5 +13,7 @@ const router = createRouter();
 router.post("/", authorize(can.record), validate(rules.record), controller.record);
 router.post("/bulk", authorize(can.record), validate(rules.recordMany), controller.recordMany);
 router.get("/", authorize(can.read), validate(rules.list), inYear, controller.list);
+/* Clear one entry: the student has no result in the paper again (who may record it) */
+router.delete("/:marksId", authorize(can.record), validate(rules.remove), controller.remove);
 
 export default router;

@@ -319,4 +319,96 @@ describe("substitutions: today's registers", () => {
     assert.equal(leisure.free.leisure, true);
     assert.match(leisure.free.reason, /^Leisure: .+ was away and nobody was planned to cover it$/);
   });
+
+  it("honours a plan only while it is needed: the teacher back takes their own lesson", async context => {
+    if (!t.todayWorking) return context.skip("today is not a working day");
+    const today = t.slots[isoWeekday(t.today)];
+    const as = h.tokens["subs-tOther"];
+    const art = await put({
+      date: t.today,
+      timetableSlotId: today.sP1.id,
+      kind: "SUBSTITUTE",
+      substituteTeacherId: t.tOther.id,
+      subjectId: t.art.id
+    });
+    assert.equal(art.status, 200, JSON.stringify(art.body));
+    await post(`${HR}/staff-attendance`, { date: t.today, records: [{ userId: t.tAbs.userId, status: "PRESENT" }] }, {}, 200);
+    assert.ok((await planOn(t.today)).noLongerNeeded.some(row => row.timetableSlotId === today.sP1.id));
+
+    const body = { sectionId: t.s9S.id, date: t.today, kind: "PERIOD", periodNumber: 1, records: [{ studentId: t.student.id, status: "PRESENT" }] };
+    const stale = await request("POST", `${A}/attendance`, { as, body });
+    assert.equal(stale.status, 403, "the plan no longer lets the substitute take it");
+    const cover = (await get(`${A}/attendance/cover`, { as })).data;
+    assert.ok(!cover.sections.some(s => s.id === t.s9S.id));
+
+    const own = await request("POST", `${A}/attendance`, { as: h.tokens["subs-tAbs"], body });
+    assert.ok([200, 201].includes(own.status), JSON.stringify(own.body));
+    assert.equal(own.body.data.session.subject.subjectName, "Subs Maths", "the lesson's subject, not the plan's");
+  });
+});
+
+describe("substitutions: when the timetable changes", () => {
+  const cancelledNotes = async () =>
+    (await inbox(h.tokens["subs-tOther"])).filter(note => note.title.startsWith("Substitution cancelled:")).length;
+  /* Today and the target share their lessons when they fall on the same weekday */
+  const sameWeekday = () => t.todayWorking && isoWeekday(t.today) === isoWeekday(t.target);
+
+  it("cancels a removed lesson's plans from today on, tells the substitute, and frees them", async () => {
+    const p1 = absentees(await planOn(t.target), t.tAbs).periods[0];
+    assert.equal(p1.plan.substitute.id, t.tOther.id);
+    /* A past day's plan of the lesson stays as history */
+    const past = addDays(t.today, -7);
+    await h.pool.query(
+      `INSERT INTO substitutions (tenant_id, academic_year_id, date, timetable_slot_id, section_id, period_id, absent_teacher_id, kind, assigned_by)
+       SELECT tenant_id, academic_year_id, $2, timetable_slot_id, section_id, period_id, absent_teacher_id, 'LEISURE', assigned_by
+       FROM substitutions WHERE id = $1`,
+      [p1.plan.id, past]
+    );
+    const before = await cancelledNotes();
+
+    const expected = sameWeekday() ? 2 : 1;
+    const removed = await del(`${A}/timetable/slots/${t.at.sP1.id}`);
+    assert.equal(removed.data.substitutionsCancelled, expected);
+    assert.match(removed.message, /^Timetable slot removed successfully \(\d substitution plans? cancelled\)$/);
+    await settleJobs();
+    assert.equal(await cancelledNotes(), before + expected);
+    const mine = (await get(`${SUB}/mine`, { as: h.tokens["subs-tOther"] })).data;
+    assert.ok(!mine.duties.some(duty => duty.timetableSlotId === t.at.sP1.id));
+    const { rows } = await h.pool.query(
+      "SELECT date::text AS date FROM substitutions WHERE timetable_slot_id = $1 AND is_active",
+      [t.at.sP1.id]
+    );
+    assert.deepEqual(rows.map(row => row.date), [past]);
+
+    /* The lesson put back: the same teacher can cover it */
+    t.sP1Again = (
+      await post(`${A}/timetable/slots`, {
+        sectionId: t.s9S.id,
+        weekday: isoWeekday(t.target),
+        periodId: world.p1.id,
+        subjectId: t.maths.id,
+        teacherId: t.tAbs.id
+      })
+    ).data;
+    const again = await put({ date: t.target, timetableSlotId: t.sP1Again.id, kind: "SUBSTITUTE", substituteTeacherId: t.tOther.id });
+    assert.equal(again.status, 201, JSON.stringify(again.body));
+  });
+
+  it("cancels the plans of the lessons a generated week replaces", async () => {
+    const draft = (
+      await post(`${A}/scheduling/class-timetable/runs`, { mode: "REPLACE", sectionIds: [t.s9S.id], seed: 1 })
+    ).data;
+    assert.ok(draft.result.removeSlotIds.includes(t.sP1Again.id));
+    const before = await cancelledNotes();
+
+    /* the put-back lesson's plan, and today's (when today is another weekday) */
+    const expected = t.todayWorking && !sameWeekday() ? 2 : 1;
+    const applied = await post(`${A}/scheduling/runs/${draft.id}/apply`, { allowIncomplete: true }, {}, 200);
+    assert.equal(applied.data.substitutionsCancelled, expected);
+    assert.match(applied.message, /, \d substitution plans cancelled$/);
+    await settleJobs();
+    assert.equal(await cancelledNotes(), before + expected);
+    const mine = (await get(`${SUB}/mine?from=${t.today}&to=${t.target}`, { as: h.tokens["subs-tOther"] })).data;
+    assert.deepEqual(mine.duties, []);
+  });
 });

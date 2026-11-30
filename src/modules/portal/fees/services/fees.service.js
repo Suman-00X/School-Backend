@@ -1,4 +1,5 @@
 import { notFound } from "../../../../common/http/errors.js";
+import { getTenant } from "../../../../common/tenancy/tenant.service.js";
 import { invoiceService } from "../../../finance/invoices/index.js";
 import {
   paymentService,
@@ -26,9 +27,11 @@ export const feesService = {
     return { ...statement, refunds: statement.refunds.filter(r => FAMILY_REFUND_STATUSES.includes(r.status)) };
   },
 
+  /* With the school's currency, as on the statement */
   invoice: async (ctx, studentId, invoiceId) => {
     await ownInvoice(ctx, studentId, invoiceId);
-    return invoiceService.getById(ctx, invoiceId);
+    const [invoice, school] = await Promise.all([invoiceService.getById(ctx, invoiceId), getTenant(ctx.tenantId)]);
+    return { ...invoice, currency: school?.currency ?? "INR" };
   },
 
   startPayment: async (ctx, studentId, invoiceId, { amount } = {}) => {

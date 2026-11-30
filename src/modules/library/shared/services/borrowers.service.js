@@ -1,5 +1,6 @@
 import { ROLES } from "../../../../common/auth/roles.js";
 import { notFound, unprocessable } from "../../../../common/http/errors.js";
+import { buildPageMeta } from "../../../../common/utils/pagination.util.js";
 import { academicYearService } from "../../../academics/academic-years/index.js";
 import { enrollmentService } from "../../../academics/enrollments/index.js";
 import { sectionService } from "../../../academics/sections/index.js";
@@ -47,17 +48,58 @@ export const borrowers = {
     return { id: user.id, name: fullName(user), role: user.role, status: user.status };
   },
 
-  /* Student account id -> "Class 1 A" for this year's rosters (for reports) */
-  classNames: async ctx => {
-    const names = new Map();
+  /* Student account id -> { className: "Class 1 A", admissionNumber } for this year's rosters */
+  rosterIndex: async ctx => {
+    const index = new Map();
     const year = await academicYearService.findCurrent(ctx);
-    if (!year) return names;
-    for (const section of await sectionService.findAllInYear(ctx, year.id)) {
-      for (const enrollment of await enrollmentService.findRoster(ctx, section.id)) {
-        names.set(enrollment.student.userId, `${section.class?.className ?? ""} ${section.sectionName}`.trim());
+    if (!year) return index;
+    const sections = await sectionService.findAllInYear(ctx, year.id);
+    const rosters = await Promise.all(sections.map(section => enrollmentService.findRoster(ctx, section.id)));
+    sections.forEach((section, i) => {
+      for (const enrollment of rosters[i]) {
+        index.set(enrollment.student.userId, {
+          className: `${section.class?.className ?? ""} ${section.sectionName}`.trim(),
+          admissionNumber: enrollment.student.admissionNumber ?? null
+        });
       }
-    }
-    return names;
+    });
+    return index;
+  },
+
+  /* Student account id -> "Class 1 A" for this year's rosters (for reports) */
+  classNames: async ctx =>
+    new Map([...(await borrowers.rosterIndex(ctx))].map(([userId, entry]) => [userId, entry.className])),
+
+  /* The desk's borrower search: active accounts that may borrow, by name, admission number
+     or class (every word must match, any casing), sorted by name. Students not enrolled
+     this year are listed without a class. */
+  search: async (ctx, { search, role, page, limit }) => {
+    const [accounts, roster] = await Promise.all([
+      accountService.findByRoles(ctx, role ? [role] : BORROWER_ROLES),
+      borrowers.rosterIndex(ctx)
+    ]);
+    const words = (search ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+    const matches = accounts
+      .filter(user => user.status === "ACTIVE")
+      .map(user => {
+        const entry = user.role === ROLES.STUDENT ? roster.get(user.id) : null;
+        return {
+          userId: user.id,
+          name: fullName(user),
+          role: user.role,
+          className: entry?.className ?? null,
+          admissionNumber: entry?.admissionNumber ?? null
+        };
+      })
+      .filter(row => {
+        const haystack = [row.name, row.admissionNumber, row.className].filter(Boolean).join(" ").toLowerCase();
+        return words.every(word => haystack.includes(word));
+      })
+      .sort((a, b) => a.name.localeCompare(b.name) || a.userId.localeCompare(b.userId));
+    return {
+      rows: matches.slice((page - 1) * limit, page * limit),
+      meta: buildPageMeta(page, limit, matches.length)
+    };
   },
 
   /* "Asha Rao" */
@@ -88,6 +130,15 @@ export const borrowers = {
       links.map(link => link.studentId)
     );
     return children.map(child => child.userId);
+  },
+
+  /* Self-service lists: everyone the caller may see, or just `borrowerUserId` (a parent picking
+     one child); someone the caller may not see is "not found" */
+  visibleFilter: async (ctx, borrowerUserId) => {
+    const visible = await borrowers.visibleTo(ctx);
+    if (!borrowerUserId) return visible;
+    if (!visible.includes(borrowerUserId)) throw notFound("Borrower");
+    return [borrowerUserId];
   },
 
   /* Self-service acting for someone: yourself, or (a parent) one of your children.

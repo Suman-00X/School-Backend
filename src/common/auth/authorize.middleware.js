@@ -10,9 +10,11 @@ import { ALL_ROLES } from "./roles.js";
      });
    -> CLASS_PERMISSIONS.create = { key: "academics.classes.create", roles: [...], module, resource, action, label, ... }
 
-   An action is a role list, or { roles, label?, ownerOnly?, selfService? }:
+   An action is a role list, or { roles, label?, ownerOnly?, adminOnly?, selfService? }:
    - label: a short human name for role editors (default: from the key, "View classes")
    - ownerOnly: never given to an operator role; only the module's owners (and the roles listed) hold it
+   - adminOnly: only the roles listed hold it; never a module's owners or operators (a module
+     owner runs the module, but this stays the administrator's)
    - selfService: about the signed-in user's own records; follows the role only, never granted
    Every permission is registered in the catalogue (catalogue.js). */
 export const definePermissions = (resource, actions) => {
@@ -22,7 +24,13 @@ export const definePermissions = (resource, actions) => {
   return Object.freeze(
     Object.fromEntries(
       Object.entries(actions).map(([action, spec]) => {
-        const { roles, label, ownerOnly = false, selfService = false } = Array.isArray(spec) ? { roles: spec } : spec;
+        const {
+          roles,
+          label,
+          ownerOnly = false,
+          adminOnly = false,
+          selfService = false
+        } = Array.isArray(spec) ? { roles: spec } : spec;
         if (!Array.isArray(roles)) throw new Error(`${resource}.${action}: expects a list of roles`);
         const unknown = roles.filter(role => !ALL_ROLES.includes(role));
         if (unknown.length) throw new Error(`${resource}.${action}: unknown roles ${unknown.join(", ")}`);
@@ -34,6 +42,7 @@ export const definePermissions = (resource, actions) => {
           label: label ?? defaultLabel(rest.join("."), action),
           roles: Object.freeze([...roles]),
           ownerOnly,
+          adminOnly,
           selfService
         });
         registerPermission(entry);

@@ -120,7 +120,7 @@ export const fineService = {
   /* The desk's view of a borrower: loans out, overdue, fines, credit, blocks */
   account: (ctx, userId) => loanStanding.account(ctx, userId),
 
-  /* Self-service: your account (a parent: each child's) */
-  myAccounts: async ctx =>
-    Promise.all((await borrowers.visibleTo(ctx)).map(userId => loanStanding.account(ctx, userId)))
+  /* Self-service: your account (a parent: each child's, or the one in borrowerUserId) */
+  myAccounts: async (ctx, { borrowerUserId } = {}) =>
+    Promise.all((await borrowers.visibleFilter(ctx, borrowerUserId)).map(userId => loanStanding.account(ctx, userId)))
 };

@@ -12,6 +12,15 @@ const withInstallments = { installments: { orderBy: [asc(planInstallments.sequen
 
 const view = plan => plan && { ...plan, installmentCount: plan.installments.length };
 
+/* inUse: invoices have been issued under it, so its installments are frozen */
+const withUsage = async (ctx, plans) => {
+  const used = await invoiceService.plansWithInvoices(
+    ctx,
+    plans.map(plan => plan.id)
+  );
+  return plans.map(plan => ({ ...plan, inUse: used.has(plan.id) }));
+};
+
 /* "Quarterly plan (4 installments)" */
 export const describePlan = plan =>
   `${plan.name} plan (${plan.installments.length} installment${plan.installments.length === 1 ? "" : "s"})`;
@@ -42,13 +51,13 @@ export const installmentPlanService = {
       conditions: [eq(installmentPlans.academicYearId, ctx.academicYearId)],
       with: withInstallments
     });
-    return { ...result, rows: result.rows.map(view) };
+    return { ...result, rows: await withUsage(ctx, result.rows.map(view)) };
   },
 
   getById: async (ctx, planId) => {
     const plan = await installmentPlanRepository.findById(ctx.tenantId, planId, { with: withInstallments });
     if (!plan) throw notFound("Installment plan");
-    return view(plan);
+    return (await withUsage(ctx, [view(plan)]))[0];
   },
 
   create: async (ctx, { installments, ...data }) => {

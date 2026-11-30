@@ -1,4 +1,4 @@
-import { and, asc, between, desc, eq, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, between, desc, eq, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 import { createRepository, scoped } from "../../../../common/database/repository.js";
 import { db } from "../../../../common/database/postgres.js";
 import { buildPageMeta } from "../../../../common/utils/pagination.util.js";
@@ -43,14 +43,18 @@ export const ledgerAccountRepository = {
         .where(and(eq(ledgerAccounts.tenantId, tenantId), sql`${ledgerAccounts.code} LIKE ${`${prefix}%`}`))
     ).map(row => row.code),
 
-  hasLines: async (tenantId, accountId) => {
-    const [row] = await db
-      .select({ id: journalLines.id })
-      .from(journalLines)
-      .where(and(eq(journalLines.tenantId, tenantId), eq(journalLines.accountId, accountId)))
-      .limit(1);
-    return Boolean(row);
-  }
+  /* The accounts among `accountIds` that have journal lines -> Set of ids */
+  idsWithLines: async (tenantId, accountIds) =>
+    accountIds.length
+      ? new Set(
+          (
+            await db
+              .selectDistinct({ id: journalLines.accountId })
+              .from(journalLines)
+              .where(and(eq(journalLines.tenantId, tenantId), inArray(journalLines.accountId, accountIds)))
+          ).map(row => row.id)
+        )
+      : new Set()
 };
 
 export const journalRepository = {
@@ -115,6 +119,19 @@ export const journalRepository = {
       journalEntries,
       scoped(journalEntries, tenantId, eq(journalEntries.sourceType, sourceType), eq(journalEntries.sourceId, sourceId))
     ),
+
+  /* The entries reversing any of `entryIds`: [{ id, entryNumber, reversalOfId }] */
+  reversalsOf: (tenantId, entryIds) =>
+    entryIds.length
+      ? db
+          .select({
+            id: journalEntries.id,
+            entryNumber: journalEntries.entryNumber,
+            reversalOfId: journalEntries.reversalOfId
+          })
+          .from(journalEntries)
+          .where(scoped(journalEntries, tenantId, inArray(journalEntries.reversalOfId, entryIds)))
+      : [],
 
   findReversalOf: async (tenantId, entryId) => {
     const [row] = await db

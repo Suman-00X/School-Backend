@@ -82,7 +82,8 @@ const routes = collect(v1, BASE).map(route => {
       module: permission.module,
       roles: [...permission.roles],
       selfService: permission.selfService,
-      ownerOnly: permission.ownerOnly
+      ownerOnly: permission.ownerOnly,
+      adminOnly: permission.adminOnly
     },
     /* Order of the guards, checked by the suite */
     permissionAt,
@@ -101,7 +102,8 @@ const permissions = listPermissions().map(p => ({
   module: p.module,
   roles: [...p.roles],
   selfService: p.selfService,
-  ownerOnly: p.ownerOnly
+  ownerOnly: p.ownerOnly,
+  adminOnly: p.adminOnly
 }));
 
 /* Exit once the pipe has taken everything (exiting sooner cuts the output short) */

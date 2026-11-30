@@ -193,6 +193,31 @@ export const reportSnapshotService = {
     return results;
   },
 
+  /* For other submodules (Holistic Progress Card, UDISE+): the report cards families see for
+     one exam or scheme, i.e. its current published version -> { publication: { id, version,
+     publishedAt }, reports: Map(studentId -> report body), tampered: Set(studentId) }, or null
+     while it is not published. Only snapshots that pass their seal are in reports. */
+  publishedReports: async (ctx, { examId, schemeId }, studentIds) => {
+    const [publication] = await resultPublicationRepository.findCurrentFor(
+      ctx.tenantId,
+      examId ? { examIds: [examId] } : { schemeIds: [schemeId] }
+    );
+    if (!publication) return null;
+    const snapshots = await withIntegrity(
+      ctx,
+      await reportSnapshotRepository.findMany(ctx.tenantId, {
+        publicationId: publication.id,
+        ...(studentIds && { studentId: { $in: studentIds } })
+      })
+    );
+    const intact = snapshots.filter(snapshot => snapshot.integrity === "VERIFIED");
+    return {
+      publication: { id: publication.id, version: publication.version, publishedAt: publication.publishedAt },
+      reports: new Map(intact.map(snapshot => [snapshot.studentId, snapshot.report])),
+      tampered: new Set(snapshots.filter(snapshot => snapshot.integrity !== "VERIFIED").map(s => s.studentId))
+    };
+  },
+
   /* Portal PDF: the snapshot of one exam or scheme */
   familySnapshot: async (ctx, studentId, { examId, schemeId }) => {
     const [publication] = await resultPublicationRepository.findCurrentFor(

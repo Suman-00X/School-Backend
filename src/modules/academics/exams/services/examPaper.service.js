@@ -150,11 +150,12 @@ export const examPaperService = {
   /* Reschedule or change marks. Max marks cannot drop below marks already recorded. */
   update: async (ctx, examId, paperId, data) => {
     const paper = await loadPaper(ctx, examId, paperId);
+    /* null clears a field */
     const merged = {
       ...paper,
       ...data,
-      startTime: toTime(data.startTime) ?? paper.startTime,
-      endTime: toTime(data.endTime) ?? paper.endTime
+      startTime: data.startTime === undefined ? paper.startTime : toTime(data.startTime),
+      endTime: data.endTime === undefined ? paper.endTime : toTime(data.endTime)
     };
     if (merged.startTime && merged.endTime && merged.endTime <= merged.startTime) {
       throw unprocessable("endTime must be after startTime");

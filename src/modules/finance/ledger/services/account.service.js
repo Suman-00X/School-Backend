@@ -27,6 +27,15 @@ const view = account =>
     normalBalance: normalSign(account) > 0 ? "DEBIT" : "CREDIT"
   };
 
+/* inUse: it has journal lines, so it can no longer be removed (name and description stay editable) */
+const withUsage = async (tenantId, rows) => {
+  const used = await accounts.idsWithLines(
+    tenantId,
+    rows.map(account => account.id)
+  );
+  return rows.map(account => ({ ...account, inUse: used.has(account.id) }));
+};
+
 /* The fixed system accounts, created once per school (outside any caller's transaction) */
 const ensureChart = async tenantId => {
   if (chartReady.has(tenantId)) return;
@@ -108,7 +117,7 @@ export const ledgerAccountService = {
       conditions: [accountType && eq(ledgerAccounts.accountType, accountType)].filter(Boolean),
       with: { feeHead: { columns: { id: true, name: true, code: true } } }
     });
-    return { ...result, rows: result.rows.map(view) };
+    return { ...result, rows: await withUsage(ctx.tenantId, result.rows.map(view)) };
   },
 
   /* Every active account (reports) */
@@ -122,26 +131,30 @@ export const ledgerAccountService = {
       with: { feeHead: { columns: { id: true, name: true, code: true } } }
     });
     if (!account) throw notFound("Ledger account");
-    return view(account);
+    return (await withUsage(ctx.tenantId, [view(account)]))[0];
   },
 
   /* A school's own account (system codes are taken first, so they never clash) */
   create: async (ctx, data) => {
     await ensureChart(ctx.tenantId);
-    return view(await accounts.create(ctx.tenantId, { ...data, systemKey: null, feeHeadId: null }));
+    return {
+      ...view(await accounts.create(ctx.tenantId, { ...data, systemKey: null, feeHeadId: null })),
+      inUse: false
+    };
   },
 
   /* Names and descriptions can change; codes and types are stable */
   update: async (ctx, accountId, data) => {
     await ledgerAccountService.getById(ctx, accountId);
-    return view(await accounts.update(ctx.tenantId, accountId, data));
+    await accounts.update(ctx.tenantId, accountId, data);
+    return ledgerAccountService.getById(ctx, accountId);
   },
 
   /* Only a school's own accounts that were never posted to */
   remove: async (ctx, accountId) => {
     const account = await ledgerAccountService.getById(ctx, accountId);
     if (account.systemKey) throw conflict(`${account.code} ${account.name} is a system account and cannot be removed`);
-    if (await accounts.hasLines(ctx.tenantId, accountId)) {
+    if (account.inUse) {
       throw conflict(`${account.code} ${account.name} has journal entries; it can no longer be removed`);
     }
     return accounts.softDelete(ctx.tenantId, accountId);

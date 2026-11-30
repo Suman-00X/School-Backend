@@ -28,6 +28,20 @@ describe("calendar", () => {
 
     const events = await get(`${A}/calendar/events?from=2026-07-01&to=2026-07-31`, { as: h.tokens.student1 });
     assert.equal(events.meta.total, 2);
+
+    /* A holiday stored before kinds existed (0040) can still be edited; picking a kind stays possible */
+    await h.pool.query("UPDATE calendar_events SET category = NULL WHERE id = $1", [holiday.data.id]);
+    const renamed = await patch(`${A}/calendar/events/${holiday.data.id}`, { title: "Founders' Day (observed)" });
+    assert.equal(renamed.data.category, null);
+    await patch(`${A}/calendar/events/${holiday.data.id}`, { category: "SUMMER" }, {}, 422);
+    await patch(`${A}/calendar/events/${holiday.data.id}`, { title: "Founders' Day", category: "SCHOOL" });
+
+    /* A PATCH keeps the event in its academic year, as create does */
+    const outside = await request("PATCH", `${A}/calendar/events/${holiday.data.id}`, {
+      body: { startDate: "2027-06-01", endDate: "2027-06-01" }
+    });
+    assert.equal(outside.status, 422);
+    assert.match(outside.body.message, /^Event dates must fall within the academic year/);
   });
 
   it("closes the chosen Saturdays of each month", async () => {
@@ -213,6 +227,13 @@ describe("attendance", () => {
     );
     assert.equal(mine.data.percentage, 40);
   });
+
+  it("names who took a register and who overrode its lock", async () => {
+    const sheet = await get(`${A}/attendance/register?sectionId=${world.s1A.id}&date=2026-07-06`);
+    assert.deepEqual([sheet.data.takenBy, sheet.data.takenByName], [world.principal.userId, "Fprincipal Lprincipal"]);
+    assert.equal(sheet.data.lockOverride.byName, "Fprincipal Lprincipal");
+    assert.equal(sheet.data.registers[0].takenByName, "Fprincipal Lprincipal");
+  });
 });
 
 describe("timetable", () => {
@@ -299,6 +320,18 @@ describe("timetable", () => {
     const teacherGrid = await get(`${A}/timetable/teachers/${world.teacher.id}`);
     assert.equal(teacherGrid.data.weeklyLessons, 2);
   });
+
+  it("clears a lesson's room with null", async () => {
+    const tuesday = () =>
+      get(`${A}/timetable/sections/${world.s1A.id}`).then(grid => grid.data.days.find(d => d.weekday === 2).slots[0]);
+    const lesson = await tuesday();
+    assert.equal(lesson.room, "R1");
+    await patch(`${A}/timetable/slots/${lesson.id}`, { room: "" }, {}, 400);
+    const cleared = await patch(`${A}/timetable/slots/${lesson.id}`, { room: null });
+    assert.equal(cleared.data.room, null);
+    assert.equal((await tuesday()).room, null);
+    await patch(`${A}/timetable/slots/${lesson.id}`, { room: "R1" });
+  });
 });
 
 describe("grading, report cards and results", () => {
@@ -329,6 +362,21 @@ describe("grading, report cards and results", () => {
       ["E", "D", "C", "B", "A"]
     );
     world.scale = scale.data;
+  });
+
+  it("refuses to remove a grade scale an exam uses, until the exam's scale is cleared", async () => {
+    const spare = (await post(`${A}/grade-scales`, { name: "Spare", bands })).data;
+    await patch(`${A}/exams/${world.finalExam.id}`, { gradeScaleId: spare.id });
+    const inUse = await request("DELETE", `${A}/grade-scales/${spare.id}`);
+    assert.equal(inUse.status, 409);
+    assert.equal(inUse.body.error.code, "CONFLICT");
+    assert.equal(inUse.body.message, "Spare is used by the exam Final. Pick another scale there before removing it.");
+
+    /* null clears the exam's scale: the school's default applies again */
+    const cleared = await patch(`${A}/exams/${world.finalExam.id}`, { gradeScaleId: null });
+    assert.equal(cleared.data.gradeScaleId, null);
+    await del(`${A}/grade-scales/${spare.id}`);
+    await del(`${A}/grade-scales/${spare.id}`, {}, 404);
   });
 
   it("grades marks automatically and enforces teacher subjects", async () => {

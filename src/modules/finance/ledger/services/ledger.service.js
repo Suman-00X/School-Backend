@@ -23,6 +23,16 @@ const withLines = {
   poster: { columns: { id: true, firstName: true, lastName: true, role: true } }
 };
 
+/* reversedBy: the entry that reversed it ({ id, entryNumber }), or null */
+const withReversals = async (ctx, entries) => {
+  const reversals = await journal.reversalsOf(
+    ctx.tenantId,
+    entries.map(entry => entry.id)
+  );
+  const by = new Map(reversals.map(r => [r.reversalOfId, { id: r.id, entryNumber: r.entryNumber }]));
+  return entries.map(entry => ({ ...entry, reversedBy: by.get(entry.id) ?? null }));
+};
+
 /* A line's account: { accountId } | { accountCode } | { key } (system) | { feeHeadId } (fee income) */
 const accountRef = line => {
   const { accountId, accountCode, key, feeHeadId } = line.account ?? line;
@@ -180,8 +190,8 @@ export const ledgerService = {
     return ledgerService.getById(ctx, entry.id);
   },
 
-  list: async (ctx, { page, limit, from, to, sourceType, sourceId, accountId, studentId }) =>
-    journal.list(ctx.tenantId, {
+  list: async (ctx, { page, limit, from, to, sourceType, sourceId, accountId, studentId }) => {
+    const result = await journal.list(ctx.tenantId, {
       page,
       limit,
       with: withLines,
@@ -192,11 +202,13 @@ export const ledgerService = {
         (accountId || studentId) &&
           inArray(journalEntries.id, reports.entryIdsWith(ctx.tenantId, { accountId, studentId }))
       ].filter(Boolean)
-    }),
+    });
+    return { ...result, rows: await withReversals(ctx, result.rows) };
+  },
 
   getById: async (ctx, entryId) => {
     const entry = await journal.findById(ctx.tenantId, entryId, { with: withLines });
     if (!entry) throw notFound("Journal entry");
-    return entry;
+    return (await withReversals(ctx, [entry]))[0];
   }
 };
