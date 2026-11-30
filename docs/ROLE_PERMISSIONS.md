@@ -50,6 +50,7 @@ Teachers, transport and the hostel reach a child's guardians through the student
 |---|---|---|---|
 | Student register (`/reports/exports/students`) | `reports.exports.students` | ADMIN, PRINCIPAL, STAFF | gender and date of birth only with `users.students.readSensitive`; student contact with `readContact`; parent contact with `readParents` |
 | UDISE+ / APAAR files and readiness (`/reports/government-exports/*`) | `reports.governmentExports.read` | ADMIN, PRINCIPAL, STAFF | also needs `users.students.readSensitive` (every column is sensitive) |
+| Every generated download (CSV / Excel exports, report cards, payslips, receipts, certificates, admit cards) | its own | - | recorded in the audit trail: who, which file, the request's filters and the row count; never the content |
 
 ## Official documents
 

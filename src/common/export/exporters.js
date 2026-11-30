@@ -64,8 +64,12 @@ export const EXPORT_FORMATS = {
   pdf: { contentType: "application/pdf", extension: "pdf" }
 };
 
-/* Send a generated file as a download */
+/* Send a generated file as a download. Every generated download (spreadsheets, PDFs: report
+   cards, payslips, receipts, certificates, government files) is recorded in the audit trail:
+   who, which file with the request's filters, how many rows for a table; never the content
+   (AR-C2A-5). A handler that recorded the read more precisely keeps its own entry. */
 export const sendFile = (res, { buffer, fileName, format }) => {
+  res.locals.auditRead ??= { access: "EXPORT", summary: `${fileName}.${format}` };
   const { contentType, extension } = EXPORT_FORMATS[format];
   res.setHeader("Content-Type", contentType);
   res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(`${fileName}.${extension}`)}"`);
@@ -73,8 +77,13 @@ export const sendFile = (res, { buffer, fileName, format }) => {
   return res.status(200).send(buffer);
 };
 
-/* rows + columns + format -> download */
+/* rows + columns + format -> download (recorded with its row count, see sendFile) */
 export const sendTable = async (res, { rows, columns, format, fileName, title }) => {
+  res.locals.auditRead ??= {
+    access: "EXPORT",
+    summary: `${fileName}.${format === "xlsx" ? "xlsx" : "csv"}`,
+    count: rows.length
+  };
   const buffer =
     format === "xlsx" ? await toXlsx(rows, columns, { sheetName: fileName, title }) : Buffer.from(toCsv(rows, columns));
   return sendFile(res, { buffer, fileName, format: format === "xlsx" ? "xlsx" : "csv" });

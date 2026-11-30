@@ -151,7 +151,8 @@ describe("administration: settings and audit log", () => {
     assert.ok(finance.meta.total > 5);
     assert.ok(finance.data.every(e => e.permission.startsWith("finance.")));
 
-    const aboutStudent = await get(`${ADM}/audit-logs?entityId=${world.s1.id}`);
+    /* Writes about the student (recorded reads, such as their report card downloads, have method GET) */
+    const aboutStudent = await get(`${ADM}/audit-logs?entityId=${world.s1.id}&method=POST`);
     assert.equal(aboutStudent.data[0].permission, "users.students.admit");
     const entry = await get(`${ADM}/audit-logs/${aboutStudent.data[0].id}`);
     assert.equal(entry.data.entityId, world.s1.id);
