@@ -80,12 +80,16 @@ const nameOf = row => [row.firstName, row.middleName, row.lastName].filter(Boole
 export const rollNumberPolicyService = {
   get: async ctx => {
     const policy = await enrollmentPolicyRepository.ensure(ctx.tenantId);
-    return { rollNumberOrder: policy.rollNumberOrder, updatedAt: policy.updatedAt };
+    return {
+      rollNumberOrder: policy.rollNumberOrder,
+      ageToleranceYears: policy.ageToleranceYears,
+      updatedAt: policy.updatedAt
+    };
   },
 
-  update: async (ctx, { rollNumberOrder }) => {
+  update: async (ctx, { rollNumberOrder, ageToleranceYears }) => {
     const policy = await enrollmentPolicyRepository.ensure(ctx.tenantId);
-    await enrollmentPolicyRepository.update(ctx.tenantId, policy.id, { rollNumberOrder });
+    await enrollmentPolicyRepository.update(ctx.tenantId, policy.id, { rollNumberOrder, ageToleranceYears });
     return rollNumberPolicyService.get(ctx);
   }
 };

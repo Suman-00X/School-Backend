@@ -32,7 +32,13 @@ export const enrollmentController = {
 
   updatePolicy: async (req, res) => {
     const policy = await rollNumberPolicyService.update(req.context, req.body);
-    return ok(res, policy, `Roll numbers will be assigned ${RULES[policy.rollNumberOrder]}`);
+    const ages =
+      req.body.ageToleranceYears === undefined
+        ? ""
+        : policy.ageToleranceYears === null
+          ? ". Admissions no longer check the student's age"
+          : `. Admissions take students of a class's usual age give or take ${policy.ageToleranceYears} year(s)`;
+    return ok(res, policy, `Roll numbers will be assigned ${RULES[policy.rollNumberOrder]}${ages}`);
   },
 
   /* 200 either way: an action on existing enrollments */

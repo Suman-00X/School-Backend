@@ -1,7 +1,7 @@
 import { and, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
 import { assertVersion } from "../../../../common/database/repository.js";
 import { publish } from "../../../../common/events/events.js";
-import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
+import { conflict, invalidField, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { academicYearService } from "../../academic-years/index.js";
 /* Cycle with calendar (it schedules exams): only used inside functions */
 import { calendarService } from "../../calendar/index.js";
@@ -60,6 +60,21 @@ const assertSchoolDay = async (ctx, academicYearId, examDate) => {
     throw unprocessable(
       `${examDate} is ${CLOSED[closure] ?? "a day the school is closed"}: no exam paper can be sat that day`
     );
+};
+
+/* AUD-059: a paper is sat within its exam's dates, when the exam has them (the calendar's
+   exam timetable moves the exam's dates with its papers instead: setSchedule) */
+const assertInExamWindow = (exam, examDate) => {
+  if (!examDate) return;
+  if ((exam.startDate && examDate < exam.startDate) || (exam.endDate && examDate > exam.endDate)) {
+    const window =
+      exam.startDate && exam.endDate
+        ? `${exam.startDate} to ${exam.endDate}`
+        : exam.startDate
+          ? `from ${exam.startDate}`
+          : `until ${exam.endDate}`;
+    throw invalidField("examDate", `must be within ${exam.examName}'s dates (${window}); ${examDate} is outside them`);
+  }
 };
 
 const overlaps = (a, b) => a.startTime < b.endTime && a.endTime > b.startTime;
@@ -135,6 +150,7 @@ export const examPaperService = {
     }
 
     const schedule = { sectionId, examDate, startTime: toTime(startTime), endTime: toTime(endTime) };
+    assertInExamWindow(exam, examDate);
     await assertSchoolDay(ctx, exam.academicYearId, examDate);
     await assertNoScheduleClash(ctx, schedule);
 
@@ -182,7 +198,10 @@ export const examPaperService = {
         throw unprocessable(`maxMarks cannot be below the highest recorded mark (${highest})`);
       }
     }
-    if (data.examDate) await assertSchoolDay(ctx, paper.academicYearId, data.examDate);
+    if (data.examDate) {
+      assertInExamWindow(await examService.getById(ctx, examId), data.examDate);
+      await assertSchoolDay(ctx, paper.academicYearId, data.examDate);
+    }
     await assertNoScheduleClash(ctx, merged, paperId);
 
     const updated = await examPaperRepository.update(

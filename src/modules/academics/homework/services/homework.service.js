@@ -2,7 +2,7 @@ import { eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
 import { assertVersion, scoped } from "../../../../common/database/repository.js";
 import { publish } from "../../../../common/events/events.js";
-import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
+import { conflict, invalidField, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { fileService } from "../../../files/documents/index.js";
 import { teacherService } from "../../../users/teachers/index.js";
@@ -55,6 +55,14 @@ const statusOf = submission =>
           ? "LATE"
           : "SUBMITTED";
 
+/* AUD-059: homework is due within its academic year */
+const assertDueInYear = async (ctx, academicYearId, dueDate) => {
+  const year = await academicYearService.findById(ctx, academicYearId);
+  if (year && dueDate > year.endDate) {
+    throw invalidField("dueDate", `must be on or before ${year.endDate}, when ${year.yearName} ends`);
+  }
+};
+
 export const homeworkService = {
   create: async (
     ctx,
@@ -68,6 +76,7 @@ export const homeworkService = {
     }
     const assignedOn = await tenantToday(ctx.tenantId);
     if (dueDate < assignedOn) throw unprocessable("dueDate cannot be in the past");
+    await assertDueInYear(ctx, section.academicYearId, dueDate);
     if (bucketId)
       await assessmentService.assertHomeworkBucket(ctx, bucketId, { academicYearId: section.academicYearId, maxMarks });
 
@@ -133,6 +142,7 @@ export const homeworkService = {
     assertVersion(homework, expectedVersion);
     if (data.dueDate && data.dueDate < homework.assignedOn)
       throw unprocessable("dueDate cannot be before the day it was set");
+    if (data.dueDate) await assertDueInYear(ctx, homework.academicYearId, data.dueDate);
     if (data.maxMarks === null && homework.maxMarks !== null) {
       const staysInBucket = bucketId !== null && (bucketId || (await assessmentService.forHomework(ctx, homeworkId)));
       if (staysInBucket) {

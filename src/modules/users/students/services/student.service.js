@@ -176,6 +176,7 @@ export const studentService = {
      code are generated; the roll number is the next one in the section. */
   admit: async (ctx, { user, profile, parents, enrollment, consents }, { source = "FORM" } = {}) => {
     const placement = await sectionService.getPlacement(ctx, enrollment.academicYearId, enrollment.sectionId);
+    await enrollmentService.assertAgeFits(ctx, { dob: user.dob, placement, field: "user.dob" });
 
     for (const [index, parent] of parents.entries()) {
       if (parent.parentId && !(await parentService.exists(ctx, parent.parentId))) {

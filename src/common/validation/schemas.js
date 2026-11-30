@@ -90,3 +90,13 @@ export const bulkBody = (key, itemSchema, { max = 200, unique = [] } = {}) =>
    "2026-11-30T09:15:02.123Z"); null: the client saw no record yet. Single-record PATCHes send
    it in If-Match instead (http/preconditions.js). */
 export const version = () => z.iso.datetime({ offset: true }).nullable().optional();
+
+/* "Today" somewhere on Earth (UTC+14): a validator cannot know the school's time zone, so a
+   date up to this one is not refused as being in the future */
+const latestToday = () => new Date(Date.now() + 14 * 3600 * 1000).toISOString().slice(0, 10);
+
+/* A date of birth: 1900-01-01 or later, and not in the future */
+export const birthDate = () =>
+  date()
+    .refine(value => value >= "1900-01-01", "must be on or after 1900-01-01")
+    .refine(value => value <= latestToday(), "cannot be in the future");

@@ -1,5 +1,5 @@
 import { z } from "../../../../common/validation/zod.js";
-import { date, email, optionalText, phone, text } from "../../../../common/validation/schemas.js";
+import { birthDate, date, email, optionalText, phone, text } from "../../../../common/validation/schemas.js";
 import { EMPLOYMENT_TYPES, GENDERS } from "../constants/user.constants.js";
 
 /* Personal details of a user account, shared by every kind of person */
@@ -10,7 +10,7 @@ export const personSchema = z.object({
   email: email(),
   phone: phone().optional(),
   gender: z.enum(GENDERS).optional(),
-  dob: date().optional(),
+  dob: birthDate().optional(),
   address: optionalText(500)
 });
 

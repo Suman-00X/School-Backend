@@ -465,3 +465,85 @@ describe("AUD-053 section capacity", () => {
     assert.equal(back.status, 409);
   });
 });
+
+describe("AUD-059 dates", () => {
+  const field = res => res.body.error.details?.[0]?.field;
+
+  it("refuses a date of birth in the future or before 1900", async () => {
+    for (const dob of ["2999-01-01", "1800-01-01"]) {
+      const res = await admit(t.secA, { user: { dob } }, 400);
+      assert.equal(res.error.details[0].field, "user.dob");
+    }
+    const account = await request("PATCH", `${U}/${t.studentA1.userId}`, { body: { dob: "2999-01-01" } });
+    assert.equal(account.status, 400);
+    assert.match(account.body.message, /dob cannot be in the future/);
+  });
+
+  it("admits a student of the class's usual age, give or take the school's tolerance", async () => {
+    /* Class 7: 12 when 2026-27 starts (2026-06-01), 10 to 14 with the default 2 years */
+    const young = await admit(t.secA, { user: { dob: "2020-01-01" } }, 422);
+    assert.equal(young.error.details[0].field, "user.dob");
+    assert.equal(
+      young.message,
+      "user.dob makes the student 6 on 2026-06-01, when 2026-27 starts; Class 7 takes students aged 10 to 14 (the school's admission age rule). Check the date of birth, or the class."
+    );
+    await admit(t.secA, { user: { dob: "2016-05-31" } });
+    await admit(t.secA, { user: { dob: "2011-06-02" } });
+    await admit(t.secA, { user: { dob: "2025-01-01" } }, 422);
+
+    /* The school may widen it, or switch it off */
+    assert.equal((await get(`${A}/enrollments/policy`)).data.ageToleranceYears, 2);
+    await patch(`${A}/enrollments/policy`, { ageToleranceYears: 11 }, { as: h.tokens.office }, 403);
+    await patch(`${A}/enrollments/policy`, { ageToleranceYears: null });
+    await admit(t.secA, { user: { dob: "2020-01-01" } });
+    /* Still at least 2 */
+    await admit(t.secA, { user: { dob: "2025-01-01" } }, 422);
+    await patch(`${A}/enrollments/policy`, { ageToleranceYears: 2 });
+  });
+
+  it("keeps an exam inside its academic year, and its papers inside the exam's dates", async () => {
+    const outside = await request("POST", `${A}/exams`, {
+      body: { examName: "E1 Outside", startDate: "2025-01-10", endDate: "2025-01-12" }
+    });
+    assert.equal(outside.status, 422);
+    assert.equal(field(outside), "startDate");
+    assert.match(outside.body.message, /must be within 2026-27 \(2026-06-01 to 2027-03-31\)/);
+    const bulk = await request("POST", `${A}/exams/bulk`, {
+      body: {
+        exams: [{ examName: "E1 Fine" }, { examName: "E1 Late", startDate: "2027-03-30", endDate: "2027-04-02" }]
+      }
+    });
+    assert.equal(bulk.status, 422);
+    assert.equal(field(bulk), "exams.1.endDate");
+    const edge = await post(`${A}/exams`, {
+      examName: "E1 Whole Year",
+      startDate: "2026-06-01",
+      endDate: "2027-03-31"
+    });
+    await patch(`${A}/exams/${edge.data.id}`, { endDate: "2027-04-01" }, {}, 422);
+
+    const paper = await request("POST", `${A}/exams/${t.exam.id}/papers`, {
+      body: { sectionId: t.secB.id, subjectId: world.english.id, maxMarks: 20, examDate: "2026-12-10" }
+    });
+    assert.equal(paper.status, 422);
+    assert.equal(field(paper), "examDate");
+    assert.equal(
+      paper.body.message,
+      "examDate must be within E1 Unit Test's dates (2026-11-23 to 2026-11-27); 2026-12-10 is outside them"
+    );
+    await patch(`${A}/exams/${t.exam.id}/papers/${t.paper.id}`, { examDate: "2026-11-30" }, {}, 422);
+    /* Moving the exam's dates past a paper is refused too */
+    const shrink = await request("PATCH", `${A}/exams/${t.exam.id}`, { body: { startDate: "2026-11-24" } });
+    assert.equal(shrink.status, 422);
+    assert.match(shrink.body.message, /leaves 1 paper\(s\) of this exam outside its dates \(sat on 2026-11-23\)/);
+  });
+
+  it("keeps homework due within its academic year", async () => {
+    const body = dueDate => ({ sectionId: t.secA.id, subjectId: world.math.id, title: `E1 ${dueDate}`, dueDate });
+    const late = await request("POST", `${A}/homework`, { body: body("2027-09-01") });
+    assert.equal(late.status, 422);
+    assert.equal(late.body.message, "dueDate must be on or before 2027-03-31, when 2026-27 ends");
+    const last = await post(`${A}/homework`, body("2027-03-31"));
+    await patch(`${A}/homework/${last.data.id}`, { dueDate: "2027-04-01" }, {}, 422);
+  });
+});

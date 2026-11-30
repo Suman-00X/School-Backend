@@ -3,15 +3,25 @@ import { createCrudService } from "../../../../common/crud/crudService.js";
 import { db, transaction } from "../../../../common/database/postgres.js";
 import { publish } from "../../../../common/events/events.js";
 import { hasPermission } from "../../../../common/auth/grants.js";
-import { AppError, ERROR_CODES, conflict, forbidden, notFound, unprocessable } from "../../../../common/http/errors.js";
+import {
+  AppError,
+  ERROR_CODES,
+  conflict,
+  forbidden,
+  invalidField,
+  notFound,
+  unprocessable
+} from "../../../../common/http/errors.js";
 import { studentService } from "../../../users/students/index.js";
 import { sectionService } from "../../sections/index.js";
 import { teachingScope } from "../../teacher-assignments/index.js";
 import { certificates } from "../../certificates/models/certificate.schema.js";
+import { CLASS_LEVELS } from "../../shared/constants/academic.constants.js";
 import { nextRollNumber } from "../../shared/utils/codes.util.js";
 import { studentEnrollments as enrollments } from "../models/enrollment.schema.js";
 import { ENROLLMENT_PERMISSIONS } from "../permissions/enrollment.permissions.js";
 import { enrollmentRepository } from "../repositories/enrollment.repository.js";
+import { enrollmentPolicyRepository } from "../repositories/enrollmentPolicy.repository.js";
 import { rollNumberService } from "./rollNumber.service.js";
 
 /* A student left the school (not a promotion): other modules release what they hold
@@ -131,6 +141,18 @@ const takeSeat = async (ctx, sectionId, { dbc, overrideReason }) => {
     capacityOverriddenBy: ctx.userId ?? null,
     capacityOverriddenAt: new Date()
   };
+};
+
+/* AUD-059: the usual age of a class level at the start of the year (Nursery 3, LKG 4, UKG 5,
+   Class n: n + 5) */
+const USUAL_AGE = Object.fromEntries(CLASS_LEVELS.map(({ level, classOrder }) => [level, classOrder + 2]));
+const MIN_STUDENT_AGE = 2;
+
+/* Whole years from dob to `on` ("YYYY-MM-DD" strings) */
+const ageOn = (dob, on) => {
+  const [y1, m1, d1] = dob.split("-").map(Number);
+  const [y2, m2, d2] = on.split("-").map(Number);
+  return y2 - y1 - (m2 < m1 || (m2 === m1 && d2 < d1) ? 1 : 0);
 };
 
 const transferReason = serialNumber =>
@@ -375,6 +397,30 @@ export const enrollmentService = {
   },
 
   /* For other submodules */
+
+  /* Admission (AUD-059): a student is at least 2 at the start of the year, and of the class's
+     usual age give or take the school's ageToleranceYears (enrollment policy; null: no rule).
+     `field`: where the date of birth sits in the request (reported there). */
+  assertAgeFits: async (ctx, { dob, placement, field = "dob" }) => {
+    if (!dob) return;
+    const { academicYear, section } = placement;
+    const on = academicYear.startDate;
+    const age = ageOn(dob, on);
+    if (age < MIN_STUDENT_AGE) {
+      throw invalidField(
+        field,
+        `makes the student ${age < 0 ? "not yet born" : `${age}`} on ${on}, when ${academicYear.yearName} starts: a student is at least ${MIN_STUDENT_AGE}`
+      );
+    }
+    const usual = USUAL_AGE[section.class?.level];
+    if (usual === undefined) return;
+    const { ageToleranceYears: slack } = await enrollmentPolicyRepository.ensure(ctx.tenantId);
+    if (slack === null || slack === undefined || Math.abs(age - usual) <= slack) return;
+    throw invalidField(
+      field,
+      `makes the student ${age} on ${on}, when ${academicYear.yearName} starts; ${section.class.className} takes students aged ${usual - slack} to ${usual + slack} (the school's admission age rule). Check the date of birth, or the class.`
+    );
+  },
 
   /* Students currently in a section (status ACTIVE), by roll number */
   findRoster: (ctx, sectionId, { includeLeft = false } = {}) =>

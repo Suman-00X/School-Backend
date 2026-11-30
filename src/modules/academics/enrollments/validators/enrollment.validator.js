@@ -26,7 +26,15 @@ export const enrollmentValidators = {
     })
   },
   list: { query: listQuery({ sectionId: id() }) },
-  updatePolicy: { body: z.object({ rollNumberOrder: z.enum(ROLL_NUMBER_ORDERS) }) },
+  /* ageToleranceYears: the admission age rule's slack, in years (null: no age rule) */
+  updatePolicy: {
+    body: patchBody(
+      z.object({
+        rollNumberOrder: z.enum(ROLL_NUMBER_ORDERS),
+        ageToleranceYears: z.number().int().min(0).max(10).nullable()
+      })
+    )
+  },
   /* Exactly one of sectionId, classId or all: true (sections of the selected year) */
   assignRollNumbers: {
     body: z

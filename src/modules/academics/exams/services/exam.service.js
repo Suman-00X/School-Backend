@@ -2,7 +2,8 @@ import { eq } from "drizzle-orm";
 import { createCrudService } from "../../../../common/crud/crudService.js";
 import { publish } from "../../../../common/events/events.js";
 import { transaction } from "../../../../common/database/postgres.js";
-import { conflict, unprocessable } from "../../../../common/http/errors.js";
+import { conflict, invalidField, unprocessable } from "../../../../common/http/errors.js";
+import { academicYearService } from "../../academic-years/index.js";
 import { admitCardService } from "../../admit-cards/index.js";
 import { examEligibilityService } from "../../exam-eligibility/index.js";
 import { gradingService } from "../../grading/index.js";
@@ -26,6 +27,36 @@ const assertScale = async (ctx, gradeScaleId) => {
   }
 };
 
+/* AUD-059: an exam's dates lie in its academic year (`at`: "exams.2." for a bulk item) */
+const assertInYear = (year, { startDate, endDate }, at = "") => {
+  for (const [field, value] of [
+    ["startDate", startDate],
+    ["endDate", endDate]
+  ]) {
+    if (value && (value < year.startDate || value > year.endDate)) {
+      throw invalidField(
+        `${at}${field}`,
+        `must be within ${year.yearName} (${year.startDate} to ${year.endDate}); ${value} is outside it`
+      );
+    }
+  }
+};
+
+/* Changing an exam's dates: its scheduled papers must still fall inside them */
+const assertPapersInside = async (ctx, examId, { startDate, endDate }) => {
+  const papers = await examPaperRepository.findMany(ctx.tenantId, { conditions: [eq(examPapers.examId, examId)] });
+  const outside = papers.filter(
+    paper => paper.examDate && ((startDate && paper.examDate < startDate) || (endDate && paper.examDate > endDate))
+  );
+  if (outside.length) {
+    const dates = [...new Set(outside.map(paper => paper.examDate))].sort();
+    throw invalidField(
+      startDate && outside.some(paper => paper.examDate < startDate) ? "startDate" : "endDate",
+      `leaves ${outside.length} paper(s) of this exam outside its dates (sat on ${dates.join(", ")}): move them first`
+    );
+  }
+};
+
 export const examService = {
   getById: base.getById,
 
@@ -33,18 +64,33 @@ export const examService = {
   list: (ctx, { page, limit }) => base.list(ctx, { page, limit }, [eq(exams.academicYearId, ctx.academicYearId)]),
 
   create: async (ctx, data) => {
+    assertInYear(ctx.academicYear, data);
     await assertScale(ctx, data.gradeScaleId);
     return examRepository.create(ctx.tenantId, { ...data, academicYearId: ctx.academicYearId });
   },
 
-  createMany: (ctx, items) =>
-    examRepository.createMany(
+  createMany: (ctx, items) => {
+    items.forEach((item, index) => assertInYear(ctx.academicYear, item, `exams.${index}.`));
+    return examRepository.createMany(
       ctx.tenantId,
       items.map(item => ({ ...item, academicYearId: ctx.academicYearId }))
-    ),
+    );
+  },
 
   update: async (ctx, examId, data, options) => {
     await assertScale(ctx, data.gradeScaleId);
+    if (data.startDate || data.endDate) {
+      const exam = await base.getById(ctx, examId);
+      const dates = {
+        startDate: data.startDate === undefined ? exam.startDate : data.startDate,
+        endDate: data.endDate === undefined ? exam.endDate : data.endDate
+      };
+      if (dates.startDate && dates.endDate && dates.endDate < dates.startDate) {
+        throw invalidField("endDate", `must be on or after startDate (${dates.startDate})`);
+      }
+      assertInYear(await academicYearService.findById(ctx, exam.academicYearId), dates);
+      await assertPapersInside(ctx, examId, dates);
+    }
     return base.update(ctx, examId, data, options);
   },
 

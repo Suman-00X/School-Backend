@@ -1,5 +1,14 @@
 import { z } from "../../../../common/validation/zod.js";
-import { date, email, id, listQuery, optionalText, phone, text } from "../../../../common/validation/schemas.js";
+import {
+  birthDate,
+  date,
+  email,
+  id,
+  listQuery,
+  optionalText,
+  phone,
+  text
+} from "../../../../common/validation/schemas.js";
 import { GENDERS, PARENT_RELATIONS } from "../../../users/shared/constants/user.constants.js";
 import { STUDENT_FIELD_NAMES } from "../../shared/utils/studentFields.util.js";
 import { IMPORT_STATUSES } from "../models/importJob.model.js";
@@ -12,7 +21,7 @@ export const studentRowSchema = z
     email: email(),
     phone: phone().optional(),
     gender: z.string().trim().toUpperCase().pipe(z.enum(GENDERS)).optional(),
-    dob: date().optional(),
+    dob: birthDate().optional(),
     admissionDate: date().optional(),
     /* Spreadsheets may write the ids with spaces ("2024 0000 001") */
     pen: z

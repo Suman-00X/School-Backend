@@ -210,7 +210,8 @@ describe("issuing certificates", () => {
   it("issues a transfer certificate to a leaver and marks them left; one per student", async () => {
     world.leaver = (
       await post("/api/v1/users/students", {
-        user: { ...person("tcleaver"), gender: "FEMALE", dob: "2015-08-14" },
+        /* Seven at the start of 2026-27, the usual age for Class 2 (the admission age rule) */
+        user: { ...person("tcleaver"), gender: "FEMALE", dob: "2019-04-14" },
         parents: [{ user: person("tcleaverdad"), relation: "FATHER" }],
         enrollment: { academicYearId: world.y1.id, sectionId: world.s2A.id }
       })
@@ -232,7 +233,7 @@ describe("issuing certificates", () => {
 
     const html = (await get(`${C}/${tc.data.id}/document`)).data.html;
     assert.match(html, /Ftcleaverdad Ltcleaverdad/);
-    assert.match(html, /Fourteenth August Two Thousand Fifteen/);
+    assert.match(html, /Fourteenth April Two Thousand Nineteen/);
     assert.match(html, /15\/12\/2026/);
     assert.match(html, /120 \/ 110\.5/);
 

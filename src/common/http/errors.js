@@ -61,5 +61,10 @@ export const tooManyRequests = message => new AppError(429, ERROR_CODES.TOO_MANY
 /* Well-formed input that breaks a business rule */
 export const unprocessable = message => new AppError(422, ERROR_CODES.UNPROCESSABLE_ENTITY, message);
 
+/* A well-formed value that breaks a rule, reported on its field so forms can show it there:
+   invalidField("dueDate", "must be on or before 2027-03-31, when 2026-27 ends") -> 422 */
+export const invalidField = (field, message) =>
+  new AppError(422, ERROR_CODES.VALIDATION_ERROR, `${field} ${message}`, [{ location: "body", field, message }]);
+
 /* Something the server depends on is not set up or not reachable */
 export const serviceUnavailable = message => new AppError(503, ERROR_CODES.SERVICE_UNAVAILABLE, message);
