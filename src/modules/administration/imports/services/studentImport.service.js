@@ -22,6 +22,7 @@ import { STUDENT_TEMPLATE_COLUMNS, studentRowSchema } from "../validators/import
 export const IMPORT_COMPLETED = "administration.import.completed";
 
 const MAX_ROWS = 5000;
+const FINISHED = ["COMPLETED", "FAILED", "CANCELLED"];
 const PROGRESS_EVERY = 25;
 
 /* A section by class and name. Classes match by level, so "Grade 1", "class-1" and
@@ -29,6 +30,21 @@ const PROGRESS_EVERY = 25;
 const classKey = className => levelFromName(className) ?? className.trim().replace(/\s+/g, " ").toLowerCase();
 const sectionKey = section => `${section.class.level ?? classKey(section.class.className)}|${section.sectionName}`;
 const rowKey = ({ className, sectionName }) => `${classKey(className)}|${sectionName}`;
+
+/* A row error as the import keeps it: what went wrong, never the row's values (emails, phone
+   numbers, quoted values become placeholders), so the record of a finished import holds no
+   one's personal data (AUD-066) */
+export const withoutRowData = message =>
+  String(message)
+    .replace(/[^\s"'@]+@[^\s"'@]+/g, "[email]")
+    .replace(/"[^"]*"|'[^']*'/g, "[value]")
+    .replace(/\+?\d[\d\s-]{4,}\d/g, "[number]");
+
+/* The uploaded file and the preview rows go once an import has run or was given up */
+const discardRowData = async (tenantId, job) => {
+  if (job?.storageKey) await storage.remove(job.storageKey).catch(() => {});
+  await importJobRepository.update(tenantId, job.id ?? job._id, { $unset: { storageKey: 1, sampleRows: 1 } });
+};
 
 const describeIssues = error => error.issues.map(i => `${i.path.join(".") || "row"} ${i.message}`).join("; ");
 
@@ -166,6 +182,8 @@ export const studentImportService = {
     if (!(await importJobRepository.transition(ctx.tenantId, importId, "MAPPING", "QUEUED"))) {
       throw conflict("This import has already been started or cancelled");
     }
+    /* The preview rows served the mapping, which can no longer change */
+    await importJobRepository.update(ctx.tenantId, importId, { $unset: { sampleRows: 1 } });
     await enqueue({ tenantId: ctx.tenantId, userId: ctx.userId, role: ctx.role, importId });
     return studentImportService.getById(ctx, importId);
   },
@@ -180,8 +198,21 @@ export const studentImportService = {
     ) {
       throw conflict("This import has already been started or cancelled");
     }
-    await storage.remove(job.storageKey).catch(() => {});
+    await discardRowData(ctx.tenantId, job);
     return studentImportService.getById(ctx, importId);
+  },
+
+  /* DELETE: an import still being mapped is cancelled; a finished one (completed, failed,
+     cancelled) is deleted with what is left of it. One queued or running is refused. */
+  remove: async (ctx, importId) => {
+    const job = await importJobRepository.findById(ctx.tenantId, importId);
+    if (!job) throw notFound("Import");
+    if (job.status === "MAPPING") return { cancelled: await studentImportService.cancel(ctx, importId) };
+    if (!FINISHED.includes(job.status))
+      throw conflict(`This import is ${job.status.toLowerCase()}; delete it once it has finished`);
+    if (job.storageKey) await storage.remove(job.storageKey).catch(() => {});
+    await importJobRepository.remove(ctx.tenantId, importId);
+    return { deleted: true };
   },
 
   /* Background job body: admit every row; one bad row never stops the rest */
@@ -241,7 +272,7 @@ export const studentImportService = {
         } catch (error) {
           progress.failed++;
           if (rowErrors.length < MAX_RECORDED_ERRORS)
-            rowErrors.push({ row: rowNumber, message: safeErrorMessage(error) });
+            rowErrors.push({ row: rowNumber, message: withoutRowData(safeErrorMessage(error)) });
         }
         progress.processedRows++;
         if (progress.processedRows % PROGRESS_EVERY === 0) {
@@ -259,10 +290,13 @@ export const studentImportService = {
     } catch (error) {
       await importJobRepository.update(tenantId, importId, {
         status: "FAILED",
-        failureReason: safeErrorMessage(error, "The import could not be processed"),
+        failureReason: withoutRowData(safeErrorMessage(error, "The import could not be processed")),
         finishedAt: new Date()
       });
       throw error;
+    } finally {
+      /* Done or failed: the file and the preview rows go; counts and row errors stay */
+      await discardRowData(tenantId, job);
     }
   },
 

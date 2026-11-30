@@ -938,6 +938,66 @@ describe("Privacy: typed documents with access and retention per type (AUD-067)"
   });
 });
 
+describe("Privacy: bulk-import files and rows do not outlive the import (AUD-066)", () => {
+  const I = "/api/v1/administration/imports";
+  const fs = () => import("node:fs");
+  const path = () => import("node:path");
+  const fileOf = async key => (await path()).join(process.env.STORAGE_LOCAL_DIR, key);
+
+  it("deletes the file and the preview rows when an import finishes; row errors name no one", async () => {
+    const csv = [
+      "First Name,Last Name,Email,Class Name,Section Name,Parent First Name,Parent Last Name,Parent Email,Parent Relation",
+      "Orla,Import,orla.import@test.school,Class 1,A,Pia,Import,pia.import@test.school,MOTHER",
+      "Dup,Import,orla.import@test.school,Class 1,A,,,,"
+    ].join("\n");
+    const form = new FormData();
+    form.append("file", new Blob([csv], { type: "text/csv" }), "admissions.csv");
+    const uploaded = await request("POST", `${I}/students`, { as: h.tokens.office, form });
+    assert.equal(uploaded.status, 201, JSON.stringify(uploaded.body));
+    const importId = uploaded.body.data.id;
+    const { storageKey } = await h.model("ImportJob").findById(importId).lean();
+    assert.ok((await fs()).existsSync(await fileOf(storageKey)), "kept while being mapped");
+
+    assert.equal((await request("POST", `${I}/${importId}/start`, { as: h.tokens.office })).status, 202);
+    await settleJobs();
+    const job = await h.model("ImportJob").findById(importId).lean();
+    assert.equal(job.status, "COMPLETED");
+    assert.deepEqual([job.succeeded, job.failed], [1, 1]);
+    assert.equal(job.storageKey, undefined);
+    assert.deepEqual(job.sampleRows ?? [], []);
+    assert.ok(!(await fs()).existsSync(await fileOf(storageKey)), "the file is gone");
+    assert.match(job.rowErrors[0].message, /already exists/);
+    assert.ok(!JSON.stringify(job).includes("orla.import@test.school"), JSON.stringify(job.rowErrors));
+    const imported = (await get(`${U}/students?search=orla.import`)).data[0];
+    if (imported) admitted.push(imported.id);
+
+    /* A finished import can be deleted; one being mapped is cancelled as before */
+    assert.equal((await request("DELETE", `${I}/${importId}`, { as: h.tokens.office })).body.message, "Import deleted");
+    assert.equal(await h.model("ImportJob").countDocuments({ _id: importId }), 0);
+  });
+
+  it("the nightly purge clears files and rows left by imports that finished before this change", async () => {
+    const key = `${h.tenant.id}/imports/legacy-${Date.now()}.csv`;
+    const file = await fileOf(key);
+    (await fs()).mkdirSync((await path()).dirname(file), { recursive: true });
+    (await fs()).writeFileSync(file, "First Name\nLegacy");
+    const legacy = await h.model("ImportJob").create({
+      tenantId: h.tenant.id,
+      type: "STUDENTS",
+      status: "COMPLETED",
+      storageKey: key,
+      sampleRows: [["Legacy"]],
+      createdBy: h.admin.id,
+      finishedAt: new Date()
+    });
+    await post(`${P}/retention/runs`, { dataClasses: ["imports"] }, {}, 200);
+    const after = await h.model("ImportJob").findById(legacy.id).lean();
+    assert.ok(after, "the record itself stays until its period");
+    assert.equal(after.storageKey, undefined);
+    assert.ok(!(await fs()).existsSync(file));
+  });
+});
+
 describe("Privacy: clean-up", () => {
   it("the students this suite admitted leave and are erased", async () => {
     const ids = [...new Set(admitted)];

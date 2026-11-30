@@ -23,6 +23,7 @@ router.get("/", authorize(can.read), validate(rules.list), controller.list);
 router.get("/:importId", authorize(can.read), validate(rules.getById), controller.getById);
 router.patch("/:importId", authorize(can.create), validate(rules.updateMapping), controller.updateMapping);
 router.post("/:importId/start", authorize(can.create), validate(rules.getById), controller.start);
-router.delete("/:importId", authorize(can.create), validate(rules.getById), controller.cancel);
+/* Cancel an import being mapped, or delete a finished one with what is left of it */
+router.delete("/:importId", authorize(can.create), validate(rules.getById), controller.remove);
 
 export default router;

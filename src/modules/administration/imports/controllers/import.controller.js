@@ -41,8 +41,11 @@ export const importController = {
     return accepted(res, job, `Import accepted: ${job.totalRows} row(s) queued`);
   },
 
-  cancel: async (req, res) =>
-    ok(res, await studentImportService.cancel(req.context, req.params.importId), "Import cancelled"),
+  /* Cancels an import being mapped; deletes a finished one */
+  remove: async (req, res) => {
+    const result = await studentImportService.remove(req.context, req.params.importId);
+    return result.cancelled ? ok(res, result.cancelled, "Import cancelled") : ok(res, null, "Import deleted");
+  },
 
   list: async (req, res) =>
     paginated(res, await studentImportService.list(req.context, req.query), "Imports retrieved successfully"),

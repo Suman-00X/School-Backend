@@ -86,6 +86,23 @@ export const purgeRepository = {
 
   /* Finished imports: the record of the run (the file is deleted when the import finishes) */
   imports: async (tenantId, cutoff) => {
+    /* Imports that finished before files and preview rows were discarded at the end (AUD-066):
+       whatever their age, the file and the rows go now; the record stays until the cutoff */
+    const leftovers = await ImportJob.find(
+      {
+        tenantId,
+        status: { $in: FINISHED_IMPORTS },
+        $or: [{ storageKey: { $exists: true } }, { "sampleRows.0": { $exists: true } }]
+      },
+      { storageKey: 1 }
+    ).lean();
+    for (const job of leftovers) if (job.storageKey) await storage.remove(job.storageKey).catch(() => {});
+    if (leftovers.length)
+      await ImportJob.updateMany(
+        { _id: { $in: leftovers.map(j => j._id) } },
+        { $unset: { storageKey: 1, sampleRows: 1 } }
+      );
+
     const jobs = await ImportJob.find(
       { tenantId, status: { $in: FINISHED_IMPORTS }, finishedAt: { $lt: cutoff } },
       { storageKey: 1 }

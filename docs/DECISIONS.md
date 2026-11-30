@@ -676,3 +676,9 @@ With managed databases, their **automatic backups and point-in-time recovery are
 - **Merged with AR-C2A-2:** the restricted check applies on top of the owner type's read permission (`readStudent` / `readStaff`). So HR (`readStaff`) sees staff documents except identity, address, birth and medical papers unless a role policy or grant adds `readRestricted`, and the office (`readRestricted`, no `readStaff`) still sees no staff documents. Chosen as the stricter combination when the two were merged; revisit if HR needs staff identity papers.
 - **Storage keys** no longer contain the original file name (it can name the child or the paper); the name stays in the metadata for downloads. Existing keys are not renamed.
 
+### AR-C2B-7 (AUD-066): Bulk-import files and rows
+- The uploaded CSV and the 20 preview rows exist only while the import is being mapped: the preview rows go when it starts, the file when it completes, fails or is cancelled. What stays: counts, the mapping, and row errors by row number with values replaced (`[email]`, `[number]`, `[value]`), so the record holds no one's data.
+- `DELETE /administration/imports/:id` cancels an import being mapped (as before) and **deletes a finished one** (completed, failed, cancelled); a queued or running import is refused (409).
+- Finished import records are purged 30 days after finishing (retention class `imports`, AR-C2B-2); the same nightly run removes files and preview rows left by imports that finished before this change, whatever their age.
+- A failed run cannot be re-read from the stored file any more: upload the file again (as before for re-runs).
+
