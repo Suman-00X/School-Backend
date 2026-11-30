@@ -120,7 +120,9 @@ const toGrid = (periods, slots, weeklyOffDays) => ({
           section: slot.section
             ? { id: slot.section.id, name: `${slot.section.class?.className}-${slot.section.sectionName}` }
             : null,
-          room: slot.room
+          room: slot.room,
+          /* The lesson's version: sent back when editing it (If-Match) */
+          updatedAt: slot.updatedAt
         }))
     }))
 });
