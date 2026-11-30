@@ -268,6 +268,38 @@ Tools: `pg_dump`/`pg_restore` at the **server's major version or newer** (Postgr
 
 Check a backup without restoring it: `sh scripts/backup.sh --verify backups/<stamp>` (checksums, every manifest entry present, every dump readable, every archive complete). `node scripts/list-databases.js` shows what a backup will cover (no credentials).
 
+### Schedule, off-site copy and monitoring
+
+Nothing runs a backup by itself: pick one scheduler (none has been set up on real infrastructure yet; that is an operator task).
+
+| Deployment | How |
+|---|---|
+| `docker-compose.prod.yml` | The `backup` service (image target `backup`: Node, `pg_dump`/`pg_restore` 18, MongoDB Database Tools) runs `scripts/backup-scheduler.js`: daily at `BACKUP_SCHEDULE_UTC` (default `20:30` = 02:00 IST; comma-separate for several runs a day), into the `backups` volume. Its health check is `backup-scheduler.js --check` (unhealthy when the last complete backup is older than `BACKUP_MAX_AGE_HOURS`, 26) |
+| A VM | `30 20 * * * cd /srv/school-backend && sh scripts/backup.sh >> /var/log/school-backup.log 2>&1` (cron runs in UTC unless told otherwise), or a systemd timer with `OnCalendar=*-*-* 20:30:00 UTC` and `Persistent=true` |
+| Kubernetes | A `CronJob` (`schedule: "30 20 * * *"`, `timeZone: Etc/UTC`, `concurrencyPolicy: Forbid`) running the `backup` image with `sh scripts/backup.sh` and a persistent volume for `BACKUP_DIR` |
+| ECS / Cloud Run | A scheduled task / Cloud Run job with the `backup` image and the same command |
+
+The scheduler needs the same settings as the API (`.env`) plus `POSTGRES_ADMIN_URL`, which the API itself should not have.
+
+**Off-site:** set `BACKUP_UPLOAD_COMMAND` to copy each complete backup to storage in **another account or provider**, encrypted on the client side, ideally with object lock and a lifecycle rule (for example 35 daily, 12 monthly). An `rclone` crypt remote does both encryption and verification (`rclone check`). Keep backups of Indian schools' data in India. The local folder on the same host is not a backup of that host.
+
+**Monitoring:** `BACKUP_HEARTBEAT_URL` (a dead man's switch that alerts when no ping arrives for a day), `BACKUP_FAILURE_URL`, and `BACKUP_METRICS_FILE` for node_exporter's textfile collector, with the alert `SchoolBackupStale` in `ops/prometheus/alerts.yml`.
+
+**Keys:** `DATA_ENCRYPTION_KEY` and `JWT_SECRET` go into the secret manager and a second, sealed place (for example a printed copy in a safe). Never into the backup folder or bucket: a stolen backup must stay unreadable where it holds encrypted fields.
+
+### Recovery targets (proposed: confirm in D-44 and in the customer terms)
+
+| | Proposed target | How it is met | Status |
+|---|---|---|---|
+| RPO, PostgreSQL, managed | 15 minutes | Provider point-in-time recovery (Neon history / RDS PITR, 7+ days) | Provider setting not verified by anyone yet: check it in the console and record the setting here |
+| RPO, PostgreSQL, self-hosted (compose) | 24 hours (12 with two runs a day) | The portable backup; for less, add WAL archiving (pgBackRest or WAL-G) to the `postgres` service | Portable backup rehearsed (drill); WAL archiving not set up |
+| RPO, MongoDB | 24 hours (Atlas continuous backup: minutes) | The portable backup; Atlas continuous backup on a dedicated tier | `mongodump` path written but not executed (tools not installed here) |
+| RPO, uploaded files | 0 with S3 versioning + replication; 24 hours with local storage | Bucket versioning, or the portable backup | |
+| RTO, one school | 1 hour | `restore.sh <dir> CODE` + `db:migrate` + `directory:rebuild -- --code` | Drill: seconds for a small school; time a real-size one |
+| RTO, whole platform | 4 hours | `restore.sh <dir>` onto empty servers, then the same steps | Drill: 3 s for 3 small schools; measure on staging with production-sized data |
+
+A restore puts every school back to the backup's moment; with managed point-in-time recovery the PostgreSQL side can be later than MongoDB and the files. After a point-in-time restore, compare the latest report-card publications and files with MongoDB and the storage, and say in the incident notes which window may be inconsistent.
+
 ### Restore
 
 Stop the API and workers first (a one-school restore drops that school's databases; their open connections are cut).

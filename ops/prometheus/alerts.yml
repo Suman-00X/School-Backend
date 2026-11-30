@@ -45,3 +45,19 @@ groups:
         labels: { severity: ticket }
         annotations:
           summary: "Event loop delay p99 above 200 ms on {{ $labels.instance }}"
+
+  # From BACKUP_METRICS_FILE (node_exporter textfile collector on the backup host)
+  - name: school-backups
+    rules:
+      - alert: SchoolBackupStale
+        expr: time() - school_backup_last_success_timestamp_seconds > 26 * 3600
+        for: 15m
+        labels: { severity: page }
+        annotations:
+          summary: "No complete backup for more than 26 hours (see the backup job's log)"
+      - alert: SchoolBackupMissing
+        expr: absent(school_backup_last_success_timestamp_seconds)
+        for: 1h
+        labels: { severity: ticket }
+        annotations:
+          summary: "No backup metric: the backup job or its textfile collector is not set up"
