@@ -111,9 +111,17 @@ export const createMemoryDriver = ({ maxBackoffMs = Infinity } = {}) => {
         idleWaiters.push(resolve);
       }),
 
-    stop: async () => {
+    /* Nothing new starts; jobs already running may finish until the deadline. Jobs still
+       waiting in memory are lost (the in-process driver is not durable): counted and logged. */
+    stop: async ({ deadline = Date.now() } = {}) => {
       timers.forEach(timer => clearTimeout(timer));
       timers.clear();
+      const dropped = pending.size;
+      pending.clear();
+      if (dropped) log.warn?.({ dropped }, "In-process jobs dropped at shutdown (not durable without Redis)");
+      while (running > 0 && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 25));
+      if (running > 0) log.warn?.({ running }, "In-process jobs still running at the shutdown deadline");
+      settleIfIdle();
     }
   };
 };

@@ -1,7 +1,8 @@
 import { closeMongo, connectMongo } from "./common/database/mongo.js";
 import { closePostgres, connectPostgres, initPostgres } from "./common/database/postgres.js";
 import { closeCache, initCache } from "./common/cache/cache.js";
-import { closeHtmlPdf } from "./common/export/htmlPdf.js";
+import { closeHtmlPdf, drainHtmlPdf } from "./common/export/htmlPdf.js";
+import { logger } from "./common/logging/logger.js";
 import { startJobs, stopJobs } from "./common/jobs/queue.js";
 import { flushErrorReporting, initErrorReporting } from "./common/observability/errorReporter.js";
 import * as schema from "./database.schema.js";
@@ -19,8 +20,10 @@ export const startInfrastructure = async ({ runJobs = !process.env.REDIS_URL } =
   await startJobs({ worker: runJobs });
 };
 
-export const stopInfrastructure = async () => {
-  await stopJobs();
+/* deadline (ms since epoch): running jobs and PDF renders may finish until then (shutdown) */
+export const stopInfrastructure = async ({ deadline = Date.now() } = {}) => {
+  await stopJobs({ deadline });
+  if (!(await drainHtmlPdf(deadline))) logger.warn("PDF renders still running at the shutdown deadline");
   await Promise.allSettled([closePostgres(), closeMongo(), closeCache(), closeHtmlPdf(), flushErrorReporting()]);
 };
 

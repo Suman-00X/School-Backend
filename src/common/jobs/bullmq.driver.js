@@ -93,8 +93,15 @@ export const createBullDriver = (
       }
     },
 
-    stop: async () => {
-      await worker?.close();
+    /* The worker finishes its active jobs until the deadline, then lets go of them (BullMQ
+       hands a job whose worker vanished to another worker as stalled) */
+    stop: async ({ deadline = Date.now() + 10_000 } = {}) => {
+      if (worker) {
+        await within(worker.close(), Math.max(deadline - Date.now(), 0), "Closing the job worker").catch(error => {
+          logger.warn({ err: error }, "Jobs still running at the shutdown deadline; closing anyway");
+          return worker.close(true);
+        });
+      }
       await workerConnection?.quit().catch(() => workerConnection.disconnect());
       await within(queue.close(), enqueueTimeoutMs, "Closing the job queue").catch(() => {});
       await connection.quit().catch(() => connection.disconnect());

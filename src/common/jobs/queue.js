@@ -244,10 +244,11 @@ export const startJobs = async ({ worker = true, redisUrl = env.redisUrl, queueN
   return driver;
 };
 
-export const stopJobs = async () => {
+/* deadline (ms since epoch): how long running jobs may take to finish (graceful shutdown) */
+export const stopJobs = async ({ deadline } = {}) => {
   await stopRelay?.();
   stopRelay = null;
-  await driver?.stop();
+  await driver?.stop({ deadline });
   driver = null;
 };
 

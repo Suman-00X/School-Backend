@@ -787,3 +787,8 @@ With managed databases, their **automatic backups and point-in-time recovery are
 - Platform housekeeping and sub-daily schedules (idempotency purge, payment reconciliation, helpdesk auto-close) keep UTC crons, now registered with `tz: "UTC"`.
 - The worker removes BullMQ job schedulers that the code no longer defines when it starts (all schedules are code-defined; a renamed schedule no longer runs twice).
 
+### AR-A2-9: Graceful shutdown with a draining state and one deadline (AUD-073)
+- SIGTERM: readiness `503` (`data.draining`), `SHUTDOWN_READINESS_DELAY_MS` (5 s) for the balancer, `server.close()` (idle keep-alive sockets closed, responses in flight carry `Connection: close`), then in-process jobs and PDF renders until the deadline, then pools. One budget, `SHUTDOWN_TIMEOUT_MS` (25 s, below the compose files' 30 s grace period; the dev compose now sets it too); at the deadline the requests in flight are logged and the process exits 1.
+- The in-process driver drops jobs that have not started at shutdown (it is not durable; production uses BullMQ) and logs how many. The BullMQ worker gets the same deadline, then closes forcibly so the job is retried elsewhere as stalled (handlers are idempotent).
+- The BullMQ driver now also closes the worker's own Redis connection (fixed with AUD-011), which kept a stopping worker alive.
+

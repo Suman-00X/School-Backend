@@ -120,6 +120,14 @@ export const htmlToPdf = async html => {
   }
 };
 
+/* Shutdown: wait for the documents being printed (and queued) until the deadline -> true if done */
+export const drainHtmlPdf = async deadline => {
+  while ((running > 0 || waiting.length > 0) && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  return running === 0 && waiting.length === 0;
+};
+
 /* Close the shared browser (idle, or the process is stopping) */
 export const closeHtmlPdf = async () => {
   const pending = browserPromise;

@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs";
-import { assertReadyToServe, productionExceptions } from "./common/config/env.config.js";
+import env, { assertReadyToServe, productionExceptions } from "./common/config/env.config.js";
 import { logger } from "./common/logging/logger.js";
 import { startInfrastructure, stopInfrastructure } from "./bootstrap.js";
 import { installProcessGuards } from "./common/observability/processGuards.js";
@@ -33,10 +33,26 @@ if (process.env.WORKER_HEARTBEAT_FILE) {
   setInterval(beat, 15_000).unref();
 }
 
+/* Running jobs may finish until SHUTDOWN_TIMEOUT_MS; nothing new starts (AUD-073) */
+let stopping = false;
 const shutdown = async signal => {
-  logger.info({ signal }, "Worker shutting down");
-  await stopInfrastructure();
-  process.exit(0);
+  if (stopping) return;
+  stopping = true;
+  const deadline = Date.now() + env.shutdown.timeoutMs;
+  logger.info({ signal, timeoutMs: env.shutdown.timeoutMs }, "Worker shutting down: running jobs may finish");
+  const forced = setTimeout(() => {
+    logger.error("Worker shutdown timed out; exiting");
+    process.exit(1);
+  }, env.shutdown.timeoutMs + 2_000);
+  forced.unref();
+  try {
+    await stopInfrastructure({ deadline });
+    logger.info("Worker stopped");
+    process.exit(0);
+  } catch (error) {
+    logger.error({ err: error }, "Worker shutdown failed");
+    process.exit(1);
+  }
 };
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);

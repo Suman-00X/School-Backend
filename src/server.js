@@ -4,6 +4,7 @@ import { logger } from "./common/logging/logger.js";
 import { startInfrastructure, stopInfrastructure } from "./bootstrap.js";
 import { installProcessGuards } from "./common/observability/processGuards.js";
 import { applyServerTimeouts } from "./common/http/serverTimeouts.js";
+import { gracefulShutdown } from "./common/http/lifecycle.js";
 
 installProcessGuards("api");
 
@@ -30,15 +31,13 @@ try {
     );
   });
 
-  const shutdown = signal => {
-    logger.info({ signal }, "Shutting down");
-    server.close(async () => {
-      await stopInfrastructure();
-      process.exit(0);
-    });
-    /* Force exit if connections do not drain in time */
-    setTimeout(() => process.exit(1), 15_000).unref();
-  };
+  /* Drain, then stop (common/http/lifecycle.js, AUD-073) */
+  const shutdown = gracefulShutdown({
+    server,
+    stop: stopInfrastructure,
+    timeoutMs: env.shutdown.timeoutMs,
+    readinessDelayMs: env.shutdown.readinessDelayMs
+  });
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
 } catch (error) {

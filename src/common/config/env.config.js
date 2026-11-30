@@ -111,6 +111,13 @@ const config = {
     /* Whole request, including slow uploads and long exports; the proxy's limit is a little longer */
     requestTimeoutMs: num("HTTP_REQUEST_TIMEOUT_MS", 120_000)
   },
+  /* Graceful shutdown (common/http/lifecycle.js): readiness answers 503 for the delay, then
+     requests, jobs and PDF renders in flight may finish until the timeout. Keep the timeout
+     below the orchestrator's stop grace period (30 s in the compose files). */
+  shutdown: {
+    timeoutMs: positive("SHUTDOWN_TIMEOUT_MS", 25_000),
+    readinessDelayMs: nonNegative("SHUTDOWN_READINESS_DELAY_MS", 5_000)
+  },
   /* Public base URL of this API (links in emails, payment callbacks, download URLs) */
   appUrl: str("APP_URL", `http://localhost:${num("PORT", 3000)}`),
   trustProxyHops: nonNegative("TRUST_PROXY_HOPS", 0),

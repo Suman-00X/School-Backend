@@ -11,6 +11,7 @@ import { httpMetrics } from "./common/observability/httpMetrics.middleware.js";
 import { renderMetrics } from "./common/observability/metrics.js";
 import { requestLogger, requestStart } from "./common/logging/requestLogger.middleware.js";
 import { accessLog } from "./common/logging/accessLog.middleware.js";
+import { isDraining, requestsInFlight, trackRequests } from "./common/http/lifecycle.js";
 import { anonymousRateLimit, securityHeaders } from "./common/http/security.js";
 import { errorHandler, notFoundHandler } from "./common/http/errorHandler.middleware.js";
 import { buildOpenApi, docsPage, DOCS_CSP } from "./common/openapi/openapi.js";
@@ -28,6 +29,7 @@ app.set("json replacer", (key, value) => (SECRET_FIELDS.has(key) ? undefined : v
 app.set("trust proxy", env.trustProxyHops);
 
 app.use(requestStart);
+app.use(trackRequests);
 /* Access log (API monitoring) first, so its timing covers everything after it */
 app.use(accessLog);
 app.use(requestLogger);
@@ -58,6 +60,14 @@ app.get("/health", (req, res) => {
    process's last sweep) are reported the same way: Redis is shared by every instance, and
    while it is down requests still work (jobs wait in the outbox, the cache degrades). */
 app.get("/ready", async (req, res) => {
+  /* Shutting down: take this instance out of the balancer while requests finish (AUD-073) */
+  if (isDraining()) {
+    return res.status(503).json({
+      success: false,
+      message: "Service is shutting down",
+      data: { draining: true, requestsInFlight: requestsInFlight() }
+    });
+  }
   const checks = { postgres: false, mongo: mongoose.connection.readyState === 1 };
   const [, redis] = await Promise.all([
     platformDb()

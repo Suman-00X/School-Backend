@@ -26,6 +26,8 @@ x-app: &app
   volumes:
     - files:/app/storage
   restart: unless-stopped
+  # Longer than SHUTDOWN_TIMEOUT_MS (25 s): requests and jobs in flight finish before Docker kills
+  stop_grace_period: 30s
 
 services:
   postgres:
