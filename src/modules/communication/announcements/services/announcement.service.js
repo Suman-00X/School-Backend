@@ -1,11 +1,14 @@
 import { conflict, notFound } from "../../../../common/http/errors.js";
 import { enqueue } from "../../../../common/jobs/queue.js";
+import { logger } from "../../../../common/logging/logger.js";
 import { notificationService } from "../../notifications/index.js";
 import { FANOUT_BATCH } from "../../shared/constants/communication.constants.js";
 import { recipients } from "../../shared/services/recipients.service.js";
 import { announcementRepository } from "../repositories/announcement.repository.js";
 
 export const FANOUT_JOB = "communication.publishAnnouncement";
+/* Clocks of the API, the worker and Redis may differ a little */
+const EARLY_TOLERANCE_MS = 5_000;
 
 const load = async (ctx, announcementId) => {
   const announcement = await announcementRepository.findById(ctx.tenantId, announcementId);
@@ -90,6 +93,16 @@ export const announcementService = {
   fanOut: async ({ tenantId, announcementId, publishAt }) => {
     const ctx = { tenantId, role: "SYSTEM" };
     const when = new Date(publishAt);
+    /* Too early (a queue that did not hold the delay, AUD-010): wait for the rest of it. Checked
+       before claiming, so the job queued again can still claim the publication. */
+    const early = when.getTime() - Date.now();
+    if (early > EARLY_TOLERANCE_MS) {
+      const current = await announcementRepository.findById(tenantId, announcementId);
+      if (!current || current.status !== "SCHEDULED" || new Date(current.publishAt).toISOString() !== publishAt) return;
+      logger.warn({ tenantId, announcementId, publishAt }, "Announcement job ran before its time; queued again");
+      await enqueue(FANOUT_JOB, { tenantId, announcementId, publishAt }, { delayMs: early });
+      return;
+    }
     const announcement = await announcementRepository.claimFanOut(tenantId, announcementId, when);
     /* Stale job: unpublished, already sent, rescheduled since, or claimed by another job */
     if (!announcement) return;

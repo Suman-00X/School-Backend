@@ -227,3 +227,62 @@ describe("jobs: in-process driver retries back off for the declared time (AUD-01
     assert.ok(attempts[2] - attempts[1] >= 390, `third attempt ${attempts[2] - attempts[1]} ms after the second`);
   });
 });
+
+describe("jobs: delays longer than a 32-bit timer (AUD-010)", () => {
+  it("the in-process driver does not run a job delayed 30 days early", async () => {
+    const { createMemoryDriver } = await import("../../src/common/jobs/memory.driver.js");
+    const driver = createMemoryDriver();
+    const warnings = [];
+    const onWarning = warning => warnings.push(warning.name);
+    process.on("warning", onWarning);
+    let ran = 0;
+    const definition = { attempts: 1, backoffMs: 10, handler: async () => ran++ };
+    try {
+      await driver.startWorker(new Map([["probe", definition]]), new Map(), { logger: { error() {}, info() {} } });
+      await driver.add("probe", {}, { definition, delayMs: 30 * 24 * 60 * 60 * 1000 });
+      await new Promise(resolve => setTimeout(resolve, 150));
+      assert.equal(ran, 0);
+      assert.ok(!warnings.includes("TimeoutOverflowWarning"), "no timer above 2^31-1 ms");
+      /* Not due, so it does not hold up drain() either */
+      await driver.drain();
+    } finally {
+      process.off("warning", onWarning);
+      await driver.stop();
+    }
+  });
+
+  it("an announcement scheduled 30 days ahead stays SCHEDULED", async () => {
+    const C = "/api/v1/communication";
+    const draft = await request("POST", `${C}/announcements`, {
+      body: { title: "Sports day", body: "Next month", audience: { roles: ["STAFF"] } }
+    });
+    assert.equal(draft.status, 201);
+    const publishAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    const scheduled = await request("POST", `${C}/announcements/${draft.body.data.id}/publication`, {
+      body: { publishAt }
+    });
+    assert.equal(scheduled.status, 200);
+    await settleJobs();
+    const after = await request("GET", `${C}/announcements/${draft.body.data.id}`);
+    assert.equal(after.body.data.status, "SCHEDULED");
+    assert.ok(!after.body.data.recipientCount);
+  });
+
+  it("the fan-out refuses to publish before publishAt and puts the job back (any driver)", async () => {
+    const { announcementService } =
+      await import("../../src/modules/communication/announcements/services/announcement.service.js");
+    const C = "/api/v1/communication";
+    const draft = await request("POST", `${C}/announcements`, {
+      body: { title: "Early", body: "Not yet", audience: { roles: ["STAFF"] } }
+    });
+    const publishAt = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
+    await request("POST", `${C}/announcements/${draft.body.data.id}/publication`, { body: { publishAt } });
+    /* As a driver that ignored the delay would: run the job now */
+    await h.inSchool(() =>
+      announcementService.fanOut({ tenantId: h.tenant.id, announcementId: draft.body.data.id, publishAt })
+    );
+    await settleJobs();
+    const after = await request("GET", `${C}/announcements/${draft.body.data.id}`);
+    assert.equal(after.body.data.status, "SCHEDULED");
+  });
+});

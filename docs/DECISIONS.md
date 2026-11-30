@@ -748,3 +748,7 @@ With managed databases, their **automatic backups and point-in-time recovery are
 - Notification fan-out writes one outbox batch per notify call (`enqueueMany`), not one row-and-round-trip per delivery.
 - Visible when stuck: metrics, `GET /ready` (backlog), a warning per sweep, and the table itself. No HTTP endpoint lists failed jobs: an operator console for jobs is a follow-up.
 
+
+### AR-A2-3: Long job delays and early announcement jobs (AUD-010)
+- The in-process driver never hands `setTimeout` more than 2^31-1 ms: a longer delay sleeps in steps until due. BullMQ keeps delays in Redis and was not affected.
+- Defence in depth: the announcement fan-out publishes only when `publishAt` has arrived (5 s tolerance for clock differences); a job that runs earlier is queued again for the remaining time and logged. No upper bound was added to `publishAt` (validator unchanged).

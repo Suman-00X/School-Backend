@@ -6,6 +6,8 @@ import { randomUUID } from "node:crypto";
    job queued inside a request's transaction never runs on that transaction's connection. */
 const detached = AsyncLocalStorage.snapshot();
 
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 /* In-process job runner with retries and delays, for development and tests (production
    requires REDIS_URL). Jobs are lost on restart.
    Retries back off like BullMQ's exponential back-off: backoffMs, 2 x backoffMs, 4 x ...;
@@ -52,17 +54,27 @@ export const createMemoryDriver = ({ maxBackoffMs = Infinity } = {}) => {
     }
   };
 
+  /* setTimeout takes at most 2^31-1 ms (24.8 days); a longer delay would fire at once
+     (AUD-010). Long delays sleep in steps until the job is due. */
   const schedule = (name, data, attempt, definition, delayMs = 0) => {
     const token = {};
-    pending.set(token, Date.now() + delayMs);
-    const timer = detached(() =>
-      setTimeout(() => {
-        timers.delete(timer);
-        pending.delete(token);
-        run(name, data, attempt, definition);
-      }, delayMs)
-    );
-    timers.add(timer);
+    const dueAt = Date.now() + delayMs;
+    pending.set(token, dueAt);
+    const arm = () => {
+      const timer = detached(() =>
+        setTimeout(
+          () => {
+            timers.delete(timer);
+            if (dueAt > Date.now()) return arm();
+            pending.delete(token);
+            run(name, data, attempt, definition);
+          },
+          Math.min(Math.max(dueAt - Date.now(), 0), MAX_TIMER_MS)
+        )
+      );
+      timers.add(timer);
+    };
+    arm();
   };
 
   return {
