@@ -4,6 +4,8 @@ import { logger } from "../logging/logger.js";
 import { reportError } from "../observability/errorReporter.js";
 import { counter, histogram } from "../observability/metrics.js";
 import { currentTenantId, listTenantRecords, runInTenant } from "../tenancy/context.js";
+import { cache } from "../cache/cache.js";
+import { tenantTimeZone } from "../tenancy/tenant.service.js";
 import { createMemoryDriver } from "./memory.driver.js";
 import { relayAll, startOutboxRelay, writeToOutbox } from "./outbox.js";
 
@@ -68,14 +70,25 @@ export const defineJob = (name, handler, { attempts = 3, backoffMs = 5000 } = {}
   return { name, enqueue: (data, options) => enqueue(name, data, options) };
 };
 
-/* Recurring job. `cron` is used with Redis (BullMQ); `everyMs` in-process.
+/* Recurring job.
+   - localTime "HH:MM": once a day per school at that time in the school's own time zone
+     (AUD-089). A tick every 15 minutes (TICK below) enqueues it for each school whose local
+     time has reached it and has not had today's run yet; a tick missed while no worker ran is
+     caught up the same local day. Once per school and local day, also with several workers.
+   - cron (UTC) with Redis (BullMQ), everyMs in-process: for work whose time of day does not
+     matter to a school (every 15 minutes, hourly, platform housekeeping).
    perTenant (default): each run enqueues the job once for every active school, each in its
    own databases; false: once, with no school (platform-level work). */
-export const defineSchedule = (id, { job, everyMs, cron, data = {}, perTenant = true }) => {
+export const defineSchedule = (id, { job, everyMs, cron, localTime, data = {}, perTenant = true }) => {
+  if (localTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(localTime)) {
+    throw new Error(`Schedule "${id}": localTime must be "HH:MM"`);
+  }
   if (!perTenant) {
     schedules.set(id, { jobName: job.name, everyMs, cron, data });
     return;
   }
+  /* schedule:<id> runs the job for every active school now (cron schedules; for localTime
+     schedules an operator's or a test's "run it everywhere now") */
   const fanOut = `schedule:${id}`;
   if (!definitions.has(fanOut)) {
     defineJob(
@@ -88,8 +101,88 @@ export const defineSchedule = (id, { job, everyMs, cron, data = {}, perTenant = 
       { attempts: 3 }
     );
   }
+  if (localTime) {
+    localSchedules.set(id, { jobName: job.name, localTime, data });
+    defineLocalTick();
+    return;
+  }
   schedules.set(id, { jobName: fanOut, everyMs, cron, data: {} });
 };
+
+/* ---- Daily schedules at each school's local time ---- */
+const localSchedules = new Map();
+const TICK = "framework.localSchedules.tick";
+/* Runs already claimed by this process: "<schedule>:<school>:<local date>" */
+const claimedHere = new Set();
+
+/* -> { date: "YYYY-MM-DD", time: "HH:MM" } in a time zone at `now` */
+const localClock = (timeZone, now) => {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23"
+    })
+      .formatToParts(now)
+      .map(part => [part.type, part.value])
+  );
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` };
+};
+
+/* One pass: enqueue every local-time schedule that is due for a school and has not run there
+   today. now / only: for tests. -> [{ schedule, tenantId, date }] enqueued */
+export const runLocalSchedules = async ({ now = new Date(), only } = {}) => {
+  const enqueued = [];
+  const today = new Set();
+  for (const school of await listTenantRecords({ status: "ACTIVE" })) {
+    let timeZone = "UTC";
+    try {
+      timeZone = (await tenantTimeZone(school.id)) ?? "UTC";
+    } catch (error) {
+      logger.warn({ err: error, tenantId: school.id }, "School time zone unavailable; using UTC");
+    }
+    const { date, time } = localClock(timeZone, now);
+    for (const [id, schedule] of localSchedules) {
+      if (only && !only.includes(id)) continue;
+      const claim = `${id}:${school.id}:${date}`;
+      today.add(claim);
+      if (time < schedule.localTime || claimedHere.has(claim)) continue;
+      /* Shared by every worker through Redis: the first to count 1 runs it */
+      const { value } = await cache.increment(`schedule:${claim}`, 2 * 24 * 60 * 60);
+      claimedHere.add(claim);
+      if (value !== 1) continue;
+      try {
+        await enqueue(
+          schedule.jobName,
+          { ...schedule.data, tenantId: school.id, localDate: date },
+          { jobId: `${id}-${school.id}-${date}`, direct: true }
+        );
+        enqueued.push({ schedule: id, tenantId: school.id, date });
+      } catch (error) {
+        /* Not queued: let the next tick try again */
+        claimedHere.delete(claim);
+        await cache.del(`schedule:${claim}`);
+        throw error;
+      }
+    }
+  }
+  /* Forget claims of past days */
+  for (const claim of claimedHere) if (!today.has(claim)) claimedHere.delete(claim);
+  return enqueued;
+};
+
+const defineLocalTick = () => {
+  if (definitions.has(TICK)) return;
+  defineJob(TICK, () => runLocalSchedules(), { attempts: 2 });
+  schedules.set(TICK, { jobName: TICK, cron: "*/15 * * * *", everyMs: 15 * 60 * 1000, data: {} });
+};
+
+/* The schedules this code defines (BullMQ removes the others from Redis) */
+export const scheduleIds = () => [...schedules.keys()];
 
 const getDriver = () => {
   if (!driver) throw new Error("Jobs not started: call startJobs() first");

@@ -781,3 +781,9 @@ With managed databases, their **automatic backups and point-in-time recovery are
 - `SMS_DRIVER=off` is new: for schools that do not use SMS; deliveries are recorded `SKIPPED` ("SMS is turned off") instead of pretending to send. The production default for `SMS_DRIVER` is now `http` (was `console`).
 - `DATA_ENCRYPTION_KEY` is validated at start instead of at the first sign-in (previously `/ready` was green while every sign-in failed).
 
+### AR-A2-8: Daily school jobs at each school's local time; stale BullMQ schedulers removed (AUD-089)
+- `defineSchedule(id, { job, localTime: "HH:MM" })` replaces the UTC cron for the seven daily school schedules; the local times are the old UTC times converted to India time (06:00, 09:00, 09:30, 11:30, 19:30, 20:00), so Indian schools see no change. One framework tick every 15 minutes (so +5:30 and +5:45 zones are served) enqueues a school's job once its local time has passed, claimed per school and local date through `cache.increment` (Redis: once across workers; while Redis fails, per process). A missed tick is caught up the same local day; a day that passes with no worker at all is not replayed.
+- The first tick after deploying this runs each schedule whose local time has already passed today, even if the old cron ran it earlier today: the handlers are idempotent per day (late fees recompute, reminders once per day).
+- Platform housekeeping and sub-daily schedules (idempotency purge, payment reconciliation, helpdesk auto-close) keep UTC crons, now registered with `tz: "UTC"`.
+- The worker removes BullMQ job schedulers that the code no longer defines when it starts (all schedules are code-defined; a renamed schedule no longer runs twice).
+

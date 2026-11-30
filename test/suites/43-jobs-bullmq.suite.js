@@ -111,6 +111,42 @@ describe("jobs: BullMQ driver on a real Redis (AUD-011)", { skip }, () => {
     }
   });
 
+  it("registers cron schedules in UTC and removes schedules the code no longer defines (AUD-089)", async () => {
+    const { createBullDriver } = await import("../../src/common/jobs/bullmq.driver.js");
+    const { Queue } = await import("bullmq");
+    const queueName = `test-${randomUUID()}`;
+    const definition = { attempts: 1, backoffMs: 10, handler: async () => {} };
+    const definitions = new Map([["tick", definition]]);
+    const first = createBullDriver(REDIS, { queueName });
+    await first.startWorker(
+      definitions,
+      new Map([
+        ["kept", { jobName: "tick", cron: "0 3 * * *", data: {} }],
+        ["renamed-away", { jobName: "tick", cron: "0 4 * * *", data: {} }]
+      ]),
+      { logger: quiet, runSchedules: true }
+    );
+    await first.stop();
+    /* The next release defines only one of them */
+    const second = createBullDriver(REDIS, { queueName });
+    await second.startWorker(definitions, new Map([["kept", { jobName: "tick", cron: "0 3 * * *", data: {} }]]), {
+      logger: quiet,
+      runSchedules: true
+    });
+    const queue = new Queue(queueName, { connection: { url: REDIS } });
+    try {
+      const schedulers = await queue.getJobSchedulers();
+      assert.deepEqual(
+        schedulers.map(s => s.key),
+        ["kept"]
+      );
+      assert.equal(schedulers[0].tz, "UTC");
+    } finally {
+      await queue.close();
+      await second.stop();
+    }
+  });
+
   it("relays the school's outbox through BullMQ: a job queued by a request runs in the worker", async () => {
     const jobs = h.modules.jobs;
     const seen = [];

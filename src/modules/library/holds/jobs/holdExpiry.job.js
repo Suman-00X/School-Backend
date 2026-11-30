@@ -6,6 +6,6 @@ export const holdExpiryJob = defineJob("library.holdExpiry", () => holdService.e
 
 defineSchedule("library.holdExpiry.daily", {
   job: holdExpiryJob,
-  cron: "30 0 * * *",
-  everyMs: 24 * 60 * 60 * 1000
+  /* The school's own local time (AUD-089) */
+  localTime: "06:00"
 });

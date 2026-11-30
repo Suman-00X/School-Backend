@@ -116,9 +116,9 @@ export const remindMissedRegisters = async ({ tenantId, date }) => {
 
 export const missedRegistersJob = defineJob("communication.missedRegisters", remindMissedRegisters, { attempts: 2 });
 
-/* 14:00 UTC is 19:30 in India */
+/* 19:30 in each school's own time zone */
 defineSchedule("communication.missedRegisters.evening", {
   job: missedRegistersJob,
-  cron: "0 14 * * *",
-  everyMs: 24 * 60 * 60 * 1000
+  /* The school's own local time (AUD-089) */
+  localTime: "19:30"
 });

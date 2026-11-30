@@ -79,9 +79,9 @@ export const alertLowAttendance = async ({ tenantId }) => {
 
 export const lowAttendanceJob = defineJob("communication.lowAttendance", alertLowAttendance, { attempts: 2 });
 
-/* 14:30 UTC is 20:00 in India, after the day's registers */
+/* 20:00 in each school's own time zone, after the day's registers */
 defineSchedule("communication.lowAttendance.evening", {
   job: lowAttendanceJob,
-  cron: "30 14 * * *",
-  everyMs: 24 * 60 * 60 * 1000
+  /* The school's own local time (AUD-089) */
+  localTime: "20:00"
 });

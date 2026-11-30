@@ -316,3 +316,48 @@ describe("jobs and cache: an unreachable Redis fails fast and degrades (AUD-071)
     }
   });
 });
+
+describe("jobs: daily schedules run at each school's local time (AUD-089)", () => {
+  it("enqueues an evening job for each school in its own evening, once per local day", async () => {
+    const ran = [];
+    if (!jobs().definedJobNames().includes("test.local.probe")) {
+      const probe = jobs().defineJob("test.local.probe", async data => ran.push(data));
+      jobs().defineSchedule("test.local.evening", { job: probe, localTime: "19:30" });
+    }
+    const { invalidateTenant } = await import("../../src/common/tenancy/tenant.service.js");
+    await h.otherPool.query(`UPDATE tenants SET timezone = 'America/New_York'`);
+    await invalidateTenant(h.otherTenant.id);
+    const ours = list => list.filter(r => [h.tenant.id, h.otherTenant.id].includes(r.tenantId));
+    try {
+      /* 14:05 UTC: 19:35 in India (due), 09:05 in New York (not yet) */
+      const indiaEvening = new Date("2026-12-01T14:05:00Z");
+      let enqueued = ours(await jobs().runLocalSchedules({ now: indiaEvening, only: ["test.local.evening"] }));
+      assert.deepEqual(enqueued, [{ schedule: "test.local.evening", tenantId: h.tenant.id, date: "2026-12-01" }]);
+      /* The next tick the same evening: already done today */
+      const later = new Date("2026-12-01T14:20:00Z");
+      assert.deepEqual(ours(await jobs().runLocalSchedules({ now: later, only: ["test.local.evening"] })), []);
+
+      /* 00:40 UTC next day: 06:10 in India (before 19:30), 19:40 in New York (due) */
+      const newYorkEvening = new Date("2026-12-02T00:40:00Z");
+      enqueued = ours(await jobs().runLocalSchedules({ now: newYorkEvening, only: ["test.local.evening"] }));
+      assert.deepEqual(enqueued, [{ schedule: "test.local.evening", tenantId: h.otherTenant.id, date: "2026-12-01" }]);
+
+      await settleJobs();
+      assert.deepEqual(
+        ran.filter(r => [h.tenant.id, h.otherTenant.id].includes(r.tenantId)).map(r => [r.tenantId, r.localDate]),
+        [
+          [h.tenant.id, "2026-12-01"],
+          [h.otherTenant.id, "2026-12-01"]
+        ]
+      );
+    } finally {
+      await h.otherPool.query(`UPDATE tenants SET timezone = 'Asia/Kolkata'`);
+      await invalidateTenant(h.otherTenant.id);
+    }
+  });
+
+  it("refuses a local time that is not HH:MM", () => {
+    const job = { name: "test.local.probe" };
+    assert.throws(() => jobs().defineSchedule("test.local.bad", { job, localTime: "7pm" }), /HH:MM/);
+  });
+});

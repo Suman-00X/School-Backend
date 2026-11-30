@@ -3,7 +3,7 @@ import { cache } from "../cache/cache.js";
 import { db } from "../database/postgres.js";
 import { tenants } from "../database/platform.schema.js";
 import { timeIn, todayIn } from "../utils/date.util.js";
-import { platformDb, refreshTenantRecord, tenantRecord, tenantRecordByCode } from "./context.js";
+import { platformDb, refreshTenantRecord, runInTenant, tenantRecord, tenantRecordByCode } from "./context.js";
 import { platformTenants } from "./registry.schema.js";
 
 const TTL_SECONDS = 300;
@@ -37,6 +37,11 @@ export const updateTenant = async (tenantId, changes) => {
   }
   return tenant ?? null;
 };
+
+/* The school's IANA time zone, from outside its context (schedules): the cached profile, read
+   from the school's database when it is not cached */
+export const tenantTimeZone = async tenantId =>
+  ((await cache.get(key(tenantId))) ?? (await runInTenant(tenantId, () => getTenant(tenantId))))?.timezone;
 
 /* Today's date in the school's time zone */
 export const tenantToday = async tenantId => todayIn((await getTenant(tenantId))?.timezone ?? "UTC");

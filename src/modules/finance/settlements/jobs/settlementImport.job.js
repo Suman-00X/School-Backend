@@ -10,6 +10,6 @@ export const settlementImportJob = defineJob(
 
 defineSchedule("finance.importSettlements.daily", {
   job: settlementImportJob,
-  cron: "0 6 * * *",
-  everyMs: 24 * 60 * 60 * 1000
+  /* The school's own local time (AUD-089) */
+  localTime: "11:30"
 });

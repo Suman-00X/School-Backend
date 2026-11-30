@@ -195,6 +195,6 @@ export const sendFeeReminders = async () => {
 export const feeReminderJob = defineJob("communication.feeReminders", sendFeeReminders, { attempts: 2 });
 defineSchedule("communication.feeReminders.daily", {
   job: feeReminderJob,
-  cron: "30 3 * * *",
-  everyMs: 24 * 60 * 60 * 1000
+  /* The school's own local time (AUD-089) */
+  localTime: "09:00"
 });

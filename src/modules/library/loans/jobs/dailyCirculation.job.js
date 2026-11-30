@@ -6,6 +6,6 @@ export const dailyCirculationJob = defineJob("library.dailyCirculation", runDail
 
 defineSchedule("library.dailyCirculation.daily", {
   job: dailyCirculationJob,
-  cron: "0 4 * * *",
-  everyMs: 24 * 60 * 60 * 1000
+  /* The school's own local time (AUD-089) */
+  localTime: "09:30"
 });

@@ -77,9 +77,19 @@ export const createBullDriver = (
       );
 
       if (!runSchedules) return;
+      /* Cron patterns are UTC whatever the server's zone (school times: localTime schedules) */
       for (const [id, { jobName, everyMs, cron, data }] of schedules) {
-        await queue.upsertJobScheduler(id, cron ? { pattern: cron } : { every: everyMs }, { name: jobName, data });
+        await queue.upsertJobScheduler(id, cron ? { pattern: cron, tz: "UTC" } : { every: everyMs }, {
+          name: jobName,
+          data
+        });
         logger.info({ schedule: id, cron, everyMs }, "Schedule registered");
+      }
+      /* A schedule removed from the code (or renamed) is removed from Redis too */
+      for (const scheduler of await queue.getJobSchedulers()) {
+        if (schedules.has(scheduler.key)) continue;
+        await queue.removeJobScheduler(scheduler.key);
+        logger.info({ schedule: scheduler.key }, "Schedule no longer defined; removed");
       }
     },
 
