@@ -11,7 +11,8 @@ export const paymentMethod = pgEnum("payment_method", PAYMENT_METHODS);
 export const paymentStatus = pgEnum("payment_status", PAYMENT_STATUSES);
 
 /* Money received against an invoice. Online payments start PENDING with a
-   gateway order and become SUCCEEDED when the gateway confirms them.
+   gateway order and become SUCCEEDED when the gateway confirms them. A counter payment
+   recorded by mistake can be VOIDED (reversed, receipt kept and marked VOID).
    amount is what was received; excess_amount of it was more than the invoice's
    balance at that moment and went to the student's credit (D-21). */
 export const payments = pgTable(
@@ -40,7 +41,11 @@ export const payments = pgTable(
     gatewayOrderId: text("gateway_order_id"),
     gatewayPaymentId: text("gateway_payment_id"),
     receivedBy: uuid("received_by").references(() => users.id),
-    notes: text("notes")
+    notes: text("notes"),
+    /* A void: who, when and why (status VOIDED) */
+    voidedBy: uuid("voided_by").references(() => users.id),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidReason: text("void_reason")
   },
   t => [
     uniqueIndex("payments_tenant_receipt_uq").on(t.tenantId, t.receiptNumber),
@@ -49,7 +54,12 @@ export const payments = pgTable(
     index("payments_invoice_idx").on(t.invoiceId),
     index("payments_paid_at_idx").on(t.tenantId, t.status, t.paidAt),
     check("payments_amount_chk", sql`${t.amount} > 0 AND ${t.excessAmount} >= 0 AND ${t.excessAmount} <= ${t.amount}`),
-    check("payments_refunded_chk", sql`${t.refundedAmount} >= 0 AND ${t.refundedAmount} <= ${t.amount}`)
+    check("payments_refunded_chk", sql`${t.refundedAmount} >= 0 AND ${t.refundedAmount} <= ${t.amount}`),
+    /* Status compared as text: a new enum value cannot be used in the migration that adds it */
+    check(
+      "payments_void_chk",
+      sql`(${t.status}::text = 'VOIDED') = (${t.voidedAt} IS NOT NULL) AND (${t.voidedAt} IS NULL OR (${t.voidedBy} IS NOT NULL AND ${t.voidReason} IS NOT NULL))`
+    )
   ]
 );
 

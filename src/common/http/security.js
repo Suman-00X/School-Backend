@@ -33,7 +33,7 @@ export const securityMiddlewares = () => [
 
   cors({
     origin: env.allowedOrigins.length ? env.allowedOrigins : !env.isProduction,
-    exposedHeaders: ["RateLimit", "RateLimit-Policy", "Retry-After"]
+    exposedHeaders: ["RateLimit", "RateLimit-Policy", "Retry-After", "Idempotent-Replayed"]
   }),
 
   rateLimit({

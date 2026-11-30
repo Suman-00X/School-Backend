@@ -11,5 +11,7 @@ export const PAYMENT_PERMISSIONS = definePermissions("finance.payments", {
   read: FINANCE_READERS,
   /* Paying money back is for the people who own the books: accountants ask, administrators approve */
   refund: FINANCE_MANAGERS,
-  approveRefund: FINANCE_APPROVERS
+  approveRefund: FINANCE_APPROVERS,
+  /* Undoing a receipt (a payment recorded by mistake) is the administrator's, like approving a refund */
+  void: { roles: FINANCE_APPROVERS, label: "Void a payment recorded by mistake" }
 });

@@ -4,6 +4,7 @@ import { unprocessable } from "../../../../common/http/errors.js";
 import { toMinor } from "../../../../common/money/money.js";
 import { getTenant } from "../../../../common/tenancy/tenant.service.js";
 import { concessionSummary, invoiceService } from "../../invoices/index.js";
+import { dateIn } from "../../shared/utils/date.util.js";
 import { formatAmount } from "../../shared/utils/money.util.js";
 import { paymentService } from "./payment.service.js";
 
@@ -47,11 +48,14 @@ const drawLines = (doc, lines, format) => {
 };
 
 /* A printable receipt for a successful payment: what the invoice charged (with the
-   concessions applied and any late fee or waiver), and what this payment paid */
+   concessions applied and any late fee or waiver), and what this payment paid. A voided
+   payment's receipt is still printable, marked VOID with when and why. */
 export const receiptService = {
   pdf: async (ctx, paymentId) => {
     const payment = await paymentService.getById(ctx, paymentId);
-    if (payment.status !== "SUCCEEDED") throw unprocessable("Receipts are available only for successful payments");
+    if (!["SUCCEEDED", "VOIDED"].includes(payment.status))
+      throw unprocessable("Receipts are available only for successful payments");
+    const voided = payment.status === "VOIDED";
     const invoice = await invoiceService.findDetailed(ctx, payment.invoiceId);
     const tenant = await getTenant(ctx.tenantId);
     const format = amount => formatAmount(amount, tenant?.currency ?? "INR");
@@ -64,6 +68,20 @@ export const receiptService = {
     const buffer = await renderPdf(doc => {
       drawLetterhead(doc, tenant, logo);
       doc.moveDown().fillColor("#000").fontSize(14).text("Fee Receipt", { align: "center" });
+      if (voided) {
+        doc
+          .moveDown(0.3)
+          .fillColor("#b00020")
+          .fontSize(20)
+          .text("VOID", { align: "center" })
+          .fontSize(10)
+          .text(
+            `This payment was voided on ${dateIn(tenant?.timezone, payment.voidedAt)}: ${payment.voidReason}. ` +
+              "It does not count as paid.",
+            { align: "center" }
+          )
+          .fillColor("#000");
+      }
       doc.moveDown();
 
       const field = (label, value) => {

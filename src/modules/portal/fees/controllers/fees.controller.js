@@ -18,7 +18,9 @@ export const feesController = {
     ),
 
   startPayment: async (req, res) => {
-    const order = await feesService.startPayment(req.context, req.params.studentId, req.params.invoiceId, req.body);
+    const order = await feesService.startPayment(req.context, req.params.studentId, req.params.invoiceId, req.body, {
+      idempotency: req.idempotency
+    });
     return created(res, order, `Payment order created for ${order.amount.toFixed(2)} of ${order.invoiceNumber}`);
   },
 

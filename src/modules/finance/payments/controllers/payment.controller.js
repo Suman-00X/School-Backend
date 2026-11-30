@@ -30,12 +30,25 @@ const confirmedMessage = payment =>
 
 export const paymentController = {
   recordOffline: async (req, res) => {
-    const payment = await paymentService.recordOffline(req.context, req.params.invoiceId, req.body);
+    const payment = await paymentService.recordOffline(req.context, req.params.invoiceId, req.body, {
+      idempotency: req.idempotency
+    });
     return created(res, payment, `Payment received. Receipt ${payment.receiptNumber}`);
   },
 
+  voidPayment: async (req, res) => {
+    const payment = await paymentService.voidPayment(req.context, req.params.paymentId, req.body);
+    return ok(
+      res,
+      payment,
+      `Receipt ${payment.receiptNumber} voided. ${Number(payment.amount).toFixed(2)} is due on ${payment.invoice?.invoiceNumber} again`
+    );
+  },
+
   createOrder: async (req, res) => {
-    const order = await paymentService.createOnlineOrder(req.context, req.params.invoiceId, req.body);
+    const order = await paymentService.createOnlineOrder(req.context, req.params.invoiceId, req.body, {
+      idempotency: req.idempotency
+    });
     return created(res, order, `Payment order created for ${order.amount.toFixed(2)} of ${order.invoiceNumber}`);
   },
 
@@ -56,12 +69,16 @@ export const paymentController = {
   },
 
   refund: async (req, res) => {
-    const refund = await refundService.create(req.context, req.params.paymentId, req.body);
+    const refund = await refundService.create(req.context, req.params.paymentId, req.body, {
+      idempotency: req.idempotency
+    });
     return created(res, refund, refundMessage(refund));
   },
 
   creditRefund: async (req, res) => {
-    const refund = await refundService.requestCreditRefund(req.context, req.params.studentId, req.body);
+    const refund = await refundService.requestCreditRefund(req.context, req.params.studentId, req.body, {
+      idempotency: req.idempotency
+    });
     return created(res, refund, refundMessage(refund));
   },
 

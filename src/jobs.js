@@ -2,6 +2,7 @@
    Importing a jobs file registers its handlers (defineJob / defineSchedule).
    Add new module job files here. */
 
+import "./common/http/idempotency.job.js";
 import "./modules/administration/imports/jobs/studentImport.job.js";
 import "./modules/finance/invoices/jobs/lateFee.job.js";
 import "./modules/finance/settlements/jobs/settlementImport.job.js";

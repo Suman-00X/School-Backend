@@ -34,9 +34,9 @@ export const feesService = {
     return { ...invoice, currency: school?.currency ?? "INR" };
   },
 
-  startPayment: async (ctx, studentId, invoiceId, { amount } = {}) => {
+  startPayment: async (ctx, studentId, invoiceId, { amount } = {}, options = {}) => {
     await ownInvoice(ctx, studentId, invoiceId);
-    return paymentService.createOnlineOrder(ctx, invoiceId, { amount });
+    return paymentService.createOnlineOrder(ctx, invoiceId, { amount }, options);
   },
 
   confirmPayment: async (ctx, body) => {

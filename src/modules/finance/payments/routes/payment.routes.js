@@ -1,10 +1,13 @@
 import { createRouter } from "../../../../common/http/router.js";
 import { authorize } from "../../../../common/auth/authorize.middleware.js";
+import { idempotent } from "../../../../common/http/idempotency.js";
 import { tenantFromParam } from "../../../../common/tenancy/tenantContext.middleware.js";
 import { validate } from "../../../../common/validation/validate.middleware.js";
 import { paymentController as controller } from "../controllers/payment.controller.js";
 import { PAYMENT_PERMISSIONS as can } from "../permissions/payment.permissions.js";
 import { paymentValidators as rules } from "../validators/payment.validator.js";
+
+/* Money-moving writes accept an Idempotency-Key header (a retry returns the first result) */
 
 /* /api/v1/finance/invoices/:invoiceId/payments (collect against an invoice) */
 export const invoicePaymentRoutes = createRouter();
@@ -12,22 +15,38 @@ invoicePaymentRoutes.post(
   "/:invoiceId/payments",
   authorize(can.collect),
   validate(rules.recordOffline),
+  idempotent("finance.payments.recordOffline"),
   controller.recordOffline
 );
 invoicePaymentRoutes.post(
   "/:invoiceId/payment-orders",
   authorize(can.collect),
   validate(rules.createOrder),
+  idempotent("finance.payments.createOrder"),
   controller.createOrder
 );
 
 /* /api/v1/finance/payments */
 export const paymentRoutes = createRouter();
-paymentRoutes.post("/confirmations", authorize(can.collect), validate(rules.confirm), controller.confirm);
+paymentRoutes.post(
+  "/confirmations",
+  authorize(can.collect),
+  validate(rules.confirm),
+  idempotent("finance.payments.confirm"),
+  controller.confirm
+);
 paymentRoutes.get("/", authorize(can.read), validate(rules.list), controller.list);
 paymentRoutes.get("/:paymentId", authorize(can.read), validate(rules.getById), controller.getById);
 paymentRoutes.get("/:paymentId/receipt", authorize(can.read), validate(rules.getById), controller.receipt);
-paymentRoutes.post("/:paymentId/refunds", authorize(can.refund), validate(rules.refund), controller.refund);
+paymentRoutes.post(
+  "/:paymentId/refunds",
+  authorize(can.refund),
+  validate(rules.refund),
+  idempotent("finance.payments.refund"),
+  controller.refund
+);
+/* A counter payment recorded by mistake: reversed, receipt marked VOID (refunds are for money paid back) */
+paymentRoutes.post("/:paymentId/void", authorize(can.void), validate(rules.voidPayment), controller.voidPayment);
 
 /* /api/v1/finance/students/:studentId/credit-refunds: pay a student's credit back (a refund like any other) */
 export const studentRefundRoutes = createRouter();
@@ -35,6 +54,7 @@ studentRefundRoutes.post(
   "/:studentId/credit-refunds",
   authorize(can.refund),
   validate(rules.creditRefund),
+  idempotent("finance.payments.creditRefund"),
   controller.creditRefund
 );
 

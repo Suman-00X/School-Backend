@@ -1,0 +1,248 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { h, world, request, get, post, uuid } from "../helpers/harness.js";
+import { pdfText } from "../helpers/pdf.js";
+
+/* Controls on money coming in: idempotent payment and refund requests, duplicate counter
+   payments, voiding a payment recorded by mistake (AUD-012) */
+
+const F = "/api/v1/finance";
+const ME = "/api/v1/me";
+const L = "/api/v1/finance/ledger";
+const KEY_SECRET = "school-one-key-secret-7Hq2";
+
+/* Values shared by the tests below */
+const c = {};
+
+const invoiceOf = async id => (await get(`${F}/invoices/${id}`)).data;
+const payWith = (invoiceId, body, { key, as = h.tokens.office } = {}) =>
+  request("POST", `${F}/invoices/${invoiceId}/payments`, {
+    as,
+    body,
+    headers: key ? { "Idempotency-Key": key } : {}
+  });
+const journalOf = async (sourceType, sourceId) =>
+  (await get(`${L}/journal-entries?sourceType=${sourceType}&sourceId=${sourceId}&limit=100`)).data;
+const linesOf = entry => entry.lines.map(l => [l.account.code, l.debit, l.credit]).sort();
+
+describe("finance: payment controls", () => {
+  it("bills students for the payment-control tests", async () => {
+    const plan = await post(`${F}/installment-plans`, {
+      name: "Payment controls annual",
+      installments: [{ name: "Annual", dueDate: "2026-12-15", sharePercent: 100 }]
+    });
+    const bill = async (name, classId, studentIds) =>
+      (
+        await post(`${F}/invoices/generation`, {
+          feeStructureId: (
+            await post(`${F}/fee-structures`, {
+              name,
+              classId,
+              items: [{ feeHeadId: world.tuition.id, amount: 6000 }],
+              installmentPlanIds: [plan.data.id],
+              defaultInstallmentPlanId: plan.data.id,
+              chargesLateFee: false
+            })
+          ).data.id,
+          studentIds
+        })
+      ).data.invoices;
+    [c.invoice] = await bill("Class 2 payment-control fees", world.c2.id, [world.s3.id]);
+    const siblings = await bill("Class 1 payment-control fees", world.c1.id, [world.s1.id, world.s2.id]);
+    c.s1Invoice = siblings.find(i => i.studentId === world.s1.id);
+    c.s2Invoice = siblings.find(i => i.studentId === world.s2.id);
+    assert.ok(c.invoice.total > 0 && c.s1Invoice.total > 0 && c.s2Invoice.total > 0);
+  });
+
+  it("records a payment once however often the same request is sent with one Idempotency-Key", async () => {
+    const key = uuid();
+    const body = { amount: 500, method: "CASH" };
+    /* Four at once: a school's pool has five connections, and a payment still takes a second
+       one inside its transaction (the receipt number's year lookup) */
+    const responses = await Promise.all(Array.from({ length: 4 }, () => payWith(c.invoice.id, body, { key })));
+    assert.deepEqual(
+      responses.map(r => r.status),
+      [201, 201, 201, 201]
+    );
+    const receipts = new Set(responses.map(r => r.body.data.receiptNumber));
+    assert.equal(receipts.size, 1, "one receipt number");
+    for (const res of responses) assert.deepEqual(res.body, responses[0].body);
+    const invoice = await invoiceOf(c.invoice.id);
+    assert.equal(invoice.payments.length, 1);
+    assert.equal(invoice.amountPaid, 500);
+    c.cash = responses[0].body.data;
+
+    /* Later, the stored response; another key is another request (here: a likely duplicate) */
+    const again = await payWith(c.invoice.id, body, { key });
+    assert.equal(again.status, 201);
+    assert.equal(again.headers.get("idempotent-replayed"), "true");
+    assert.deepEqual(again.body, responses[0].body);
+
+    /* The same key for a different request */
+    const reused = await payWith(c.invoice.id, { amount: 501, method: "CASH" }, { key });
+    assert.equal(reused.status, 422);
+    assert.match(reused.body.message, /Idempotency-Key was already used for a different request/);
+    /* Another user's key is their own */
+    const accountants = await payWith(c.invoice.id, { amount: 501, method: "CASH" }, { key, as: h.tokens.accountant });
+    assert.equal(accountants.status, 201);
+    c.second = accountants.body.data;
+
+    const bad = await payWith(c.invoice.id, body, { key: "short" });
+    assert.equal(bad.status, 400);
+    assert.equal((await invoiceOf(c.invoice.id)).payments.length, 2);
+  });
+
+  it("refuses a counter payment that repeats one just recorded, unless confirmed", async () => {
+    const repeat = await payWith(c.invoice.id, { amount: 500, method: "CASH" }, { key: uuid() });
+    assert.equal(repeat.status, 409);
+    assert.match(
+      repeat.body.message,
+      new RegExp(`^Possible duplicate: A CASH payment of 500\\.00 was recorded on ${c.invoice.invoiceNumber} `)
+    );
+    assert.equal(repeat.body.error.details[0].duplicateOf.receiptNumber, c.cash.receiptNumber);
+    /* A different amount is another payment */
+    const other = await payWith(c.invoice.id, { amount: 250, method: "CASH" });
+    assert.equal(other.status, 201);
+    c.third = other.body.data;
+    /* Confirmed: recorded */
+    const confirmed = await payWith(c.invoice.id, { amount: 500, method: "CASH", confirmDuplicate: true });
+    assert.equal(confirmed.status, 201);
+    c.confirmed = confirmed.body.data;
+    assert.notEqual(confirmed.body.data.receiptNumber, c.cash.receiptNumber);
+
+    /* A cheque is one instrument: the same cheque on the same invoice is a duplicate at any amount */
+    const cheque = { method: "CHEQUE", reference: "CHQ-CTRL-000111" };
+    assert.equal((await payWith(c.s1Invoice.id, { ...cheque, amount: 300 })).status, 201);
+    const sameCheque = await payWith(c.s1Invoice.id, { ...cheque, amount: 200 });
+    assert.equal(sameCheque.status, 409);
+    assert.match(sameCheque.body.message, /CHEQUE CHQ-CTRL-000111 is already recorded on/);
+    /* One cheque paying a sibling's invoice too: another invoice, so allowed */
+    assert.equal((await payWith(c.s2Invoice.id, { ...cheque, amount: 300 })).status, 201);
+  });
+
+  it("refunds once for one Idempotency-Key", async () => {
+    const key = uuid();
+    const body = { amount: 50, method: "CASH", reason: "Overcharged" };
+    const responses = await Promise.all(
+      [1, 2, 3].map(() =>
+        request("POST", `${F}/payments/${c.second.id}/refunds`, { body, headers: { "Idempotency-Key": key } })
+      )
+    );
+    assert.deepEqual(
+      responses.map(r => r.status),
+      [201, 201, 201]
+    );
+    assert.equal(new Set(responses.map(r => r.body.data.id)).size, 1);
+    const refunds = await get(`${F}/refunds?paymentId=${c.second.id}`);
+    assert.equal(refunds.meta.total, 1);
+    assert.equal((await get(`${F}/payments/${c.second.id}`)).data.refundedAmount, 50);
+  });
+
+  it("takes one parent payment order per Idempotency-Key", async () => {
+    const key = uuid();
+    const start = () =>
+      request("POST", `${ME}/students/${world.s1.id}/invoices/${c.s1Invoice.id}/payment-orders`, {
+        as: h.tokens.mother,
+        body: { amount: 1000 },
+        headers: { "Idempotency-Key": key }
+      });
+    const [first, second] = await Promise.all([start(), start()]);
+    assert.deepEqual([first.status, second.status], [201, 201]);
+    assert.equal(first.body.data.orderId, second.body.data.orderId);
+    assert.equal(first.body.data.paymentId, second.body.data.paymentId);
+    const pending = (await invoiceOf(c.s1Invoice.id)).payments.filter(p => p.status === "PENDING");
+    assert.equal(pending.length, 1);
+    c.order = first.body.data;
+
+    const { gatewaySignature: sign } = h.modules.gateway;
+    const confirmation = {
+      orderId: c.order.orderId,
+      paymentId: "pay_ctrl_1",
+      signature: sign(KEY_SECRET, `${c.order.orderId}|pay_ctrl_1`)
+    };
+    const confirmKey = uuid();
+    const confirm = () =>
+      request("POST", `${ME}/payments/confirmations`, {
+        as: h.tokens.mother,
+        body: confirmation,
+        headers: { "Idempotency-Key": confirmKey }
+      });
+    const confirmed = await confirm();
+    assert.equal(confirmed.status, 200);
+    const replay = await confirm();
+    assert.equal(replay.headers.get("idempotent-replayed"), "true");
+    assert.deepEqual(replay.body, confirmed.body);
+    c.online = confirmed.body.data;
+  });
+
+  it("lets only an administrator void a counter payment recorded by mistake", async () => {
+    const before = await invoiceOf(c.invoice.id);
+    const url = `${F}/payments/${c.confirmed.id}/void`;
+    await post(url, { reason: "Keyed twice" }, { as: h.tokens.accountant }, 403);
+    await post(url, { reason: "Keyed twice" }, { as: h.tokens.office }, 403);
+    await post(url, {}, {}, 400);
+
+    const voided = await post(url, { reason: "Keyed twice" }, {}, 200);
+    assert.equal(
+      voided.message,
+      `Receipt ${c.confirmed.receiptNumber} voided. 500.00 is due on ${c.invoice.invoiceNumber} again`
+    );
+    assert.equal(voided.data.status, "VOIDED");
+    assert.equal(voided.data.voidReason, "Keyed twice");
+    assert.equal(voided.data.voidedByName, "Ada Admin");
+    const after = await invoiceOf(c.invoice.id);
+    assert.equal(after.amountPaid, before.amountPaid - 500);
+    assert.equal(after.balance, before.balance + 500);
+
+    /* The receipt keeps its number and says VOID */
+    const receipt = await request("GET", `${F}/payments/${c.confirmed.id}/receipt`);
+    assert.equal(receipt.status, 200);
+    const text = pdfText(receipt.buffer);
+    assert.match(text, /VOID/);
+    assert.match(text, /Keyed twice/);
+
+    /* A reversing journal entry, linked to the receipt's */
+    const entries = await journalOf("PAYMENT", c.confirmed.id);
+    const received = entries.find(e => e.event === "received");
+    const reversal = entries.find(e => e.event === "voided");
+    assert.equal(reversal.reversalOfId, received.id);
+    assert.deepEqual(linesOf(reversal), [
+      ["1000", 0, 500],
+      ["1100", 500, 0]
+    ]);
+
+    /* Once */
+    const twice = await request("POST", url, { body: { reason: "Again" } });
+    assert.equal(twice.status, 409);
+    assert.equal(twice.body.message, `Receipt ${c.confirmed.receiptNumber} was already voided`);
+
+    /* Left out of the student's statement, kept on the invoice's list as VOIDED */
+    assert.equal(after.payments.find(p => p.id === c.confirmed.id).status, "VOIDED");
+    const voidedList = await get(`${F}/payments?status=VOIDED`);
+    assert.ok(voidedList.data.some(p => p.id === c.confirmed.id));
+
+    const audit = await h.modules.AuditLog.findOne({ permission: "finance.payments.void" }).lean();
+    assert.equal(audit.payload.reason, "Keyed twice");
+  });
+
+  it("refunds, never voids, online payments and payments with refunds", async () => {
+    const online = await request("POST", `${F}/payments/${c.online.id}/void`, { body: { reason: "Mistake" } });
+    assert.equal(online.status, 422);
+    assert.match(online.body.message, /online payment: the payment gateway holds the money, so refund it instead/);
+    const refunded = await request("POST", `${F}/payments/${c.second.id}/void`, { body: { reason: "Mistake" } });
+    assert.equal(refunded.status, 422);
+    assert.match(refunded.body.message, /has refunds or left credit/);
+
+    /* A refund request waiting for approval blocks a void too */
+    const request_ = await post(
+      `${F}/payments/${c.third.id}/refunds`,
+      { amount: 10, method: "CASH", reason: "Waiting" },
+      { as: h.tokens.accountant }
+    );
+    assert.equal(request_.data.status, "REQUESTED");
+    const waiting = await request("POST", `${F}/payments/${c.third.id}/void`, { body: { reason: "Mistake" } });
+    assert.equal(waiting.status, 422);
+    assert.match(waiting.body.message, /waiting for approval; reject it before voiding/);
+    await post(`${F}/refunds/${request_.data.id}/rejection`, { reason: "Not needed" }, {}, 200);
+  });
+});

@@ -25,6 +25,7 @@ await import("./suites/15-results.suite.js");
 await import("./suites/16-auth.suite.js");
 await import("./suites/17-finance-plans.suite.js");
 await import("./suites/18-refunds.suite.js");
+await import("./suites/18b-payment-controls.suite.js");
 await import("./suites/19-ledger.suite.js");
 await import("./suites/20-tenancy.suite.js");
 await import("./suites/21-access.suite.js");

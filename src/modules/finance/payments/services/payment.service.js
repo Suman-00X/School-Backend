@@ -1,7 +1,8 @@
 import { and, between, desc, eq, inArray } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
 import { publish } from "../../../../common/events/events.js";
-import { notFound, unprocessable } from "../../../../common/http/errors.js";
+import { AppError, ERROR_CODES, conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
+import { claimIdempotencyKey, completeIdempotencyKey } from "../../../../common/http/idempotency.js";
 import { fromMinor, toMinor } from "../../../../common/money/money.js";
 import { paymentGateway } from "../../../../common/payments/gateway.js";
 import { logger } from "../../../../common/logging/logger.js";
@@ -16,6 +17,7 @@ import { nextReceiptNumber } from "../../shared/utils/codes.util.js";
 import { withUserName, withUserNames } from "../../shared/utils/userNames.util.js";
 import { payments } from "../models/payment.schema.js";
 import { paymentRepository } from "../repositories/payment.repository.js";
+import { paymentRefundRepository } from "../repositories/paymentRefund.repository.js";
 import { refundService } from "./refund.service.js";
 
 export const PAYMENT_RECEIVED = "finance.payment.received";
@@ -52,6 +54,91 @@ const receiptNumberFor = async (tenantId, invoice, dbc) => {
   const year = await academicYearService.findById({ tenantId }, invoice.academicYearId);
   return nextReceiptNumber(tenantId, year.startDate, { dbc });
 };
+
+/* A counter payment that repeats one already recorded is refused unless the caller confirms
+   it (confirmDuplicate): the same non-cash instrument (cheque, UPI, card or bank reference)
+   on the same invoice at any time, or the same method, amount and reference (none for cash)
+   on the same invoice within this many minutes. One cheque for two siblings' invoices is
+   two invoices, so it is not a duplicate. */
+export const DUPLICATE_WINDOW_MINUTES = 10;
+
+const refuseLikelyDuplicate = async (ctx, tx, invoice, { amount, method, reference }) => {
+  const earlier = await paymentRepository.findLikelyDuplicate(
+    ctx.tenantId,
+    {
+      invoiceId: invoice.id,
+      method,
+      reference: reference ?? null,
+      amount,
+      since: new Date(Date.now() - DUPLICATE_WINDOW_MINUTES * 60_000)
+    },
+    { dbc: tx }
+  );
+  if (!earlier) return;
+  const minutes = Math.max(0, Math.round((Date.now() - new Date(earlier.createdAt).getTime()) / 60_000));
+  const what =
+    method !== "CASH" && reference
+      ? `${method} ${reference} is already recorded on ${invoice.invoiceNumber}`
+      : `A ${method} payment of ${money(amount)} was recorded on ${invoice.invoiceNumber} ${minutes ? `${minutes} minute(s) ago` : "just now"}`;
+  throw new AppError(
+    409,
+    ERROR_CODES.CONFLICT,
+    `Possible duplicate: ${what} (receipt ${earlier.receiptNumber}). If this really is another payment, record it again with confirmDuplicate`,
+    /* For a client to offer "record it anyway": the field to set, and the earlier payment */
+    [
+      {
+        field: "confirmDuplicate",
+        message: `looks like receipt ${earlier.receiptNumber}; set it to record this payment anyway`,
+        duplicateOf: {
+          id: earlier.id,
+          receiptNumber: earlier.receiptNumber,
+          amount: earlier.amount,
+          method: earlier.method,
+          reference: earlier.reference,
+          paidAt: earlier.paidAt,
+          createdAt: earlier.createdAt
+        }
+      }
+    ]
+  );
+};
+
+/* Void (a counter payment recorded by mistake) versus refund (money that was received and
+   goes back): only a successful counter payment, nothing refunded or waiting to be refunded
+   from it. Online payments are refunded through the gateway, which holds the money. */
+const assertVoidable = async (ctx, tx, payment) => {
+  if (!payment) throw notFound("Payment");
+  if (payment.status === "VOIDED") throw conflict(`Receipt ${payment.receiptNumber} was already voided`);
+  if (payment.status !== "SUCCEEDED") throw unprocessable("Only a successful payment can be voided");
+  if (payment.method === "ONLINE") {
+    throw unprocessable(
+      `Receipt ${payment.receiptNumber} is an online payment: the payment gateway holds the money, so refund it instead of voiding it`
+    );
+  }
+  if (toMinor(payment.refundedAmount) > 0 || toMinor(payment.excessAmount) > 0) {
+    throw unprocessable(
+      `Receipt ${payment.receiptNumber} has refunds or left credit for the student; a payment whose money has moved on cannot be voided`
+    );
+  }
+  if ((await paymentRefundRepository.awaitingApproval(ctx.tenantId, payment.id, { dbc: tx })) > 0) {
+    throw unprocessable(
+      `A refund request on receipt ${payment.receiptNumber} is waiting for approval; reject it before voiding the payment`
+    );
+  }
+};
+
+/* What a payer's app needs to open the gateway's checkout for a payment order */
+const orderView = (payment, invoice, { keyId, currency }) => ({
+  paymentId: payment.id,
+  provider: payment.gatewayProvider,
+  orderId: payment.gatewayOrderId,
+  keyId,
+  amount: payment.amount,
+  amountMinor: toMinor(payment.amount),
+  currency,
+  invoiceNumber: invoice.invoiceNumber,
+  invoiceBalance: invoice.balance
+});
 
 const announce = payment =>
   publish(PAYMENT_RECEIVED, {
@@ -133,14 +220,23 @@ const settleGatewayPayment = async ({ tenantId, provider, orderId, gatewayPaymen
 };
 
 export const paymentService = {
-  /* Fees collected at the counter (cash, cheque, UPI, card, bank transfer) */
-  recordOffline: async (ctx, invoiceId, { amount, method, reference, paidAt, notes }) => {
-    const payment = await transaction(async tx => {
+  /* Fees collected at the counter (cash, cheque, UPI, card, bank transfer). With an
+     Idempotency-Key, a repeat of the request returns the first payment instead of a second. */
+  recordOffline: async (
+    ctx,
+    invoiceId,
+    { amount, method, reference, paidAt, notes, confirmDuplicate },
+    { idempotency } = {}
+  ) => {
+    const outcome = await transaction(async tx => {
+      const claimed = await claimIdempotencyKey(ctx.tenantId, idempotency, tx);
+      if (claimed && !claimed.fresh) return { replayOf: claimed.resourceId };
       const invoice = await invoiceService.lockForUpdate(ctx.tenantId, invoiceId, { dbc: tx });
       assertPayable(invoice);
       if (toMinor(amount) > toMinor(invoice.balance)) {
         throw unprocessable(`The amount exceeds the invoice balance of ${invoice.balance}`);
       }
+      if (!confirmDuplicate) await refuseLikelyDuplicate(ctx, tx, invoice, { amount, method, reference });
       const created = await paymentRepository.create(
         ctx.tenantId,
         {
@@ -164,17 +260,39 @@ export const paymentService = {
         { payment: created, invoice, appliedMinor: toMinor(amount) },
         { dbc: tx }
       );
-      return created;
+      await completeIdempotencyKey(claimed, created.id, tx);
+      return { payment: created };
     });
 
-    await announce(payment);
-    return paymentService.getById(ctx, payment.id);
+    if (outcome.replayOf) return paymentService.getById(ctx, outcome.replayOf);
+    await announce(outcome.payment);
+    return paymentService.getById(ctx, outcome.payment.id);
+  },
+
+  /* Administrator: void a counter payment recorded by mistake (keyed twice, wrong invoice,
+     a cheque that bounced). The invoice owes the amount again, the receipt is kept and
+     marked VOID, and a reversing journal entry is posted today. */
+  voidPayment: async (ctx, paymentId, { reason }) => {
+    await transaction(async tx => {
+      const payment = await paymentRepository.lockById(ctx.tenantId, paymentId, { dbc: tx });
+      await assertVoidable(ctx, tx, payment);
+      const invoice = await invoiceService.lockForUpdate(ctx.tenantId, payment.invoiceId, { dbc: tx });
+      await invoiceService.removePayment(ctx.tenantId, invoice, payment.amount, { dbc: tx });
+      const voided = await paymentRepository.update(
+        ctx.tenantId,
+        payment.id,
+        { status: "VOIDED", voidedBy: ctx.userId, voidedAt: new Date(), voidReason: reason },
+        { dbc: tx }
+      );
+      await financePostings.paymentVoided(ctx, { payment: voided, invoice }, { dbc: tx });
+    });
+    return paymentService.getById(ctx, paymentId);
   },
 
   /* Start an online payment with the school's own gateway keys -> checkout details.
      The payer chooses the amount, up to the balance (default: all of it), and at least
      MIN_ONLINE_PAYMENT unless that would be more than the balance (D-21). */
-  createOnlineOrder: async (ctx, invoiceId, { amount } = {}) => {
+  createOnlineOrder: async (ctx, invoiceId, { amount } = {}, { idempotency } = {}) => {
     const invoice = await invoiceService.findById(ctx, invoiceId);
     if (!invoice) throw notFound("Invoice");
     const credentials = await paymentSettingsService.credentialsFor(ctx);
@@ -199,27 +317,30 @@ export const paymentService = {
       receipt: invoice.invoiceNumber,
       notes: { tenantId: ctx.tenantId, invoiceId }
     });
-    const payment = await paymentRepository.create(ctx.tenantId, {
-      invoiceId,
-      studentId: invoice.studentId,
-      amount: fromMinor(order.amountMinor),
-      method: "ONLINE",
-      status: "PENDING",
-      gatewayProvider: gateway.name,
-      gatewayOrderId: order.orderId,
-      receivedBy: ctx.userId
+    /* A concurrent repeat with the same Idempotency-Key leaves its gateway order unused
+       (nothing is charged on an order nobody pays) and answers with the first one */
+    const outcome = await transaction(async tx => {
+      const claimed = await claimIdempotencyKey(ctx.tenantId, idempotency, tx);
+      if (claimed && !claimed.fresh) return { replayOf: claimed.resourceId };
+      const payment = await paymentRepository.create(
+        ctx.tenantId,
+        {
+          invoiceId,
+          studentId: invoice.studentId,
+          amount: fromMinor(order.amountMinor),
+          method: "ONLINE",
+          status: "PENDING",
+          gatewayProvider: gateway.name,
+          gatewayOrderId: order.orderId,
+          receivedBy: ctx.userId
+        },
+        { dbc: tx }
+      );
+      await completeIdempotencyKey(claimed, payment.id, tx);
+      return { payment };
     });
-    return {
-      paymentId: payment.id,
-      provider: gateway.name,
-      orderId: order.orderId,
-      keyId: order.keyId,
-      amount: payment.amount,
-      amountMinor: order.amountMinor,
-      currency: order.currency,
-      invoiceNumber: invoice.invoiceNumber,
-      invoiceBalance: invoice.balance
-    };
+    const payment = outcome.payment ?? (await paymentRepository.findById(ctx.tenantId, outcome.replayOf));
+    return orderView(payment, invoice, { keyId: order.keyId, currency: order.currency });
   },
 
   /* Checkout callback: the browser/app sends what the gateway returned, verified with the school's key secret */
@@ -281,13 +402,13 @@ export const paymentService = {
         from && to && between(payments.paidAt, new Date(`${from}T00:00:00Z`), new Date(`${to}T23:59:59Z`))
       ].filter(Boolean)
     });
-    return { ...result, rows: await withUserNames(ctx, result.rows, ["receivedBy"]) };
+    return { ...result, rows: await withUserNames(ctx, result.rows, ["receivedBy", "voidedBy"]) };
   },
 
   getById: async (ctx, paymentId) => {
     const payment = await paymentRepository.findById(ctx.tenantId, paymentId, { with: withDetails });
     if (!payment) throw notFound("Payment");
-    return withUserName(ctx, payment, ["receivedBy"]);
+    return withUserName(ctx, payment, ["receivedBy", "voidedBy"]);
   },
 
   /* For other submodules */
@@ -298,7 +419,7 @@ export const paymentService = {
         conditions: [eq(payments.invoiceId, invoiceId)],
         orderBy: desc(payments.createdAt)
       }),
-      ["receivedBy"]
+      ["receivedBy", "voidedBy"]
     ),
 
   forStudent: (ctx, studentId, invoiceIds) =>

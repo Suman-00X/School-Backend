@@ -13,6 +13,7 @@ import { ledgerService } from "./ledger.service.js";
      invoice cancelled     the reversal of everything it posted
      concessions changed   a reversal and a re-issue
      payment received      Dr cash / bank / gateway clearing / Cr receivables (+ Cr student credit for any excess)
+     payment voided        its reversal (a counter payment recorded by mistake)
      credit applied        Dr student credit / Cr receivables
      refund                Dr receivables / student credit (its split) / Cr gateway clearing, cash or bank
                            (credit paid back to the family is a refund with no payment: Dr student credit)
@@ -150,6 +151,34 @@ export const financePostings = {
             memo: invoice.invoiceNumber
           },
           { account: { key: "STUDENT_CREDIT" }, credit: fromMinor(excessMinor), studentId: payment.studentId }
+        ]
+      },
+      { dbc }
+    );
+  },
+
+  /* A counter payment recorded by mistake, voided: the mirror image of its receipt, dated
+     the day of the void (the original day's books are not rewritten) */
+  paymentVoided: async (ctx, { payment, invoice }, { dbc }) => {
+    const received = await ledgerService.entryFor(ctx, PAYMENT, payment.id, "received", { dbc });
+    const excessMinor = toMinor(payment.excessAmount);
+    return ledgerService.post(
+      ctx,
+      {
+        narration: `Payment ${payment.receiptNumber} for ${invoice.invoiceNumber} voided: ${payment.voidReason}`,
+        sourceType: PAYMENT,
+        sourceId: payment.id,
+        event: "voided",
+        reversalOfId: received?.id,
+        lines: [
+          { account: methodAccount(payment.method), credit: payment.amount, memo: payment.reference ?? null },
+          {
+            account: { key: "RECEIVABLES" },
+            debit: fromMinor(toMinor(payment.amount) - excessMinor),
+            studentId: payment.studentId,
+            memo: invoice.invoiceNumber
+          },
+          { account: { key: "STUDENT_CREDIT" }, debit: fromMinor(excessMinor), studentId: payment.studentId }
         ]
       },
       { dbc }

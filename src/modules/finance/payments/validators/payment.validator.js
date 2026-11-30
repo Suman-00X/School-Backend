@@ -18,7 +18,9 @@ export const paymentValidators = {
         method: z.enum(OFFLINE_PAYMENT_METHODS),
         reference: optionalText(100),
         paidAt: date().optional(),
-        notes: optionalText(500)
+        notes: optionalText(500),
+        /* Record it although it looks like a payment already recorded (see DUPLICATE_WINDOW_MINUTES) */
+        confirmDuplicate: z.boolean().optional()
       })
       .refine(p => p.method === "CASH" || p.reference, {
         path: ["reference"],
@@ -41,6 +43,8 @@ export const paymentValidators = {
     })
   },
   getById: { params: idParams("paymentId") },
+  /* A counter payment recorded by mistake */
+  voidPayment: { params: idParams("paymentId"), body: z.object({ reason: text(500) }) },
   webhook: { params: idParams("tenantId") },
 
   /* Default amount: everything still refundable */

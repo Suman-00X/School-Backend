@@ -1,4 +1,15 @@
-import { boolean, integer, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid
+} from "drizzle-orm/pg-core";
 
 /* Platform tables used by the framework itself (not by any one module) */
 
@@ -41,4 +52,34 @@ export const serialCounters = pgTable(
       .$onUpdate(() => new Date())
   },
   t => [primaryKey({ columns: [t.tenantId, t.scope] })]
+);
+
+/* Idempotency-Key of a write (see http/idempotency.js): the key a client sent with a request,
+   per school, user and operation, with a fingerprint of the request and what it produced
+   (resource_id, written in the same transaction as the write) and the response sent. A
+   repeat of the request with the same key gets that response instead of a second write.
+   Expired keys may be used again (and are purged daily). */
+export const idempotencyKeys = pgTable(
+  "idempotency_keys",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id),
+    userId: uuid("user_id").notNull(),
+    /* The operation, e.g. finance.payments.recordOffline */
+    scope: text("scope").notNull(),
+    key: text("key").notNull(),
+    /* SHA-256 of the request's parameters and body */
+    fingerprint: text("fingerprint").notNull(),
+    resourceId: uuid("resource_id"),
+    responseStatus: integer("response_status"),
+    responseBody: jsonb("response_body"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull()
+  },
+  t => [
+    uniqueIndex("idempotency_keys_uq").on(t.tenantId, t.userId, t.scope, t.key),
+    index("idempotency_keys_expires_idx").on(t.expiresAt)
+  ]
 );

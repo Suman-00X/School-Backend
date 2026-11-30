@@ -3,6 +3,7 @@ import { ROLES } from "../../../../common/auth/roles.js";
 import { transaction } from "../../../../common/database/postgres.js";
 import { publish } from "../../../../common/events/events.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
+import { claimIdempotencyKey, completeIdempotencyKey } from "../../../../common/http/idempotency.js";
 import { logger } from "../../../../common/logging/logger.js";
 import { fromMinor, toMinor } from "../../../../common/money/money.js";
 import { paymentGateway } from "../../../../common/payments/gateway.js";
@@ -301,9 +302,11 @@ export const refundService = {
      request until an administrator approves it, unless it is within the school's approval
      limit. Requests
      already waiting on the same payment are set aside, so together they never exceed what
-     it can refund. */
-  create: async (ctx, paymentId, { amount, method, reason, reference }) => {
+     it can refund. With an Idempotency-Key, a repeat returns the first refund. */
+  create: async (ctx, paymentId, { amount, method, reason, reference }, { idempotency } = {}) => {
     const refund = await transaction(async tx => {
+      const claimed = await claimIdempotencyKey(ctx.tenantId, idempotency, tx);
+      if (claimed && !claimed.fresh) return { replayOf: claimed.resourceId };
       const payment = await refunds.lockPayment(ctx.tenantId, paymentId, { dbc: tx });
       if (!payment) throw notFound("Payment");
       if (payment.status !== "SUCCEEDED") throw unprocessable("Only a successful payment can be refunded");
@@ -350,8 +353,10 @@ export const refundService = {
         },
         { dbc: tx }
       );
+      await completeIdempotencyKey(claimed, requested.id, tx);
       return settleRequest(ctx, tx, { refund: requested, payment, amountMinor });
     });
+    if (refund.replayOf) return refundService.getById(ctx, refund.replayOf);
     await afterCreate(refund);
     return refundService.getById(ctx, refund.id);
   },
@@ -361,9 +366,11 @@ export const refundService = {
      request for an administrator (or within the approval limit). Numbered, with a receipt
      and a ledger entry.
      Credit the family keeps stays with the school for later fees. */
-  requestCreditRefund: async (ctx, studentId, { amount, method, reason, reference }) => {
+  requestCreditRefund: async (ctx, studentId, { amount, method, reason, reference }, { idempotency } = {}) => {
     if (!(await studentService.exists(ctx, studentId))) throw notFound("Student");
     const refund = await transaction(async tx => {
+      const claimed = await claimIdempotencyKey(ctx.tenantId, idempotency, tx);
+      if (claimed && !claimed.fresh) return { replayOf: claimed.resourceId };
       await refunds.lockStudentCredit(ctx.tenantId, studentId, { dbc: tx });
       const balanceMinor = toMinor(await creditService.balance(ctx, studentId, { dbc: tx }));
       const waitingMinor = await refunds.awaitingCreditApproval(ctx.tenantId, studentId, { dbc: tx });
@@ -397,8 +404,10 @@ export const refundService = {
         },
         { dbc: tx }
       );
+      await completeIdempotencyKey(claimed, requested.id, tx);
       return settleRequest(ctx, tx, { refund: requested, payment: null, amountMinor });
     });
+    if (refund.replayOf) return refundService.getById(ctx, refund.replayOf);
     await afterCreate(refund);
     return refundService.getById(ctx, refund.id);
   },

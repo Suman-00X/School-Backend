@@ -492,3 +492,19 @@ Every error has a stable `error.code` and field-level details. Localising server
 With managed databases, their **automatic backups and point-in-time recovery are the primary protection**: they are scheduled by the provider, and you only switch them on. The script is the portable, provider-independent copy.
 
 **Agreed:** run the restore drill once there is drill data. The steps are in OPERATIONS.md › backups. Still to confirm then: the targets (at most 15 minutes of data lost, at most 2 hours to restore).
+
+## Audit remediation (2026-11)
+
+### AR-B1-1 (AUD-012): Idempotency-Key on money-moving writes
+- **Where:** counter payments, payment orders and confirmations (staff and parent portal), payment refunds and credit refunds. Other POSTs do not take it yet; the mechanism (`src/common/http/idempotency.js`, table `idempotency_keys`) is generic.
+- **Scope of a key:** school + user + operation. A key lives **24 hours** (`IDEMPOTENCY_TTL_HOURS`), then may be used again; expired keys are purged daily.
+- **Behaviour:** a repeat of a completed request gets the stored response (same status and body, header `Idempotent-Replayed: true`, no second audit entry); concurrent repeats wait for the first and get its result; the same key with a different body is **422**. Keys must be 8-255 printable characters (400 otherwise). A request that failed (4xx) stored nothing, so it may be retried with the same key.
+- **Exactly once:** the key is claimed in the same transaction as the write. For a payment order, the gateway order is created before that transaction, so a concurrent repeat can leave one unused gateway order (nothing is charged on it).
+
+### AR-B1-2 (AUD-012): Duplicate counter payments need confirmation
+- Refused with **409** unless the request sets `confirmDuplicate: true`: the same non-cash instrument (method + reference) already recorded on the **same invoice** at any time, or the same method, amount and reference (none for cash) on the same invoice within **10 minutes** (`DUPLICATE_WINDOW_MINUTES`). The error's `details[0].duplicateOf` names the earlier receipt; the counter page asks "Record another payment?" and resends with the flag.
+- One cheque for two siblings' invoices is two invoices, so it passes. Online payments are not checked (one per gateway order).
+
+### AR-B1-3 (AUD-012): Void versus refund
+- **Void** (`POST /finance/payments/:paymentId/void`, reason required): for a counter payment that was never really received (keyed twice, wrong invoice, a bounced cheque). Permission `finance.payments.void`, **ADMIN** by default (like approving a refund). The invoice owes the amount again, the payment becomes `VOIDED` (who, when, why kept on it; receipt number kept, receipt PDF marked VOID), and a reversing journal entry is posted **dated the day of the void** (the original day's books are not rewritten). The audit log has the request with its reason.
+- **Refund** instead: online payments (the gateway holds the money), and any payment with a refund (processed or waiting for approval) or with credit kept from it. No time limit on voids; voided payments drop out of collection reports and statements.
