@@ -129,14 +129,14 @@ const assertNotShared = async ({ code, url, mongo }) => {
     if (record.code === code) continue;
     let theirs;
     try {
-      theirs = postgresTarget(databaseUrlFor(record));
+      theirs = { postgres: postgresTarget(databaseUrlFor(record)), mongo: mongoTarget(mongoUrlFor(record)) };
     } catch {
       continue; /* a registered string that cannot be read is that school's problem, not this one's */
     }
-    if (theirs === postgres) {
+    if (theirs.postgres === postgres) {
       throw conflict(`That PostgreSQL database already belongs to school ${record.code}`);
     }
-    if (mongo && mongoTarget(mongoUrlFor(record)) === mongoTarget(mongo)) {
+    if (mongo && theirs.mongo === mongoTarget(mongo)) {
       throw conflict(`That MongoDB database already belongs to school ${record.code}`);
     }
   }
