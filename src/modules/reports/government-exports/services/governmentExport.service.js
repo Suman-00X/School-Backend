@@ -19,6 +19,7 @@ import {
 import { governmentExportQueries } from "../repositories/governmentExport.queries.js";
 import { consentService } from "../../../privacy/consents/index.js";
 import { privacySettingsService } from "../../../privacy/settings/index.js";
+import { studentService } from "../../../users/students/index.js";
 
 /* Student data for the government portals, for schools whose NEP policy opts in:
    UDISE+ (the student profile, SDMS) and APAAR (One Nation One Student ID). The UDISE+
@@ -120,7 +121,8 @@ const studentsOf = async (ctx, { sectionId }) => {
     ctx,
     rows.map(r => r.studentId)
   );
-  return rows.map(r => ({
+  /* PEN, APAAR id, category and religion are stored encrypted (users): plain in the files */
+  return rows.map(studentService.openSensitive).map(r => ({
     ...r,
     apaarConsent: consents.get(r.studentId)?.GOV_APAAR ?? "NOT_RECORDED",
     udiseConsent: consents.get(r.studentId)?.GOV_UDISE ?? "NOT_RECORDED"

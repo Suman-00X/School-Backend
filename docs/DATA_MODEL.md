@@ -220,6 +220,8 @@ Lock order in the library: borrower (advisory lock), then loan, then book, then 
 | consents | `consent_records` | **Append-only** decisions per child and purpose (CORE_EDUCATION, PHOTO_INTERNAL, PHOTO_PUBLICITY, MESSAGES_SMS/WHATSAPP/EMAIL, GOV_UDISE, GOV_APAAR): GIVEN / REFUSED / WITHDRAWN, by which parent, against which notice version, channel (admission form, paper form, portal, office), optional evidence file, who recorded it. The latest row of a purpose is its status. `students.apaar_consent_on` follows GOV_APAAR (kept for compatibility) | (tenant, student, purpose, time) |
 | retention | `retention_purge_runs` | One row per data class per purge: days, cutoff, records removed, duration, error, SCHEDULE or MANUAL (and who). Counts only, never a person | (tenant, time) |
 
+**Encrypted columns (AUD-065):** `students.pen`, `apaar_id`, `category`, `religion` (with `pen_digest` / `apaar_id_digest`, keyed HMAC digests, unique per school instead of the plain ids), `parents.annual_income_encrypted` (the numeric `annual_income` is no longer written), `transport_vehicles.driver_license_number`, besides `employee_salaries` bank account and PAN. Stored as `enc:v1:…`; the repositories decrypt, raw SQL readers call `studentService.openSensitive`.
+
 `users.erased_at`: the person was erased (the row keeps "Erased <role> <code>", no contact details, no password). `students.optional_data_purged_at`: when the retention purge cleared the optional data of a student who left. The archive guard (`assert_academic_year_writable`) lets a transaction through only when it set `app.privacy_lifecycle` itself (erasure and purges).
 
 ### Relationships (core)

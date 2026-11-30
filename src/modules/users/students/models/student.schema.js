@@ -18,9 +18,13 @@ export const students = pgTable(
     category: text("category"),
     religion: text("religion"),
     /* National ids (NEP 2020): the UDISE+ Permanent Education Number (11 digits) and the
-       APAAR id ("One Nation One Student ID", 12 digits), with the date the parents consented */
+       APAAR id ("One Nation One Student ID", 12 digits), with the date the parents consented.
+       PEN, APAAR id, category and religion are encrypted (users/shared/utils/sensitiveFields);
+       the digests keep PEN and APAAR id unique without being readable. */
     pen: text("pen"),
+    penDigest: text("pen_digest"),
     apaarId: text("apaar_id"),
+    apaarIdDigest: text("apaar_id_digest"),
     apaarConsentOn: date("apaar_consent_on"),
     motherTongue: text("mother_tongue"),
     description: text("description"),
@@ -30,12 +34,12 @@ export const students = pgTable(
   t => [
     uniqueIndex("students_tenant_admission_number_uq").on(t.tenantId, t.admissionNumber),
     uniqueIndex("students_tenant_student_code_uq").on(t.tenantId, t.studentCode),
-    uniqueIndex("students_tenant_pen_uq")
-      .on(t.tenantId, t.pen)
-      .where(sql`${t.pen} IS NOT NULL`),
-    uniqueIndex("students_tenant_apaar_id_uq")
-      .on(t.tenantId, t.apaarId)
-      .where(sql`${t.apaarId} IS NOT NULL`)
+    uniqueIndex("students_tenant_pen_digest_uq")
+      .on(t.tenantId, t.penDigest)
+      .where(sql`${t.penDigest} IS NOT NULL`),
+    uniqueIndex("students_tenant_apaar_id_digest_uq")
+      .on(t.tenantId, t.apaarIdDigest)
+      .where(sql`${t.apaarIdDigest} IS NOT NULL`)
   ]
 );
 

@@ -10,6 +10,7 @@ import { sectionService } from "../../sections/index.js";
 import { teachingScope } from "../../teacher-assignments/index.js";
 import { HPC_ABILITIES, HPC_REFLECTIONS, levelsFor } from "../constants/holisticProgress.constants.js";
 import { holisticProgressRepository } from "../repositories/holisticProgress.repository.js";
+import { studentService } from "../../../users/students/index.js";
 
 /* The Holistic Progress Card of an exam (a term): recorded by the class teacher beside the
    marks, for the classes whose NEP stage the school's NEP policy has it for. The card puts
@@ -168,7 +169,8 @@ export const holisticProgressService = {
     const { exam, section, stage, subjects, enrollment } = await studentContext(ctx, { examId, studentId });
     const [record, details, tenant, policy, academic, attendance] = await Promise.all([
       holisticProgressRepository.findFor(ctx.tenantId, exam.id, studentId),
-      holisticProgressRepository.studentDetails(ctx.tenantId, studentId),
+      /* PEN and APAAR id are stored encrypted (users) */
+      holisticProgressRepository.studentDetails(ctx.tenantId, studentId).then(studentService.openSensitive),
       getTenant(ctx.tenantId),
       nepPolicyService.find(ctx),
       academicOf(ctx, studentId, exam.id),

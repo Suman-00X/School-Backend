@@ -215,12 +215,14 @@ describe("CSV student import", () => {
     assert.match(job.data.rowErrors[0].message, /email must be a valid email/);
     assert.match(job.data.rowErrors[1].message, /No section Class 9-Z/);
     assert.match(job.data.rowErrors[2].message, /already exists/);
-    /* Government ids land on the profile (spaces in a PEN are dropped) */
+    /* Government ids land on the profile (spaces in a PEN are dropped), encrypted (AUD-065) */
+    const { decryptField } = await import("../../src/common/crypto/fieldEncryption.js");
     const ids = await h.pool.query(
       "SELECT u.email, s.pen, s.apaar_id FROM students s JOIN users u ON u.id = s.user_id WHERE u.email IN ('ira@test.school', 'kabir@test.school') ORDER BY u.email"
     );
+    assert.ok(ids.rows.every(r => [r.pen, r.apaar_id].every(v => v === null || v.startsWith("enc:v1:"))));
     assert.deepEqual(
-      ids.rows.map(r => [r.email, r.pen, r.apaar_id]),
+      ids.rows.map(r => [r.email, decryptField(r.pen), decryptField(r.apaar_id)]),
       [
         ["ira@test.school", "20240000901", null],
         ["kabir@test.school", null, "123400009012"]

@@ -196,6 +196,11 @@ export default {
     s3Bucket: str("S3_BUCKET"),
     s3Region: str("S3_REGION", "ap-south-1"),
     s3Endpoint: str("S3_ENDPOINT"),
+    /* Server-side encryption of stored files: AES256 (S3-managed keys), aws:kms (with
+       S3_SSE_KMS_KEY_ID, or the account's default key), or none. Default: AES256 on AWS,
+       none with S3_ENDPOINT (MinIO, R2… may refuse the header; encrypt the bucket there) */
+    s3ServerSideEncryption: str("S3_SSE"),
+    s3KmsKeyId: str("S3_SSE_KMS_KEY_ID"),
     maxUploadBytes: num("MAX_UPLOAD_BYTES", 10 * 1024 * 1024)
   },
 

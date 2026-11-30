@@ -2,7 +2,7 @@ import { and, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { ROLES } from "../../../../common/auth/roles.js";
 import { createCrudService } from "../../../../common/crud/crudService.js";
 import { db, transaction } from "../../../../common/database/postgres.js";
-import { notFound, unprocessable } from "../../../../common/http/errors.js";
+import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { accountService } from "../../accounts/index.js";
 import { parentService } from "../../parents/index.js";
 import { sectionService } from "../../../academics/sections/index.js";
@@ -12,6 +12,7 @@ import { teachingScope } from "../../../academics/teacher-assignments/index.js";
 import { users } from "../../accounts/models/user.schema.js";
 import { USER_SUMMARY_COLUMNS, toUserSummary } from "../../shared/constants/user.constants.js";
 import { nextAdmissionNumber, nextStudentCode } from "../../shared/utils/codes.util.js";
+import { identifierDigest, openStudent } from "../../shared/utils/sensitiveFields.util.js";
 import { students } from "../models/student.schema.js";
 import { studentRepository } from "../repositories/student.repository.js";
 import { studentParentRepository } from "../repositories/studentParent.repository.js";
@@ -33,6 +34,27 @@ const newAdmissionNumber = async (ctx, yearYY, dbc) => {
       .where(and(eq(students.tenantId, ctx.tenantId), eq(students.admissionNumber, candidate)))
       .limit(1);
     if (!held) return candidate;
+  }
+};
+
+/* PEN and APAAR id are unique in a school; stored encrypted, so compared by digest */
+const assertIdsFree = async (ctx, { pen, apaarId } = {}, exceptId) => {
+  for (const [field, value, label] of [
+    ["pen", pen, "PEN"],
+    ["apaarId", apaarId, "APAAR id"]
+  ]) {
+    if (value === undefined || value === null) continue;
+    const [digest, plain] =
+      field === "pen" ? [students.penDigest, students.pen] : [students.apaarIdDigest, students.apaarId];
+    /* Rows not yet encrypted by the backfill still hold the plain id */
+    const taken = await studentRepository.exists(
+      ctx.tenantId,
+      [
+        or(eq(digest, identifierDigest(field, value)), eq(plain, String(value))),
+        exceptId && sql`${students.id} <> ${exceptId}`
+      ].filter(Boolean)
+    );
+    if (taken) throw conflict(`Another student already has the ${label} ${value}`);
   }
 };
 
@@ -143,8 +165,10 @@ export const studentService = {
      field, in the caller's scope. The module's own permission decides who may do that. */
   getRecord: findInScope,
 
-  update: async (ctx, studentId, data) =>
-    studentFields.view(await base.update(ctx, studentId, data), await studentFields.accessOf(ctx)),
+  update: async (ctx, studentId, data) => {
+    await assertIdsFree(ctx, data, studentId);
+    return studentFields.view(await base.update(ctx, studentId, data), await studentFields.accessOf(ctx));
+  },
 
   /* Admission: student account + profile, parents (new or existing) and
      their links, and the enrollment in a section, all in one transaction.
@@ -158,6 +182,8 @@ export const studentService = {
         throw unprocessable(`parents[${index}].parentId does not refer to an existing parent`);
       }
     }
+
+    await assertIdsFree(ctx, profile);
 
     return transaction(async tx => {
       const account = await accountService.createAccount(ctx, user, ROLES.STUDENT, { dbc: tx });
@@ -198,6 +224,9 @@ export const studentService = {
       return { ...student, user: toUserSummary(account), parents: parentLinks, enrollment: studentEnrollment };
     });
   },
+
+  /* For other modules: a row read with raw SQL -> plain PEN, APAAR id, category, religion */
+  openSensitive: openStudent,
 
   /* For other modules */
   exists: (ctx, studentId) => studentRepository.exists(ctx.tenantId, [eq(students.id, studentId)]),

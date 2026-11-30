@@ -745,7 +745,91 @@ describe("Privacy: notice and consents (AUD-034)", () => {
     await patch(`${P}/settings`, { governmentExportRequiresConsent: true });
     const strict = (await udise()).buffer.toString();
     assert.ok(strict.includes(name), "consent given: in");
+    assert.ok(strict.includes(t.consent.pen), "the PEN is decrypted into the file");
     assert.ok(!strict.includes("FSTUDENT1 LSTUDENT1"), "no consent recorded: out");
     await patch(`${P}/settings`, { governmentExportRequiresConsent: false });
+  });
+});
+
+describe("Privacy: field-level encryption of identifiers and category data (AUD-065)", () => {
+  it("stores PEN, APAAR id, category, religion and income encrypted; the API returns them plain", async () => {
+    const values = t.auditFamily;
+    const [student] = (
+      await h.pool.query(
+        "SELECT id, pen, pen_digest, apaar_id, apaar_id_digest, category, religion FROM students WHERE pen_digest IS NOT NULL AND id IN (SELECT s.id FROM students s JOIN users u ON u.id = s.user_id WHERE u.email = $1)",
+        [values.student.email]
+      )
+    ).rows;
+    for (const column of ["pen", "apaar_id", "category", "religion"]) assert.match(student[column], /^enc:v1:/, column);
+    assert.match(student.pen_digest, /^[0-9a-f]{64}$/);
+    const text = JSON.stringify(student);
+    assert.ok(!text.includes(values.pen) && !text.includes(values.apaarId) && !text.includes("Zoroastrian"));
+    const read = (await get(`${U}/students/${student.id}`)).data;
+    assert.deepEqual(
+      [read.pen, read.apaarId, read.category, read.religion],
+      [values.pen, values.apaarId, "OBC", "Zoroastrian"]
+    );
+    assert.ok(!("penDigest" in read));
+
+    const [parent] = (
+      await h.pool.query(
+        "SELECT p.id, p.annual_income, p.annual_income_encrypted FROM parents p JOIN users u ON u.id = p.user_id WHERE u.email = $1",
+        [values.mother.email]
+      )
+    ).rows;
+    assert.equal(parent.annual_income, null);
+    assert.match(parent.annual_income_encrypted, /^enc:v1:/);
+    assert.equal((await get(`${U}/parents/${parent.id}`)).data.annualIncome, "987654.00");
+
+    /* Still one PEN per school, compared without decrypting */
+    const other = (await admit(distinctive("404"))).data;
+    const taken = await request("PATCH", `${U}/students/${other.id}`, { body: { pen: values.pen } });
+    assert.equal(taken.status, 409);
+    assert.equal(taken.body.message, `Another student already has the PEN ${values.pen}`);
+  });
+
+  it("encrypts values written before (one-off backfill), once", async () => {
+    const { encryptExistingFields } =
+      await import("../../src/modules/privacy/shared/services/fieldEncryptionBackfill.js");
+    const student = (await admit(distinctive("505"))).data;
+    await h.pool.query(
+      "UPDATE students SET pen = '61234500001', pen_digest = NULL, category = 'SC', religion = NULL WHERE id = $1",
+      [student.id]
+    );
+    const parentId = student.parents[0].parentId;
+    await h.pool.query("UPDATE parents SET annual_income = 4321, annual_income_encrypted = NULL WHERE id = $1", [
+      parentId
+    ]);
+    const pending = await h.inSchool(() => encryptExistingFields(h.tenant.id, { dryRun: true }));
+    assert.ok(pending.students >= 1 && pending.parents >= 1, JSON.stringify(pending));
+    /* Readable meanwhile (plain values pass through) */
+    assert.equal((await get(`${U}/students/${student.id}`)).data.category, "SC");
+
+    const done = await h.inSchool(() => encryptExistingFields(h.tenant.id));
+    assert.ok(done.students >= 1 && done.parents >= 1);
+    const [row] = (await h.pool.query("SELECT pen, pen_digest, category FROM students WHERE id = $1", [student.id]))
+      .rows;
+    assert.match(row.pen, /^enc:v1:/);
+    assert.match(row.category, /^enc:v1:/);
+    assert.ok(row.pen_digest);
+    const read = (await get(`${U}/students/${student.id}`)).data;
+    assert.deepEqual([read.pen, read.category], ["61234500001", "SC"]);
+    assert.equal((await get(`${U}/parents/${parentId}`)).data.annualIncome, "4321.00");
+    assert.deepEqual(await h.inSchool(() => encryptExistingFields(h.tenant.id, { dryRun: true })), {
+      students: 0,
+      parents: 0,
+      transportVehicles: 0
+    });
+  });
+
+  it("asks S3 to encrypt every stored file", async () => {
+    const { serverSideEncryption } = await import("../../src/common/storage/s3.driver.js");
+    assert.deepEqual(serverSideEncryption({}), { ServerSideEncryption: "AES256" });
+    assert.deepEqual(serverSideEncryption({ s3Endpoint: "http://minio:9000" }), {});
+    assert.deepEqual(serverSideEncryption({ s3ServerSideEncryption: "aws:kms", s3KmsKeyId: "key-1" }), {
+      ServerSideEncryption: "aws:kms",
+      SSEKMSKeyId: "key-1"
+    });
+    assert.throws(() => serverSideEncryption({ s3ServerSideEncryption: "rot13" }), /S3_SSE/);
   });
 });

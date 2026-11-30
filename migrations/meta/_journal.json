@@ -456,6 +456,13 @@
       "when": 1796057718169,
       "tag": "0064_privacy_notices_consents",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1796057778169,
+      "tag": "0065_encrypt_sensitive_fields",
+      "breakpoints": true
     }
   ]
 }

@@ -13,7 +13,10 @@ export const parents = pgTable(
       .references(() => users.id),
     parentCode: text("parent_code").notNull(),
     occupation: text("occupation"),
+    /* No longer written: the income is kept encrypted in annual_income_encrypted (AUD-065); rows
+       not yet reached by scripts/encrypt-sensitive-fields.js still read from here */
     annualIncome: numeric("annual_income", { precision: 12, scale: 2 }),
+    annualIncomeEncrypted: text("annual_income_encrypted"),
     description: text("description")
   },
   t => [uniqueIndex("parents_tenant_parent_code_uq").on(t.tenantId, t.parentCode)]

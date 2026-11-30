@@ -71,6 +71,7 @@ docker compose run --rm api node scripts/create-school.js --name "Demo School" -
 | `node scripts/lint-migrations.js` | Migration safety linter (CI) |
 | `node scripts/db-roles.js --create/--check` | The API's least-privilege PostgreSQL role |
 | `npm run docs:endpoints` | Regenerates docs/ENDPOINTS.md |
+| `node scripts/encrypt-sensitive-fields.js`, `node scripts/redact-audit-payloads.js` | One-off privacy migrations after deploying them (OPERATIONS.md › Privacy) |
 
 ## Project structure
 
