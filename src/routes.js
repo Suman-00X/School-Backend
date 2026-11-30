@@ -1,5 +1,6 @@
 import { createRouter } from "./common/http/router.js";
 import { authenticate } from "./common/auth/authenticate.middleware.js";
+import { userRateLimit } from "./common/http/security.js";
 import { auditTrail, registerAuditActor } from "./common/audit/audit.middleware.js";
 import { registerAuditRetention } from "./common/audit/auditLog.model.js";
 import { tenantContext } from "./common/tenancy/tenantContext.middleware.js";
@@ -62,6 +63,8 @@ v1.use("/public/payments", paymentWebhookRoutes);
 v1.use("/auth", publicAuthRoutes);
 
 v1.use(authenticate);
+/* Signed-in requests are counted per school and user, not per IP (AUD-008) */
+v1.use(userRateLimit());
 /* Database per school: everything below runs in the signed-in user's school databases */
 v1.use(tenantContext);
 v1.use(auditTrail);

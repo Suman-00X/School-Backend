@@ -766,3 +766,10 @@ With managed databases, their **automatic backups and point-in-time recovery are
 - Test change: the year-end suite deactivated `world.accountant`, whose tokens the API matrix (after it) still uses; it now deactivates a throwaway account (deactivated accounts' tokens are now refused, which is the point).
 - No role-change endpoint exists (D-69); `forgetAccountState(tenantId, userId)` is the hook for one.
 
+### AR-A2-6: General rate limits per person when signed in, per IP otherwise (AUD-008)
+- A school office shares one public IP. The web app makes 6-12 calls per full load, 1-4 per view and 15-30 polls per open tab every 15 minutes (audit 18, 7.3); a busy office user (a view every 10 s, a few full loads, three tabs) makes about 600 calls in 15 minutes.
+- Signed-in requests (a validly signed access token) are counted per school and user after authentication: `RATE_LIMIT_USER_MAX`, default 1,200 per `RATE_LIMIT_WINDOW_MS` (15 min), about twice that busy user. They are not counted per IP at all.
+- Requests without a valid token (sign-in pages, refresh, signed file downloads, docs) are counted per IP: `RATE_LIMIT_MAX`, now 1,000 per window (was 300 for everything). It is a flood guard: sign-in and password reset keep their own, much stricter, per-IP+email limits. Signed gateway webhooks are not counted.
+- `/health`, `/ready` and `/metrics` are mounted before every limiter. All counters are shared through Redis (AR-A2-5).
+- Test change: the framework test expected rate-limit headers on `/health`; it now expects none there and checks them on an API route.
+

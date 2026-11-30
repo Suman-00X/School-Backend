@@ -92,7 +92,7 @@ A disabled or locked account in one school never blocks signing in to another. W
 | **Files** | Uploads are checked for type, size and content signature. Downloads are never direct: endpoints return a **signed link valid for 15 minutes** (`…/download-url`). |
 | **Exports** | Report and list exports take `?format=xlsx` (default) or `?format=csv`. CSV is UTF-8 with a BOM, with spreadsheet-formula injection neutralised. Report cards, receipts and payslips are available as PDF (`…/pdf`). |
 | **Tracing** | Every response carries `X-Request-Id`, and you may send your own. Error bodies repeat it, so support can find the log line. |
-| **Rate limits** | 300 requests per 15 minutes per IP by default; stricter limits on sign-in and reset requests. See the `RateLimit` headers. |
+| **Rate limits** | Signed-in requests: 1,200 per 15 minutes per user (`RATE_LIMIT_USER_MAX`); without a valid token: 1,000 per 15 minutes per IP (`RATE_LIMIT_MAX`); stricter limits on sign-in and reset requests; `/health`, `/ready` and `/metrics` are not limited. See the `RateLimit` headers. |
 
 ---
 

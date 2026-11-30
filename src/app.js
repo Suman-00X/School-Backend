@@ -11,7 +11,7 @@ import { httpMetrics } from "./common/observability/httpMetrics.middleware.js";
 import { renderMetrics } from "./common/observability/metrics.js";
 import { requestLogger, requestStart } from "./common/logging/requestLogger.middleware.js";
 import { accessLog } from "./common/logging/accessLog.middleware.js";
-import { securityMiddlewares } from "./common/http/security.js";
+import { anonymousRateLimit, securityHeaders } from "./common/http/security.js";
 import { errorHandler, notFoundHandler } from "./common/http/errorHandler.middleware.js";
 import { buildOpenApi, docsPage, DOCS_CSP } from "./common/openapi/openapi.js";
 import downloadRoutes from "./common/storage/download.routes.js";
@@ -43,17 +43,7 @@ app.get("/metrics", (req, res, next) => {
   res.type("text/plain; version=0.0.4").send(renderMetrics());
 });
 
-app.use(securityMiddlewares());
-
-/* Raw bodies are kept for routes that verify signatures (payment webhooks) */
-app.use(
-  express.json({
-    limit: "1mb",
-    verify: (req, res, buffer) => {
-      req.rawBody = buffer;
-    }
-  })
-);
+app.use(securityHeaders());
 
 /* Liveness: the process is up */
 app.get("/health", (req, res) => {
@@ -92,6 +82,19 @@ app.get("/ready", async (req, res) => {
     }
   });
 });
+
+/* Everything below is rate-limited; the probes and /metrics above are not (AUD-008) */
+app.use(anonymousRateLimit());
+
+/* Raw bodies are kept for routes that verify signatures (payment webhooks) */
+app.use(
+  express.json({
+    limit: "1mb",
+    verify: (req, res, buffer) => {
+      req.rawBody = buffer;
+    }
+  })
+);
 
 /* API documentation, generated from the route table */
 let openApiDocument = null;

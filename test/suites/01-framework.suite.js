@@ -7,7 +7,9 @@ describe("framework", () => {
     const health = await request("GET", "/health", { as: null });
     assert.equal(health.status, 200);
     assert.equal(health.headers.get("x-content-type-options"), "nosniff");
-    assert.ok(health.headers.get("ratelimit-policy") || health.headers.get("ratelimit"));
+    /* Probes are never rate-limited (AUD-008); the API itself is */
+    assert.equal(health.headers.get("ratelimit"), null);
+    assert.ok((await request("GET", "/api/v1/academics/academic-years")).headers.get("ratelimit-policy"));
     assert.match(health.headers.get("x-request-id"), /^[0-9a-f-]{36}$/);
 
     const ready = await get("/ready", { as: null });

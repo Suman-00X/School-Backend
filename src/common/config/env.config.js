@@ -202,8 +202,11 @@ const config = {
   dataEncryptionKey: str("DATA_ENCRYPTION_KEY"),
 
   allowedOrigins: list("ALLOWED_ORIGINS"),
+  /* General limits (common/http/security.js): requests without a valid token per IP, and
+     signed-in requests per school and user, in each window */
   rateLimitWindowMs: num("RATE_LIMIT_WINDOW_MS", 15 * 60 * 1000),
-  rateLimitMax: num("RATE_LIMIT_MAX", 300),
+  rateLimitMax: num("RATE_LIMIT_MAX", 1000),
+  rateLimitUserMax: num("RATE_LIMIT_USER_MAX", 1200),
 
   storage: {
     driver: str("STORAGE_DRIVER", "local"), // local | s3
