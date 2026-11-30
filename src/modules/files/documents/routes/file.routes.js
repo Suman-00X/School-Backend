@@ -21,6 +21,7 @@ router.post(
 router.get("/", authorize(can.read), validate(rules.list), controller.list);
 router.get("/:fileId", authorize(can.read), validate(rules.byId), controller.getById);
 router.get("/:fileId/download-url", authorize(can.read), validate(rules.byId), controller.downloadUrl);
+router.patch("/:fileId", authorize(can.upload), validate(rules.update), controller.update);
 router.delete("/:fileId", authorize(can.remove), validate(rules.byId), controller.remove);
 
 export default router;

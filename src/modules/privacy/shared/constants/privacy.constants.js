@@ -59,6 +59,14 @@ export const RETENTION_CLASSES = {
     min: 30,
     max: 15 * YEAR
   },
+  leaverIdentityDocuments: {
+    label: "Identity documents of students who left",
+    description:
+      "Uploaded identity documents and address proofs of a student with no current enrolment, counted from leaving (birth and transfer certificates stay)",
+    defaultDays: YEAR,
+    min: 30,
+    max: 15 * YEAR
+  },
   statutoryStudentRecords: {
     label: "Admission register entries of erased students",
     description:

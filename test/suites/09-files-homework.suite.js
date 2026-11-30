@@ -29,7 +29,13 @@ describe("files", () => {
       bytes: PDF,
       type: "application/pdf",
       name: "Birth Certificate (copy).pdf",
-      fields: { ownerType: "STUDENT", ownerId: world.s3.id, category: "DOCUMENT", description: "Birth certificate" }
+      fields: {
+        ownerType: "STUDENT",
+        ownerId: world.s3.id,
+        category: "DOCUMENT",
+        documentType: "BIRTH_CERTIFICATE",
+        description: "Birth certificate"
+      }
     });
     assert.equal(doc.status, 201, JSON.stringify(doc.body));
     assert.equal(doc.body.message, "Birth Certificate (copy).pdf uploaded successfully");
@@ -65,7 +71,7 @@ describe("files", () => {
       bytes: PDF,
       type: "application/pdf",
       name: "x.pdf",
-      fields: { ownerType: "STUDENT", ownerId: crypto.randomUUID(), category: "DOCUMENT" }
+      fields: { ownerType: "STUDENT", ownerId: crypto.randomUUID(), category: "DOCUMENT", documentType: "OTHER" }
     });
     assert.equal(stranger.status, 422);
     const teacher = await upload("/api/v1/files", {

@@ -5,6 +5,7 @@ import { safeErrorMessage } from "../../../../common/http/errorHandler.middlewar
 import { privacySettingsService } from "../../settings/index.js";
 import { erasureService } from "../../erasure/index.js";
 import { CONFIGURABLE_RETENTION_KEYS } from "../../shared/constants/privacy.constants.js";
+import { documentTypesKeptFor } from "../../../files/shared/constants/file.constants.js";
 import { retentionPurgeRuns } from "../models/purgeRun.schema.js";
 import { purgeRepository, removeFilesOf } from "../repositories/purge.repository.js";
 import { purgeRunRepository } from "../repositories/purgeRun.repository.js";
@@ -21,9 +22,31 @@ const purgeLeavers = async (tenantId, cutoff) => {
     const studentIds = await purgeRepository.leaversDue(tenantId, cutoff);
     if (!studentIds.length) return cleared;
     await purgeRepository.clearLeaverOptionalData(tenantId, studentIds);
-    await removeFilesOf(tenantId, "STUDENT", studentIds, { categories: ["PHOTO"] });
+    /* Their photographs, medical and other papers (per document type, AUD-067; older photos
+       have no type) */
+    await removeFilesOf(tenantId, "STUDENT", studentIds, {
+      filter: {
+        $or: [
+          { documentType: { $in: documentTypesKeptFor("leaversOptionalData") } },
+          { category: "PHOTO", documentType: { $exists: false } }
+        ]
+      }
+    });
     cleared += studentIds.length;
   }
+};
+
+/* Identity documents and address proofs of students who left: needed to verify an admission,
+   not for years after (AUD-067). -> files removed */
+const purgeLeaverIdentityDocuments = async (tenantId, cutoff) => {
+  const types = documentTypesKeptFor("leaverIdentityDocuments");
+  const owners = await purgeRepository.ownersWithDocuments(tenantId, types);
+  let removed = 0;
+  for (let i = 0; i < owners.length; i += 500) {
+    const left = await purgeRepository.leftBefore(tenantId, owners.slice(i, i + 500), cutoff);
+    removed += await removeFilesOf(tenantId, "STUDENT", left, { filter: { documentType: { $in: types } } });
+  }
+  return removed;
 };
 
 /* Data class -> purge(tenantId, cutoff) -> records removed */
@@ -35,6 +58,7 @@ const PURGERS = {
   imports: purgeRepository.imports,
   auditLog: purgeRepository.auditLog,
   leaversOptionalData: purgeLeavers,
+  leaverIdentityDocuments: purgeLeaverIdentityDocuments,
   /* By their own retain_until (set from the period when the person was erased) */
   statutoryStudentRecords: tenantId => erasureService.purgeStatutory(tenantId, "ADMISSION_REGISTER"),
   statutoryEmployeeRecords: tenantId => erasureService.purgeStatutory(tenantId, "EMPLOYMENT_RECORD")

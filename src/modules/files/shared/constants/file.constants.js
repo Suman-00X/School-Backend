@@ -17,6 +17,39 @@ export const DIRECT_OWNER_TYPES = ["STUDENT", "STAFF", "GENERAL"];
 
 export const FILE_CATEGORIES = ["LOGO", "PHOTO", "DOCUMENT", "ATTACHMENT"];
 
+/* What a student's or staff member's file is (AUD-067). restricted: identity, address, birth
+   and medical papers are seen by the office and management only (files.documents.readRestricted),
+   never by module managers. aadhaarWarning: the uploader confirms any Aadhaar copy in it is
+   masked (D-82: Aadhaar is never stored). retention: the retention class that removes it once
+   the student has left (privacy); STATUTORY ones stay until the person is erased. */
+export const DOCUMENT_TYPES = {
+  BIRTH_CERTIFICATE: { label: "Birth certificate", restricted: true, retention: "STATUTORY" },
+  TRANSFER_CERTIFICATE: { label: "Transfer certificate", restricted: false, retention: "STATUTORY" },
+  ADDRESS_PROOF: {
+    label: "Address proof",
+    restricted: true,
+    aadhaarWarning: true,
+    retention: "leaverIdentityDocuments"
+  },
+  IDENTITY_DOCUMENT: {
+    label: "Identity document",
+    restricted: true,
+    aadhaarWarning: true,
+    retention: "leaverIdentityDocuments"
+  },
+  PHOTOGRAPH: { label: "Photograph", restricted: false, retention: "leaversOptionalData" },
+  MEDICAL: { label: "Medical record", restricted: true, retention: "leaversOptionalData" },
+  QUALIFICATION: { label: "Qualification certificate", restricted: false, retention: "STATUTORY" },
+  OTHER: { label: "Other", restricted: false, retention: "leaversOptionalData" }
+};
+export const DOCUMENT_TYPE_KEYS = Object.keys(DOCUMENT_TYPES);
+export const RESTRICTED_DOCUMENT_TYPES = DOCUMENT_TYPE_KEYS.filter(key => DOCUMENT_TYPES[key].restricted);
+export const documentTypesKeptFor = retention =>
+  DOCUMENT_TYPE_KEYS.filter(key => DOCUMENT_TYPES[key].retention === retention);
+
+export const AADHAAR_GUIDANCE =
+  "Do not upload an Aadhaar card unless it is masked: only the last 4 digits of the Aadhaar number may be visible (a masked Aadhaar from UIDAI, or the first 8 digits covered). This school app never stores Aadhaar numbers.";
+
 const IMAGES = ["image/jpeg", "image/png", "image/webp"];
 const OFFICE = [
   "application/pdf",

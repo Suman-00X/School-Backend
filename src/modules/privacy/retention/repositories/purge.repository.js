@@ -15,15 +15,15 @@ import { affected, lifecycleTransaction } from "../../shared/utils/lifecycle.uti
 const BATCH = 200;
 const FINISHED_IMPORTS = ["COMPLETED", "FAILED", "CANCELLED"];
 
-/* Bytes and metadata of every file of these owners */
-export const removeFilesOf = async (tenantId, ownerType, ownerIds, { categories } = {}) => {
+/* Bytes and metadata of every file of these owners (filter: only some of them) */
+export const removeFilesOf = async (tenantId, ownerType, ownerIds, { filter } = {}) => {
   if (!ownerIds.length) return 0;
   const files = await StoredFile.find(
     {
       tenantId,
       ownerType,
       ownerId: { $in: ownerIds.map(String) },
-      ...(categories && { category: { $in: categories } })
+      ...filter
     },
     { storageKey: 1 }
   ).lean();
@@ -118,6 +118,31 @@ export const purgeRepository = {
           AND (SELECT max(e.updated_at) FROM student_enrollments e WHERE e.student_id = st.id) < ${cutoff}
         LIMIT ${BATCH}`)
     ).rows.map(r => r.id),
+
+  /* Of these students, the ones with no current enrolment whose enrolments last changed before
+     the cutoff */
+  leftBefore: async (tenantId, studentIds, cutoff) => {
+    if (!studentIds.length) return [];
+    const ids = sql.join(
+      studentIds.map(id => sql`${id}`),
+      sql`, `
+    );
+    return (
+      await db.execute(sql`
+        SELECT st.id FROM students st
+        WHERE st.tenant_id = ${tenantId} AND st.id IN (${ids})
+          AND EXISTS (SELECT 1 FROM student_enrollments e WHERE e.student_id = st.id)
+          AND NOT EXISTS (
+            SELECT 1 FROM student_enrollments e WHERE e.student_id = st.id AND e.is_active AND e.status = 'ACTIVE')
+          AND (SELECT max(e.updated_at) FROM student_enrollments e WHERE e.student_id = st.id) < ${cutoff}`)
+    ).rows.map(r => r.id);
+  },
+
+  /* Students who have files of these document types (ids, as stored) */
+  ownersWithDocuments: async (tenantId, documentTypes) =>
+    (
+      await StoredFile.distinct("ownerId", { tenantId, ownerType: "STUDENT", documentType: { $in: documentTypes } })
+    ).map(String),
 
   /* A leaver's optional data: profile notes, behaviour records, leave requests and diary notes
      (statutory records, marks, attendance, fees and certificates stay) */

@@ -47,12 +47,14 @@ export const fileService = {
     }
   },
 
-  /* Validate and store an upload (multer file) -> metadata */
-  store: async (ctx, file, { ownerType, ownerId, category, description }) => {
+  /* Validate and store an upload (multer file) -> metadata. The storage key carries no part of
+     the original file name (it may name the person or the paper: "aadhaar-asha.pdf") */
+  store: async (ctx, file, { ownerType, ownerId, category, description, documentType }) => {
     fileService.check(file, category);
 
     const name = safeName(file.originalname ?? "file");
-    const storageKey = `${ctx.tenantId}/${ownerType.toLowerCase()}/${ownerId}/${randomUUID()}-${name}`;
+    const extension = name.includes(".") ? name.slice(name.lastIndexOf(".")) : "";
+    const storageKey = `${ctx.tenantId}/${ownerType.toLowerCase()}/${ownerId}/${randomUUID()}${extension}`;
     await storage.put(storageKey, file.buffer, { contentType: file.mimetype });
 
     return view(
@@ -66,14 +68,21 @@ export const fileService = {
         checksum: createHash("sha256").update(file.buffer).digest("hex"),
         storageKey,
         uploadedBy: ctx.userId,
-        description
+        description,
+        documentType
       })
     );
   },
 
-  /* ownerTypes: the owner types the caller may see (always applied; asking for another one
-     lists nothing) */
-  list: (ctx, { page, limit, ownerType, ownerId, category, ownerTypes }) =>
+  /* The type or description of a stored file (owner as for getById) */
+  update: async (ctx, fileId, changes, owner) => {
+    await fileService.getById(ctx, fileId, owner);
+    return view(await storedFileRepository.update(ctx.tenantId, fileId, { $set: changes }));
+  },
+
+  /* ownerTypes: the owner types the caller may see (always applied); exclude: a filter of
+     files the caller may not see (restricted document types) */
+  list: (ctx, { page, limit, ownerType, ownerId, category, documentType, ownerTypes, exclude }) =>
     storedFileRepository.list(ctx.tenantId, {
       page,
       limit,
@@ -81,7 +90,9 @@ export const fileService = {
       filter: {
         ownerType: ownerType ? { $in: ownerTypes.includes(ownerType) ? [ownerType] : [] } : { $in: ownerTypes },
         ...(ownerId && { ownerId }),
-        ...(category && { category })
+        ...(category && { category }),
+        ...(documentType && { documentType }),
+        ...(exclude && { $nor: [exclude] })
       }
     }),
 

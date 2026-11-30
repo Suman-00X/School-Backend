@@ -13,5 +13,11 @@ export const FILE_PERMISSIONS = definePermissions("files.documents", {
     label: "View and download student documents and photos"
   },
   readStaff: { roles: [ROLES.ADMIN, ROLES.HR_MANAGER], label: "View and download staff documents" },
-  remove: ROLE_GROUPS.OFFICE
+  remove: ROLE_GROUPS.OFFICE,
+  /* Identity, address, birth and medical papers (and untyped older documents), on top of the
+     owner type's read permission: never module managers (AUD-067) */
+  readRestricted: {
+    roles: [ROLES.ADMIN, ROLES.PRINCIPAL, ROLES.STAFF],
+    label: "View identity, address, birth and medical documents"
+  }
 });

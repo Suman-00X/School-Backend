@@ -47,8 +47,10 @@ const distinctive = key => ({
   apaarId: `8${key.padStart(11, "0")}`
 });
 
-const admit = (values, extra = {}) =>
-  post(`${U}/students`, {
+/* Students this suite admits (erased at the end, so later suites' student lists start with theirs) */
+const admitted = [];
+const admit = async (values, extra = {}) => {
+  const res = await post(`${U}/students`, {
     user: values.student,
     profile: {
       bloodGroup: "AB-",
@@ -70,6 +72,9 @@ const admit = (values, extra = {}) =>
     enrollment: { academicYearId: world.y1.id, sectionId: world.s1A.id },
     ...extra
   });
+  admitted.push(res.data.id);
+  return res;
+};
 
 describe("Privacy: the audit trail keeps field names, not personal values (AUD-016c)", () => {
   it("stores no personal value of an admission, lists its fields, and sets a retention date", async () => {
@@ -145,7 +150,7 @@ describe("Privacy: retention schedule and purge (AUD-016b)", () => {
     assert.equal(byKey.sessions.days, 90);
     assert.equal(byKey.auditLog.days, 730);
     assert.equal(byKey.idempotencyKeys.configurable, false);
-    assert.equal((await get(`${P}/settings`, { as: h.tokens.principal })).data.retention.length, 10);
+    assert.equal((await get(`${P}/settings`, { as: h.tokens.principal })).data.retention.length, 11);
 
     assert.equal((await request("PATCH", `${P}/settings`, { body: { retention: { auditLog: 30 } } })).status, 400);
     assert.equal((await request("PATCH", `${P}/settings`, { body: { retention: { nope: 30 } } })).status, 400);
@@ -239,11 +244,17 @@ describe("Privacy: retention schedule and purge (AUD-016b)", () => {
         enrollment: { academicYearId: world.y1.id, sectionId: world.s1A.id }
       })
     ).data;
+    admitted.push(t.leaver.id);
     const photo = await upload(
       { ownerType: "STUDENT", ownerId: t.leaver.id, category: "PHOTO" },
       { bytes: PNG, type: "image/png", name: "face.png" }
     );
-    const document = await upload({ ownerType: "STUDENT", ownerId: t.leaver.id, category: "DOCUMENT" });
+    const document = await upload({
+      ownerType: "STUDENT",
+      ownerId: t.leaver.id,
+      category: "DOCUMENT",
+      documentType: "BIRTH_CERTIFICATE"
+    });
     assert.equal(photo.status, 201, JSON.stringify(photo.body));
     await h.pool.query("UPDATE student_enrollments SET status = 'LEFT', updated_at = $2 WHERE student_id = $1", [
       t.leaver.id,
@@ -254,7 +265,7 @@ describe("Privacy: retention schedule and purge (AUD-016b)", () => {
     assert.equal((await request("POST", `${P}/retention/runs`, { as: h.tokens.principal, body: {} })).status, 403);
     const runs = (await post(`${P}/retention/runs`, {}, {}, 200)).data;
     const removed = Object.fromEntries(runs.map(r => [r.dataClass, r.removed]));
-    assert.equal(runs.length, 9);
+    assert.equal(runs.length, 10);
     assert.ok(
       runs.every(r => !r.error && r.trigger === "MANUAL"),
       JSON.stringify(runs)
@@ -378,7 +389,12 @@ describe("Privacy: erasing a person (AUD-016a)", () => {
     t.erasedMotherId = t.erased.parents[0].parentId;
     t.erasedMotherUserId = (await get(`${U}/parents/${t.erasedMotherId}`)).data.userId;
     const motherToken = tokenFor(t.erasedMotherUserId, "PARENT");
-    const doc = await upload({ ownerType: "STUDENT", ownerId: t.erased.id, category: "DOCUMENT" });
+    const doc = await upload({
+      ownerType: "STUDENT",
+      ownerId: t.erased.id,
+      category: "DOCUMENT",
+      documentType: "OTHER"
+    });
     assert.equal(doc.status, 201);
     const categories = (await get("/api/v1/helpdesk/categories")).data;
     const ticket = await post(
@@ -831,5 +847,106 @@ describe("Privacy: field-level encryption of identifiers and category data (AUD-
       SSEKMSKeyId: "key-1"
     });
     assert.throws(() => serverSideEncryption({ s3ServerSideEncryption: "rot13" }), /S3_SSE/);
+  });
+});
+
+describe("Privacy: typed documents with access and retention per type (AUD-067)", () => {
+  const F = "/api/v1/files";
+
+  it("needs a type for a person's document, and the word that an Aadhaar copy is masked", async () => {
+    t.docStudent = (await admit(distinctive("606"))).data;
+    const base = { ownerType: "STUDENT", ownerId: t.docStudent.id, category: "DOCUMENT" };
+    const untyped = await upload(base);
+    assert.equal(untyped.status, 422);
+    assert.match(untyped.body.message, /Choose what the document is/);
+    const unconfirmed = await upload({ ...base, documentType: "IDENTITY_DOCUMENT" }, { name: "aadhaar-card.pdf" });
+    assert.equal(unconfirmed.status, 422);
+    assert.match(unconfirmed.body.message, /masked/);
+    const identity = await upload(
+      { ...base, documentType: "IDENTITY_DOCUMENT", aadhaarMasked: "true" },
+      { name: "aadhaar-card-zephyrine.pdf" }
+    );
+    assert.equal(identity.status, 201, JSON.stringify(identity.body));
+    assert.equal(identity.body.data.documentType, "IDENTITY_DOCUMENT");
+    t.identityDoc = identity.body.data;
+    const photo = await upload(
+      { ownerType: "STUDENT", ownerId: t.docStudent.id, category: "PHOTO" },
+      { bytes: PNG, type: "image/png", name: "face.png" }
+    );
+    assert.equal(photo.body.data.documentType, "PHOTOGRAPH");
+    t.tc = (await upload({ ...base, documentType: "TRANSFER_CERTIFICATE" })).body.data;
+    /* The storage key no longer carries the file's name */
+    const stored = await h.model("StoredFile").findById(t.identityDoc.id).lean();
+    assert.doesNotMatch(stored.storageKey, /aadhaar|zephyrine/i);
+    assert.match(stored.storageKey, /\/[0-9a-f-]{36}\.pdf$/);
+  });
+
+  it("identity papers are for the office and management, never module managers", async () => {
+    const librarian = (await post(`${U}/staff`, { role: "LIBRARIAN", user: person("privdoc-librarian") })).data;
+    const as = { as: tokenFor(librarian.userId, "LIBRARIAN") };
+    const list = await request("GET", `${F}?ownerType=STUDENT&ownerId=${t.docStudent.id}`, as);
+    if (list.status === 200) {
+      const types = list.body.data.map(f => f.documentType);
+      assert.ok(!types.includes("IDENTITY_DOCUMENT"), "not listed for a librarian");
+      assert.ok(types.includes("TRANSFER_CERTIFICATE"));
+    } else assert.equal(list.status, 403);
+    for (const url of [`${F}/${t.identityDoc.id}`, `${F}/${t.identityDoc.id}/download-url`])
+      assert.ok([403, 404].includes((await request("GET", url, as)).status), url);
+    /* The office and the principal see it */
+    for (const token of [h.tokens.office, h.tokens.principal]) {
+      const seen = await get(`${F}?ownerType=STUDENT&ownerId=${t.docStudent.id}`, { as: token });
+      assert.ok(seen.data.some(f => f.id === t.identityDoc.id));
+    }
+    /* Documents from before types existed count as restricted until the office types them */
+    const legacy = await h.model("StoredFile").create({
+      tenantId: h.tenant.id,
+      ownerType: "STUDENT",
+      ownerId: t.docStudent.id,
+      category: "DOCUMENT",
+      fileName: "old-scan.pdf",
+      contentType: "application/pdf",
+      size: 10,
+      checksum: "x",
+      storageKey: `${h.tenant.id}/student/${t.docStudent.id}/legacy.pdf`,
+      uploadedBy: h.admin.id
+    });
+    assert.ok([403, 404].includes((await request("GET", `${F}/${legacy.id}`, as)).status));
+    const typed = await patch(`${F}/${legacy.id}`, { documentType: "TRANSFER_CERTIFICATE" });
+    assert.equal(typed.data.documentType, "TRANSFER_CERTIFICATE");
+    const after = await request("GET", `${F}/${legacy.id}`, as);
+    assert.ok([200, 403].includes(after.status), "readable wherever files are");
+    assert.equal(
+      (await request("PATCH", `${F}/${legacy.id}`, { body: { documentType: "ADDRESS_PROOF" } })).status,
+      422,
+      "an Aadhaar-prone type needs the confirmation"
+    );
+  });
+
+  it("removes a leaver's identity papers after their own period, keeps certificates", async () => {
+    await h.pool.query("UPDATE student_enrollments SET status = 'LEFT', updated_at = $2 WHERE student_id = $1", [
+      t.docStudent.id,
+      daysAgo(400)
+    ]);
+    const runs = (await post(`${P}/retention/runs`, { dataClasses: ["leaverIdentityDocuments"] }, {}, 200)).data;
+    assert.ok(runs[0].removed >= 1);
+    const left = (await h.model("StoredFile").find({ ownerId: t.docStudent.id }).lean()).map(f => f.documentType);
+    assert.ok(!left.includes("IDENTITY_DOCUMENT"));
+    assert.ok(
+      left.includes("TRANSFER_CERTIFICATE") && left.includes("PHOTOGRAPH"),
+      "other types follow their own period"
+    );
+  });
+});
+
+describe("Privacy: clean-up", () => {
+  it("the students this suite admitted leave and are erased", async () => {
+    const ids = [...new Set(admitted)];
+    await h.pool.query("UPDATE student_enrollments SET status = 'LEFT' WHERE student_id = ANY($1)", [ids]);
+    for (const studentId of ids) {
+      const res = await request("POST", `${P}/erasures`, {
+        body: { subjectType: "STUDENT", subjectId: studentId, reason: "OTHER", includeParents: true, confirm: "ERASE" }
+      });
+      assert.equal(res.status, 201, JSON.stringify(res.body));
+    }
   });
 });
