@@ -41,6 +41,15 @@ export default {
   isProduction: nodeEnv === "production",
   isTest: nodeEnv === "test",
   port: num("PORT", 3000),
+  /* HTTP server timing behind a load balancer or reverse proxy: idle keep-alive connections
+     must outlive the proxy's (60 s on most balancers, 55 s in ops/caddy/Caddyfile), or the
+     proxy reuses a socket Node is closing and the client gets a 502 (docs/OPERATIONS.md) */
+  http: {
+    keepAliveTimeoutMs: num("HTTP_KEEP_ALIVE_TIMEOUT_MS", 65_000),
+    headersTimeoutMs: num("HTTP_HEADERS_TIMEOUT_MS", num("HTTP_KEEP_ALIVE_TIMEOUT_MS", 65_000) + 1_000),
+    /* Whole request, including slow uploads and long exports; the proxy's limit is a little longer */
+    requestTimeoutMs: num("HTTP_REQUEST_TIMEOUT_MS", 120_000)
+  },
   /* Public base URL of this API (links in emails, payment callbacks, download URLs) */
   appUrl: str("APP_URL", `http://localhost:${num("PORT", 3000)}`),
   logLevel: str("LOG_LEVEL", nodeEnv === "test" ? "silent" : "info"),

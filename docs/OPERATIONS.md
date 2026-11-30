@@ -7,6 +7,7 @@ How to run, deploy, observe, back up and restore the backend. Decisions behind t
 - [Environments](#environments)
 - [A database per school](#a-database-per-school)
 - [Processes](#processes)
+- [Edge: reverse proxy, TLS and timeouts](#edge-reverse-proxy-tls-and-timeouts)
 - [Deployment pipeline](#deployment-pipeline)
 - [Migrations](#migrations)
 - [Onboarding a school](#onboarding-a-school)
@@ -93,6 +94,31 @@ The images run as the unprivileged `node` user under `tini`, carry `APP_VERSION`
 **Chromium sandbox:** the API and worker print PDFs with Chromium. Chrome's own sandbox needs user namespaces, which Docker's default seccomp profile blocks, so containers set `PDF_BROWSER_NO_SANDBOX=true` (the compose files do). It is not baked into the image: on a runtime that allows user namespaces (for example Kubernetes with a seccomp profile that permits `unshare`/`clone` of user namespaces), leave it unset and keep the sandbox. Either way the renderer runs with JavaScript off and every network request blocked (`src/common/export/htmlPdf.js`).
 
 Health: `GET /health` (liveness, no dependencies) and `GET /ready` (the platform PostgreSQL database and MongoDB answer; use for load-balancer readiness). The API drains connections for up to 15 s on `SIGTERM`.
+
+## Edge: reverse proxy, TLS and timeouts
+
+One domain serves both the web app and the API (`/api/*`, `/files/signed/*`): one certificate, no CORS, and local-storage images work (they are `same-origin` resources). Schools are found from the signed-in user, so no per-school subdomains or certificates are needed. Razorpay webhooks use the same host with the school id in the path. There are no WebSocket or server-sent-event endpoints.
+
+Example configurations: `ops/caddy/Caddyfile` (used by `docker-compose.prod.yml`, automatic certificates) and `ops/nginx/school.conf`. Either way:
+
+| Setting | Value | Why |
+|---|---|---|
+| TLS | 1.2 and 1.3; HTTP redirects to HTTPS | |
+| HSTS | `max-age=31536000; includeSubDomains` at the proxy (the API also sends it) | Covers the web app's pages too |
+| Request body | 12 MB | API: JSON 1 MB, uploads `MAX_UPLOAD_BYTES` 10 MB plus multipart overhead |
+| Proxy → API idle keep-alive | 55 s, **shorter** than the API's | Otherwise the proxy reuses a socket Node is closing: intermittent 502s |
+| API keep-alive (`HTTP_KEEP_ALIVE_TIMEOUT_MS`) | 65 s, **longer** than the proxy's or load balancer's idle timeout (AWS ALB 60 s, GCP 600 s: raise it there) | Node's default is 5 s |
+| API headers timeout (`HTTP_HEADERS_TIMEOUT_MS`) | 66 s (always kept above the keep-alive) | Node requires it for reused connections |
+| API request timeout (`HTTP_REQUEST_TIMEOUT_MS`) | 120 s | Slow uploads and long exports; PDF renders have their own 20 s budget |
+| Proxy response timeout | 125 s, a little longer than the API's | The API, not the proxy, decides when a request has taken too long |
+| Compression | gzip/zstd at the proxy | The API does not compress (`openapi.json` is 1.1 MB) |
+| Proxy access log | off | It would record signed download tokens; the API's access log redacts them |
+| `/metrics` | not routed | Scraped on the private network with `METRICS_TOKEN` |
+
+**`TRUST_PROXY_HOPS`** is the number of proxies between the client and the API that add to `X-Forwarded-For`. The API takes the client address that many hops from the right; per-IP sign-in limits and the access log depend on it.
+- One proxy (Caddy or nginx as above): `1`. The proxy must **replace** any client-sent `X-Forwarded-For` (Caddy does by default; the nginx example sets it to `$remote_addr`).
+- A cloud load balancer in front of the proxy: `2`, the proxy appends (`$proxy_add_x_forwarded_for`), and only the balancer may reach the proxy.
+- Too low: every client looks like the proxy, and one school's sign-in limits lock everyone out. Too high: clients can choose their own address by sending the header.
 
 ## Deployment pipeline
 
@@ -357,7 +383,7 @@ On real infrastructure, monthly and after any change to the backup set-up: resto
 - [ ] `WEB_APP_URL` points at the real web app, so invitation and reset links work. Email (SMTP) is configured.
 - [ ] `REDIS_URL` is set with more than one API instance. Sign-out and revocation markers live in the shared cache.
 - [ ] `ALLOWED_ORIGINS` lists only the real frontends; `TRUST_PROXY_HOPS` matches the load balancer.
-- [ ] TLS is terminated at the load balancer, with HSTS (helmet sends it).
+- [ ] TLS is terminated at the proxy or load balancer, with HSTS, body and time limits as in [Edge](#edge-reverse-proxy-tls-and-timeouts); `HTTP_KEEP_ALIVE_TIMEOUT_MS` is above the balancer's idle timeout.
 - [ ] Databases sit on private networks, with TLS in `DATABASE_URL`/`MONGO_URI` (`sslmode=require`, `tls=true`).
 - [ ] The app's database user owns nothing it does not need, and cannot create databases.
 - [ ] The application's MongoDB user has the `school_app` role, so published report cards are insert-only even for the application. Self-hosted: `npm run mongo:app-role -- --all --user <user> --password …` with `MONGO_ADMIN_URI`. Atlas does not allow creating roles from the driver: run `npm run mongo:app-role -- --all --dry-run` and create the printed custom role in the Atlas UI. Run it again after releases that add collections, and after adding a school.

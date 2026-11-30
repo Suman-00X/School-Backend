@@ -3,6 +3,7 @@ import env from "./common/config/env.config.js";
 import { logger } from "./common/logging/logger.js";
 import { startInfrastructure, stopInfrastructure } from "./bootstrap.js";
 import { installProcessGuards } from "./common/observability/processGuards.js";
+import { applyServerTimeouts } from "./common/http/serverTimeouts.js";
 
 installProcessGuards("api");
 
@@ -16,9 +17,11 @@ try {
     );
   }
 
-  const server = app.listen(env.port, () => {
+  const server = app.listen(env.port);
+  const timeouts = applyServerTimeouts(server);
+  server.once("listening", () => {
     logger.info(
-      { port: env.port, logLevel: env.logLevel, jobs: process.env.REDIS_URL ? "redis" : "in-process" },
+      { port: env.port, logLevel: env.logLevel, jobs: process.env.REDIS_URL ? "redis" : "in-process", timeouts },
       "API listening"
     );
   });
