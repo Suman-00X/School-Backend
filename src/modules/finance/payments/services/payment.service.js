@@ -6,14 +6,18 @@ import { claimIdempotencyKey, completeIdempotencyKey } from "../../../../common/
 import { fromMinor, toMinor } from "../../../../common/money/money.js";
 import { paymentGateway } from "../../../../common/payments/gateway.js";
 import { logger } from "../../../../common/logging/logger.js";
-import { getTenant } from "../../../../common/tenancy/tenant.service.js";
+import { ROLES } from "../../../../common/auth/roles.js";
+import { getTenant, tenantToday } from "../../../../common/tenancy/tenant.service.js";
+import { addDays } from "../../../../common/utils/date.util.js";
 import { academicYearService } from "../../../academics/academic-years/index.js";
 import { creditService } from "../../credits/index.js";
 import { invoiceService } from "../../invoices/index.js";
 import { financePostings } from "../../ledger/index.js";
 import { paymentSettingsService } from "../../payment-settings/index.js";
+import { financeSettingsService } from "../../settings/index.js";
 import { MIN_ONLINE_PAYMENT, OPEN_INVOICE_STATUSES } from "../../shared/constants/finance.constants.js";
 import { nextReceiptNumber } from "../../shared/utils/codes.util.js";
+import { noonIn } from "../../shared/utils/date.util.js";
 import { withUserName, withUserNames } from "../../shared/utils/userNames.util.js";
 import { payments } from "../models/payment.schema.js";
 import { paymentRepository } from "../repositories/payment.repository.js";
@@ -53,6 +57,34 @@ const assertPayable = invoice => {
 const receiptNumberFor = async (tenantId, invoice, dbc) => {
   const year = await academicYearService.findById({ tenantId }, invoice.academicYearId);
   return nextReceiptNumber(tenantId, year.startDate, { dbc });
+};
+
+/* The date of a counter payment, at the school: today by default; never in the future, never
+   before its invoice was issued, and at most the finance settings' paymentBackdateDays back,
+   unless an administrator gives a reason (kept on the payment and in the activity log).
+   -> { paidAt (now for today, noon of the day for an earlier date), backdateReason } */
+const counterPaymentDate = async (ctx, tx, invoice, { paidAt, backdateReason }) => {
+  const today = await tenantToday(ctx.tenantId);
+  const day = paidAt ?? today;
+  if (day > today) throw unprocessable(`The payment date cannot be in the future (it is ${today} at the school)`);
+  if (day < invoice.issueDate) {
+    throw unprocessable(
+      `The payment date cannot be before ${invoice.invoiceNumber} was issued on ${invoice.issueDate}`
+    );
+  }
+  const days = await financeSettingsService.paymentBackdateDays(ctx, { dbc: tx });
+  const earliest = addDays(today, -days);
+  if (day < earliest) {
+    if (ctx.role !== ROLES.ADMIN) {
+      throw unprocessable(
+        `A payment can be dated at most ${days} day(s) back (${earliest} or later); an administrator can record an older date with a reason`
+      );
+    }
+    if (!backdateReason) throw unprocessable(`${day} is more than ${days} day(s) back: give a backdateReason`);
+  }
+  if (day === today) return { paidAt: new Date(), backdateReason: null };
+  const timezone = (await getTenant(ctx.tenantId))?.timezone ?? "UTC";
+  return { paidAt: noonIn(timezone, day), backdateReason: day < earliest ? backdateReason : null };
 };
 
 /* A counter payment that repeats one already recorded is refused unless the caller confirms
@@ -225,7 +257,7 @@ export const paymentService = {
   recordOffline: async (
     ctx,
     invoiceId,
-    { amount, method, reference, paidAt, notes, confirmDuplicate },
+    { amount, method, reference, paidAt, backdateReason, notes, confirmDuplicate },
     { idempotency } = {}
   ) => {
     const outcome = await transaction(async tx => {
@@ -236,6 +268,7 @@ export const paymentService = {
       if (toMinor(amount) > toMinor(invoice.balance)) {
         throw unprocessable(`The amount exceeds the invoice balance of ${invoice.balance}`);
       }
+      const dated = await counterPaymentDate(ctx, tx, invoice, { paidAt, backdateReason });
       if (!confirmDuplicate) await refuseLikelyDuplicate(ctx, tx, invoice, { amount, method, reference });
       const created = await paymentRepository.create(
         ctx.tenantId,
@@ -247,7 +280,7 @@ export const paymentService = {
           method,
           status: "SUCCEEDED",
           receiptNumber: await receiptNumberFor(ctx.tenantId, invoice, tx),
-          paidAt: paidAt ? new Date(paidAt) : new Date(),
+          ...dated,
           reference,
           receivedBy: ctx.userId,
           notes

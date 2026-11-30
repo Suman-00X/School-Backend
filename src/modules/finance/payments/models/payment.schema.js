@@ -42,6 +42,8 @@ export const payments = pgTable(
     gatewayPaymentId: text("gateway_payment_id"),
     receivedBy: uuid("received_by").references(() => users.id),
     notes: text("notes"),
+    /* Why an administrator dated a counter payment before the school's back-dating window */
+    backdateReason: text("backdate_reason"),
     /* A void: who, when and why (status VOIDED) */
     voidedBy: uuid("voided_by").references(() => users.id),
     voidedAt: timestamp("voided_at", { withTimezone: true }),

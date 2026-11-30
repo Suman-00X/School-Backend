@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { addDays, todayIn } from "../../src/common/utils/date.util.js";
 import { h, world, request, get, post, uuid } from "../helpers/harness.js";
 import { pdfText } from "../helpers/pdf.js";
 
 /* Controls on money coming in: idempotent payment and refund requests, duplicate counter
-   payments, voiding a payment recorded by mistake (AUD-012) */
+   payments, voiding a payment recorded by mistake (AUD-012); the dates a counter payment may
+   carry (AUD-014) */
 
 const F = "/api/v1/finance";
 const ME = "/api/v1/me";
@@ -244,5 +246,117 @@ describe("finance: payment controls", () => {
     assert.equal(waiting.status, 422);
     assert.match(waiting.body.message, /waiting for approval; reject it before voiding/);
     await post(`${F}/refunds/${request_.data.id}/rejection`, { reason: "Not needed" }, {}, 200);
+  });
+});
+
+describe("finance: counter payment dates", () => {
+  const today = todayIn("Asia/Kolkata");
+  const S = `${F}/settings`;
+
+  it("issues an invoice dated a month ago", async () => {
+    const plan = await post(`${F}/installment-plans`, {
+      name: "Payment dates annual",
+      installments: [{ name: "Annual", dueDate: "2026-12-20", sharePercent: 100 }]
+    });
+    const structure = await post(`${F}/fee-structures`, {
+      name: "Class 2 payment-date fees",
+      classId: world.c2.id,
+      items: [{ feeHeadId: world.tuition.id, amount: 5000 }],
+      installmentPlanIds: [plan.data.id],
+      defaultInstallmentPlanId: plan.data.id,
+      chargesLateFee: false
+    });
+    const issued = await post(`${F}/invoices/generation`, {
+      feeStructureId: structure.data.id,
+      studentIds: [world.s3.id],
+      issueDate: addDays(today, -30)
+    });
+    c.dated = issued.data.invoices[0];
+    assert.equal((await invoiceOf(c.dated.id)).issueDate, addDays(today, -30));
+  });
+
+  it("shows the back-dating window in the finance settings", async () => {
+    const settings = (await get(S, { as: h.tokens.office })).data;
+    assert.equal(settings.paymentBackdateDays, 7, "a week by default");
+    assert.equal(settings.today, today);
+    assert.equal(settings.earliestPaymentDate, addDays(today, -7));
+    await request("PATCH", S, { as: h.tokens.accountant, body: { paymentBackdateDays: 30 } }).then(res =>
+      assert.equal(res.status, 403)
+    );
+    await request("PATCH", S, { body: { paymentBackdateDays: 366 } }).then(res => assert.equal(res.status, 400));
+  });
+
+  it("refuses a payment dated in the future or before its invoice was issued", async () => {
+    const future = await payWith(c.dated.id, { amount: 10, method: "CASH", paidAt: addDays(today, 1) });
+    assert.equal(future.status, 422);
+    assert.equal(future.body.message, `The payment date cannot be in the future (it is ${today} at the school)`);
+    const early = await payWith(
+      c.dated.id,
+      { amount: 10, method: "CASH", paidAt: addDays(today, -31), backdateReason: "Old cheque" },
+      { as: h.tokens.admin }
+    );
+    assert.equal(early.status, 422);
+    assert.equal(
+      early.body.message,
+      `The payment date cannot be before ${c.dated.invoiceNumber} was issued on ${addDays(today, -30)}`
+    );
+  });
+
+  it("takes dates within the window from anyone who collects, older ones from an administrator with a reason", async () => {
+    const recent = await payWith(c.dated.id, { amount: 10, method: "CASH", paidAt: addDays(today, -3) });
+    assert.equal(recent.status, 201);
+    c.backdated = recent.body.data;
+    assert.equal(c.backdated.backdateReason, null);
+    /* The receipt, the ledger and the collection reports keep the school's date */
+    const [entry] = await journalOf("PAYMENT", c.backdated.id);
+    assert.equal(entry.entryDate, addDays(today, -3));
+    assert.match(
+      pdfText((await request("GET", `${F}/payments/${c.backdated.id}/receipt`)).buffer),
+      new RegExp(`Date\\s*${addDays(today, -3)}`)
+    );
+
+    const old = await payWith(c.dated.id, { amount: 11, method: "CASH", paidAt: addDays(today, -10) });
+    assert.equal(old.status, 422);
+    assert.match(old.body.message, /^A payment can be dated at most 7 day\(s\) back/);
+    const noReason = await payWith(
+      c.dated.id,
+      { amount: 11, method: "CASH", paidAt: addDays(today, -10) },
+      { as: h.tokens.admin }
+    );
+    assert.equal(noReason.status, 422);
+    assert.equal(noReason.body.message, `${addDays(today, -10)} is more than 7 day(s) back: give a backdateReason`);
+    const withReason = await payWith(
+      c.dated.id,
+      { amount: 11, method: "CASH", paidAt: addDays(today, -10), backdateReason: "Receipt book entry from the trip" },
+      { as: h.tokens.admin }
+    );
+    assert.equal(withReason.status, 201);
+    assert.equal(withReason.body.data.backdateReason, "Receipt book entry from the trip");
+    c.overridden = withReason.body.data;
+
+    /* 0: today only */
+    await request("PATCH", S, { body: { paymentBackdateDays: 0 } }).then(res => {
+      assert.equal(res.status, 200);
+      assert.match(res.body.message, /counter payments are dated today/);
+    });
+    const yesterday = await payWith(c.dated.id, { amount: 12, method: "CASH", paidAt: addDays(today, -1) });
+    assert.equal(yesterday.status, 422);
+    await request("PATCH", S, { body: { paymentBackdateDays: 7 } });
+  });
+
+  it("lists every receipt recorded on a day in that day's collections, with the date paid", async () => {
+    const csvFor = async day =>
+      (
+        await request("GET", `/api/v1/reports/exports/fee-collections?format=csv&from=${day}&to=${day}`, {
+          as: h.tokens.accountant
+        })
+      ).buffer.toString();
+    const todays = await csvFor(today);
+    assert.match(todays.split("\r\n")[0], /Recorded on,Paid on,Receipt,/);
+    assert.ok(todays.includes(`${today},${addDays(today, -3)},${c.backdated.receiptNumber}`));
+    assert.ok(todays.includes(c.overridden.receiptNumber));
+    assert.match(todays, /Receipt book entry from the trip/);
+    /* Not again on the day it is dated */
+    assert.ok(!(await csvFor(addDays(today, -3))).includes(c.backdated.receiptNumber));
   });
 });

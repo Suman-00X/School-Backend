@@ -4,6 +4,9 @@ import { db } from "../../../../common/database/postgres.js";
 /* Flat rows for spreadsheet exports (read model, tenant-filtered) */
 const rows = async query => (await db.execute(query)).rows;
 
+/* When a payment's receipt was issued: entered at the counter, or confirmed by the gateway */
+const RECORDED_AT = sql.raw("CASE WHEN p.method = 'ONLINE' THEN p.paid_at ELSE p.created_at END");
+
 export const exportQueries = {
   /* Students of the year with section, roll number and primary parent contact */
   studentRoster: (tenantId, academicYearId) =>
@@ -34,16 +37,21 @@ export const exportQueries = {
         AND date BETWEEN ${from}::date AND ${to}::date
       ORDER BY date, period_number`),
 
+  /* Receipts by the day they were recorded (the counter's day-end: every receipt issued that
+     day, whatever date it carries), with the date paid. A counter payment is recorded when
+     it is entered; an online one when the gateway confirmed it. */
   feeCollections: (tenantId, from, to, timezone) =>
     rows(sql`
       SELECT p.receipt_number AS "receiptNumber", (p.paid_at AT TIME ZONE ${timezone})::date::text AS "paidOn",
+             (${RECORDED_AT} AT TIME ZONE ${timezone})::date::text AS "recordedOn",
              p.amount::float AS amount, p.excess_amount::float AS "keptAsCredit", p.method, p.reference, i.invoice_number AS "invoiceNumber",
-             st.admission_number AS "admissionNumber", u.first_name || ' ' || u.last_name AS "studentName"
+             st.admission_number AS "admissionNumber", u.first_name || ' ' || u.last_name AS "studentName",
+             p.backdate_reason AS "backdateReason"
       FROM payments p
       JOIN invoices i ON i.id = p.invoice_id
       JOIN students st ON st.id = p.student_id
       JOIN users u ON u.id = st.user_id
       WHERE p.tenant_id = ${tenantId} AND p.status = 'SUCCEEDED' AND p.is_active
-        AND (p.paid_at AT TIME ZONE ${timezone})::date BETWEEN ${from}::date AND ${to}::date
-      ORDER BY p.paid_at`)
+        AND (${RECORDED_AT} AT TIME ZONE ${timezone})::date BETWEEN ${from}::date AND ${to}::date
+      ORDER BY ${RECORDED_AT}`)
 };

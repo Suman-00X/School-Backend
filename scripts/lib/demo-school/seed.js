@@ -802,6 +802,8 @@ export const seedDemoSchool = async ({ baseUrl, schoolCode, adminEmail, password
     ["CARD", () => `POS-${Math.floor(1e5 + rand() * 9e5)}`]
   ];
   let refundablePayment;
+  /* The year's payment history is dated in the past: open the back-dating window meanwhile */
+  await admin.patch("/finance/settings", { paymentBackdateDays: 365 });
   for (const s of STUDENTS) {
     const invoices = (await listAll(accountant, `/finance/invoices?studentId=${people[s.key].id}`)).sort((a, b) =>
       a.dueDate < b.dueDate ? -1 : 1
@@ -824,6 +826,7 @@ export const seedDemoSchool = async ({ baseUrl, schoolCode, adminEmail, password
       if (s.refund) refundablePayment = res.data.payment ?? res.data;
     }
   }
+  await admin.patch("/finance/settings", { paymentBackdateDays: 7 });
   /* The nightly job charges late fees on what is overdue; run tonight's now */
   await runInTenant(school.id, () => lateFeeService.applyLateFees());
   for (const s of STUDENTS.filter(s => s.waiveLateFee)) {

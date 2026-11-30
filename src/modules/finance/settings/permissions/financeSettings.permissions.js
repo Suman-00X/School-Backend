@@ -4,5 +4,8 @@ import { FINANCE_APPROVERS, FINANCE_READERS } from "../../shared/constants/finan
 export const FINANCE_SETTINGS_PERMISSIONS = definePermissions("finance.settings", {
   read: { roles: FINANCE_READERS, label: "View finance settings" },
   /* The refund approval limit decides what needs an administrator: administrators only */
-  manage: { roles: FINANCE_APPROVERS, label: "Change finance settings (refund approval limit)" }
+  manage: {
+    roles: FINANCE_APPROVERS,
+    label: "Change finance settings (refund approval limit, payment back-dating)"
+  }
 });

@@ -17,7 +17,11 @@ export const paymentValidators = {
         amount: amount(),
         method: z.enum(OFFLINE_PAYMENT_METHODS),
         reference: optionalText(100),
+        /* At the school: today (default) or up to the finance settings' back-dating window
+           before it, never before the invoice was issued; older needs an administrator and
+           backdateReason */
         paidAt: date().optional(),
+        backdateReason: optionalText(500),
         notes: optionalText(500),
         /* Record it although it looks like a payment already recorded (see DUPLICATE_WINDOW_MINUTES) */
         confirmDuplicate: z.boolean().optional()

@@ -125,10 +125,11 @@ export const exportService = {
     const timezone = (await getTenant(ctx.tenantId))?.timezone ?? "UTC";
     return {
       fileName: `fee-collections-${from}-to-${to}`,
-      title: `Fee collections ${from} to ${to}`,
+      title: `Fee collections recorded ${from} to ${to}`,
       rows: await exportQueries.feeCollections(ctx.tenantId, from, to, timezone),
       columns: [
-        { key: "paidOn", header: "Date" },
+        { key: "recordedOn", header: "Recorded on", width: 12 },
+        { key: "paidOn", header: "Paid on", width: 12 },
         { key: "receiptNumber", header: "Receipt", width: 16 },
         { key: "invoiceNumber", header: "Invoice", width: 16 },
         { key: "admissionNumber", header: "Admission no.", width: 16 },
@@ -136,7 +137,8 @@ export const exportService = {
         { key: "method", header: "Method" },
         { key: "reference", header: "Reference", width: 18 },
         { key: "amount", header: "Amount" },
-        { key: "keptAsCredit", header: "Kept as credit", width: 14 }
+        { key: "keptAsCredit", header: "Kept as credit", width: 14 },
+        { key: "backdateReason", header: "Why dated earlier", width: 24 }
       ]
     };
   },

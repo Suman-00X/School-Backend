@@ -1,16 +1,27 @@
+import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
+import { addDays } from "../../../../common/utils/date.util.js";
 import { withUserName } from "../../shared/utils/userNames.util.js";
 import { financeSettingsRepository as settings } from "../repositories/financeSettings.repository.js";
 
-const DEFAULTS = { refundApprovalLimit: 0 };
+export const FINANCE_SETTING_DEFAULTS = { refundApprovalLimit: 0, paymentBackdateDays: 7 };
+const DEFAULTS = FINANCE_SETTING_DEFAULTS;
 
-const view = row => ({
-  refundApprovalLimit: row?.refundApprovalLimit ?? DEFAULTS.refundApprovalLimit,
-  updatedBy: row?.updatedBy ?? null,
-  updatedAt: row?.updatedAt ?? null
-});
+/* today and earliestPaymentDate: the dates a counter payment may carry now, at the school */
+const view = async (ctx, row) => {
+  const paymentBackdateDays = row?.paymentBackdateDays ?? DEFAULTS.paymentBackdateDays;
+  const today = await tenantToday(ctx.tenantId);
+  return {
+    refundApprovalLimit: row?.refundApprovalLimit ?? DEFAULTS.refundApprovalLimit,
+    paymentBackdateDays,
+    today,
+    earliestPaymentDate: addDays(today, -paymentBackdateDays),
+    updatedBy: row?.updatedBy ?? null,
+    updatedAt: row?.updatedAt ?? null
+  };
+};
 
 export const financeSettingsService = {
-  get: async ctx => withUserName(ctx, view(await settings.findOne(ctx.tenantId, [])), ["updatedBy"]),
+  get: async ctx => withUserName(ctx, await view(ctx, await settings.findOne(ctx.tenantId, [])), ["updatedBy"]),
 
   /* Administrator: change the settings (the row is created on first change) */
   update: async (ctx, changes) => {
@@ -23,5 +34,9 @@ export const financeSettingsService = {
 
   /* For refunds: up to how much an accountant refunds without approval (0: never) */
   refundApprovalLimit: async (ctx, { dbc } = {}) =>
-    (await settings.findOne(ctx.tenantId, [], { dbc }))?.refundApprovalLimit ?? DEFAULTS.refundApprovalLimit
+    (await settings.findOne(ctx.tenantId, [], { dbc }))?.refundApprovalLimit ?? DEFAULTS.refundApprovalLimit,
+
+  /* For counter payments: how many days back a payment may be dated without an administrator */
+  paymentBackdateDays: async (ctx, { dbc } = {}) =>
+    (await settings.findOne(ctx.tenantId, [], { dbc }))?.paymentBackdateDays ?? DEFAULTS.paymentBackdateDays
 };

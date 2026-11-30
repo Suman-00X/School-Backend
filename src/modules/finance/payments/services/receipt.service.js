@@ -93,7 +93,8 @@ export const receiptService = {
           .text(`  ${value ?? "-"}`);
       };
       field("Receipt number", payment.receiptNumber);
-      field("Date", new Date(payment.paidAt).toISOString().slice(0, 10));
+      /* The school's calendar date (an early-morning payment is not printed as the day before) */
+      field("Date", dateIn(tenant?.timezone, payment.paidAt));
       field("Student", `${student?.user?.firstName ?? ""} ${student?.user?.lastName ?? ""}`.trim());
       field("Admission number", student?.admissionNumber);
       field("Invoice", `${invoice.invoiceNumber} (${invoice.installment?.name ?? ""}, due ${invoice.dueDate})`);
