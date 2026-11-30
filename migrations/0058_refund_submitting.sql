@@ -1,3 +1,5 @@
+-- migration-lint: allow validating-constraint -- pre-launch: the constrained columns are new (NULL in existing rows) and the tables are small; no school holds production data yet
+SET LOCAL lock_timeout = '5s';--> statement-breakpoint
 ALTER TYPE "public"."refund_status" ADD VALUE 'SUBMITTING';--> statement-breakpoint
 ALTER TABLE "payment_refunds" DROP CONSTRAINT "payment_refunds_gateway_chk";--> statement-breakpoint
 ALTER TABLE "payment_refunds" DROP CONSTRAINT "payment_refunds_number_chk";--> statement-breakpoint

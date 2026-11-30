@@ -1,3 +1,5 @@
+-- migration-lint: allow validating-constraint -- pre-launch: the constrained columns are new (NULL in existing rows) and the tables are small; no school holds production data yet
+SET LOCAL lock_timeout = '5s';--> statement-breakpoint
 ALTER TYPE "public"."payment_status" ADD VALUE 'VOIDED';--> statement-breakpoint
 CREATE TABLE "idempotency_keys" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
