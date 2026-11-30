@@ -8,14 +8,16 @@
 # resource limits, log rotation, and the scheduled backup job.
 #
 #   1. DNS: PUBLIC_HOST points at this host; ports 80 and 443 open.
-#   2. .env next to this file (never committed), with at least:
+#   2. Two files next to this one (never committed): .env.app with the API's other settings
+#      (SMTP_URL, EMAIL_FROM, SMS_*, METRICS_TOKEN, S3_*, see .env.example), and .env, which
+#      compose reads for the values below and passes on only where each is needed:
 #        PUBLIC_HOST=school.example.in   ACME_EMAIL=ops@example.in
 #        WEB_IMAGE=<registry>/school-frontend:<version>      (School-Frontend's Dockerfile)
 #        POSTGRES_PASSWORD (owner), POSTGRES_APP_PASSWORD (the API's role school_app),
 #        MONGO_ROOT_PASSWORD, REDIS_PASSWORD                    (URL-safe: openssl rand -hex 24)
 #        JWT_SECRET, DATA_ENCRYPTION_KEY                        (openssl rand -hex 32)
 #        APP_URL=https://school.example.in  WEB_APP_URL=https://school.example.in  ALLOWED_ORIGINS=https://school.example.in
-#        SMTP_URL, EMAIL_FROM, SMS_*, METRICS_TOKEN, BACKUP_UPLOAD_COMMAND (off-site copy) …
+#        BACKUP_UPLOAD_COMMAND (off-site copy), BACKUP_HEARTBEAT_URL …
 #   3. docker compose -f docker-compose.prod.yml up -d --build
 #   4. docker compose -f docker-compose.prod.yml run --rm migrate node scripts/create-school.js --name … --code …
 #
@@ -55,8 +57,9 @@ x-app: &app
     target: api
     args: { APP_VERSION: "${APP_VERSION:-unknown}" }
   image: school-backend:${APP_VERSION:-local}
-  # Everything else the API reads (SMTP_URL, EMAIL_FROM, SMS_*, METRICS_TOKEN, STORAGE_DRIVER=s3 + S3_*…)
-  env_file: .env
+  # Everything else the API reads (SMTP_URL, EMAIL_FROM, SMS_*, METRICS_TOKEN, STORAGE_DRIVER=s3 + S3_*…).
+  # Not .env: that file holds the database owner's password, which only migrate and backup get
+  env_file: .env.app
   environment: *app-env
   volumes:
     - files:/app/storage
@@ -234,6 +237,11 @@ services:
       BACKUP_DIR: /backups
       BACKUP_SCHEDULE_UTC: ${BACKUP_SCHEDULE_UTC:-20:30}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      # In .env single-quoted, so "$BACKUP_PATH" reaches the job unexpanded:
+      #   BACKUP_UPLOAD_COMMAND='rclone copy "$BACKUP_PATH" offsite-crypt:school/"$BACKUP_NAME"'
+      BACKUP_UPLOAD_COMMAND: ${BACKUP_UPLOAD_COMMAND:-}
+      BACKUP_HEARTBEAT_URL: ${BACKUP_HEARTBEAT_URL:-}
+      BACKUP_FAILURE_URL: ${BACKUP_FAILURE_URL:-}
     volumes:
       - files:/app/storage
       - backups:/backups

@@ -177,7 +177,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: cp .env.example .env
+      - run: cp .env.example .env && touch .env.app
       - run: docker compose -f docker-compose.yml config --quiet
       - name: Production compose parses (dummy values)
         env:
