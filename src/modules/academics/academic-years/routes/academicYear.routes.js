@@ -13,6 +13,8 @@ router.get("/", authorize(can.read), validate(rules.list), controller.list);
 router.get("/current", authorize(can.read), controller.getCurrent);
 router.get("/:academicYearId", authorize(can.read), validate(rules.getById), controller.getById);
 router.patch("/:academicYearId", authorize(can.update), validate(rules.update), controller.update);
+/* Only a record created by mistake that nothing uses yet (409 names what does) */
+router.delete("/:academicYearId", authorize(can.remove), validate(rules.getById), controller.remove);
 router.post("/:academicYearId/archival", authorize(can.archive), validate(rules.getById), controller.archive);
 router.delete("/:academicYearId/archival", authorize(can.archive), validate(rules.getById), controller.restore);
 

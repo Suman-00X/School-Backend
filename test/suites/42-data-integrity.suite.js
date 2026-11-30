@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
-import { h, world, request, get, post, patch } from "../helpers/harness.js";
+import { h, world, request, get, post, patch, del } from "../helpers/harness.js";
 
 /* Academics and data-integrity rules from the 2026-11 audit (WP-E1): optimistic concurrency
    (AUD-054). Uses its own class (Class 7), sections and students in the current year (world.y1). */
@@ -674,5 +674,66 @@ describe("AUD-061 promotion before the year ends", () => {
       (await rosterOf(t.secP, world.y1)).find(e => e.studentId === pupil.id),
       undefined
     );
+  });
+});
+
+describe("AUD-052 deleting records created by mistake", () => {
+  it("deletes an unused section, and names what blocks a used one", async () => {
+    const mistake = (await post(`${A}/sections`, { classId: t.c8.id, sectionName: "E1X" })).data;
+    await request("DELETE", `${A}/sections/${mistake.id}`, { as: h.tokens.office }).then(res =>
+      assert.equal(res.status, 403)
+    );
+    const deleted = await request("DELETE", `${A}/sections/${mistake.id}`);
+    assert.equal(deleted.status, 200, JSON.stringify(deleted.body));
+    await get(`${A}/sections/${mistake.id}`, {}, 404);
+    /* Its name is free again */
+    const again = (await post(`${A}/sections`, { classId: t.c8.id, sectionName: "E1X" })).data;
+    await request("DELETE", `${A}/sections/${again.id}`);
+
+    const used = await request("DELETE", `${A}/sections/${t.secA.id}`);
+    assert.equal(used.status, 409);
+    assert.match(used.body.message, /^Section Class 7-E1A cannot be deleted: it is used by .*\d+ student enrollments/);
+  });
+
+  it("deletes an unused subject, class and academic year; refuses used and current ones", async () => {
+    const subject = (await post(`${A}/subjects`, { subjectName: "E1 Mistake", subjectCode: "EMX" })).data;
+    await del(`${A}/subjects/${subject.id}`);
+    const usedSubject = await request("DELETE", `${A}/subjects/${world.math.id}`);
+    assert.equal(usedSubject.status, 409);
+    assert.match(usedSubject.body.message, /^Mathematics \(MA\) cannot be deleted: it is used by /);
+
+    const usedClass = await request("DELETE", `${A}/classes/${t.c7.id}`);
+    assert.equal(usedClass.status, 409);
+    assert.match(usedClass.body.message, /^Class 7 cannot be deleted: it is used by .*sections/);
+    /* A level nobody created yet: created by mistake, then deleted */
+    const free = (await get(`${A}/classes/levels`)).data.find(level => !level.created);
+    const klass = (await post(`${A}/classes`, { className: free.className })).data;
+    await del(`${A}/classes/${klass.id}`);
+
+    const year = (await post(`${A}/academic-years`, { startDate: "2016-06-01", endDate: "2017-03-31" })).data;
+    await request("DELETE", `${A}/academic-years/${year.id}`, { as: h.tokens.principal }).then(res =>
+      assert.equal(res.status, 403)
+    );
+    await del(`${A}/academic-years/${year.id}`);
+    const current = await request("DELETE", `${A}/academic-years/${world.y1.id}`);
+    assert.equal(current.status, 409);
+    assert.match(current.body.message, /is the current year and cannot be deleted/);
+    const usedYear = await request("DELETE", `${A}/academic-years/${t.y18.id}`);
+    assert.equal(usedYear.status, 409);
+    assert.match(usedYear.body.message, /^Academic year 2018-19 cannot be deleted: it is used by /);
+  });
+
+  it("deletes a draft payroll run, never a finalized one", async () => {
+    const P = "/api/v1/hr";
+    const draft = await post(`${P}/payroll-runs`, { month: "2025-01" }, { as: h.tokens.accountant });
+    const deleted = await request("DELETE", `${P}/payroll-runs/${draft.data.id}`, { as: h.tokens.accountant });
+    assert.equal(deleted.status, 200, JSON.stringify(deleted.body));
+    await get(`${P}/payroll-runs/${draft.data.id}`, { as: h.tokens.accountant }, 404);
+    const finalized = (await get(`${P}/payroll-runs?status=FINALIZED&limit=1`, { as: h.tokens.accountant })).data[0];
+    if (finalized) {
+      const refused = await request("DELETE", `${P}/payroll-runs/${finalized.id}`, { as: h.tokens.accountant });
+      assert.equal(refused.status, 409);
+      assert.match(refused.body.message, /is finalized; it can no longer be deleted/);
+    }
   });
 });

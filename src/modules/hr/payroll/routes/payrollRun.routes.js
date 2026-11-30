@@ -15,5 +15,7 @@ router.get("/:runId", authorize(can.read), validate(rules.getById), controller.g
 router.get("/:runId/payslips", authorize(can.read), validate(rules.payslips), controller.payslips);
 router.post("/:runId/recalculation", authorize(can.run), validate(rules.getById), controller.recalculate);
 router.post("/:runId/finalization", authorize(can.finalize), validate(rules.getById), controller.finalize);
+/* A draft made by mistake; a finalized run cannot be deleted */
+router.delete("/:runId", authorize(can.run), validate(rules.getById), controller.remove);
 
 export default router;

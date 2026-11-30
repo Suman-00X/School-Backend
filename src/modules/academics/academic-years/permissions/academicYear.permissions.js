@@ -5,5 +5,6 @@ export const ACADEMIC_YEAR_PERMISSIONS = definePermissions("academics.academicYe
   create: ROLE_GROUPS.MANAGEMENT,
   read: ROLE_GROUPS.ALL_EMPLOYEES,
   update: ROLE_GROUPS.MANAGEMENT,
-  archive: [ROLES.ADMIN]
+  archive: [ROLES.ADMIN],
+  remove: { roles: [ROLES.ADMIN], label: "Delete an academic year nothing uses yet" }
 });

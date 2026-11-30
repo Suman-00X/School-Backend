@@ -160,6 +160,16 @@ export const createRepository = ({ table, queryKey, hiddenColumns = [], orderBy 
       return row ?? null;
     },
 
+    /* Deletes the row for good (a record created by mistake that nothing uses: check with
+       database/references.js first) -> the deleted row, or null */
+    hardDelete: async (tenantId, id, { dbc = db } = {}) => {
+      const [row] = await dbc
+        .delete(table)
+        .where(and(eq(table.tenantId, tenantId), eq(table.id, id)))
+        .returning(visibleColumns);
+      return row ?? null;
+    },
+
     /* Sets is_active = false on every matching row -> removed rows */
     softDeleteWhere: (tenantId, conditions, { dbc = db } = {}) =>
       dbc

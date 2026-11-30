@@ -1,11 +1,13 @@
 import { and, count, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { createCrudService } from "../../../../common/crud/crudService.js";
-import { db } from "../../../../common/database/postgres.js";
+import { db, transaction } from "../../../../common/database/postgres.js";
+import { assertUnreferenced, deletingRefused } from "../../../../common/database/references.js";
 import { conflict, forbidden, notFound } from "../../../../common/http/errors.js";
 import { CLASS_LEVELS } from "../../shared/constants/academic.constants.js";
 import { sections } from "../../sections/models/section.schema.js";
 import { subjectCodeService } from "../../subject-codes/index.js";
 import { OUTSIDE_SCOPE, teachingScope } from "../../teacher-assignments/index.js";
+import { classCodeSlots } from "../../subject-codes/models/classCodeSlot.schema.js";
 import { classes } from "../models/class.schema.js";
 import { classRepository } from "../repositories/class.repository.js";
 import { levelInfo } from "../utils/classLevel.util.js";
@@ -65,6 +67,25 @@ export const classService = {
     const row = await base.update(ctx, classId, changes, options);
     if (changes.level) await subjectCodeService.levelChanged(ctx, row, existing.level);
     return row;
+  },
+
+  /* AUD-052: delete a class created by mistake, for good, while nothing uses it (sections in
+     any year, fee structures, subjects…: 409 names them); its code slot goes with it */
+  remove: async (ctx, classId) => {
+    const existing = await classRepository.findById(ctx.tenantId, classId);
+    if (!existing) throw notFound("Class");
+    const what = existing.className;
+    try {
+      return await transaction(async tx => {
+        await tx.select({ id: classes.id }).from(classes).where(eq(classes.id, classId)).for("update");
+        /* Its place in the subject-code scheme was made with it, and goes with it */
+        await assertUnreferenced(tx, "classes", classId, { what, except: ["class_code_slots"] });
+        await tx.delete(classCodeSlots).where(eq(classCodeSlots.classId, classId));
+        return classRepository.hardDelete(ctx.tenantId, classId, { dbc: tx });
+      });
+    } catch (error) {
+      throw deletingRefused(error, what);
+    }
   },
 
   /* Every level, in order, with the class created for it (null when not created yet).

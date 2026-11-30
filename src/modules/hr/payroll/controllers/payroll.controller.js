@@ -1,6 +1,6 @@
 import { createCrudController } from "../../../../common/crud/crudController.js";
 import { sendFile } from "../../../../common/export/exporters.js";
-import { created, ok, paginated } from "../../../../common/http/responses.js";
+import { created, done, ok, paginated } from "../../../../common/http/responses.js";
 import { employeeSalaryService } from "../services/employeeSalary.service.js";
 import { payrollRunService } from "../services/payrollRun.service.js";
 import { payslipService } from "../services/payslip.service.js";
@@ -41,6 +41,11 @@ export const employeeSalaryController = {
 };
 
 export const payrollRunController = {
+  remove: async (req, res) => {
+    const run = await payrollRunService.remove(req.context, req.params.runId);
+    return done(res, `Draft payroll run for ${run.month} deleted`);
+  },
+
   create: async (req, res) => {
     const run = await payrollRunService.create(req.context, req.body);
     return created(res, run, `Draft payroll for ${run.monthLabel} created: ${runSummary(run)}`);

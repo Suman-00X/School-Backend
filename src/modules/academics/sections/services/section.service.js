@@ -1,5 +1,7 @@
 import { eq, inArray, or, sql } from "drizzle-orm";
 import { createCrudService } from "../../../../common/crud/crudService.js";
+import { transaction } from "../../../../common/database/postgres.js";
+import { assertUnreferenced, deletingRefused } from "../../../../common/database/references.js";
 import { forbidden, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { toYearYY } from "../../../../common/utils/date.util.js";
 import { teacherService } from "../../../users/teachers/index.js";
@@ -7,6 +9,7 @@ import { academicYearService } from "../../academic-years/index.js";
 import { classSubjectService } from "../../class-subjects/index.js";
 import { classCodeLabel, classService } from "../../classes/index.js";
 import { OUTSIDE_SCOPE, teachingScope } from "../../teacher-assignments/index.js";
+import { sectionSubjects } from "../../section-subjects/models/sectionSubject.schema.js";
 import { sections } from "../models/section.schema.js";
 import { sectionRepository } from "../repositories/section.repository.js";
 
@@ -97,6 +100,31 @@ export const sectionService = {
       assertDeputyDiffers(existing, data);
     }
     return base.update(ctx, sectionId, data, options);
+  },
+
+  /* AUD-052: delete a section created by mistake, for good. Only while nothing uses it (no
+     students, papers, timetable, registers, teachers…: 409 names them); its subjects, which
+     came from its class, go with it. */
+  remove: async (ctx, sectionId) => {
+    const section = await sectionRepository.findById(ctx.tenantId, sectionId, { with: { class: true } });
+    if (!section) throw notFound("Section");
+    const what = `Section ${section.class?.className}-${section.sectionName}`;
+    await academicYearService.assertWritable(ctx, section.academicYearId, "its sections");
+    try {
+      return await transaction(async tx => {
+        await sectionRepository.lockById(ctx.tenantId, sectionId, { dbc: tx });
+        await assertUnreferenced(tx, "sections", sectionId, { what, except: ["section_subjects"] });
+        const subjects = await tx
+          .select({ id: sectionSubjects.id })
+          .from(sectionSubjects)
+          .where(eq(sectionSubjects.sectionId, sectionId));
+        for (const subject of subjects) await assertUnreferenced(tx, "section_subjects", subject.id, { what });
+        await tx.delete(sectionSubjects).where(eq(sectionSubjects.sectionId, sectionId));
+        return sectionRepository.hardDelete(ctx.tenantId, sectionId, { dbc: tx });
+      });
+    } catch (error) {
+      throw deletingRefused(error, what);
+    }
   },
 
   /* For other submodules: a section inside a given academic year, with the

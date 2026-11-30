@@ -118,7 +118,9 @@ describe("access: permission catalogue", () => {
       [
         ["academics.classes.create", "Create classes", false],
         ["academics.classes.read", "View classes", false],
-        ["academics.classes.update", "Update classes", false]
+        ["academics.classes.update", "Update classes", false],
+        /* AUD-052: a class created by mistake */
+        ["academics.classes.remove", "Delete a class nothing uses yet", false]
       ]
     );
 

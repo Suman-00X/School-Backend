@@ -13,5 +13,7 @@ router.post("/bulk", authorize(can.create), validate(rules.createMany), controll
 router.get("/", authorize(can.read), validate(rules.list), controller.list);
 router.get("/:subjectId", authorize(can.read), validate(rules.getById), controller.getById);
 router.patch("/:subjectId", authorize(can.update), validate(rules.update), controller.update);
+/* Only a record created by mistake that nothing uses yet (409 names what does) */
+router.delete("/:subjectId", authorize(can.remove), validate(rules.getById), controller.remove);
 
 export default router;

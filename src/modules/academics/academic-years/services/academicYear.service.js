@@ -2,6 +2,7 @@ import { and, count, desc, eq, gt, gte, lt, lte, ne, sql } from "drizzle-orm";
 import { cache } from "../../../../common/cache/cache.js";
 import { createCrudService } from "../../../../common/crud/crudService.js";
 import { transaction } from "../../../../common/database/postgres.js";
+import { assertUnreferenced, deletingRefused } from "../../../../common/database/references.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { studentEnrollments as enrollments } from "../../enrollments/models/enrollment.schema.js";
@@ -155,6 +156,27 @@ export const academicYearService = {
       if (data.isCurrent === true && !existing.isCurrent) await becameCurrent(ctx, academicYearId, tx, afterCommit);
       return updated;
     }),
+
+  /* AUD-052: delete a year created by mistake, for good: not the current one, not archived,
+     and only while nothing belongs to it (sections, exams, fees…: 409 names them) */
+  remove: async (ctx, academicYearId) => {
+    try {
+      return await changing(ctx, async tx => {
+        const year = await lockYear(ctx, academicYearId, tx);
+        if (year.isCurrent) {
+          throw conflict(
+            `${year.yearName} is the current year and cannot be deleted. Make another year current first.`
+          );
+        }
+        if (year.archivedAt)
+          throw conflict(`Academic year ${year.yearName} is archived and read-only. Restore it first.`);
+        await assertUnreferenced(tx, "academic_years", academicYearId, { what: `Academic year ${year.yearName}` });
+        return academicYearRepository.hardDelete(ctx.tenantId, academicYearId, { dbc: tx });
+      });
+    } catch (error) {
+      throw deletingRefused(error, "This academic year");
+    }
+  },
 
   /* Freeze a finished year: its academic records become read-only.
      Fees are not frozen, so arrears stay payable. */

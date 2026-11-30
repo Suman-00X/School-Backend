@@ -1,5 +1,6 @@
-import { eq, ilike, or } from "drizzle-orm";
+import { and, eq, ilike, or } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
+import { assertUnreferenced, deletingRefused } from "../../../../common/database/references.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { sum } from "../../../../common/money/money.js";
 import { nextCode, pad } from "../../../../common/sequences/sequence.service.js";
@@ -161,6 +162,25 @@ export const payrollRunService = {
       );
     });
     return payrollRunService.getById(ctx, runId);
+  },
+
+  /* AUD-052: delete a draft run made by mistake (the wrong month), with its draft payslips.
+     A finalized run stays: its payslips are numbered and employees see them. */
+  remove: async (ctx, runId) => {
+    let label = "This payroll run";
+    try {
+      return await transaction(async tx => {
+        const run = await lockDraft(ctx, runId, tx, "deleted");
+        label = `Payroll for ${monthLabel(run.month)}`;
+        const slips = await payslipRepository.inRun(ctx.tenantId, runId, { dbc: tx });
+        for (const slip of slips) await assertUnreferenced(tx, "payslips", slip.id, { what: label });
+        await assertUnreferenced(tx, "payroll_runs", runId, { what: label, except: ["payslips"] });
+        await tx.delete(payslips).where(and(eq(payslips.tenantId, ctx.tenantId), eq(payslips.runId, runId)));
+        return payrollRunRepository.hardDelete(ctx.tenantId, runId, { dbc: tx });
+      });
+    } catch (error) {
+      throw deletingRefused(error, label);
+    }
   },
 
   list: (ctx, { page, limit, status }) =>
