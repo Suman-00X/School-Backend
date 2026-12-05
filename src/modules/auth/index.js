@@ -2,6 +2,8 @@ import { createRouter } from "../../common/http/router.js";
 import { credentialRoutes, publicCredentialRoutes } from "./credentials/routes/credential.routes.js";
 import { publicSessionRoutes, sessionRoutes } from "./sessions/routes/session.routes.js";
 import { publicOtpRoutes } from "./otp/routes/otp.routes.js";
+/* The one-time code sender job (auth/otp registers it) */
+import "./otp/jobs/otp.job.js";
 import { publicSlipRoutes, slipRoutes } from "./slips/routes/slip.routes.js";
 
 export { sessionService } from "./sessions/index.js";

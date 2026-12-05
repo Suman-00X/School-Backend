@@ -3,6 +3,8 @@ import { activityRoutes } from "../../common/audit/activity.routes.js";
 import announcementRoutes from "./announcements/routes/announcement.routes.js";
 import { inboxRoutes, messageRoutes } from "./notifications/routes/notification.routes.js";
 import { messagingRoutes, messagingWebhookRoutes } from "./messaging/routes/messaging.routes.js";
+/* The SMS and WhatsApp sender jobs (communication/messaging registers them) */
+import "./messaging/jobs/messaging.job.js";
 
 /* Communication module, mounted at /api/v1/communication.
    The personal inbox is mounted by the portal at /api/v1/me/notifications. */
