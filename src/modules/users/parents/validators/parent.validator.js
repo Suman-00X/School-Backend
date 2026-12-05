@@ -12,7 +12,7 @@ const params = idParams("parentId");
 
 export const parentValidators = {
   create: { body: z.object({ user: personSchema, profile: parentProfileSchema.default({}) }) },
-  list: { query: listQuery({}, { sort: ["name", "parentCode", "occupation", "createdAt"] }) },
+  list: { query: listQuery({}, { sort: ["name", "parentCode", "createdAt"] }) },
   getById: { params },
   update: { params, body: patchBody(parentProfileSchema) }
 };

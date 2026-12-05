@@ -16,7 +16,6 @@ const base = createProfileService({
   sorts: {
     name: personNameSort(parents.userId),
     parentCode: lowerOf(parents.parentCode),
-    occupation: lowerOf(parents.occupation),
     createdAt: parents.createdAt
   }
 });
