@@ -472,6 +472,21 @@ export const EXPECTED_ACCESS = [
     requests: [["POST", "/inventory/items/{missing}/movements"]]
   },
   {
+    group: "helpdesk: create categories",
+    allowed: ["ADMIN", "HELPDESK_MANAGER"],
+    why: "Owner decision 2026-12-05: the helpdesk manager creates and edits categories (amends D-89)",
+    requests: [
+      ["POST", "/helpdesk/categories"],
+      ["PATCH", "/helpdesk/categories/{missing}"]
+    ]
+  },
+  {
+    group: "helpdesk: remove categories",
+    allowed: ["ADMIN"],
+    why: "Removing a category stays the administrator's (D-89; not changed by the 2026-12-05 decision)",
+    requests: [["DELETE", "/helpdesk/categories/{missing}"]]
+  },
+  {
     group: "helpdesk: dashboard",
     allowed: ["ADMIN", "HELPDESK_MANAGER"],
     why: "The helpdesk manager sees the helpdesk dashboard",

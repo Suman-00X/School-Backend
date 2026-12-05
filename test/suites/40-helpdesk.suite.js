@@ -55,7 +55,7 @@ const assertNoMother = (body, what) => {
 };
 
 describe("Helpdesk", () => {
-  it("seeds the default categories; admins create them, the helpdesk manager edits them", async () => {
+  it("seeds the default categories; admins and the helpdesk manager create them, only admins remove them", async () => {
     t.motherUserId = (await get(`/api/v1/users/parents/${world.motherId}`)).data.userId;
     const nobody = await post("/api/v1/users/staff", { role: "STAFF", user: person("hdnobody") });
     h.tokens.hdNobody = tokenFor(nobody.data.userId, "STAFF");
@@ -91,13 +91,14 @@ describe("Helpdesk", () => {
     );
     t.library = library.data;
     assertNoSla(library, "a new category");
-    /* Only an administrator creates and removes categories: not the helpdesk manager, nor the principal */
+    /* The principal creates none; only an administrator removes one, not even the helpdesk
+       manager (who creates them: owner decision 2026-12-05, checked with the manager's access below) */
+    const refused = await request("POST", `${HD}/categories`, {
+      as: h.tokens.principal,
+      body: { name: "Canteen", raiserGroups: ["PARENT"] }
+    });
+    assert.equal(refused.status, 403);
     for (const token of [h.tokens.helpdeskManager, h.tokens.principal]) {
-      const refused = await request("POST", `${HD}/categories`, {
-        as: token,
-        body: { name: "Canteen", raiserGroups: ["PARENT"] }
-      });
-      assert.equal(refused.status, 403);
       assert.equal((await request("DELETE", `${HD}/categories/${t.library.id}`, as(token))).status, 403);
     }
     assert.equal(
@@ -171,7 +172,17 @@ describe("Helpdesk", () => {
     ]) {
       assert.ok(keys.includes(key), key);
     }
-    assert.ok(!keys.includes("helpdesk.categories.create"));
+    /* Owner decision 2026-12-05: the helpdesk manager creates categories; removing stays ADMIN's */
+    assert.ok(keys.includes("helpdesk.categories.create"));
+    assert.ok(!keys.includes("helpdesk.categories.remove"));
+    const made = await post(
+      `${HD}/categories`,
+      { name: "Lost and found", raiserGroups: ["PARENT", "STUDENT"] },
+      as(manager)
+    );
+    assert.equal(made.data.name, "Lost and found");
+    assert.equal((await request("DELETE", `${HD}/categories/${made.data.id}`, as(manager))).status, 403);
+    await del(`${HD}/categories/${made.data.id}`);
 
     const principal = h.tokens.principal;
     const queue = await get(`${HD}/tickets`, as(principal));

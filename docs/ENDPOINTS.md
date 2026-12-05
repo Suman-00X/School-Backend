@@ -816,10 +816,10 @@
 | GET | `/api/v1/helpdesk/activity` | Read — activity | ADMIN |
 | GET | `/api/v1/helpdesk/activity/:auditLogId` | Read — activity | ADMIN |
 | GET | `/api/v1/helpdesk/categories` | Read — categories | ADMIN, PRINCIPAL, ACCOUNTANT, STAFF, HR_MANAGER, LIBRARIAN, TRANSPORT_MANAGER, HOSTEL_MANAGER, INVENTORY_MANAGER, HELPDESK_MANAGER, TEACHER |
-| POST | `/api/v1/helpdesk/categories` | Create — categories | ADMIN |
+| POST | `/api/v1/helpdesk/categories` | Create — categories | ADMIN, HELPDESK_MANAGER |
 | GET | `/api/v1/helpdesk/categories/:categoryId` | Read — categories | ADMIN, PRINCIPAL, ACCOUNTANT, STAFF, HR_MANAGER, LIBRARIAN, TRANSPORT_MANAGER, HOSTEL_MANAGER, INVENTORY_MANAGER, HELPDESK_MANAGER, TEACHER |
 | PATCH | `/api/v1/helpdesk/categories/:categoryId` | Manage — categories | ADMIN, HELPDESK_MANAGER |
-| DELETE | `/api/v1/helpdesk/categories/:categoryId` | Create — categories | ADMIN |
+| DELETE | `/api/v1/helpdesk/categories/:categoryId` | Remove — categories | ADMIN |
 | GET | `/api/v1/helpdesk/categories/handler-options` | Manage — categories | ADMIN, HELPDESK_MANAGER |
 | PUT | `/api/v1/helpdesk/categories/order` | Manage — categories | ADMIN, HELPDESK_MANAGER |
 | GET | `/api/v1/helpdesk/faqs` | Manage — faqs | ADMIN, HELPDESK_MANAGER |
