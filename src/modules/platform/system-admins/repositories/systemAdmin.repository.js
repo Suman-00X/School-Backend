@@ -1,6 +1,6 @@
 import { eq, getTableColumns } from "drizzle-orm";
 import { platformDb } from "../../../../common/tenancy/context.js";
-import { systemAdmins } from "../models/systemAdmin.schema.js";
+import { systemAdmins } from "../models/systemAdmin.registry.js";
 
 /* System admins live in the platform database (no school context). Reads leave the
    password hash out, except the one sign-in needs. */

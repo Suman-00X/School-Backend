@@ -31,6 +31,13 @@ export const SCHOOL_MODULES = Object.freeze([
     core: true
   },
   {
+    /* Statutory (notices, consent, erasure, retention): never switched off */
+    key: "privacy",
+    label: "Privacy",
+    description: "Privacy notices, parental consent, data requests, erasure and the retention schedule",
+    core: true
+  },
+  {
     key: "finance",
     label: "Finance",
     description: "Fee structures, invoices, collection, online payments, refunds and the ledger",
@@ -75,8 +82,18 @@ export const SCHOOL_MODULES = Object.freeze([
     key: "inventory",
     label: "Inventory",
     description: "Items, stock movements, vendors and stock reports"
+  },
+  {
+    key: "helpdesk",
+    label: "Helpdesk",
+    description: "Queries, complaints and grievances from families and staff, with handlers and response times",
+    extra: ["portal.helpdesk."]
   }
 ]);
+
+/* Every permission module must be listed above (a test checks it), so a module added later
+   cannot be left on for every school by being forgotten here */
+export const CATALOGUED_MODULE_KEYS = SCHOOL_MODULES.map(module => module.key);
 
 export const SWITCHABLE_MODULE_KEYS = SCHOOL_MODULES.filter(module => !module.core).map(module => module.key);
 

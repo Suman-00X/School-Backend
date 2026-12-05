@@ -111,11 +111,24 @@ describe("platform: the admin console onboards schools with modules", () => {
       "inventory",
       "communication",
       "reports",
-      "files"
+      "files",
+      "helpdesk"
     ]) {
       assert.equal(byKey[key].core, false, key);
       assert.ok(byKey[key].description);
     }
+    assert.equal(byKey.privacy.core, true);
+  });
+
+  it("catalogues every module that declares permissions, so none is left on by being forgotten", async () => {
+    const { listPermissions } = await import("../../src/common/auth/catalogue.js");
+    const { CATALOGUED_MODULE_KEYS } =
+      await import("../../src/modules/platform/shared/constants/schoolModules.constants.js");
+    /* auth (sign-in, own password) belongs to every school by nature */
+    const declared = new Set(listPermissions().map(p => p.module));
+    declared.delete("auth");
+    const missing = [...declared].filter(module => !CATALOGUED_MODULE_KEYS.includes(module));
+    assert.deepEqual(missing, [], "modules missing from schoolModules.constants.js");
   });
 
   it("checks whether a school code is free", async () => {
@@ -155,7 +168,15 @@ describe("platform: the admin console onboards schools with modules", () => {
       country: "IN"
     });
     /* Core modules always, plus the chosen ones in catalogue order */
-    assert.deepEqual(school.modules, ["academics", "users", "administration", "portal", "finance", "library"]);
+    assert.deepEqual(school.modules, [
+      "academics",
+      "users",
+      "administration",
+      "portal",
+      "privacy",
+      "finance",
+      "library"
+    ]);
     assert.equal(school.moduleStates.find(m => m.key === "transport").enabled, false);
 
     assert.equal(school.admins.length, 1);
@@ -272,7 +293,7 @@ describe("platform: the admin console onboards schools with modules", () => {
 
   it("switches modules on and off; the school follows at once", async () => {
     const { data } = await ok("PUT", `/schools/${state.schoolId}/modules`, { body: { modules: ["transport"] } });
-    assert.deepEqual(data.modules, ["academics", "users", "administration", "portal", "transport"]);
+    assert.deepEqual(data.modules, ["academics", "users", "administration", "portal", "privacy", "transport"]);
 
     assert.equal((await request("GET", "/api/v1/transport/vehicles", { as: state.adminToken })).status, 200);
     assert.equal((await request("GET", "/api/v1/library/books", { as: state.adminToken })).status, 403);
