@@ -6,6 +6,7 @@ import { before, describe, it } from "node:test";
 import jwt from "jsonwebtoken";
 import { addDays, todayIn } from "../../src/common/utils/date.util.js";
 import { h, world, request, get, post, patch, del, person, tokenFor } from "../helpers/harness.js";
+import { livePolicy, policyDiff, readSnapshot, reviewedPermission } from "../helpers/policy-snapshot.js";
 
 /* Every endpoint, for every kind of user: the built-in roles and custom (operator / owner)
    users. Generated from the live route table (test/helpers/route-manifest.js), so a new
@@ -17,6 +18,10 @@ import { h, world, request, get, post, patch, del, person, tokenFor } from "../h
      request is built to fail validation, so nothing runs: 400); everyone else gets 403
    - GET: every allowed user reads it with real ids without a server error (ADMIN: 200);
      an unknown id is 404; another school's administrator cannot read this school's records
+
+   Who is allowed comes from the reviewed policy (test/fixtures/policy.snapshot.json), not from
+   the live route: a permission widened in the code fails here until the snapshot is
+   regenerated (npm run test:policy-snapshot) and the diff reviewed (AUD-025).
 
    Runs after every other suite, on the data they created. */
 
@@ -61,6 +66,7 @@ const OWNER_ACCESS_KEYS = [
 ];
 
 const byKey = new Map(permissions.map(p => [p.key, p]));
+const snapshot = readSnapshot();
 /* Keys only the sensitive parts of a student or parent record carry (AUD-017) */
 const SENSITIVE_READ = byKey.get("users.students.readSensitive");
 const SENSITIVE_KEY = /"(religion|apaarId|apaarConsentOn|motherTongue|annualIncome|occupation)":/;
@@ -603,6 +609,14 @@ describe("API matrix", () => {
       assert.deepEqual(open, []);
     });
 
+    it("the permission policy is exactly the reviewed snapshot (test/fixtures/policy.snapshot.json)", () => {
+      assert.deepEqual(
+        policyDiff(snapshot, livePolicy({ routes, permissions })),
+        [],
+        "A route's permission or a permission's roles changed: run `npm run test:policy-snapshot` and have the diff reviewed"
+      );
+    });
+
     it("guards every protected endpoint with exactly one permission", () => {
       const unguarded = protectedRoutes.filter(r => r.guards !== 1).map(r => `${r.method} ${r.path}`);
       assert.deepEqual(unguarded, []);
@@ -978,7 +992,8 @@ describe("API matrix", () => {
     describe(`API matrix: ${module}`, () => {
       for (const route of moduleRoutes) {
         const name = `${route.method} ${route.path}`;
-        const permission = route.permission;
+        /* The reviewed policy decides who should pass (the live one is checked against it above) */
+        const permission = reviewedPermission(snapshot, route) ?? route.permission;
         const probe = probeOf(route);
         const send = (as, url = probe.url) => request(route.method, url, { as, body: probe.body });
 
