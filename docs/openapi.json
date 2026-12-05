@@ -744,6 +744,342 @@
           "classId"
         ]
       },
+      "Enrollment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "academicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rollNumber": {
+            "type": "string"
+          },
+          "admissionType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "NEW",
+                  "PROMOTED",
+                  "REPEAT"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "LEFT"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "capacityOverrideReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "capacityOverriddenBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "capacityOverriddenAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "academicYearId",
+          "studentId",
+          "sectionId",
+          "rollNumber",
+          "admissionType",
+          "status",
+          "description",
+          "capacityOverrideReason",
+          "capacityOverriddenBy",
+          "capacityOverriddenAt"
+        ]
+      },
+      "EnrollmentPolicy": {
+        "type": "object",
+        "properties": {
+          "rollNumberOrder": {
+            "type": "string",
+            "enum": [
+              "ALPHABETICAL",
+              "RESULT_RANK"
+            ]
+          },
+          "ageToleranceYears": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "admissionNumbers": {
+            "type": "object",
+            "properties": {
+              "series": {
+                "type": "string",
+                "enum": [
+                  "YEARLY",
+                  "CONTINUOUS"
+                ]
+              },
+              "prefix": {
+                "type": "string"
+              },
+              "width": {
+                "type": "integer"
+              },
+              "next": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "series",
+              "prefix",
+              "width",
+              "next"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "rollNumberOrder",
+          "ageToleranceYears",
+          "admissionNumbers",
+          "updatedAt"
+        ]
+      },
+      "EnrollmentRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "academicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rollNumber": {
+            "type": "string"
+          },
+          "admissionType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "NEW",
+                  "PROMOTED",
+                  "REPEAT"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "LEFT"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "capacityOverrideReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "capacityOverriddenBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "capacityOverriddenAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "student": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "studentCode": {
+                "type": "string"
+              },
+              "admissionNumber": {
+                "type": "string"
+              },
+              "user": {
+                "type": "object",
+                "properties": {
+                  "firstName": {
+                    "type": "string"
+                  },
+                  "lastName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "firstName",
+                  "lastName"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "studentCode",
+              "admissionNumber",
+              "user"
+            ]
+          },
+          "section": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "sectionName": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "sectionName"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "academicYearId",
+          "studentId",
+          "sectionId",
+          "rollNumber",
+          "admissionType",
+          "status",
+          "description",
+          "capacityOverrideReason",
+          "capacityOverriddenBy",
+          "capacityOverriddenAt",
+          "student",
+          "section"
+        ]
+      },
       "FeeStatement": {
         "type": "object",
         "properties": {
@@ -4209,6 +4545,618 @@
           "onlinePayments"
         ]
       },
+      "Promotion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "academicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rollNumber": {
+            "type": "string"
+          },
+          "admissionType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "NEW",
+                  "PROMOTED",
+                  "REPEAT"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "LEFT"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "capacityOverrideReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "capacityOverriddenBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "capacityOverriddenAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "promotionBatchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deferred": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "academicYearId",
+          "studentId",
+          "sectionId",
+          "rollNumber",
+          "admissionType",
+          "status",
+          "description",
+          "capacityOverrideReason",
+          "capacityOverriddenBy",
+          "capacityOverriddenAt",
+          "promotionBatchId",
+          "deferred"
+        ]
+      },
+      "PromotionBatch": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromAcademicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toAcademicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromSectionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "toSectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deferred": {
+            "type": "boolean"
+          },
+          "sourcesClosedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "undoneAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "promoted": {
+                "type": "integer"
+              },
+              "repeated": {
+                "type": "integer"
+              },
+              "left": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "promoted",
+              "repeated",
+              "left"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "studentId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "PROMOTE",
+                    "REPEAT",
+                    "LEAVE"
+                  ]
+                },
+                "sourceEnrollmentId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "targetEnrollmentId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "studentId",
+                "action",
+                "sourceEnrollmentId",
+                "targetEnrollmentId"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "fromAcademicYearId",
+          "toAcademicYearId",
+          "fromSectionId",
+          "toSectionId",
+          "deferred",
+          "sourcesClosedAt",
+          "createdAt",
+          "createdBy",
+          "undoneAt",
+          "counts",
+          "items"
+        ]
+      },
+      "PromotionUndone": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromAcademicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toAcademicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromSectionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "toSectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deferred": {
+            "type": "boolean"
+          },
+          "sourcesClosedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "undoneAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "promoted": {
+                "type": "integer"
+              },
+              "repeated": {
+                "type": "integer"
+              },
+              "left": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "promoted",
+              "repeated",
+              "left"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "studentId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "PROMOTE",
+                    "REPEAT",
+                    "LEAVE"
+                  ]
+                },
+                "sourceEnrollmentId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "targetEnrollmentId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "studentId",
+                "action",
+                "sourceEnrollmentId",
+                "targetEnrollmentId"
+              ]
+            }
+          },
+          "removed": {
+            "type": "integer"
+          },
+          "reopened": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "fromAcademicYearId",
+          "toAcademicYearId",
+          "fromSectionId",
+          "toSectionId",
+          "deferred",
+          "sourcesClosedAt",
+          "createdAt",
+          "createdBy",
+          "undoneAt",
+          "counts",
+          "items",
+          "removed",
+          "reopened"
+        ]
+      },
+      "RollNumberAssignment": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "type": "string",
+            "enum": [
+              "ALPHABETICAL",
+              "RESULT_RANK"
+            ]
+          },
+          "academicYear": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "yearName": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "yearName"
+            ]
+          },
+          "previousAcademicYear": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "yearName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "yearName"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dryRun": {
+            "type": "boolean"
+          },
+          "totals": {
+            "type": "object",
+            "properties": {
+              "sections": {
+                "type": "integer"
+              },
+              "students": {
+                "type": "integer"
+              },
+              "changed": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "sections",
+              "students",
+              "changed"
+            ]
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sectionId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "sectionName": {
+                  "type": "string"
+                },
+                "classId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "students": {
+                  "type": "integer"
+                },
+                "changed": {
+                  "type": "integer"
+                },
+                "ranked": {
+                  "type": "integer"
+                },
+                "unranked": {
+                  "type": "integer"
+                },
+                "left": {
+                  "type": "integer"
+                },
+                "nextRollNumber": {
+                  "type": "string"
+                },
+                "order": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "enrollmentId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "studentId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "admissionNumber": {
+                        "type": "string"
+                      },
+                      "currentRollNumber": {
+                        "type": "string"
+                      },
+                      "rollNumber": {
+                        "type": "string"
+                      },
+                      "previousResult": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "percentage": {
+                                "type": "number"
+                              },
+                              "result": {
+                                "type": "string"
+                              },
+                              "source": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "percentage",
+                              "result",
+                              "source"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "enrollmentId",
+                      "studentId",
+                      "name",
+                      "admissionNumber",
+                      "currentRollNumber",
+                      "rollNumber"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "sectionId",
+                "sectionName",
+                "classId",
+                "students",
+                "changed",
+                "left",
+                "nextRollNumber"
+              ]
+            }
+          }
+        },
+        "required": [
+          "rule",
+          "academicYear",
+          "dryRun",
+          "totals",
+          "sections"
+        ]
+      },
       "SchoolClass": {
         "type": "object",
         "properties": {
@@ -4508,6 +5456,76 @@
           "class",
           "classTeacher",
           "deputyClassTeacher"
+        ]
+      },
+      "SectionPromotion": {
+        "type": "object",
+        "properties": {
+          "promoted": {
+            "type": "integer"
+          },
+          "repeated": {
+            "type": "integer"
+          },
+          "left": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "studentId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "studentId",
+                "reason"
+              ]
+            }
+          },
+          "deferred": {
+            "type": "boolean"
+          },
+          "promotionBatchId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fromYearName": {
+            "type": "string"
+          },
+          "toYearName": {
+            "type": "string"
+          },
+          "enrollments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Enrollment"
+            }
+          }
+        },
+        "required": [
+          "promoted",
+          "repeated",
+          "left",
+          "skipped",
+          "deferred",
+          "promotionBatchId",
+          "fromYearName",
+          "toYearName",
+          "enrollments"
         ]
       },
       "SectionTeacherRef": {
@@ -15841,7 +16859,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Enrollment"
+                    }
+                  }
                 }
               }
             }
@@ -15983,7 +17017,29 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EnrollmentRow"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ListMeta"
+                    }
+                  }
                 }
               }
             }
@@ -16039,7 +17095,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/EnrollmentPolicy"
+                    }
+                  }
                 }
               }
             }
@@ -16084,7 +17156,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/EnrollmentPolicy"
+                    }
+                  }
                 }
               }
             }
@@ -16195,12 +17283,28 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/RollNumberAssignment"
+                    }
+                  }
                 }
               }
             }
@@ -16286,7 +17390,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Enrollment"
+                    }
+                  }
                 }
               }
             }
@@ -16378,7 +17498,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Promotion"
+                    }
+                  }
                 }
               }
             }
@@ -16516,7 +17652,29 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PromotionBatch"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ListMeta"
+                    }
+                  }
                 }
               }
             }
@@ -16563,7 +17721,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SectionPromotion"
+                    }
+                  }
                 }
               }
             }
@@ -16688,7 +17862,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PromotionUndone"
+                    }
+                  }
                 }
               }
             }
