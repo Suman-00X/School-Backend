@@ -608,6 +608,29 @@ describe("API matrix", () => {
       assert.deepEqual(unguarded, []);
     });
 
+    it("treats exactly the sign-in steps and the provider webhooks as public, never a route that only starts like one", () => {
+      const open = routes
+        .filter(r => r.isPublic && !r.path.startsWith("/api/v1/public/"))
+        .map(r => `${r.method} ${r.path}`)
+        .sort();
+      assert.deepEqual(open, [
+        "POST /api/v1/auth/first-sign-in",
+        "POST /api/v1/auth/login",
+        "POST /api/v1/auth/otp-requests",
+        "POST /api/v1/auth/otp-sessions",
+        "POST /api/v1/auth/password-reset-requests",
+        "POST /api/v1/auth/password-resets",
+        "POST /api/v1/auth/refresh"
+      ]);
+      /* The office's slips sit next to the public first sign-in but are guarded (and so run
+         through every user kind below) */
+      const slips = routes.find(r => r.method === "POST" && r.path === "/api/v1/auth/sign-in-slips");
+      assert.equal(slips.isPublic, false);
+      assert.equal(slips.guards, 1);
+      assert.equal(slips.permission.key, "auth.slips.issue");
+      assert.deepEqual([...slips.permission.roles].sort(), ["ADMIN", "PRINCIPAL", "STAFF"]);
+    });
+
     it("checks the permission before validation and before any other middleware", () => {
       const late = protectedRoutes
         .filter(r => r.permissionAt !== 0 || (r.schemasAt >= 0 && r.schemasAt < r.permissionAt))

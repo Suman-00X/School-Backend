@@ -18,18 +18,28 @@ const { listPermissions } = await import("../../src/common/auth/catalogue.js");
 const { default: v1 } = await import("../../src/routes.js");
 
 const BASE = "/api/v1";
-const PUBLIC = [
-  "/api/v1/public",
+/* Public endpoints (no school token), matched exactly: a prefix would also take in a guarded
+   route that merely starts the same way (e.g. /auth/first-sign-in and an admin-only
+   /auth/first-sign-in-slips), which the matrix would then skip. /api/v1/public/ is a whole
+   path segment: the provider webhooks under it verify their own signatures. */
+const PUBLIC_PATHS = new Set([
   "/api/v1/auth/login",
   "/api/v1/auth/refresh",
-  "/api/v1/auth/password-reset",
-  "/api/v1/auth/otp-",
+  "/api/v1/auth/password-reset-requests",
+  "/api/v1/auth/password-resets",
+  "/api/v1/auth/otp-requests",
+  "/api/v1/auth/otp-sessions",
   "/api/v1/auth/first-sign-in"
-];
+]);
+const PUBLIC_SEGMENT = "/api/v1/public/";
 /* The admin console: system admins' own session (cookie), never a school permission; its sign-in
    steps are public. Checked in the matrix's own test and suites 28, 48-50. */
 const PLATFORM = "/api/v1/platform/";
-const PLATFORM_PUBLIC = ["/api/v1/platform/auth/login", "/api/v1/platform/auth/totp/enrolment"];
+const PLATFORM_PUBLIC = new Set([
+  "/api/v1/platform/auth/login",
+  "/api/v1/platform/auth/login/verify",
+  "/api/v1/platform/auth/totp/enrolment"
+]);
 const BAD_ID = "not-a-valid-id";
 const SAMPLE_IDS = { uuid: "7d0e5f3c-3b1a-4c2e-9f4d-2a6b8c1d0e9f", objectId: "65f0c0ffee0000000000abcd" };
 const join = (...parts) => `/${parts.join("/").split("/").filter(Boolean).join("/")}`;
@@ -87,9 +97,9 @@ const routes = collect(v1, BASE).map(route => {
   return {
     method,
     path: route.path,
-    isPublic: PUBLIC.some(prefix => route.path.startsWith(prefix)),
+    isPublic: PUBLIC_PATHS.has(route.path) || route.path.startsWith(PUBLIC_SEGMENT),
     isPlatform: route.path.startsWith(PLATFORM),
-    isPlatformPublic: PLATFORM_PUBLIC.some(prefix => route.path.startsWith(prefix)),
+    isPlatformPublic: PLATFORM_PUBLIC.has(route.path),
     permission: permission && {
       key: permission.key,
       module: permission.module,
