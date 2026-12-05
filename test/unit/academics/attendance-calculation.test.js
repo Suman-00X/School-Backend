@@ -2,7 +2,7 @@
    low-attendance rule built on it (lowAttendance.service.js): day weights (present / late 1,
    half day 0.5, excused out of the denominator), forenoon + afternoon sessions, period-wise
    days against the school's threshold, unmarked days, totals and the 1-decimal percentage,
-   then the 75% threshold boundary, the minimum counted days, marked-day denominators and
+   then the 75% threshold boundary (compared unrounded), the minimum counted days, marked-day denominators and
    the days needed to recover.
 
      node --test test/unit/academics/attendance-calculation.test.js */
@@ -12,6 +12,8 @@ import {
   dayOf,
   emptyCounts,
   modeSegments,
+  exactPercentageOf,
+  exactPercentOf,
   percentOf,
   registerKey,
   summariseDays,
@@ -54,11 +56,25 @@ describe("registerKey and percentOf", () => {
   it("rounds to one decimal, half up, and is null for an empty denominator", () => {
     assert.equal(percentOf(2, 3), 66.7);
     assert.equal(percentOf(149, 200), 74.5);
-    /* 74.95% shows (and counts) as 75% */
+    /* 74.95% shows as 75% (threshold checks use exactPercentOf) */
     assert.equal(percentOf(1499, 2000), 75);
     assert.equal(percentOf(1498, 2000), 74.9);
     assert.equal(percentOf(0, 0), null);
     assert.equal(percentOf(5, 0), null);
+  });
+
+  it("keeps the exact percentage for threshold checks: 74.95% stays below 75%", () => {
+    assert.ok(exactPercentOf(1499, 2000) < 75);
+    assert.ok(Math.abs(exactPercentOf(1499, 2000) - 74.95) < 1e-9);
+    assert.equal(exactPercentOf(15, 20), 75);
+    assert.equal(exactPercentOf(0, 0), null);
+  });
+
+  it("gives a summary's exact percentage on its basis (days, or periods in a period-wise year)", () => {
+    assert.ok(Math.abs(exactPercentageOf({ basis: "DAYS", attendedDays: 1499, countableDays: 2000 }) - 74.95) < 1e-9);
+    const periods = { held: 40, attended: 29, excused: 2 };
+    assert.equal(exactPercentageOf({ basis: "PERIODS", periods, attendedDays: 4, countableDays: 6 }), (29 / 38) * 100);
+    assert.equal(exactPercentageOf({ basis: "DAYS", attendedDays: 0, countableDays: 0 }), null);
   });
 });
 
@@ -278,9 +294,12 @@ describe("low attendance: the 75% threshold", () => {
     assert.equal(isLow(RULE, marked), true);
   });
 
-  it("compares the one-decimal percentage: 74.95% rounds to 75% and is not low, 74.9% is", () => {
-    assert.equal(isLow(RULE, markedOf({ PRESENT: 1499, ABSENT: 501 })), false);
+  it("compares the unrounded percentage: 74.95% shows as 75% but is low, as is 74.9%", () => {
+    const marked = markedOf({ PRESENT: 1499, ABSENT: 501 });
+    assert.equal(marked.percentage, 75);
+    assert.equal(isLow(RULE, marked), true);
     assert.equal(isLow(RULE, markedOf({ PRESENT: 1498, ABSENT: 502 })), true);
+    assert.equal(isLow(RULE, markedOf({ PRESENT: 1500, ABSENT: 500 })), false);
   });
 
   it("waits for the minimum counted days", () => {

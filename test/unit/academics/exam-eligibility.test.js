@@ -37,6 +37,14 @@ describe("exam eligibility: attendance rule", () => {
     assert.deepEqual(result.reasons, ["Attendance 74.9% is below the required 75%"]);
   });
 
+  it("compares the unrounded percentage: 74.95% (shown as 75%) is not met", () => {
+    const result = verdict({ percentage: 75, exactPercentage: 74.95 });
+    assert.deepEqual(result.attendance, { percentage: 75, required: 75, met: false });
+    assert.equal(result.eligible, false);
+    assert.deepEqual(result.reasons, ["Attendance 74.95% is below the required 75%"]);
+    assert.equal(verdict({ percentage: 75, exactPercentage: 75 }).attendance.met, true);
+  });
+
   it("never blocks before any working day has passed (no percentage)", () => {
     assert.equal(verdict({ percentage: null }).attendance.met, true);
   });

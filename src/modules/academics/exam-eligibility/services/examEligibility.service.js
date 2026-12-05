@@ -5,7 +5,7 @@ import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { addDays } from "../../../../common/utils/date.util.js";
 import { overdueByStudent } from "../../../finance/shared/index.js";
 import { academicYearService } from "../../academic-years/index.js";
-import { attendanceService } from "../../attendance/index.js";
+import { attendanceService, exactPercentageOf } from "../../attendance/index.js";
 import { enrollmentService } from "../../enrollments/index.js";
 import { examPaperService, examService } from "../../exams/index.js";
 import { sectionService } from "../../sections/index.js";
@@ -35,14 +35,21 @@ export const judgedOn = (exam, today) => ({
   duesAsOf: today
 });
 
+/* The percentage in a refusal: the one-decimal figure, unless it rounds up to the
+   requirement (74.95% shows as 75%), then two decimals rounded down so it reads as below */
+const shortfallText = (percentage, exact, required) =>
+  percentage < required ? percentage : Math.floor(exact * 100 + 1e-9) / 100;
+
 /* One student against the policy. attendance: the summary's percentage (null when no
-   working day has passed yet, which never blocks); overdue: amount owed past due */
-export const judge = (policy, { percentage, overdue, exemption }) => {
+   working day has passed yet, which never blocks), shown rounded to one decimal but compared
+   unrounded (exactPercentage, AR-INT3-1: 74.95% is below 75%); overdue: amount owed past due */
+export const judge = (policy, { percentage, exactPercentage = percentage, overdue, exemption }) => {
   const attendanceMet =
-    !policy.attendanceRuleEnabled || percentage === null || percentage >= policy.minAttendancePercentage;
+    !policy.attendanceRuleEnabled || exactPercentage === null || exactPercentage >= policy.minAttendancePercentage;
   const duesMet = !policy.duesRuleEnabled || toMinor(overdue) <= toMinor(policy.maxOverdueAmount);
   const reasons = [
-    !attendanceMet && `Attendance ${percentage}% is below the required ${policy.minAttendancePercentage}%`,
+    !attendanceMet &&
+      `Attendance ${shortfallText(percentage, exactPercentage, policy.minAttendancePercentage)}% is below the required ${policy.minAttendancePercentage}%`,
     !duesMet && `Overdue fees of ${overdue} are above the allowed ${policy.maxOverdueAmount}`
   ].filter(Boolean);
   return {
@@ -125,6 +132,7 @@ export const examEligibilityService = {
         lastName: student.lastName,
         ...judge(policy, {
           percentage: student.percentage,
+          exactPercentage: exactPercentageOf(student),
           overdue: overdueOf.get(student.studentId) ?? 0,
           exemption: exemptionOf.get(student.studentId)
         })

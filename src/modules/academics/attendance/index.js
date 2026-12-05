@@ -5,4 +5,4 @@ export { attendanceService, attendancePolicyService, ATTENDANCE_RECORDED } from 
 export { attendanceModeService } from "./services/attendanceMode.service.js";
 export { missingRegisterService } from "./services/missingRegisters.service.js";
 export { lowAttendanceService } from "./services/lowAttendance.service.js";
-export { dayOf, registerKey } from "./services/attendanceCalculation.service.js";
+export { dayOf, exactPercentageOf, registerKey } from "./services/attendanceCalculation.service.js";

@@ -21,7 +21,17 @@ const SESSIONS = ["FORENOON", "AFTERNOON"];
 /* A register's short name in a day: DAY, FN, AN, P1, P2 … */
 export const registerKey = ({ kind, periodNumber }) => (kind === "PERIOD" ? `P${periodNumber}` : KEYS[kind]);
 
+/* The exact percentage, for comparing with a threshold: 74.95% is below 75% (AR-INT3-1) */
+export const exactPercentOf = (part, whole) => (whole > 0 ? (part / whole) * 100 : null);
+
+/* The percentage people see: one decimal, half up (74.95% shows as 75%) */
 export const percentOf = (part, whole) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : null);
+
+/* A summary's percentage (summariseDays / summariseTotals) without the display rounding */
+export const exactPercentageOf = summary =>
+  summary.basis === "PERIODS"
+    ? exactPercentOf(summary.periods.attended, summary.periods.held - summary.periods.excused)
+    : exactPercentOf(summary.attendedDays, summary.countableDays);
 
 export const emptyCounts = () => Object.fromEntries(ATTENDANCE_STATUSES.map(status => [status, 0]));
 

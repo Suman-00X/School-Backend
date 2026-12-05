@@ -5,7 +5,7 @@ import { teachingScope } from "../../teacher-assignments/index.js";
 import { LowAttendanceFlag } from "../models/lowAttendanceFlag.model.js";
 import { attendancePolicyRepository } from "../repositories/attendance.repository.js";
 import { attendanceService, sectionLabel } from "./attendance.service.js";
-import { percentOf } from "./attendanceCalculation.service.js";
+import { exactPercentOf, percentOf } from "./attendanceCalculation.service.js";
 import { round2 } from "../../../../common/utils/number.util.js";
 
 /* Low attendance (D-85): a student whose attendance for the year so far is under the school's
@@ -32,12 +32,14 @@ export const markedTotals = totals => {
     countable,
     attendedDays: totals.attendedDays,
     countedDays,
-    percentage: percentOf(attended, countable)
+    percentage: percentOf(attended, countable),
+    /* compared with the threshold unrounded: 74.95% (shown as 75%) is below 75% */
+    exactPercentage: exactPercentOf(attended, countable)
   };
 };
 
 export const isLow = (rule, marked) =>
-  marked.percentage !== null && marked.countedDays >= rule.minDays && marked.percentage < rule.threshold;
+  marked.exactPercentage !== null && marked.countedDays >= rule.minDays && marked.exactPercentage < rule.threshold;
 
 /* Fully attended days (or periods) in a row that bring the student back to the threshold:
    (attended + n) / (countable + n) >= threshold */
