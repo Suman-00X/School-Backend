@@ -1,4 +1,4 @@
-import { eq, ne, sql } from "drizzle-orm";
+import { eq, inArray, ne, or, sql } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { subjectService } from "../../../academics/subjects/index.js";
@@ -178,5 +178,18 @@ export const bookService = {
   /* For other submodules */
   findById: (ctx, bookId, options) => bookRepository.findById(ctx.tenantId, bookId, options),
 
-  lockForUpdate: (ctx, bookId, options) => bookRepository.lockForUpdate(ctx.tenantId, bookId, options)
+  lockForUpdate: (ctx, bookId, options) => bookRepository.lockForUpdate(ctx.tenantId, bookId, options),
+
+  /* For imports: books with these ISBNs, or these titles (any case) */
+  findForImport: (ctx, { isbns, titles }) =>
+    isbns.length || titles.length
+      ? bookRepository.findMany(ctx.tenantId, {
+          conditions: [
+            or(
+              isbns.length ? inArray(libraryBooks.isbn, isbns) : undefined,
+              titles.length ? inArray(sql`lower(${libraryBooks.title})`, titles) : undefined
+            )
+          ]
+        })
+      : []
 };

@@ -119,6 +119,12 @@ export const copyService = {
 
   findMany: (ctx, options) => copyRepository.findMany(ctx.tenantId, options),
 
+  /* For imports: copies carrying these barcodes */
+  findByBarcodes: (ctx, barcodes) =>
+    barcodes.length
+      ? copyRepository.findMany(ctx.tenantId, { conditions: [inArray(libraryCopies.barcode, barcodes)] })
+      : [],
+
   removeAllOfBook: (ctx, bookId, options) => copyRepository.softDeleteAllOfBook(ctx.tenantId, bookId, options),
 
   setStatus: (ctx, copyId, status, options) => copyRepository.update(ctx.tenantId, copyId, { status }, options),

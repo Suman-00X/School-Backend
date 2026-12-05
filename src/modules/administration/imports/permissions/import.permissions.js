@@ -12,12 +12,16 @@ export const IMPORT_PERMISSIONS = definePermissions("administration.imports", {
   read: { roles: IMPORTERS, label: "View imports" },
   run: { roles: IMPORTERS, label: "Map, check and start imports" },
   staff: { roles: [ROLES.ADMIN], label: "Import teachers and staff" },
-  finance: { roles: [ROLES.ADMIN, ROLES.ACCOUNTANT], label: "Import opening fee balances and past payments" }
+  finance: { roles: [ROLES.ADMIN, ROLES.ACCOUNTANT], label: "Import opening fee balances and past payments" },
+  library: { roles: [ROLES.ADMIN, ROLES.LIBRARIAN], label: "Import library books and copies" },
+  inventory: { roles: [ROLES.ADMIN, ROLES.INVENTORY_MANAGER], label: "Import stock items with their opening stock" }
 });
 
 /* The permission behind each kind of import (a definition's `permission`) */
 export const IMPORT_TYPE_PERMISSIONS = {
   students: IMPORT_PERMISSIONS.create,
   staff: IMPORT_PERMISSIONS.staff,
-  finance: IMPORT_PERMISSIONS.finance
+  finance: IMPORT_PERMISSIONS.finance,
+  library: IMPORT_PERMISSIONS.library,
+  inventory: IMPORT_PERMISSIONS.inventory
 };

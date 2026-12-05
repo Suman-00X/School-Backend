@@ -246,11 +246,72 @@ describe("migration imports: teachers and staff (AUD-031)", () => {
   });
 });
 
+describe("migration imports: library books and opening stock (AUD-031)", () => {
+  it("brings in each copy once, keeping its old number as the barcode, one catalogue entry per title", async () => {
+    const csv = [
+      "Acc No,Title,Author,ISBN,Publisher,Year,Category,Shelf,Price,Date of Purchase",
+      "L-9001,Import Atlas,R. Mehta,978-81-7371-146-6,Universities Press,2001,Reference,A-1,450,2019-06-01",
+      "L-9002,Import Atlas,R. Mehta,9788173711466,Universities Press,2001,Reference,A-1,450,2019-06-01",
+      "L-9003,The Import Garden,S. Rao; K. Iyer,,,,Fiction,F-3,,",
+      "L-9003,Another Book,,,,,,,,",
+      "L-9004,,No Title,,,,,,,"
+    ].join("\n");
+    await post(`${I}/library-books`, {}, { as: h.tokens.office }, 403);
+    const job = await runImport("library-books", csv);
+    assert.deepEqual([job.succeeded, job.skipped, job.failed], [3, 0, 2]);
+    assert.deepEqual(job.summary.library, { books: 2, copies: 3 });
+    assert.match(job.rowErrors.find(e => e.row === 5).message, /also on row 4 of this file/);
+
+    const atlas = (await get("/api/v1/library/books?search=Import%20Atlas")).data;
+    assert.equal(atlas.length, 1);
+    assert.equal(atlas[0].isbn, "9788173711466");
+    const copy = (await get("/api/v1/library/copies?barcode=L-9002")).data[0];
+    assert.match(copy.accessionNumber, /^ACC-\d{6}$/);
+    assert.deepEqual([copy.bookId, copy.price, copy.acquiredOn], [atlas[0].id, 450, "2019-06-01"]);
+    const garden = (await get("/api/v1/library/books?search=Import%20Garden")).data[0];
+    assert.deepEqual(garden.authors, ["S. Rao", "K. Iyer"]);
+
+    const again = await runImport("library-books", csv);
+    assert.deepEqual([again.succeeded, again.skipped], [0, 3]);
+  });
+
+  it("adds stock items with their opening stock as one receipt each, dated as of the stock take", async () => {
+    const csv = [
+      "Item Code,Item Name,Group,UOM,Opening Stock,Rate,Min Qty,Store",
+      "imp-nb-1,Import notebook,Import stationery,Nos,350,42.50,50,Store 1",
+      "IMP-INK-1,Import ink,Import lab,ltr,2.5,300,,",
+      "IMP-PEN-1,Import pen,Import stationery,PCS,2.5,10,,",
+      "IMP-NB-1,Same code again,Import stationery,PCS,1,1,,"
+    ].join("\n");
+    await post(`${I}/inventory-stock`, {}, { as: h.tokens.accountant }, 403);
+    const job = await runImport("inventory-stock", csv, { fields: { asOfDate: "2026-11-30" } });
+    assert.deepEqual([job.succeeded, job.skipped, job.failed], [2, 0, 2]);
+    assert.deepEqual(job.summary.openingStock, { items: 2, value: 15625, asOfDate: "2026-11-30" });
+    assert.match(job.rowErrors.find(e => e.row === 4).message, /whole number for an item counted in PCS/);
+
+    const [item] = (await get("/api/v1/inventory/items?search=IMP-NB-1")).data;
+    assert.deepEqual(
+      [item.unit, item.stockOnHand, item.averageUnitCost, item.reorderLevel, item.category.name],
+      ["PCS", 350, 42.5, 50, "Import stationery"]
+    );
+    const [movement] = (await get(`/api/v1/inventory/movements?itemId=${item.id}`)).data;
+    assert.deepEqual(
+      [movement.type, movement.reference, movement.movementDate, movement.reason],
+      ["RECEIPT", "OPENING-STOCK", "2026-11-30", "Opening stock"]
+    );
+
+    const again = await runImport("inventory-stock", csv, { fields: { asOfDate: "2026-11-30" } });
+    assert.deepEqual([again.succeeded, again.skipped], [0, 2]);
+  });
+});
+
 describe("migration imports: templates and the list", () => {
   it("offers each kind with a template whose example row passes a dry run", async () => {
     const types = await get(`${I}/types`);
     const slugs = types.data.map(t => t.slug);
-    for (const slug of ["students", "staff"]) assert.ok(slugs.includes(slug), slug);
+    for (const slug of ["students", "staff", "fee-balances", "past-payments", "library-books", "inventory-stock"]) {
+      assert.ok(slugs.includes(slug), slug);
+    }
     for (const { slug } of types.data) {
       const template = await templateOf(slug);
       const uploaded = await uploadCsv(slug, template);

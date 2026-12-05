@@ -1,4 +1,4 @@
-import { and, eq, lte, ne, not } from "drizzle-orm";
+import { and, eq, inArray, lte, ne, not } from "drizzle-orm";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { categoryService } from "../../categories/index.js";
 import { COUNTABLE_UNITS } from "../../shared/constants/inventory.constants.js";
@@ -129,5 +129,9 @@ export const itemService = {
     itemRepository.update(ctx.tenantId, itemId, { stockOnHand, averageUnitCost }, { dbc }),
 
   /* For other submodules: an active item, or null */
-  findById: (ctx, itemId) => itemRepository.findById(ctx.tenantId, itemId)
+  findById: (ctx, itemId) => itemRepository.findById(ctx.tenantId, itemId),
+
+  /* For imports: items with these SKUs (upper-case) */
+  findBySkus: (ctx, skus) =>
+    skus.length ? itemRepository.findMany(ctx.tenantId, { conditions: [inArray(inventoryItems.sku, skus)] }) : []
 };

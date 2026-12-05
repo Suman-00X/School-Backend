@@ -46,5 +46,12 @@ export const categoryService = {
   },
 
   /* For other submodules */
+
+  /* For imports: the category of this name (any case), created when the school has none */
+  ensure: async (ctx, name) =>
+    (await categoryRepository.findOne(ctx.tenantId, [
+      eq(sql`lower(${inventoryCategories.name})`, name.toLowerCase())
+    ])) ?? categoryRepository.create(ctx.tenantId, { name }),
+
   exists: (ctx, categoryId) => categoryRepository.exists(ctx.tenantId, [eq(inventoryCategories.id, categoryId)])
 };
