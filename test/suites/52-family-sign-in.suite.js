@@ -403,12 +403,16 @@ describe("Family sign-in (AUD-013)", () => {
       assert.equal(expired.status, 422);
     });
 
-    it("no slip for a student without their own sign-in", async () => {
+    it("no slip for a student without their own sign-in; a slip printed before is not spent", async () => {
+      const printed = (await post(SLIPS, { userIds: [t.kidDUserId] })).data.slips[0];
       await patch(`${U}/students/${t.kidD.id}`, { studentLogin: "NONE" });
       const res = await post(SLIPS, { userIds: [t.kidDUserId] });
       assert.equal(res.data.slips.length, 0);
       assert.match(res.data.skipped[0].reason, /does not have their own sign-in/);
+      const body = { username: printed.username, code: printed.code, password: "Student-pass-2026" };
+      assert.equal((await request("POST", `${AUTH}/first-sign-in`, { as: null, body })).status, 422);
       await patch(`${U}/students/${t.kidD.id}`, { studentLogin: "CLASS" });
+      assert.equal((await request("POST", `${AUTH}/first-sign-in`, { as: null, body })).status, 201, "still usable");
     });
   });
 });

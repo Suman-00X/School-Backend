@@ -88,6 +88,8 @@ const spendIn = async (tenant, { username, code, password }, client) =>
     await signInThrottle.claim(attempt);
     const user = await accountService.credentials.find(ctx, { username });
     if (!user) return null;
+    /* A student whose own sign-in was turned off since the slip was printed: the slip is not spent */
+    if (!(await familyAccess.canSignIn(ctx, user)).allowed) return null;
     const tokenHash = codeDigest(tenant.id, user.id, code);
     if (!(await authTokenRepository.findUsable(tokenHash))) return null;
     const passwordHash = await hashPassword(password);
@@ -104,7 +106,6 @@ const spendIn = async (tenant, { username, code, password }, client) =>
     if (!spent) return null;
     await signInThrottle.clear(attempt);
     await revokeUserTokens(spent.id);
-    if (!(await familyAccess.canSignIn(ctx, spent)).allowed) return null;
     return { user: { ...user, ...spent } };
   });
 
