@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import AuditLog from "../../../../common/audit/auditLog.model.js";
+import { forgetAccountState } from "../../../../common/auth/accountState.js";
 import { revokeUserTokens } from "../../../../common/auth/revocation.js";
 import { decryptField, encryptField } from "../../../../common/crypto/fieldEncryption.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
@@ -146,6 +147,7 @@ const eraseOutside = async (ctx, subjectType, subject, { files, names }) => {
   });
   await step("signIn", async () => {
     await revokeUserTokens(subject.userId);
+    await forgetAccountState(ctx.tenantId, subject.userId);
     await accountDirectory.deactivated(ctx.tenantId, subject.userId);
     return 1;
   });

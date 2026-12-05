@@ -65,6 +65,8 @@ export const accountService = {
       if (await userRepository.findById(ctx.tenantId, userId)) throw unprocessable("This account is not deactivated");
       throw notFound("User");
     }
+    /* The per-request account check must not answer from a cached "inactive" */
+    await forgetAccountState(ctx.tenantId, userId);
     await accountDirectory.added(ctx.tenantId, user);
     return user;
   },

@@ -1,4 +1,5 @@
 import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { forgetAccountState } from "../../../../common/auth/accountState.js";
 import { revokeUserTokens } from "../../../../common/auth/revocation.js";
 import { ROLE_GROUPS, ROLES } from "../../../../common/auth/roles.js";
 import { db, transaction } from "../../../../common/database/postgres.js";
@@ -117,6 +118,8 @@ export const roleChangeService = {
 
     /* Signed-in devices stop working now; the next sign-in carries the new role */
     await revokeUserTokens(userId);
+    /* ...and the per-request account check reads the new role, not a cached one */
+    await forgetAccountState(ctx.tenantId, userId);
     return change;
   }
 };
