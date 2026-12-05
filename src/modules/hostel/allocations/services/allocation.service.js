@@ -1,38 +1,23 @@
-import { eq, inArray, notInArray } from "drizzle-orm";
-import { db, transaction } from "../../../../common/database/postgres.js";
+import { eq } from "drizzle-orm";
+import { transaction } from "../../../../common/database/postgres.js";
 import { publish } from "../../../../common/events/events.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
-import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { addDays } from "../../../../common/utils/date.util.js";
-import { hostelService } from "../../hostels/index.js";
 import { resourceAssignmentService } from "../../resource-assignments/index.js";
-import { roomService } from "../../rooms/index.js";
 import { residents } from "../../shared/services/residents.service.js";
-import {
-  coversDay,
-  describeRange,
-  guardOverlaps,
-  notEnded,
-  overlapsRange,
-  phaseCondition,
-  phaseOf
-} from "../../shared/utils/dateRange.util.js";
-import { freeBeds, fullName, genderMismatch, roomLabel } from "../../shared/utils/hostel.util.js";
+import { coversDay, guardOverlaps, overlapsRange, phaseCondition } from "../../shared/utils/dateRange.util.js";
+import { roomLabel } from "../../shared/utils/hostel.util.js";
 import { hostelAllocations as allocations } from "../models/hostelAllocation.schema.js";
 import { hostelAllocationRepository } from "../repositories/hostelAllocation.repository.js";
-
-const studentColumns = {
-  columns: { id: true, userId: true, studentCode: true, admissionNumber: true },
-  with: { user: { columns: { firstName: true, lastName: true } } }
-};
-
-const withDetails = {
-  student: studentColumns,
-  hostel: { columns: { id: true, name: true, code: true, residentGender: true } },
-  room: { columns: { id: true, roomNumber: true, floor: true, roomType: true, monthlyFee: true, status: true } }
-};
-
-const isActive = eq(allocations.status, "ACTIVE");
+import {
+  allocationQueries,
+  isActive,
+  present,
+  studentColumns,
+  today,
+  withDetails
+} from "./allocationQueries.service.js";
+import { assertCanRestore, assertStudentFree, lockRooms, pickBed, transferredFrom } from "./allocationRules.service.js";
 
 /* A student's hostel stay changed (finance re-prices their unpaid hostel invoices) */
 export const HOSTEL_STAY_CHANGED = "hostel.allocations.changed";
@@ -48,120 +33,9 @@ const ENDED_BY = {
   LEFT_SCHOOL: on => `already ended on ${on} when the student left the school`
 };
 
-const today = ctx => tenantToday(ctx.tenantId);
-
-/* Adds the derived phase (UPCOMING, CURRENT, ENDED, CANCELLED) */
-const present = (row, day) => row && { ...row, phase: phaseOf(row, day) };
-
 const appendNote = (existing, note) => (note ? (existing ? `${existing}\n${note}` : note) : undefined);
 
 const ending = (ctx, reason) => ({ endReason: reason, endedAt: new Date(), endedBy: ctx.userId ?? null });
-
-/* Lock the rooms, then return each with its active hostel */
-const lockRooms = async (ctx, roomIds, { dbc }) => {
-  const rows = await roomService.lockForUpdate(ctx, [...new Set(roomIds)], { dbc });
-  const rooms = new Map();
-  for (const room of rows) {
-    const hostel = await hostelService.findById(ctx, room.hostelId, { dbc });
-    if (hostel) rooms.set(room.id, { room, hostel });
-  }
-  return rooms;
-};
-
-/* A student holds one bed per day: refuse a range that meets another of their allocations */
-const assertStudentFree = async (ctx, student, range, { dbc, exceptIds = [] }) => {
-  const other = await hostelAllocationRepository.findOne(
-    ctx.tenantId,
-    [
-      eq(allocations.studentId, student.id),
-      isActive,
-      overlapsRange(allocations, range.fromDate, range.toDate),
-      exceptIds.length && notInArray(allocations.id, exceptIds)
-    ].filter(Boolean),
-    { dbc, with: { room: { columns: { roomNumber: true } }, hostel: { columns: { name: true } } } }
-  );
-  if (other) {
-    throw conflict(
-      `${student.name} already has bed ${other.bedNumber} in ${roomLabel(other.room, other.hostel)} ${describeRange(other)}; ` +
-        "shorten, cancel or transfer that allocation first"
-    );
-  }
-};
-
-/* The bed a student gets in a locked room for `range`: the requested one, or the lowest bed
-   free for the whole range. `continuing`: an existing resident (date change, roll-over), so the
-   room's status and the gender rule were already met. */
-const pickBed = async (ctx, { room, hostel, student, bedNumber, range, continuing, exceptIds = [] }, { dbc }) => {
-  const label = roomLabel(room, hostel);
-  if (!continuing) {
-    if (room.status !== "AVAILABLE") {
-      throw unprocessable(
-        `${label} is ${room.status === "CLOSED" ? "closed" : "under maintenance"} and cannot take residents`
-      );
-    }
-    const mismatch = genderMismatch(hostel, student.account);
-    if (mismatch) throw unprocessable(mismatch);
-  }
-  const bookings = await allocationService.bookedBeds(ctx, [room.id], range, { dbc, exceptIds });
-
-  if (bedNumber !== undefined) {
-    if (bedNumber > room.capacity) {
-      throw unprocessable(`${label} has beds 1 to ${room.capacity}; bed ${bedNumber} does not exist`);
-    }
-    const holder = bookings.find(booking => booking.bedNumber === bedNumber);
-    if (holder) {
-      throw conflict(
-        `Bed ${bedNumber} in ${label} is booked by ${fullName(holder.student.user)} ${describeRange(holder)}`
-      );
-    }
-    return bedNumber;
-  }
-  const [lowest] = freeBeds(
-    room.capacity,
-    bookings.map(booking => booking.bedNumber)
-  );
-  if (!lowest) throw unprocessable(`${label} has no bed free for the whole stay ${describeRange(range)}`);
-  return lowest;
-};
-
-/* The allocation a transfer booking was moved from, locked, while it still ends where the
-   transfer left it (the day before the booking, or cancelled when moved before it began);
-   null for other bookings, or when the old allocation has changed since */
-const transferredFrom = async (ctx, booking, { dbc }) => {
-  if (booking.source !== "TRANSFER" || !booking.previousAllocationId) return null;
-  const previous = await hostelAllocationRepository.lockForUpdate(ctx.tenantId, booking.previousAllocationId, { dbc });
-  if (previous?.endReason !== "TRANSFERRED") return null;
-  const endsBefore = previous.status === "ACTIVE" && previous.toDate === addDays(booking.fromDate, -1);
-  const movedBeforeStart = previous.status === "CANCELLED" && previous.fromDate === booking.fromDate;
-  return endsBefore || movedBeforeStart ? previous : null;
-};
-
-/* The old bed can be given back for `range`: the room still takes residents, under the
-   boys/girls rule, and nobody else has the bed (nor the student another one) on those days */
-const assertCanRestore = async (ctx, previous, booking, range, { dbc }) => {
-  const target = (await lockRooms(ctx, [previous.roomId], { dbc })).get(previous.roomId);
-  const student = await residents.load(ctx, previous.studentId);
-  const bed = target ? `bed ${previous.bedNumber} in ${roomLabel(target.room, target.hostel)}` : "their old bed";
-  const refuse = why =>
-    conflict(
-      `Cancelling this transfer would give ${student.name} back ${bed} ${describeRange(range)}, but ${why}. ` +
-        "Transfer this booking to another bed instead, or cancel it with restorePrevious: false to leave the student without a bed"
-    );
-  if (!target) throw refuse("the room no longer exists");
-  const { room, hostel } = target;
-  if (room.status !== "AVAILABLE") {
-    throw refuse(`the room is ${room.status === "CLOSED" ? "closed" : "under maintenance"}`);
-  }
-  if (previous.bedNumber > room.capacity) throw refuse(`the room now has ${room.capacity} bed(s)`);
-  const mismatch = genderMismatch(hostel, student.account);
-  if (mismatch) throw refuse(mismatch.replace(`${student.name} cannot`, "they cannot"));
-  const exceptIds = [previous.id, booking.id];
-  const holder = (await allocationService.bookedBeds(ctx, [room.id], range, { dbc, exceptIds })).find(
-    other => other.bedNumber === previous.bedNumber
-  );
-  if (holder) throw refuse(`it is booked by ${fullName(holder.student.user)} ${describeRange(holder)}`);
-  await assertStudentFree(ctx, student, range, { dbc, exceptIds });
-};
 
 export const allocationService = {
   /* Filters: phase (as of today), activeOn (one day), fromDate/toDate (overlapping a range) */
@@ -434,94 +308,8 @@ export const allocationService = {
     return announce(ctx, await allocationService.getById(ctx, id));
   },
 
-  /* For other submodules */
-
-  /* ACTIVE allocations in these rooms that share a day with the range (default: today) */
-  bookedBeds: async (ctx, roomIds, range, { dbc = db, withStudent = true, exceptIds = [] } = {}) => {
-    if (!roomIds.length) return [];
-    const day = range ? null : await today(ctx);
-    const { fromDate, toDate } = range ?? { fromDate: day, toDate: day };
-    return hostelAllocationRepository.findMany(ctx.tenantId, {
-      dbc,
-      conditions: [
-        inArray(allocations.roomId, roomIds),
-        isActive,
-        overlapsRange(allocations, fromDate, toDate),
-        exceptIds.length && notInArray(allocations.id, exceptIds)
-      ].filter(Boolean),
-      with: withStudent ? { student: studentColumns } : undefined
-    });
-  },
-
-  /* Current and upcoming allocations (what a room or hostel change must not strand) */
-  notEndedInRooms: async (ctx, roomIds, { dbc = db } = {}) =>
-    roomIds.length
-      ? hostelAllocationRepository.findMany(ctx.tenantId, {
-          dbc,
-          conditions: [inArray(allocations.roomId, roomIds), notEnded(allocations, await today(ctx))]
-        })
-      : [],
-
-  notEndedInHostel: async (ctx, hostelId) =>
-    hostelAllocationRepository.findMany(ctx.tenantId, {
-      conditions: [eq(allocations.hostelId, hostelId), notEnded(allocations, await today(ctx))],
-      with: { student: studentColumns }
-    }),
-
-  /* Current and upcoming beds of these students, with hostel, room and warden contact */
-  notEndedForStudents: async (ctx, studentIds) => {
-    if (!studentIds.length) return [];
-    const day = await today(ctx);
-    const rows = await hostelAllocationRepository.findMany(ctx.tenantId, {
-      conditions: [inArray(allocations.studentId, studentIds), notEnded(allocations, day)],
-      orderBy: [allocations.fromDate, allocations.createdAt],
-      with: {
-        ...withDetails,
-        hostel: {
-          columns: { id: true, name: true, code: true, residentGender: true, address: true, contactPhone: true },
-          with: { warden: { columns: { firstName: true, lastName: true, phone: true } } }
-        }
-      }
-    });
-    return rows.map(row => present(row, day));
-  },
-
-  /* One allocation (any status), for tying resources to it */
-  findById: (ctx, allocationId, { dbc = db } = {}) =>
-    hostelAllocationRepository.findById(ctx.tenantId, allocationId, {
-      dbc,
-      with: { room: { columns: { roomNumber: true } }, hostel: { columns: { name: true } } }
-    }),
-
-  lockForUpdate: (ctx, allocationId, { dbc }) =>
-    hostelAllocationRepository.lockForUpdate(ctx.tenantId, allocationId, { dbc }),
-
-  /* For hostel billing (AUD-032): ACTIVE allocations sharing a day with [fromDate, toDate],
-     optionally of some students, with the room's monthly fee (its room type's rate)
-     -> [{ studentId, from, to, monthlyFee, label }] */
-  billingSegments: async (ctx, { fromDate, toDate }, studentIds, { dbc = db } = {}) => {
-    if (studentIds && !studentIds.length) return [];
-    const rows = await hostelAllocationRepository.findMany(ctx.tenantId, {
-      dbc,
-      conditions: [
-        isActive,
-        overlapsRange(allocations, fromDate, toDate),
-        studentIds && inArray(allocations.studentId, studentIds)
-      ].filter(Boolean),
-      orderBy: [allocations.fromDate, allocations.createdAt],
-      with: {
-        hostel: { columns: { name: true } },
-        room: { columns: { roomNumber: true, roomType: true, monthlyFee: true } }
-      }
-    });
-    return rows.map(row => ({
-      studentId: row.studentId,
-      from: row.fromDate,
-      to: row.toDate,
-      monthlyFee: row.room.monthlyFee,
-      label: `${row.hostel.name}, room ${row.room.roomNumber}${row.room.roomType ? ` (${row.room.roomType})` : ""}`
-    }));
-  }
+  /* For other submodules (allocationQueries.service.js) */
+  ...allocationQueries
 };
 
 /* Shared with the roll-over and leaver services of this submodule */
