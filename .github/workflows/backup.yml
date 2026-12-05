@@ -1,0 +1,130 @@
+name: Backup
+
+# Scheduled portable backup of the platform registry and every school's PostgreSQL and
+# MongoDB databases (scripts/backup.js), encrypted with age on the runner and copied to
+# S3-compatible storage (scripts/backup-offsite.sh), then old copies pruned.
+# docs/OPERATIONS.md › Backups › Scheduled backup on GitHub Actions.
+#
+# Does nothing (a notice, green run) until the repository has these secrets:
+#   BACKUP_DATABASE_URL        the platform registry, e.g. postgres://…/school_platform
+#   BACKUP_POSTGRES_ADMIN_URL  the owner's DIRECT (non-pooled) string: dumps every database
+#   BACKUP_MONGO_URI           mongodb+srv://…/school_platform (a backup user may be read-only)
+#   BACKUP_S3_BUCKET, BACKUP_S3_ACCESS_KEY_ID, BACKUP_S3_SECRET_ACCESS_KEY
+#   BACKUP_AGE_RECIPIENTS      age public keys (the owner's offline key + the drill's key)
+# Optional secrets: BACKUP_S3_ENDPOINT (R2, MinIO…), BACKUP_S3_REGION (default ap-south-1),
+#   BACKUP_DATA_ENCRYPTION_KEY (only if a school has its own database servers: their
+#   connection strings are encrypted with it), BACKUP_HEARTBEAT_URL, BACKUP_FAILURE_URL.
+# Optional variables: BACKUP_S3_PREFIX (school-backups), BACKUP_RETENTION_DAYS (35),
+#   BACKUP_KEEP_MIN (7), BACKUP_RUNNER (a self-hosted runner label, when the databases only
+#   accept connections from your network), POSTGRES_MAJOR (18: the server's major version).
+
+on:
+  schedule:
+    - cron: "30 20 * * *" # 20:30 UTC = 02:00 IST; GitHub may start it late under load
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  configured:
+    name: Backup configured?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      enabled: ${{ steps.check.outputs.enabled }}
+    steps:
+      - id: check
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_POSTGRES_ADMIN_URL: ${{ secrets.BACKUP_POSTGRES_ADMIN_URL }}
+          BACKUP_MONGO_URI: ${{ secrets.BACKUP_MONGO_URI }}
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          BACKUP_AGE_RECIPIENTS: ${{ secrets.BACKUP_AGE_RECIPIENTS }}
+        run: |
+          missing=""
+          for name in BACKUP_DATABASE_URL BACKUP_POSTGRES_ADMIN_URL BACKUP_MONGO_URI BACKUP_S3_BUCKET \
+                      BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY BACKUP_AGE_RECIPIENTS; do
+            eval "value=\${$name:-}"
+            [ -n "$value" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice title=Backup not configured::Nothing was backed up. Add the secrets:$missing (docs/OPERATIONS.md › Backups)."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  backup:
+    name: Back up and copy off-site
+    needs: configured
+    if: needs.configured.outputs.enabled == 'true'
+    runs-on: ${{ vars.BACKUP_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 120
+    env:
+      NODE_ENV: production
+      APP_ENV: production
+      DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      POSTGRES_ADMIN_URL: ${{ secrets.BACKUP_POSTGRES_ADMIN_URL }}
+      MONGO_URI: ${{ secrets.BACKUP_MONGO_URI }}
+      DATA_ENCRYPTION_KEY: ${{ secrets.BACKUP_DATA_ENCRYPTION_KEY }}
+      # Required by the configuration loader; the backup signs nothing
+      JWT_SECRET: backup-job-signs-nothing
+      # Uploaded files are protected by the bucket's versioning, not by this job
+      STORAGE_DRIVER: s3
+      PG_BIN: /usr/lib/postgresql/${{ vars.POSTGRES_MAJOR || '18' }}/bin
+      BACKUP_DIR: ${{ github.workspace }}/../backups
+      BACKUP_KEEP_DAYS: "0"
+      BACKUP_KEEP_MIN: "1"
+      BACKUP_UPLOAD_COMMAND: sh scripts/backup-offsite.sh upload
+      BACKUP_HEARTBEAT_URL: ${{ secrets.BACKUP_HEARTBEAT_URL }}
+      BACKUP_FAILURE_URL: ${{ secrets.BACKUP_FAILURE_URL }}
+      BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+      BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+      BACKUP_S3_PREFIX: ${{ vars.BACKUP_S3_PREFIX || 'school-backups' }}
+      BACKUP_AGE_RECIPIENTS: ${{ secrets.BACKUP_AGE_RECIPIENTS }}
+      BACKUP_RETENTION_DAYS: ${{ vars.BACKUP_RETENTION_DAYS || '35' }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+      AWS_REGION: ${{ secrets.BACKUP_S3_REGION || 'ap-south-1' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --omit=dev
+      - name: Tools (pg_dump at the server's major version, MongoDB Database Tools, age, AWS CLI)
+        run: |
+          sh scripts/install-postgres-client.sh "${{ vars.POSTGRES_MAJOR || '18' }}"
+          sudo apt-get install -y -qq age >/dev/null
+          curl -fsSL -o "$RUNNER_TEMP/tools.tgz" https://fastdl.mongodb.org/tools/db/mongodb-database-tools-ubuntu2404-x86_64-100.20.1.tgz
+          echo "20f43dcaa37f5a4841ac5a91da685a488a5ebbd81113c018e25a6b544cc350ea  $RUNNER_TEMP/tools.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/tools.tgz" -C "$RUNNER_TEMP"
+          echo "MONGO_TOOLS_BIN=$RUNNER_TEMP/mongodb-database-tools-ubuntu2404-x86_64-100.20.1/bin" >> "$GITHUB_ENV"
+          aws --version || { echo "The AWS CLI is missing on this runner"; exit 1; }
+      - name: Back up every school, verify, encrypt and upload
+        run: node scripts/backup.js
+      - name: Prune off-site copies past retention
+        env:
+          BACKUP_KEEP_MIN: ${{ vars.BACKUP_KEEP_MIN || '7' }}
+        run: sh scripts/backup-offsite.sh prune
+      - name: Summary
+        if: always()
+        run: |
+          dir="$BACKUP_DIR"
+          last=$(ls -1 "$dir" 2>/dev/null | grep -E '^[0-9]{8}T[0-9]{6}Z' | tail -n 1 || true)
+          [ -n "$last" ] || { echo "No backup folder" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+          node -e '
+            const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+            console.log(`### Backup ${m.name}\n- complete: ${m.complete}\n- schools: ${m.schools.length}\n- size: ${m.totalBytes} bytes\n- started ${m.startedAt}, finished ${m.finishedAt}`);
+          ' "$dir/$last/MANIFEST.json" >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Remove the local copy
+        if: always()
+        run: rm -rf "$BACKUP_DIR"

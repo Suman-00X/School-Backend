@@ -1,0 +1,147 @@
+name: Restore drill
+
+# Monthly: the newest off-site backup (made by backup.yml) is fetched, its checksum and age
+# checked, decrypted, verified, restored with --relocate into throwaway PostgreSQL and
+# MongoDB containers on the runner (never onto any real server), migrated to this commit's
+# schema, and the API is started on it (/ready). The restore time is in the run summary:
+# the measured RTO of the restore step for the real data size. docs/OPERATIONS.md › Restore drill.
+#
+# Does nothing (a notice, green run) until the repository has these secrets:
+#   BACKUP_S3_BUCKET, BACKUP_S3_ACCESS_KEY_ID, BACKUP_S3_SECRET_ACCESS_KEY (read-only is enough)
+#   BACKUP_AGE_IDENTITY   the private key of the drill's age recipient (AGE-SECRET-KEY-1…)
+# Optional: BACKUP_S3_ENDPOINT, BACKUP_S3_REGION; variables BACKUP_S3_PREFIX, POSTGRES_MAJOR,
+#   BACKUP_MAX_AGE_HOURS (48: the drill fails when the newest backup is older).
+
+on:
+  schedule:
+    - cron: "0 22 1 * *" # the 1st of each month, 22:00 UTC = 03:30 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  configured:
+    name: Drill configured?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      enabled: ${{ steps.check.outputs.enabled }}
+    steps:
+      - id: check
+        env:
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          BACKUP_AGE_IDENTITY: ${{ secrets.BACKUP_AGE_IDENTITY }}
+        run: |
+          missing=""
+          for name in BACKUP_S3_BUCKET BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY BACKUP_AGE_IDENTITY; do
+            eval "value=\${$name:-}"
+            [ -n "$value" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice title=Restore drill not configured::Nothing was restored. Add the secrets:$missing (docs/OPERATIONS.md › Restore drill)."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  drill:
+    name: Restore the newest backup into throwaway databases
+    needs: configured
+    if: needs.configured.outputs.enabled == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: drill
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
+      mongo:
+        image: mongo:8.0
+        ports: ["27017:27017"]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok'" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      # The throwaway servers only: --relocate keeps every school here, whatever the backup's
+      # registry says about a school's own servers
+      NODE_ENV: development
+      APP_ENV: development
+      DATABASE_URL: postgres://postgres:drill@localhost:5432/school_platform
+      POSTGRES_ADMIN_URL: postgres://postgres:drill@localhost:5432/postgres
+      MONGO_URI: mongodb://localhost:27017/school_platform
+      JWT_SECRET: restore-drill-${{ github.run_id }}-${{ github.run_attempt }}
+      EMAIL_DRIVER: memory
+      SMS_DRIVER: memory
+      PAYMENT_PROVIDER: mock
+      ACCESS_LOG: "off"
+      PG_BIN: /usr/lib/postgresql/${{ vars.POSTGRES_MAJOR || '18' }}/bin
+      BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+      BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+      BACKUP_S3_PREFIX: ${{ vars.BACKUP_S3_PREFIX || 'school-backups' }}
+      BACKUP_AGE_IDENTITY: ${{ secrets.BACKUP_AGE_IDENTITY }}
+      BACKUP_MAX_AGE_HOURS: ${{ vars.BACKUP_MAX_AGE_HOURS || '48' }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+      AWS_REGION: ${{ secrets.BACKUP_S3_REGION || 'ap-south-1' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # Development dependencies too: the API in development mode logs through pino-pretty
+      - run: npm ci
+      - name: Tools (pg_restore, MongoDB Database Tools, age)
+        run: |
+          sh scripts/install-postgres-client.sh "${{ vars.POSTGRES_MAJOR || '18' }}"
+          sudo apt-get install -y -qq age >/dev/null
+          curl -fsSL -o "$RUNNER_TEMP/tools.tgz" https://fastdl.mongodb.org/tools/db/mongodb-database-tools-ubuntu2404-x86_64-100.20.1.tgz
+          echo "20f43dcaa37f5a4841ac5a91da685a488a5ebbd81113c018e25a6b544cc350ea  $RUNNER_TEMP/tools.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/tools.tgz" -C "$RUNNER_TEMP"
+          echo "MONGO_TOOLS_BIN=$RUNNER_TEMP/mongodb-database-tools-ubuntu2404-x86_64-100.20.1/bin" >> "$GITHUB_ENV"
+          echo "STORAGE_LOCAL_DIR=$RUNNER_TEMP/storage" >> "$GITHUB_ENV"
+      - name: Fetch the newest backup (checksum, age, decrypt)
+        id: fetch
+        run: |
+          dir=$(sh scripts/backup-offsite.sh fetch-latest "$RUNNER_TEMP/restore")
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+      - name: Verify the backup offline
+        run: node scripts/backup.js --verify "${{ steps.fetch.outputs.dir }}"
+      - name: Restore with --relocate (timed)
+        id: restore
+        run: |
+          start=$(date +%s)
+          node scripts/restore.js "${{ steps.fetch.outputs.dir }}" --relocate --yes
+          echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
+      - name: Migrate to this commit's schema
+        run: |
+          node scripts/migrate.js
+          node scripts/migrate.js --status
+      - name: The API serves the restored data (/ready)
+        run: |
+          PORT=3999 node src/server.js > "$RUNNER_TEMP/api.log" 2>&1 &
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3999/ready || true)
+            [ "$code" = 200 ] && break
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:3999/ready
+          kill %1 || true
+          test "$code" = 200 || { cat "$RUNNER_TEMP/api.log"; exit 1; }
+      - name: Summary
+        if: always()
+        run: |
+          dir="${{ steps.fetch.outputs.dir }}"
+          [ -f "$dir/MANIFEST.json" ] || { echo "No backup fetched" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+          node -e '
+            const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+            console.log(`### Restore drill: backup ${m.name}\n- taken ${m.startedAt}\n- schools: ${m.schools.length}\n- size: ${m.totalBytes} bytes\n- restore (all schools, verified counts): ${process.argv[2] || "?"} s`);
+          ' "$dir/MANIFEST.json" "${{ steps.restore.outputs.seconds }}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove the decrypted copy
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/restore" "$RUNNER_TEMP/storage"
