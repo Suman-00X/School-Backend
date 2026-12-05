@@ -63,6 +63,7 @@ await import("./suites/43-jobs-bullmq.suite.js");
 await import("./suites/44-shared-state.suite.js");
 await import("./suites/45-http.suite.js");
 await import("./suites/46-config.suite.js");
+await import("./suites/28-platform-onboarding.suite.js");
 /* keep last of the feature suites */
 await import("./suites/99-year-end.suite.js");
 /* Every endpoint × every kind of user, on the data the suites above created */

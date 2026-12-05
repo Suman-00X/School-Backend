@@ -6,6 +6,7 @@ import { counter, gauge, histogram } from "../observability/metrics.js";
 import { currentTenantId, listTenantRecords, runInTenant } from "../tenancy/context.js";
 import { cache } from "../cache/cache.js";
 import { tenantTimeZone } from "../tenancy/tenant.service.js";
+import { moduleOnFor, switchOf } from "../tenancy/moduleSwitches.js";
 import { createMemoryDriver } from "./memory.driver.js";
 import { relayAll, startOutboxRelay, writeToOutbox } from "./outbox.js";
 
@@ -111,7 +112,10 @@ export const defineSchedule = (id, { job, everyMs, cron, localTime, data = {}, p
     defineJob(
       fanOut,
       async () => {
+        /* Not in schools that have the job's module switched off */
+        const module = switchOf({ key: job.name, module: job.name.split(".")[0] });
         for (const school of await listTenantRecords({ status: "ACTIVE" })) {
+          if (!moduleOnFor(school, module)) continue;
           await enqueue(job.name, { ...data, tenantId: school.id });
         }
       },

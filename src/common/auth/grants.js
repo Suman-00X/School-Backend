@@ -1,3 +1,4 @@
+import { permissionOn } from "../tenancy/moduleSwitches.js";
 import { findPermission } from "./catalogue.js";
 
 /* Permissions a user holds beyond their role (operator roles, module ownership).
@@ -52,13 +53,14 @@ export const grantsOf = ctx => {
   return grants;
 };
 
-/* Whether the user may do this: their role holds it (its built-in list, less what the school's
+/* Whether the user may do this: the permission's module is switched on in the school, and their role holds it (its built-in list, less what the school's
    role policy takes away, plus what the policy adds), or a grant gives it (an operator role or
    module ownership is given to a person on purpose, so a policy does not take it away).
    Self-service permissions follow the role only. Takes a permission or its key. */
 export const hasPermission = async (ctx, permission) => {
   const entry = typeof permission === "string" ? findPermission(permission) : permission;
   if (!entry?.key) throw new Error(`hasPermission(): unknown permission ${permission}`);
+  if (!(await permissionOn(ctx, entry))) return false;
   if (entry.selfService) return entry.roles.includes(ctx?.role);
   const policy = await rolePolicyOf(ctx);
   if (entry.roles.includes(ctx?.role) ? !policy.removed.has(entry.key) : policy.added.has(entry.key)) return true;

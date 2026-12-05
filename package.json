@@ -16,6 +16,7 @@
     "mongo:app-role": "node scripts/mongo-app-role.js",
     "school:create": "node scripts/create-school.js",
     "school:seed-demo": "node scripts/seed-demo-school.js",
+    "platform:admin": "node scripts/create-system-admin.js",
     "directory:rebuild": "node scripts/rebuild-directory.js",
     "backup": "sh scripts/backup.sh",
     "restore": "sh scripts/restore.sh",

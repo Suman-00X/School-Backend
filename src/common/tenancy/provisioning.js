@@ -242,7 +242,7 @@ const assertMongoUsable = async ({ code, mongoUrl, name }, { adopt }) => {
 };
 
 /* The school's profile row in its own database, created unless an earlier attempt did */
-const ensureProfile = async (url, { code, name, timezone, currency, country }) => {
+const ensureProfile = async (url, { code, name, timezone, currency, country, details = {} }) => {
   const pool = new pg.Pool({ connectionString: url, max: 1 });
   try {
     const schoolDb = drizzle({ client: pool });
@@ -256,7 +256,11 @@ const ensureProfile = async (url, { code, name, timezone, currency, country }) =
         code,
         ...(timezone && { timezone }),
         ...(currency && { currency: currency.toUpperCase() }),
-        ...(country && { country: country.toUpperCase() })
+        ...(country && { country: country.toUpperCase() }),
+        address: details.address ?? null,
+        contactEmail: details.contactEmail ?? null,
+        contactPhone: details.contactPhone ?? null,
+        description: details.description ?? null
       })
       .returning();
     return profile;
@@ -275,6 +279,8 @@ const ensureProfile = async (url, { code, name, timezone, currency, country }) =
    - Safe to run again after a failure: before registration it picks up the database and
      profile the earlier attempt made; after it, resume: true finishes the remaining steps
      (migrations, indexes) instead of refusing the existing code.
+   - details: more of the profile (address, contactEmail, contactPhone, description).
+   - enabledModules: the modules switched on (see moduleSwitches.js); omitted: every module.
    -> { record, profile, resumed } */
 export const provisionTenant = async ({
   code,
@@ -282,6 +288,8 @@ export const provisionTenant = async ({
   timezone,
   currency,
   country,
+  details = {},
+  enabledModules,
   databaseUrl,
   mongoUrl,
   adopt = false,
@@ -322,7 +330,7 @@ export const provisionTenant = async ({
 
   if (!databaseUrl) await createDatabase(databaseName);
   await migrateTenantDatabase(databaseUrl ?? adminUrlFor(databaseName));
-  const profile = await ensureProfile(url, { code: normalised, name, timezone, currency, country });
+  const profile = await ensureProfile(url, { code: normalised, name, timezone, currency, country, details });
 
   const [record] = await platformDb()
     .insert(platformTenants)
@@ -333,7 +341,8 @@ export const provisionTenant = async ({
       databaseName,
       mongoDatabaseName: databaseName,
       databaseUrl: databaseUrl ? encryptField(databaseUrl) : null,
-      mongoUrl: mongoUrl ? encryptField(mongoUrl) : null
+      mongoUrl: mongoUrl ? encryptField(mongoUrl) : null,
+      enabledModules: enabledModules ?? null
     })
     .returning();
   const indexed = await buildTenantMongoIndexes(record.id);

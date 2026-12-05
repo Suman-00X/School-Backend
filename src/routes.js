@@ -5,6 +5,7 @@ import { auditTrail, registerAuditActor } from "./common/audit/audit.middleware.
 import { registerAuditRetention } from "./common/audit/auditLog.model.js";
 import { tenantContext } from "./common/tenancy/tenantContext.middleware.js";
 import { registerGrantsResolver, registerRolePolicyResolver } from "./common/auth/grants.js";
+import { registerModuleResolver } from "./common/tenancy/moduleSwitches.js";
 import { registerAccountStateResolver } from "./common/auth/accountState.js";
 import { registerHandover } from "./common/handover/handovers.js";
 import usersModule from "./modules/users/index.js";
@@ -22,6 +23,7 @@ import transportModule from "./modules/transport/index.js";
 import inventoryModule from "./modules/inventory/index.js";
 import helpdeskModule from "./modules/helpdesk/index.js";
 import privacyModule from "./modules/privacy/index.js";
+import platformModule, { moduleOfPermission } from "./modules/platform/index.js";
 import { authRoutes, publicAuthRoutes, sessionService } from "./modules/auth/index.js";
 import { paymentWebhookRoutes } from "./modules/finance/payments/index.js";
 import { accessGrants, rolePolicyService } from "./modules/administration/access/index.js";
@@ -37,6 +39,9 @@ import "./agentTools.js";
 registerGrantsResolver(accessGrants.resolve);
 /* ...and the school's role policies (what it took from or added to a built-in role) */
 registerRolePolicyResolver(rolePolicyService.resolve);
+
+/* A school uses only the modules switched on for it (platform onboarding) */
+registerModuleResolver(moduleOfPermission);
 
 /* Handovers (administration/access) also pass on the records a person is responsible for */
 registerHandover("hostel", wardenHandover);
@@ -61,6 +66,8 @@ const v1 = createRouter();
 /* Public endpoints (no token): verified by other means, e.g. webhook signatures */
 v1.use("/public/payments", paymentWebhookRoutes);
 v1.use("/auth", publicAuthRoutes);
+/* The onboarding portal: operator tokens, not school tokens (see modules/platform) */
+v1.use("/platform", platformModule);
 
 v1.use(authenticate);
 /* Signed-in requests are counted per school and user, not per IP (AUD-008) */
