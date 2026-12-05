@@ -4371,6 +4371,504 @@
           "sections"
         ]
       },
+      "MarksEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "academicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "examPaperId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "marksObtained": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "grade": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gradeIsManual": {
+            "type": "boolean"
+          },
+          "isAbsent": {
+            "type": "boolean"
+          },
+          "absenceReason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ABSENT",
+                  "MEDICAL",
+                  "EXEMPT"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evaluatedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evaluatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "remarks": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "examPaper": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "displayCode": {
+                "type": "string"
+              },
+              "component": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "THEORY",
+                      "PRACTICAL",
+                      "INTERNAL",
+                      "PROJECT",
+                      "ORAL"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "gradingType": {
+                "type": "string",
+                "enum": [
+                  "MARKS",
+                  "GRADE"
+                ]
+              },
+              "maxMarks": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "passMarks": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "exam": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "examName": {
+                    "type": "string"
+                  },
+                  "examType": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "INTERNAL",
+                          "FINAL"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "examName",
+                  "examType"
+                ]
+              },
+              "subject": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "subjectName": {
+                    "type": "string"
+                  },
+                  "subjectCode": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "subjectName",
+                  "subjectCode"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "displayCode",
+              "component",
+              "gradingType",
+              "maxMarks",
+              "passMarks",
+              "exam",
+              "subject"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "academicYearId",
+          "studentId",
+          "examPaperId",
+          "marksObtained",
+          "grade",
+          "gradeIsManual",
+          "isAbsent",
+          "absenceReason",
+          "evaluatedBy",
+          "evaluatedAt",
+          "remarks",
+          "examPaper"
+        ]
+      },
+      "MarksRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "academicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "examPaperId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "marksObtained": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "grade": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gradeIsManual": {
+            "type": "boolean"
+          },
+          "isAbsent": {
+            "type": "boolean"
+          },
+          "absenceReason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ABSENT",
+                  "MEDICAL",
+                  "EXEMPT"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evaluatedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evaluatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "remarks": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "examPaper": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "displayCode": {
+                "type": "string"
+              },
+              "component": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "THEORY",
+                      "PRACTICAL",
+                      "INTERNAL",
+                      "PROJECT",
+                      "ORAL"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "gradingType": {
+                "type": "string",
+                "enum": [
+                  "MARKS",
+                  "GRADE"
+                ]
+              },
+              "maxMarks": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "passMarks": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "exam": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "examName": {
+                    "type": "string"
+                  },
+                  "examType": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "INTERNAL",
+                          "FINAL"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "examName",
+                  "examType"
+                ]
+              },
+              "subject": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "subjectName": {
+                    "type": "string"
+                  },
+                  "subjectCode": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "subjectName",
+                  "subjectCode"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "displayCode",
+              "component",
+              "gradingType",
+              "maxMarks",
+              "passMarks",
+              "exam",
+              "subject"
+            ]
+          },
+          "student": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "admissionNumber": {
+                "type": "string"
+              },
+              "user": {
+                "type": "object",
+                "properties": {
+                  "firstName": {
+                    "type": "string"
+                  },
+                  "lastName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "firstName",
+                  "lastName"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "admissionNumber",
+              "user"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "academicYearId",
+          "studentId",
+          "examPaperId",
+          "marksObtained",
+          "grade",
+          "gradeIsManual",
+          "isAbsent",
+          "absenceReason",
+          "evaluatedBy",
+          "evaluatedAt",
+          "remarks",
+          "examPaper",
+          "student"
+        ]
+      },
+      "MarksSaved": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "integer"
+          },
+          "updated": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "created",
+          "updated"
+        ]
+      },
       "MissingRegister": {
         "type": "object",
         "properties": {
@@ -22152,11 +22650,27 @@
         "parameters": [],
         "responses": {
           "201": {
-            "description": "Success",
+            "description": "201 for a new entry, 200 when an existing one was updated",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/MarksEntry"
+                    }
+                  }
                 }
               }
             }
@@ -22330,7 +22844,29 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MarksRow"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ListMeta"
+                    }
+                  }
                 }
               }
             }
@@ -22373,12 +22909,28 @@
         },
         "parameters": [],
         "responses": {
-          "201": {
+          "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/MarksSaved"
+                    }
+                  }
                 }
               }
             }
@@ -22509,7 +23061,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/MarksEntry"
+                    }
+                  }
                 }
               }
             }
