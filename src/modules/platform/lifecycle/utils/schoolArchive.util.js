@@ -21,11 +21,12 @@ import { storage } from "../../../../common/storage/storage.js";
 
    Values encrypted at rest (enc:v1:…) are decrypted: the archive is the school's own data,
    handed to the school, and ciphertext would be useless to it. Credentials are never written:
-   password, token and refresh hashes and keyed digests are left empty. */
+   password, token and refresh hashes, keyed digests and access tokens (a school's WhatsApp
+   token) are left empty. */
 
 const FETCH = 1000;
 /* Columns whose values are secrets or keyed digests, not school data */
-const SECRET_COLUMN = /(^|_)(password|secret|totp)(_|$)|_hash$|_digest$/;
+const SECRET_COLUMN = /(^|_)(password|secret|totp|token)(_|$)|_hash$|_digest$/;
 
 const open = value => {
   if (!isEncrypted(value)) return value;
