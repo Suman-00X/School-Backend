@@ -4,6 +4,9 @@
      npm run restore -- backups/20261130T203000Z            # everything: registry, then every school
      npm run restore -- backups/20261130T203000Z GVS SVS    # only these schools; others untouched
      options: --skip-mongo --skip-files --allow-incomplete --yes (or RESTORE_CONFIRM=yes)
+              --relocate: every school onto THIS environment's servers (POSTGRES_ADMIN_URL,
+              MONGO_URI), never onto a school's own servers, whose strings are removed from
+              the restored registry: restore drills, region moves (docs/HOSTING.md)
 
    Works on empty servers: the schools come from the backup's MANIFEST, not from the live
    registry, and missing databases are created. A school no longer in the registry gets its
@@ -47,12 +50,15 @@ const { values: args, positionals } = parseArgs({
     "skip-mongo": { type: "boolean", default: false },
     "skip-files": { type: "boolean", default: false },
     "allow-incomplete": { type: "boolean", default: false },
+    relocate: { type: "boolean", default: false },
     yes: { type: "boolean", default: false }
   }
 });
 const [sourceArg, ...codes] = positionals;
 if (!sourceArg) {
-  console.error("Usage: node scripts/restore.js <backup directory> [SCHOOL_CODE ...] [--skip-mongo] [--skip-files]");
+  console.error(
+    "Usage: node scripts/restore.js <backup directory> [SCHOOL_CODE ...] [--skip-mongo] [--skip-files] [--relocate]"
+  );
   process.exit(1);
 }
 const source = path.resolve(sourceArg);
@@ -263,7 +269,8 @@ const main = async () => {
     ...schools.map(
       school =>
         `school ${school.code}: PostgreSQL ${school.databaseName}${useMongo ? ", MongoDB" : ""}${useFiles ? ", files" : ""}`
-    )
+    ),
+    ...(args.relocate ? ["(--relocate: every school onto this environment's servers, never a school's own)"] : [])
   ];
   await confirm(plan);
   console.log(`Restoring ${manifest.name} (taken ${manifest.startedAt})`);
@@ -299,9 +306,20 @@ const main = async () => {
       live = await withPg(platformAdminUrl(), async client => {
         const db = drizzle({ client });
         const [row] = await db.select().from(platformTenants).where(eq(platformTenants.code, school.code)).limit(1);
+        /* --relocate: a school on its own servers comes to this environment's servers */
+        if (row && args.relocate && (row.databaseUrl || row.mongoUrl)) {
+          const [moved] = await db
+            .update(platformTenants)
+            .set({ databaseUrl: null, mongoUrl: null })
+            .where(eq(platformTenants.id, row.id))
+            .returning();
+          console.log(`  ${school.code}: relocated onto this environment's servers (its own servers are not touched)`);
+          return moved;
+        }
         if (row) return row;
         const values = {
           ...school.registry,
+          ...(args.relocate && { databaseUrl: null, mongoUrl: null }),
           createdAt: new Date(school.registry.createdAt),
           updatedAt: new Date(school.registry.updatedAt)
         };
