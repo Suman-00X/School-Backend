@@ -23,7 +23,15 @@ export const sealedRepository = (repository, { seal, open }) => {
     },
     create: (tenantId, values, options) => one(repository.create(tenantId, seal(values), options)),
     createMany: (tenantId, items, options) => many(repository.createMany(tenantId, items.map(seal), options)),
-    update: (tenantId, id, values, options) => one(repository.update(tenantId, id, seal(values), options)),
+    update: async (tenantId, id, values, options) => {
+      try {
+        return await one(repository.update(tenantId, id, seal(values), options));
+      } catch (error) {
+        /* A version conflict (409) carries the current row: plain, as callers see rows */
+        for (const detail of error.details ?? []) if (detail?.current) detail.current = open(detail.current);
+        throw error;
+      }
+    },
     softDelete: (...args) => one(repository.softDelete(...args)),
     softDeleteWhere: (...args) => many(repository.softDeleteWhere(...args))
   };

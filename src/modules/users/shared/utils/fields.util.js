@@ -10,3 +10,14 @@ export const omitFields = (row, keys) =>
 
 /* A profile with its embedded `user` summary, without the contact details */
 export const withoutContact = row => (row?.user ? { ...row, user: omitFields(row.user, CONTACT_FIELDS) } : row);
+
+/* A version conflict (409) carries the record as stored: show it through the same view as a
+   read, so a stale edit never returns fields the caller may not see */
+export const viewConflict = async (promise, view) => {
+  try {
+    return await promise;
+  } catch (error) {
+    for (const detail of error.details ?? []) if (detail?.current) detail.current = await view(detail.current);
+    throw error;
+  }
+};

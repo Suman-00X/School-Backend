@@ -18,6 +18,7 @@ import { studentRepository } from "../repositories/student.repository.js";
 import { studentParentRepository } from "../repositories/studentParent.repository.js";
 import { studentFields } from "./studentFields.service.js";
 import { personNameSort } from "../../shared/utils/sort.util.js";
+import { viewConflict } from "../../shared/utils/fields.util.js";
 import { lowerOf } from "../../../../common/database/sorting.js";
 
 /* ?sort= fields (the validator lists the same) */
@@ -177,9 +178,12 @@ export const studentService = {
      field, in the caller's scope. The module's own permission decides who may do that. */
   getRecord: findInScope,
 
-  update: async (ctx, studentId, data) => {
+  /* options: { expectedVersion } (If-Match, AR-E1-1) */
+  update: async (ctx, studentId, data, options) => {
     await assertIdsFree(ctx, data, studentId);
-    return studentFields.view(await base.update(ctx, studentId, data), await studentFields.accessOf(ctx));
+    const access = await studentFields.accessOf(ctx);
+    const view = row => studentFields.view(row, access);
+    return view(await viewConflict(base.update(ctx, studentId, data, options), view));
   },
 
   /* Admission: student account + profile, parents (new or existing) and

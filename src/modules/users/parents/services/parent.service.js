@@ -6,6 +6,7 @@ import { parents } from "../models/parent.schema.js";
 import { parentRepository } from "../repositories/parent.repository.js";
 import { parentFields } from "./parentFields.service.js";
 import { personNameSort } from "../../shared/utils/sort.util.js";
+import { viewConflict } from "../../shared/utils/fields.util.js";
 import { lowerOf } from "../../../../common/database/sorting.js";
 
 const base = createProfileService({
@@ -34,7 +35,9 @@ export const parentService = {
 
   getById: async (ctx, parentId) => shown(ctx, await base.getById(ctx, parentId)),
 
-  update: async (ctx, parentId, data) => shown(ctx, await base.update(ctx, parentId, data)),
+  /* options: { expectedVersion } (If-Match, AR-E1-1) */
+  update: async (ctx, parentId, data, options) =>
+    shown(ctx, await viewConflict(base.update(ctx, parentId, data, options), row => shown(ctx, row))),
 
   /* Pass { dbc: tx } to create inside a student admission */
   create: (ctx, { user, profile }, options) =>
