@@ -81,3 +81,4 @@ await import("./suites/30-api-matrix.suite.js");
    families and schools kept apart, teachers kept to their own classes (AUD-025) */
 await import("./suites/60-expected-access.suite.js");
 await import("./suites/61-cross-family.suite.js");
+await import("./suites/62-cross-school.suite.js");
