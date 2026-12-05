@@ -1,11 +1,11 @@
 /* The timetable solvers on their own (no database): every hard rule holds on generated
    schools of several shapes, full weeks are filled, and impossible demands are reported.
 
-     node --test test/scheduling-solvers.test.js */
+     node --test test/unit/academics/scheduling-solvers.test.js */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { solveClassTimetable } from "../src/modules/academics/scheduling/solvers/classTimetable.solver.js";
-import { solveExamTimetable } from "../src/modules/academics/scheduling/solvers/examTimetable.solver.js";
+import { solveClassTimetable } from "../../../src/modules/academics/scheduling/solvers/classTimetable.solver.js";
+import { solveExamTimetable } from "../../../src/modules/academics/scheduling/solvers/examTimetable.solver.js";
 
 /* ---------- class timetables ---------- */
 

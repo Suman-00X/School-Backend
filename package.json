@@ -29,6 +29,7 @@
     "backup:drill": "node scripts/backup-drill.js --demo",
     "db:environment": "node scripts/db-environment.js",
     "test": "node --test --test-reporter=spec --test-timeout=600000 test/e2e.test.js",
+    "test:unit": "node --test --test-reporter=spec \"test/unit/**/*.test.js\"",
     "test:policy-snapshot": "node test/helpers/policy-snapshot.js --write",
     "worker": "node src/worker.js",
     "lint": "eslint .",

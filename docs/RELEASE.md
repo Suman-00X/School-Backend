@@ -18,7 +18,7 @@ Backend `.github/workflows/ci.yml` (every push to `main`, every pull request, on
 
 | Required check | What it runs (as a developer can run it locally) |
 |---|---|
-| Static checks | `npm ci`, `npx prettier --check .`, `npm run lint`, `node scripts/lint-migrations.js`, migration drift (`npx drizzle-kit generate` for both sets must produce nothing), `npm run docs:endpoints` must leave `docs/ENDPOINTS.md` unchanged |
+| Static checks | `npm ci`, `npm run test:unit` (unit tests, seconds), `npx prettier --check .`, `npm run lint`, `node scripts/lint-migrations.js`, migration drift (`npx drizzle-kit generate` for both sets must produce nothing), `npm run docs:endpoints` must leave `docs/ENDPOINTS.md` unchanged |
 | Lint and test (Node 22), (Node 24), (Node 24, API as least-privilege role) | `npm test`: the end-to-end suite on embedded PostgreSQL 18 and in-memory MongoDB, with a Redis service for the BullMQ suite; the third leg with `TEST_DB_ROLE=app` |
 | Dependency audit | `node scripts/audit-check.js --level high` (below) |
 | Backup and restore drill | `npm run backup:drill -- --pg-bin /usr/lib/postgresql/18/bin` with PostgreSQL 18 from the PostgreSQL apt repository and the MongoDB Database Tools: backup, wipe, restore, region move, environment guard ([OPERATIONS.md › The restore drill](OPERATIONS.md#the-restore-drill)) |

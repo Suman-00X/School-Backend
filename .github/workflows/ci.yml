@@ -32,6 +32,9 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # Fast feedback first: pure business logic, no databases (test/unit, under 30 s)
+      - name: Unit tests
+        run: npm run test:unit
       - run: npx prettier --check .
       - run: npm run lint
       # New migrations must be safe on populated schools (expand/contract, docs/OPERATIONS.md)
