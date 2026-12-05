@@ -1,6 +1,6 @@
 # Operations
 
-How to run, deploy, observe, back up and restore the backend. Decisions behind these choices are in [DECISIONS.md](DECISIONS.md); what to do when something goes wrong is in [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md).
+How to run, deploy, observe, back up and restore the backend. Where it runs and the environments: [HOSTING.md](HOSTING.md); releases: [RELEASE.md](RELEASE.md). Decisions behind these choices are in [DECISIONS.md](DECISIONS.md); what to do when something goes wrong is in [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md).
 
 ## Contents
 
@@ -36,8 +36,10 @@ How to run, deploy, observe, back up and restore the backend. Decisions behind t
 | Dev, persistent | `npm run dev` with `.env` | Your local PostgreSQL + MongoDB | In-process (no `REDIS_URL`) | |
 | Full stack, dev | `docker compose up -d --build` (`docker-compose.yml`) | Containers with fixed passwords, no auth on MongoDB/Redis, plain HTTP, no backups | Separate `worker` container | **Development only**, never real data |
 | One server (VM, on-premises, small production) | `docker compose -f docker-compose.prod.yml up -d --build` | Containers on an internal network, authenticated | `worker` container, Redis required | Caddy with automatic TLS in front, scheduled backups, limits, log rotation (see below) |
-| Staging | Same image as production | Managed, separate instances | Worker container(s) | Production-like data volume; restore drills run here |
-| Production | Container platform (ECS, Cloud Run, Kubernetes, Fly…) | Managed PostgreSQL (PITR on), managed MongoDB (backups on), managed Redis | 1+ worker containers | `REDIS_URL` is **required** with more than one API instance |
+| Staging | Same image as production, `APP_ENV=staging` | Managed, separate account and instances, synthetic data | Worker container(s) | Never a copy of production data ([HOSTING.md › Environments](HOSTING.md#environments)) |
+| Production | Container platform; recommended: ECS Fargate in AWS Mumbai ([HOSTING.md](HOSTING.md)) | Managed PostgreSQL (PITR on), managed MongoDB (backups on), managed Redis | 1+ worker containers | `REDIS_URL` is **required** with more than one API instance |
+
+**Which environment a process and a database belong to (AUD-018).** `APP_ENV` (`development`, `test`, `staging`, `production`; default `production` with `NODE_ENV=production`, else `NODE_ENV`) names the data set; `staging`/`production` need `NODE_ENV=production`. The platform database carries a marker in its comment, `school_environment=<name>`, set once by its owner: `APP_ENV=<name> npm run db:environment -- --set <name>` (`--show` prints it). The API, worker, seeders and data migrations stop when the marker names another environment; staging and production also stop on an unmarked database; `db:migrate` and `restore` refuse a mismatched marker but accept an unmarked or missing database. Staging and production also refuse to start the API or worker as the owner role. Rules, the environments and the promotion of migrations: [HOSTING.md › Environments](HOSTING.md#environments).
 
 **`docker-compose.prod.yml`** (not run on the development machine: no Docker there; CI checks that it parses):
 - **Edge:** Caddy (`ops/caddy/Caddyfile`) terminates TLS with automatic certificates for `PUBLIC_HOST`, redirects HTTP, sends HSTS, compresses, limits bodies to 12 MB and routes `/api/*`, `/files/signed/*`, `/health`, `/ready` to the API and everything else to the web app's container (`WEB_IMAGE`, built from School-Frontend). One domain: no CORS, one certificate. `/metrics` is not exposed.
@@ -75,7 +77,7 @@ Every school's data is in **its own PostgreSQL database and its own MongoDB data
 | Owner (`POSTGRES_ADMIN_URL`, direct connection) | `migrate`, `create-school`, `db-roles`, backups and restores: operator jobs only | Creates databases, owns every table, runs DDL |
 | Runtime (`DATABASE_APP_ROLE`, default `school_app`, the user in `DATABASE_URL`) | API and worker | `SELECT`, `INSERT`, `UPDATE`, `DELETE` on tables, `USAGE` on sequences, read of the migration history. Owns nothing, so it cannot alter or drop tables or **disable the ledger's append-only and archive triggers**; no `TRUNCATE`; not a superuser (so no `session_replication_role`); cannot create databases or roles |
 
-Set-up (once; idempotent):
+Staging and production refuse to start the API or worker when `DATABASE_URL`'s role ends in `_owner` (Neon's owner naming) or is `POSTGRES_ADMIN_URL`'s role. `.env.example` uses the two strings for local development too. Set-up (once; idempotent):
 ```sh
 DATABASE_APP_ROLE=school_app DATABASE_APP_PASSWORD=<random> node scripts/db-roles.js --create   # as POSTGRES_ADMIN_URL
 # DATABASE_URL for the API and worker: postgres://school_app:<password>@<host>/school_platform
@@ -208,33 +210,20 @@ Backend `.github/workflows/ci.yml` (actions pinned by commit SHA, read-only toke
 |---|---|
 | Static checks | Prettier, ESLint, the migration safety linter, migration drift (a model change without a migration fails), `docs/ENDPOINTS.md` up to date |
 | Lint and test (Node 22), (Node 24), (Node 24, API as least-privilege role) | The full end-to-end suite on embedded PostgreSQL 18 and in-memory MongoDB; the third runs the API as the runtime role (`TEST_DB_ROLE=app`) |
-| Backup and restore drill | `scripts/backup-drill.js --demo` with PostgreSQL 16 and the MongoDB Database Tools: backup, wipe, restore, compare |
+| Backup and restore drill | `npm run backup:drill` on PostgreSQL 18 (the production major, from the PostgreSQL apt repository) with the MongoDB Database Tools: backup, wipe, restore, compare, region move, environment guard; timings in the run summary |
 | Docker images | Builds the `api`, `worker` and `backup` targets with `APP_VERSION` = the commit, and checks their contents (non-root, migrations present, no tests, docs, demo seeders or snapshots; `pg_dump` 18 and `mongodump` in the backup image) |
 | Compose files | Both compose files parse (the production one with dummy values) |
-| Dependency audit | `npm audit --omit=dev --audit-level=high`: **informational** until the known advisories in production dependencies (body-parser, mongoose, multer, nodemailer) are fixed by an update; then make it blocking and required |
+| Dependency audit | `node scripts/audit-check.js --level high`: **blocking** on any high or critical advisory in any dependency, unless `audit-allowlist.json` holds a reviewed, unexpired exception ([RELEASE.md](RELEASE.md#dependency-audit-and-exceptions)) |
 
-Frontend `School-Frontend/.github/workflows/ci.yml`: typecheck, lint (errors fail; existing warnings are reported), production build with a bundle-size report, the tests (`npm test`: Vitest unit and journey tests, the API mocked with MSW), the nginx image with a header and SPA-fallback check, and a dependency audit (blocking: no high advisory today).
+Frontend `School-Frontend/.github/workflows/ci.yml`: typecheck, lint (errors fail; existing warnings are reported), production build with a bundle-size report, the tests (`npm test`: Vitest unit and journey tests, the API mocked with MSW), the nginx image with a header and SPA-fallback check, and the same blocking dependency audit. Both use the Node version in `.nvmrc`.
+
+Other workflows (backend): `backup.yml` (nightly backup, below), `restore-drill.yml` (monthly), `repo-protection.yml` (weekly branch-protection check).
 
 None of these workflows has run yet (they run on the first push).
 
-### Branch protection (the owner enables this on GitHub; it cannot be set from the repository)
+### Branch protection and releases
 
-For `main` (backend) and `master` (frontend), Settings › Branches (or Rules › Rulesets):
-- Require a pull request before merging (one approval once there is a second maintainer; until then, still require the PR so the checks run).
-- Require status checks to pass, and require branches to be up to date. Backend: "Static checks", "Lint and test (Node 22)", "Lint and test (Node 24)", "Lint and test (Node 24, API as least-privilege role)", "Backup and restore drill", "Docker images", "Compose files". Frontend: "Typecheck, lint and build", "Dependency audit", "Web image".
-- Require linear history; block force pushes and deletions; include administrators.
-- Repository settings: enable Dependabot alerts and security updates, secret scanning and push protection.
-- Check it: `gh api repos/<owner>/<repo>/branches/main/protection` returns 200 with those contexts.
-
-### Release process
-
-1. **Version:** calendar versions, `vYYYY.MM.N` (for example `v2026.12.1`), the same tag on the backend and the frontend commit that go out together. The image tag is the version, `APP_VERSION` is the commit SHA (on every log line, in the OCI labels, and the web app's `/version.json`).
-2. **Changelog:** a `## vYYYY.MM.N` section in the GitHub release notes (generate from the merged pull requests, then edit): what changed for schools, migrations included (with their expand/contract phase), new settings, manual steps.
-3. **Build once:** CI on the tag builds the images; push them to the registry by digest. Staging and production run the **same digest**.
-4. **Staging:** take a backup (or a provider snapshot); run the `migrate` one-off with the new image (`npm run db:migrate`, canary school first with `--only`); deploy API, worker and web; `node scripts/smoke-test.js https://staging… --version <sha>` with `SMOKE_EMAIL`/`SMOKE_PASSWORD` of a synthetic account in a canary school; `npm run db:migrate -- --status` shows every school `current`.
-5. **Production** (after approval): backup or snapshot; `migrate`; roll API and worker (old and new instances overlap: the migration is expand-only); deploy the web app; the same smoke test; watch the 5xx rate, `school_tenant_schemas_behind` and the logs for 30 minutes.
-6. **Rollback:** redeploy the previous image digest (API, worker, web). The schema stays: migrations are backwards compatible for one release, so the previous code runs on it. Restore a backup only when data itself is damaged ([Restore](#restore)), never to undo a deploy. Run the smoke test again.
-7. **Never deployed:** anything not committed, a build from a developer machine, or a commit whose required checks are not green.
+[RELEASE.md](RELEASE.md): branch protection (`scripts/setup-github-protection.sh`, run by the owner after the first push; `scripts/check-github-protection.sh`), calendar versions and tags, the changelog, the order of migrations and deploys, rollback.
 
 ## Migrations
 
@@ -517,6 +506,7 @@ Nothing runs a backup by itself: pick one scheduler (none has been set up on rea
 | A VM | `30 20 * * * cd /srv/school-backend && sh scripts/backup.sh >> /var/log/school-backup.log 2>&1` (cron runs in UTC unless told otherwise), or a systemd timer with `OnCalendar=*-*-* 20:30:00 UTC` and `Persistent=true` |
 | Kubernetes | A `CronJob` (`schedule: "30 20 * * *"`, `timeZone: Etc/UTC`, `concurrencyPolicy: Forbid`) running the `backup` image with `sh scripts/backup.sh` and a persistent volume for `BACKUP_DIR` |
 | ECS / Cloud Run | A scheduled task / Cloud Run job with the `backup` image and the same command |
+| GitHub Actions (managed databases) | `.github/workflows/backup.yml`, nightly at 20:30 UTC and on demand; see below |
 
 The scheduler needs the same settings as the API (`.env`) plus `POSTGRES_ADMIN_URL`, which the API itself should not have.
 
@@ -526,16 +516,32 @@ The scheduler needs the same settings as the API (`.env`) plus `POSTGRES_ADMIN_U
 
 **Keys:** `DATA_ENCRYPTION_KEY` and `JWT_SECRET` go into the secret manager and a second, sealed place (for example a printed copy in a safe). Never into the backup folder or bucket: a stolen backup must stay unreadable where it holds encrypted fields.
 
-### Recovery targets (proposed: confirm in D-44 and in the customer terms)
+### Scheduled backup on GitHub Actions (ready to enable)
 
-| | Proposed target | How it is met | Status |
+For managed databases (Neon or RDS + Atlas) and S3 file storage, the repository carries the whole off-site backup as two workflows. Both **do nothing** (a green run with a notice naming the missing secrets) until they are configured.
+
+- **`backup.yml`**, nightly at 20:30 UTC (02:00 IST) and on demand: installs `pg_dump` at the server's major version (`POSTGRES_MAJOR`, default 18, from the PostgreSQL apt repository: the runner's own 16 cannot dump an 18 server), the MongoDB Database Tools (pinned, checksum checked) and `age`; runs `node scripts/backup.js` (every school, verified) whose `BACKUP_UPLOAD_COMMAND` is `scripts/backup-offsite.sh upload`: the backup folder is tarred, **encrypted with age on the runner** to the recipients' public keys, uploaded with its SHA-256 to `s3://<bucket>/<prefix>/<stamp>.tar.age`, and the stored size is read back. Then copies older than `BACKUP_RETENTION_DAYS` (35) are deleted, the newest `BACKUP_KEEP_MIN` (7) always kept. Uploaded files are not in it (`STORAGE_DRIVER=s3`: bucket versioning and replication protect them).
+- **`restore-drill.yml`**, the 1st of each month and on demand: fetches the newest copy (fails if it is older than `BACKUP_MAX_AGE_HOURS`, 48, or its checksum differs), decrypts it with the drill's key, `backup.js --verify`, restores it with `restore.js --relocate` into **PostgreSQL 18 and MongoDB 8 containers on the runner** (never onto a real server: `--relocate` keeps even schools with their own servers on the throwaway ones), runs `migrate.js` to the current code and `--status`, starts the API and checks `/ready`. The run summary shows the backup's date and size and the restore time: the measured restore part of the RTO at real size.
+
+Set-up (owner):
+1. **Keys:** `age-keygen -o backup-owner.key` on an offline machine (keep the private key in the safe with `DATA_ENCRYPTION_KEY`; it can decrypt every backup) and `age-keygen -o backup-drill.key` for the drill. `BACKUP_AGE_RECIPIENTS` = both public keys (`age1…`, space-separated); `BACKUP_AGE_IDENTITY` = the drill's private key. Anyone with the drill key and bucket read access can read the backups: limit both, or skip the drill key and run the drill by hand.
+2. **Bucket:** in India, in **another account** than production (or another provider), versioning and object lock (governance or compliance, 35 days), a lifecycle rule (expire after 35 days, or 35 daily + 12 monthly with a second prefix), Block Public Access. Credentials for the backup job: `s3:PutObject`, `s3:ListBucket`, `s3:GetObject` (size read-back), `s3:DeleteObject` (pruning; leave it out and let the lifecycle rule prune if you prefer); for the drill: `s3:ListBucket`, `s3:GetObject`.
+3. **Database access:** the owner's **direct** string (`BACKUP_POSTGRES_ADMIN_URL`; a dedicated read-only role works for `pg_dump` if it can read every table) and a MongoDB user with `backup` or read rights. GitHub-hosted runners connect from changing addresses: Neon accepts them unless an IP allow list is on; Atlas needs its access list opened to them (not recommended) or the job on a **self-hosted runner** inside your network (`BACKUP_RUNNER` variable), or the same command as a scheduled task on the platform (ECS scheduled task with the `backup` image).
+4. **Secrets** (Settings › Secrets and variables › Actions): `BACKUP_DATABASE_URL`, `BACKUP_POSTGRES_ADMIN_URL`, `BACKUP_MONGO_URI`, `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`, `BACKUP_AGE_RECIPIENTS`, `BACKUP_AGE_IDENTITY` (drill); optional `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION` (default `ap-south-1`), `BACKUP_DATA_ENCRYPTION_KEY` (only when a school has its own database servers), `BACKUP_HEARTBEAT_URL`, `BACKUP_FAILURE_URL`. Variables: `BACKUP_S3_PREFIX`, `BACKUP_RETENTION_DAYS`, `BACKUP_KEEP_MIN`, `BACKUP_MAX_AGE_HOURS`, `POSTGRES_MAJOR`, `BACKUP_RUNNER`. Prefer a GitHub **environment** with required reviewers for these secrets once there is a second maintainer.
+5. Run both workflows once by hand (Actions › Run workflow) and read the summaries.
+
+Caveats: GitHub may start scheduled runs late under load, and **disables scheduled workflows in a public repository after 60 days without activity**: the heartbeat URL (a dead man's switch) is what tells you a night was missed. The job starts from an empty runner, so the "a school disappeared since the last backup" check (which compares with the previous local backup) does not apply there. `scripts/backup-offsite.sh` also works on any host (`list`, `prune`, `fetch-latest <dir>`).
+
+### Recovery targets (defaults decided in AR-W3O-3; the owner may change them, then put them in the customer terms)
+
+| | Target (default) | How it is met | Status |
 |---|---|---|---|
-| RPO, PostgreSQL, managed | 15 minutes | Provider point-in-time recovery (Neon history / RDS PITR, 7+ days) | Provider setting not verified by anyone yet: check it in the console and record the setting here |
+| RPO, PostgreSQL, managed | 15 minutes | Provider point-in-time recovery (Neon history / RDS PITR, 7+ days); the nightly portable backup (24 hours) under it | Provider setting not verified by anyone yet: check it in the console and record the setting here |
 | RPO, PostgreSQL, self-hosted (compose) | 24 hours (12 with two runs a day) | The portable backup; for less, add WAL archiving (pgBackRest or WAL-G) to the `postgres` service | Portable backup rehearsed (drill); WAL archiving not set up |
-| RPO, MongoDB | 24 hours (Atlas continuous backup: minutes) | The portable backup; Atlas continuous backup on a dedicated tier | `mongodump` path written but not executed (tools not installed here) |
+| RPO, MongoDB | 24 hours (Atlas continuous backup: minutes) | The portable backup; Atlas continuous backup on a dedicated tier | `mongodump`/`mongorestore` round trip exercised by the drill (2026-12-05, Database Tools 100.20.1): every collection identical |
 | RPO, uploaded files | 0 with S3 versioning + replication; 24 hours with local storage | Bucket versioning, or the portable backup | |
-| RTO, one school | 1 hour | `restore.sh <dir> CODE` + `db:migrate` + `directory:rebuild -- --code` | Drill: seconds for a small school; time a real-size one |
-| RTO, whole platform | 4 hours | `restore.sh <dir>` onto empty servers, then the same steps | Drill: 3 s for 3 small schools; measure on staging with production-sized data |
+| RTO, one school | 1 hour | `restore.sh <dir> CODE` + `db:migrate` + `directory:rebuild -- --code` | Drill (2026-12-05): a one-school restore takes seconds for a small school; most of the hour is deciding, fetching and checking |
+| RTO, whole platform | 4 hours | `restore.sh <dir>` (or `--relocate` onto new servers) then the same steps | Drill (2026-12-05): full restore of 3 small schools 4.0 s, relocation onto new empty servers 4.1 s (10,109 rows, 24 MongoDB collections, 33 files); the monthly `restore-drill.yml` reports the real-size number |
 
 A restore puts every school back to the backup's moment; with managed point-in-time recovery the PostgreSQL side can be later than MongoDB and the files. After a point-in-time restore, compare the latest report-card publications and files with MongoDB and the storage, and say in the incident notes which window may be inconsistent.
 
@@ -547,6 +553,7 @@ Stop the API and workers first (a one-school restore drops that school's databas
 npm run restore -- backups/20261130T203000Z            # everything; asks you to type "restore"
 npm run restore -- backups/20261130T203000Z GVS SVS    # only these schools, the others are untouched
 #   --skip-mongo  --skip-files  --allow-incomplete  --yes (or RESTORE_CONFIRM=yes)
+#   --relocate    every school onto THIS environment's servers (drills, region moves)
 npm run db:migrate                                     # an older backup needs newer migrations
 npm run mongo:sync-indexes
 npm run directory:rebuild                              # one school: npm run directory:rebuild -- --code GVS
@@ -556,15 +563,24 @@ npm run directory:rebuild                              # one school: npm run dir
 - **Checks before touching anything:** the manifest, the checksum of every file it needs, and the tools. A damaged or incomplete backup is refused (`--allow-incomplete` restores what a failed run did capture).
 - **Verifies what it restored:** every table's row count against the manifest, every MongoDB collection's document count, every school's file count. Any difference fails that part; the run reports each part and exits non-zero if any failed. It never prints success for a part it did not check.
 - **One school:** where the live registry says it lives (it may have moved); a school the registry no longer lists gets its registry row back from the manifest. Its previous files are moved to `STORAGE_LOCAL_DIR/.pre-restore/<time>/`, not deleted.
+- **`--relocate`:** every school goes onto the servers of this environment's `POSTGRES_ADMIN_URL` / `MONGO_URI`, also a school whose registry row names its own servers; the restored registry rows lose those strings. Use it for restore drills (nothing real is touched) and for moving to new servers ([HOSTING.md › Moving the data](HOSTING.md#moving-the-data-from-singapore-to-india)).
+- **Environments:** a restore refuses a platform database marked for another environment than `APP_ENV`; an in-place full restore keeps the target's marker, a restore onto an empty server leaves it unmarked (mark it with `db:environment`).
 - `DATA_ENCRYPTION_KEY` must be the one in use at backup time: encrypted fields and the connection strings of schools on their own servers are unreadable without it. Keep it in the secret manager, **never** next to the backups.
 
 ### The restore drill
 
-`node scripts/backup-drill.js --pg-bin <PostgreSQL bin dir> [--demo]` runs the whole round trip on servers it starts itself (its own `initdb` cluster on a free port and an in-memory MongoDB, never real databases). It provisions three schools with the product's own provisioning code (one on its "own" database; `--demo` fills one with the full demo data set), fingerprints every table (row count plus a checksum of the rows) and every file, runs `backup.sh` and `--verify`, wipes the server, runs `restore.sh` on it, and compares every fingerprint. It then runs `migrate.js`, starts the API (`/ready` and a sign-in), restores one school and checks the others were untouched, restores a school the registry lost, and checks the failure cases (unreadable registry, a database that cannot be dumped, a damaged file, a missing dump, a school gone from the registry). It exits non-zero on any failed check and prints the timings.
+`npm run backup:drill` (= `node scripts/backup-drill.js --demo`; options `--pg-bin <dir>`, `--mongo-tools-bin <dir>`, `--report <file.json>`, `--keep`) runs the whole round trip on servers it starts itself (its own `initdb` clusters on free ports and in-memory MongoDB servers, never real databases):
+1. provisions three schools with the product's own provisioning code (one on its "own" database; one filled with the full demo data set), fingerprints every table (row count plus a checksum of the rows), every MongoDB collection and every file, and marks the registry `development`;
+2. `backup.sh`, `--verify`, `shasum -c`; wipes the server; `restore.sh` on the empty server; compares every fingerprint; checks the restored registry is unmarked; `migrate.js`; starts the API (`/ready`, a sign-in);
+3. **region move:** restores the same backup with `--relocate` onto a second empty PostgreSQL + MongoDB, compares every fingerprint (the "own database" school lands on the new server), migrates, starts the API there (`/ready`, sign-in to the relocated school) and checks the first servers were not touched;
+4. one-school restore leaves the others untouched; a school the registry lost comes back; the failure cases fail (unreadable registry, a database that cannot be dumped, a damaged or missing file, a school gone from the registry);
+5. **environment guard:** with the registry marked `production`, the API, `migrate.js` and `restore.sh` running as development refuse (and touch nothing); an in-place full restore keeps the marker.
 
-Last run (2026-11-30, PostgreSQL 16.15, this repository): 29 of 29 checks passed, also with `--demo` (8,573 rows in the demo school, every table identical after the restore). MongoDB was **not** exercised: `mongodump`/`mongorestore` are not installed on the development machine, so the drill ran with `BACKUP_MONGO=off`. Run the drill with the MongoDB tools (the `backup` image has them) before launch.
+It exits non-zero on any failed check and prints the timings (the restore time is a lower bound of the RTO). PostgreSQL: `pg_dump` at least the server's major; the drill's server and client come from the same `--pg-bin`, so any major works.
 
-On real infrastructure, monthly and after any change to the backup set-up: restore last night's backup into a scratch environment with `restore.sh`, run `db:migrate`, start the API, check `/ready` and one sign-in per restored school, download one stored file, and record the time taken (your real RTO).
+Last run (2026-12-05, this repository, PostgreSQL 16.15 from Homebrew: no PostgreSQL 18 client tools on the development machine; MongoDB Database Tools 100.20.1): **46 of 46 checks passed**, MongoDB included. Data: 10,109 PostgreSQL rows (9,847 in the demo school), 24 MongoDB collections, 33 files. Seed 23.2 s, backup 4.0 s, full restore 4.0 s, relocation onto new servers 4.1 s. CI runs the same drill on PostgreSQL 18 on every push.
+
+On real infrastructure: `restore-drill.yml` monthly (above), and by hand after any change to the backup set-up. Record each result (date, backup, size, restore time) here or in the incident log.
 
 ## Academic-year archiving
 

@@ -83,7 +83,7 @@ Raise the level when in doubt; lower it later and say why in the timeline.
 | Razorpay keys of a school leaked | The school rotates them in the Razorpay dashboard and enters the new ones in payment settings; check its settlements |
 | Abuse from addresses | Block at the proxy or the cloud firewall; lower rate limits (`RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_MAX`) temporarily |
 | Backup or bucket exposed | Make it private, rotate any credential in it, list who downloaded it (bucket access logs); treat as a breach |
-| A bad release | Roll back to the previous image digest (OPERATIONS.md › Release process) |
+| A bad release | Roll back to the previous image digest (RELEASE.md › Rollback) |
 
 ## Evidence preservation
 
