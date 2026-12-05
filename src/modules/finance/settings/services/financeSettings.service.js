@@ -3,7 +3,7 @@ import { addDays } from "../../../../common/utils/date.util.js";
 import { withUserName } from "../../shared/utils/userNames.util.js";
 import { financeSettingsRepository as settings } from "../repositories/financeSettings.repository.js";
 
-export const FINANCE_SETTING_DEFAULTS = { refundApprovalLimit: 0, paymentBackdateDays: 7 };
+export const FINANCE_SETTING_DEFAULTS = { refundApprovalLimit: 0, paymentBackdateDays: 7, prorataRule: "FULL_MONTH" };
 const DEFAULTS = FINANCE_SETTING_DEFAULTS;
 
 /* today and earliestPaymentDate: the dates a counter payment may carry now, at the school */
@@ -13,6 +13,7 @@ const view = async (ctx, row) => {
   return {
     refundApprovalLimit: row?.refundApprovalLimit ?? DEFAULTS.refundApprovalLimit,
     paymentBackdateDays,
+    prorataRule: row?.prorataRule ?? DEFAULTS.prorataRule,
     today,
     earliestPaymentDate: addDays(today, -paymentBackdateDays),
     updatedBy: row?.updatedBy ?? null,
@@ -35,6 +36,10 @@ export const financeSettingsService = {
   /* For refunds: up to how much an accountant refunds without approval (0: never) */
   refundApprovalLimit: async (ctx, { dbc } = {}) =>
     (await settings.findOne(ctx.tenantId, [], { dbc }))?.refundApprovalLimit ?? DEFAULTS.refundApprovalLimit,
+
+  /* For transport and hostel billing: how a month used in part is charged */
+  prorataRule: async (ctx, { dbc } = {}) =>
+    (await settings.findOne(ctx.tenantId, [], { dbc }))?.prorataRule ?? DEFAULTS.prorataRule,
 
   /* For counter payments: how many days back a payment may be dated without an administrator */
   paymentBackdateDays: async (ctx, { dbc } = {}) =>

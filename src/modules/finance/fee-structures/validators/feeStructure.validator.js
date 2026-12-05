@@ -1,5 +1,6 @@
 import { z } from "../../../../common/validation/zod.js";
 import { id, idParams, listQuery, name, optionalText, patchBody } from "../../../../common/validation/schemas.js";
+import { FEE_STRUCTURE_KINDS } from "../../shared/constants/finance.constants.js";
 import { amount } from "../../shared/validators/finance.validators.js";
 
 /* Annual amounts per fee head */
@@ -21,7 +22,11 @@ const fields = z
     /* Omit to apply to every class */
     classId: id().optional(),
     description: optionalText(),
-    items,
+    /* CLASS (default): items are required. TRANSPORT / HOSTEL: no items; feeHeadId names the
+       head their monthly charges are billed under */
+    kind: z.enum(FEE_STRUCTURE_KINDS).default("CLASS"),
+    feeHeadId: id().optional(),
+    items: items.optional(),
     /* The plans students may pay by; students without an assigned plan get the default */
     installmentPlanIds,
     defaultInstallmentPlanId: id(),
@@ -32,13 +37,21 @@ const fields = z
   .refine(body => body.installmentPlanIds.includes(body.defaultInstallmentPlanId), {
     path: ["defaultInstallmentPlanId"],
     message: "must be one of installmentPlanIds"
+  })
+  .refine(body => body.kind !== "CLASS" || (body.items && !body.feeHeadId), {
+    path: ["items"],
+    message: "a CLASS structure needs items (and no feeHeadId)"
+  })
+  .refine(body => body.kind === "CLASS" || (body.feeHeadId && !body.items), {
+    path: ["feeHeadId"],
+    message: "a TRANSPORT or HOSTEL structure needs feeHeadId and no items (the stop or room sets the amount)"
   });
 
 const params = idParams("feeStructureId");
 
 export const feeStructureValidators = {
   create: { body: fields },
-  list: { query: listQuery({ classId: id().optional() }) },
+  list: { query: listQuery({ classId: id().optional(), kind: z.enum(FEE_STRUCTURE_KINDS).optional() }) },
   getById: { params },
   update: {
     params,
@@ -47,6 +60,8 @@ export const feeStructureValidators = {
         name: name(100),
         description: optionalText(),
         items,
+        /* TRANSPORT / HOSTEL structures only */
+        feeHeadId: id(),
         installmentPlanIds,
         defaultInstallmentPlanId: id(),
         chargesLateFee: z.boolean(),

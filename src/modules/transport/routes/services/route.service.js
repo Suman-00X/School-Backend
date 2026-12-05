@@ -6,6 +6,7 @@ import { nextCode, pad } from "../../../../common/sequences/sequence.service.js"
 import { academicYearService } from "../../../academics/academic-years/index.js";
 import { assignmentService } from "../../assignments/index.js";
 import { routeLabel } from "../../shared/utils/format.util.js";
+import { feeSlabService } from "../../fee-slabs/index.js";
 import { vehicleService } from "../../vehicles/index.js";
 import { transportRouteStops as stops, transportRoutes as routes } from "../models/route.schema.js";
 import { routeRepository } from "../repositories/route.repository.js";
@@ -26,8 +27,15 @@ const VEHICLE_COLUMNS = {
 
 const withDetails = {
   vehicle: { columns: VEHICLE_COLUMNS },
-  stops: { where: (stop, { eq: equals }) => equals(stop.isActive, true), orderBy: [asc(stops.sequence)] }
+  stops: {
+    where: (stop, { eq: equals }) => equals(stop.isActive, true),
+    orderBy: [asc(stops.sequence)],
+    with: { feeSlab: { columns: { id: true, name: true, monthlyFee: true } } }
+  }
 };
+
+/* What riding from a stop costs a month: its slab's fee when it has one, else its own (AUD-032) */
+const withFee = stop => ({ ...stop, effectiveMonthlyFee: stop.feeSlab ? stop.feeSlab.monthlyFee : stop.monthlyFee });
 
 /* The year occupancy is counted in: the request's year (X-Academic-Year-Id) or the current one */
 const yearFor = async ctx => ctx.academicYear ?? (await academicYearService.findCurrent(ctx));
@@ -49,8 +57,16 @@ const normaliseStops = list =>
     pickupTime: s.pickupTime ?? null,
     dropTime: s.dropTime ?? null,
     landmark: s.landmark ?? null,
-    monthlyFee: s.monthlyFee ?? 0
+    monthlyFee: s.monthlyFee ?? 0,
+    feeSlabId: s.feeSlabId ?? null
   }));
+
+const assertSlabs = async (ctx, list, dbc) => {
+  const ids = list.map(s => s.feeSlabId).filter(Boolean);
+  if (ids.length && !(await feeSlabService.allExist(ctx, ids, { dbc }))) {
+    throw unprocessable("feeSlabId does not refer to an existing fee slab");
+  }
+};
 
 const assertUnique = async (ctx, { name, code }, exceptId) => {
   if (name) {
@@ -132,6 +148,7 @@ export const routeService = {
       ...result,
       rows: result.rows.map(route => ({
         ...route,
+        stops: route.stops.map(withFee),
         occupancy: occupancyOf(route.vehicle, counts.get(route.id) ?? 0, year)
       }))
     };
@@ -147,7 +164,7 @@ export const routeService = {
     const assigned = [...perStop.values()].reduce((total, n) => total + n, 0);
     return {
       ...route,
-      stops: route.stops.map(stop => ({ ...stop, assignedCount: perStop.get(stop.id) ?? 0 })),
+      stops: route.stops.map(stop => ({ ...withFee(stop), assignedCount: perStop.get(stop.id) ?? 0 })),
       occupancy: occupancyOf(route.vehicle, assigned, year)
     };
   },
@@ -156,6 +173,7 @@ export const routeService = {
     await assertUnique(ctx, data);
     const id = await transaction(async tx => {
       if (data.vehicleId) await usableVehicle(ctx, data.vehicleId, null, tx);
+      await assertSlabs(ctx, stopList, tx);
       const route = await routeRepository.create(
         ctx.tenantId,
         { ...data, code: data.code ?? (await generateCode(ctx, tx)) },
@@ -184,6 +202,7 @@ export const routeService = {
         }
       }
       if (stopList) {
+        await assertSlabs(ctx, stopList, tx);
         const plan = await planStops(ctx, route, normaliseStops(stopList), tx);
         await routeStopRepository.replaceForRoute(ctx.tenantId, routeId, plan, { dbc: tx });
       }

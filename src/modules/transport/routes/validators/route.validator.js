@@ -14,7 +14,9 @@ const stop = z.object({
   pickupTime: time().optional(),
   dropTime: time().optional(),
   landmark: optionalText(200),
-  monthlyFee: z.number().min(0).max(1_000_000).multipleOf(0.01).default(0)
+  monthlyFee: z.number().min(0).max(1_000_000).multipleOf(0.01).default(0),
+  /* Price the stop by a fee slab instead of its own monthlyFee */
+  feeSlabId: id().nullable().optional()
 });
 
 const unique = (list, key) => {

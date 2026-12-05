@@ -23,13 +23,15 @@ const withChildren = {
     }
   },
   class: { columns: { id: true, className: true } },
+  feeHead: { columns: { id: true, name: true, code: true } },
   lateFeeRule: { columns: { id: true, name: true } }
 };
 
 /* Offered plans (default first) with their installments, and the annual total */
+/* (TRANSPORT and HOSTEL structures have no annual total: the stop or room sets each month's amount) */
 const view = ({ plans, ...structure }) => ({
   ...structure,
-  totalAmount: sum(structure.items.map(item => item.amount)),
+  totalAmount: structure.kind === "CLASS" ? sum(structure.items.map(item => item.amount)) : null,
   defaultInstallmentPlanId: plans.find(p => p.isDefault)?.installmentPlanId ?? null,
   installmentPlans: plans
     .map(p => ({ ...p.plan, isDefault: p.isDefault }))
@@ -45,9 +47,12 @@ const withUsage = async (ctx, structures) => {
   return structures.map(structure => ({ ...structure, inUse: used.has(structure.id) }));
 };
 
-const checkReferences = async (ctx, { classId, items, lateFeeRuleId }) => {
+const checkReferences = async (ctx, { classId, items, feeHeadId, lateFeeRuleId }) => {
   if (classId && !(await classService.exists(ctx, classId)))
     throw unprocessable("classId does not refer to an existing class");
+  if (feeHeadId && !(await feeHeadService.allExist(ctx, [feeHeadId]))) {
+    throw unprocessable("feeHeadId does not refer to an existing fee head");
+  }
   if (
     items &&
     !(await feeHeadService.allExist(
@@ -87,13 +92,14 @@ const lateFeeFields = ({ chargesLateFee, lateFeeRuleId }) => {
 
 export const feeStructureService = {
   /* Year-scoped */
-  list: async (ctx, { page, limit, classId }) => {
+  list: async (ctx, { page, limit, classId, kind }) => {
     const result = await feeStructureRepository.list(ctx.tenantId, {
       page,
       limit,
       conditions: [
         eq(feeStructures.academicYearId, ctx.academicYearId),
-        classId && eq(feeStructures.classId, classId)
+        classId && eq(feeStructures.classId, classId),
+        kind && eq(feeStructures.kind, kind)
       ].filter(Boolean),
       with: withChildren
     });
@@ -109,7 +115,12 @@ export const feeStructureService = {
   create: async (ctx, { items, installmentPlanIds, defaultInstallmentPlanId, ...data }) => {
     await academicYearService.assertWritable(ctx, ctx.academicYearId, "its fee structures");
     const plans = await planRows(ctx, ctx.academicYear, installmentPlanIds, defaultInstallmentPlanId);
-    await checkReferences(ctx, { classId: data.classId, items, lateFeeRuleId: data.lateFeeRuleId });
+    await checkReferences(ctx, {
+      classId: data.classId,
+      items,
+      feeHeadId: data.feeHeadId,
+      lateFeeRuleId: data.lateFeeRuleId
+    });
     const id = await transaction(async tx => {
       const structure = await feeStructureRepository.create(
         ctx.tenantId,
@@ -132,7 +143,13 @@ export const feeStructureService = {
   ) => {
     const existing = await feeStructureService.getById(ctx, structureId);
     await academicYearService.assertWritable(ctx, existing.academicYearId, "its fee structures");
-    if (items && (await invoiceService.existsForStructure(ctx, structureId))) {
+    if (items && existing.kind !== "CLASS") {
+      throw unprocessable(`A ${existing.kind} structure has no items: the stop or room sets the amount`);
+    }
+    if (data.feeHeadId && existing.kind === "CLASS") {
+      throw unprocessable("A CLASS structure bills its items' fee heads; feeHeadId is for TRANSPORT and HOSTEL ones");
+    }
+    if ((items || data.feeHeadId) && (await invoiceService.existsForStructure(ctx, structureId))) {
       throw conflict("Invoices have been issued from this structure; its items can no longer change");
     }
 
@@ -149,7 +166,7 @@ export const feeStructureService = {
       const year = await academicYearService.findById(ctx, existing.academicYearId);
       plans = await planRows(ctx, year, ids, defaultInstallmentPlanId ?? existing.defaultInstallmentPlanId);
     }
-    await checkReferences(ctx, { items, lateFeeRuleId: data.lateFeeRuleId });
+    await checkReferences(ctx, { items, feeHeadId: data.feeHeadId, lateFeeRuleId: data.lateFeeRuleId });
     const lateFee =
       "chargesLateFee" in data || "lateFeeRuleId" in data
         ? lateFeeFields({

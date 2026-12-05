@@ -1,5 +1,6 @@
 import { eq, inArray, notInArray } from "drizzle-orm";
 import { db, transaction } from "../../../../common/database/postgres.js";
+import { publish } from "../../../../common/events/events.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { addDays } from "../../../../common/utils/date.util.js";
@@ -32,6 +33,13 @@ const withDetails = {
 };
 
 const isActive = eq(allocations.status, "ACTIVE");
+
+/* A student's hostel stay changed (finance re-prices their unpaid hostel invoices) */
+export const HOSTEL_STAY_CHANGED = "hostel.allocations.changed";
+const announce = async (ctx, allocation) => {
+  await publish(HOSTEL_STAY_CHANGED, { tenantId: ctx.tenantId, studentId: allocation.studentId });
+  return allocation;
+};
 
 /* What ended an allocation, for messages */
 const ENDED_BY = {
@@ -220,7 +228,7 @@ export const allocationService = {
         return created.id;
       })
     );
-    return allocationService.getById(ctx, id);
+    return announce(ctx, await allocationService.getById(ctx, id));
   },
 
   /* Notes, and extending or shortening the stay. The start can move only before it starts.
@@ -276,7 +284,7 @@ export const allocationService = {
         if (datesChange) await resourceAssignmentService.followAllocation(ctx, current, updated, { dbc: tx });
       })
     );
-    return allocationService.getById(ctx, allocationId);
+    return announce(ctx, await allocationService.getById(ctx, allocationId));
   },
 
   /* The student moves out on vacatedOn (default today; a later date plans the move-out).
@@ -306,7 +314,7 @@ export const allocationService = {
       );
       await resourceAssignmentService.followAllocation(ctx, current, updated, { dbc: tx });
     });
-    return allocationService.getById(ctx, allocationId);
+    return announce(ctx, await allocationService.getById(ctx, allocationId));
   },
 
   /* A booking that has not started (today at the earliest) is withdrawn; its resources too.
@@ -356,7 +364,7 @@ export const allocationService = {
       })
     );
     return {
-      ...(await allocationService.getById(ctx, allocationId)),
+      ...(await announce(ctx, await allocationService.getById(ctx, allocationId))),
       restoredAllocation: restored ? await allocationService.getById(ctx, restored.id) : null,
       resourcesNotRestored: restored?.notRestored ?? []
     };
@@ -423,7 +431,7 @@ export const allocationService = {
         return created.id;
       })
     );
-    return allocationService.getById(ctx, id);
+    return announce(ctx, await allocationService.getById(ctx, id));
   },
 
   /* For other submodules */
@@ -486,7 +494,34 @@ export const allocationService = {
     }),
 
   lockForUpdate: (ctx, allocationId, { dbc }) =>
-    hostelAllocationRepository.lockForUpdate(ctx.tenantId, allocationId, { dbc })
+    hostelAllocationRepository.lockForUpdate(ctx.tenantId, allocationId, { dbc }),
+
+  /* For hostel billing (AUD-032): ACTIVE allocations sharing a day with [fromDate, toDate],
+     optionally of some students, with the room's monthly fee (its room type's rate)
+     -> [{ studentId, from, to, monthlyFee, label }] */
+  billingSegments: async (ctx, { fromDate, toDate }, studentIds, { dbc = db } = {}) => {
+    if (studentIds && !studentIds.length) return [];
+    const rows = await hostelAllocationRepository.findMany(ctx.tenantId, {
+      dbc,
+      conditions: [
+        isActive,
+        overlapsRange(allocations, fromDate, toDate),
+        studentIds && inArray(allocations.studentId, studentIds)
+      ].filter(Boolean),
+      orderBy: [allocations.fromDate, allocations.createdAt],
+      with: {
+        hostel: { columns: { name: true } },
+        room: { columns: { roomNumber: true, roomType: true, monthlyFee: true } }
+      }
+    });
+    return rows.map(row => ({
+      studentId: row.studentId,
+      from: row.fromDate,
+      to: row.toDate,
+      monthlyFee: row.room.monthlyFee,
+      label: `${row.hostel.name}, room ${row.room.roomNumber}${row.room.roomType ? ` (${row.room.roomType})` : ""}`
+    }));
+  }
 };
 
 /* Shared with the roll-over and leaver services of this submodule */

@@ -1,5 +1,6 @@
 import { asc, eq, inArray } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
+import { publish } from "../../../../common/events/events.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { addDays, maxDate, minDate } from "../../../../common/utils/date.util.js";
@@ -32,6 +33,17 @@ const withDetails = {
 };
 
 const active = () => eq(assignments.status, "ACTIVE");
+
+/* A student's transport use in a year changed (finance re-prices their unpaid transport invoices) */
+export const TRANSPORT_USE_CHANGED = "transport.assignments.changed";
+const announce = async (ctx, assignment) => {
+  await publish(TRANSPORT_USE_CHANGED, {
+    tenantId: ctx.tenantId,
+    studentId: assignment.studentId,
+    academicYearId: assignment.academicYearId
+  });
+  return assignment;
+};
 
 /* Today in the school's time zone, moved inside the academic year */
 const defaultDate = async (ctx, year) =>
@@ -130,7 +142,7 @@ export const assignmentService = {
       );
       return created.id;
     });
-    return assignmentService.getById(ctx, id);
+    return announce(ctx, await assignmentService.getById(ctx, id));
   },
 
   /* Stop using transport. endDate (default today) is the last day of use. */
@@ -159,7 +171,7 @@ export const assignmentService = {
         { dbc: tx }
       );
     });
-    return assignmentService.getById(ctx, assignmentId);
+    return announce(ctx, await assignmentService.getById(ctx, assignmentId));
   },
 
   /* Move a student to another route/stop in one transaction: the current assignment
@@ -205,7 +217,7 @@ export const assignmentService = {
       );
       return created.id;
     });
-    return assignmentService.getById(ctx, id);
+    return announce(ctx, await assignmentService.getById(ctx, id));
   },
 
   /* For other submodules */
@@ -262,5 +274,31 @@ export const assignmentService = {
             stop: { columns: STOP_COLUMNS }
           }
         })
-      : []
+      : [],
+
+  /* For transport billing (AUD-032): every assignment of the year (ended ones too, not
+     removed ones), optionally of some students, as date ranges with what the stop costs a
+     month (its fee slab's fee when it has one) -> [{ studentId, from, to, monthlyFee, label }] */
+  billingSegments: async (ctx, academicYearId, studentIds, { dbc } = {}) => {
+    if (studentIds && !studentIds.length) return [];
+    const rows = await assignmentRepository.findMany(ctx.tenantId, {
+      conditions: [
+        eq(assignments.academicYearId, academicYearId),
+        studentIds && inArray(assignments.studentId, studentIds)
+      ].filter(Boolean),
+      with: {
+        route: { columns: { code: true, name: true } },
+        stop: { columns: { name: true, monthlyFee: true }, with: { feeSlab: { columns: { monthlyFee: true } } } }
+      },
+      orderBy: [asc(assignments.startDate)],
+      dbc
+    });
+    return rows.map(row => ({
+      studentId: row.studentId,
+      from: row.startDate,
+      to: row.endDate,
+      monthlyFee: row.stop.feeSlab ? row.stop.feeSlab.monthlyFee : row.stop.monthlyFee,
+      label: `${row.route.name}, ${row.stop.name}`
+    }));
+  }
 };

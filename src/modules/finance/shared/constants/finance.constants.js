@@ -15,6 +15,14 @@ export const INVOICE_KINDS = ["STRUCTURE", "AD_HOC", "OPENING_BALANCE", "ARREARS
 /* FEE: a fee head's charge (fee income); OPENING_BALANCE: dues brought in from the old system;
    PREVIOUS_DUES: an earlier invoice's unpaid balance (carried_from_invoice_id) */
 export const INVOICE_LINE_TYPES = ["FEE", "OPENING_BALANCE", "PREVIOUS_DUES"];
+/* CLASS: annual amounts per fee head for a class (or every class), split by installment plan.
+   TRANSPORT / HOSTEL: each installment bills the months it covers at the monthly fee of the
+   student's stop (or its fee slab) or hostel room, from their assignments and allocations (AUD-032) */
+export const FEE_STRUCTURE_KINDS = ["CLASS", "TRANSPORT", "HOSTEL"];
+/* A month a student used transport or a hostel bed for only part of:
+   FULL_MONTH charges it in full, HALF_MONTH charges half for 15 days or fewer (else in full),
+   DAILY charges the days used, NO_CHARGE leaves it free */
+export const PRORATA_RULES = ["FULL_MONTH", "HALF_MONTH", "DAILY", "NO_CHARGE"];
 /* Invoices that still expect money */
 export const OPEN_INVOICE_STATUSES = ["ISSUED", "PARTIALLY_PAID"];
 /* A bulk invoice generation (AUD-021): QUEUED for the background job, RUNNING batch by

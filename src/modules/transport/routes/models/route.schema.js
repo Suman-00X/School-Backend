@@ -2,6 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import { check, integer, pgTable, text, time, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
 import { money } from "../../shared/models/money.columns.js";
+import { transportFeeSlabs } from "../../fee-slabs/models/feeSlab.schema.js";
 import { transportVehicles } from "../../vehicles/models/vehicle.schema.js";
 
 /* A bus route. A vehicle serves at most one active route at a time. */
@@ -38,7 +39,9 @@ export const transportRouteStops = pgTable(
     pickupTime: time("pickup_time"),
     dropTime: time("drop_time"),
     landmark: text("landmark"),
-    monthlyFee: money("monthly_fee").notNull().default(0)
+    monthlyFee: money("monthly_fee").notNull().default(0),
+    /* Set: the stop charges its slab's monthly fee instead of its own (AUD-032) */
+    feeSlabId: uuid("fee_slab_id").references(() => transportFeeSlabs.id)
   },
   t => [
     uniqueIndex("transport_route_stops_route_sequence_uq").on(t.routeId, t.sequence).where(activeRows(t)),
@@ -56,5 +59,6 @@ export const transportRoutesRelations = relations(transportRoutes, ({ many, one 
 }));
 
 export const transportRouteStopsRelations = relations(transportRouteStops, ({ one }) => ({
-  route: one(transportRoutes, { fields: [transportRouteStops.routeId], references: [transportRoutes.id] })
+  route: one(transportRoutes, { fields: [transportRouteStops.routeId], references: [transportRoutes.id] }),
+  feeSlab: one(transportFeeSlabs, { fields: [transportRouteStops.feeSlabId], references: [transportFeeSlabs.id] })
 }));

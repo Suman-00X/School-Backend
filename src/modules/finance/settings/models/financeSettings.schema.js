@@ -1,8 +1,11 @@
 import { sql } from "drizzle-orm";
-import { check, integer, pgTable, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, integer, pgEnum, pgTable, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
 import { users } from "../../../users/accounts/models/user.schema.js";
+import { PRORATA_RULES } from "../../shared/constants/finance.constants.js";
 import { money } from "../../shared/models/money.columns.js";
+
+export const prorataRule = pgEnum("prorata_rule", PRORATA_RULES);
 
 /* A school's finance settings (one row, created on first change) */
 export const financeSettings = pgTable(
@@ -16,6 +19,8 @@ export const financeSettings = pgTable(
     /* A counter payment may be dated up to this many days before today (never in the future,
        never before its invoice was issued); older only by an administrator, with a reason */
     paymentBackdateDays: integer("payment_backdate_days").notNull().default(7),
+    /* Transport and hostel billing: how a month used only in part is charged (AUD-032) */
+    prorataRule: prorataRule("prorata_rule").notNull().default("FULL_MONTH"),
     updatedBy: uuid("updated_by").references(() => users.id)
   },
   t => [

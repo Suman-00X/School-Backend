@@ -63,6 +63,8 @@ describe("access: permission catalogue", () => {
       "transport.activity.read",
       "transport.assignments.manage",
       "transport.assignments.read",
+      "transport.feeSlabs.manage",
+      "transport.feeSlabs.read",
       "transport.myTransport.read",
       "transport.roster.read",
       "transport.routes.manage",

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { addDays, todayIn } from "../../src/common/utils/date.util.js";
-import { h, world, request, get, post } from "../helpers/harness.js";
+import { h, world, request, get, patch, post, settleJobs } from "../helpers/harness.js";
 import { pdfText } from "../helpers/pdf.js";
 
 /* AUD-032: what the fee engine bills besides a class's structure. Ad hoc charges for one
@@ -116,6 +116,221 @@ describe("fee billing: ad hoc charges (AUD-032)", () => {
     assert.doesNotMatch(text, /Installment plan/);
     assert.match(text, /Uniform/);
     assert.match(text, /Library book damaged/);
+  });
+});
+
+describe("fee billing: transport and hostel from assignments and allocations (AUD-032)", () => {
+  const T = "/api/v1/transport";
+  const HS = "/api/v1/hostel";
+  const t = {};
+  /* Other suites seat students on buses and in beds too: these tests bill their own riders */
+  const riders = () => [t.b1.id, t.b2.id];
+  const invoiceOf = async (structureId, studentId) =>
+    (
+      await h.pool.query(
+        `SELECT id, invoice_number, total::float AS total, status FROM invoices
+          WHERE fee_structure_id = $1 AND student_id = $2 AND status <> 'CANCELLED' ORDER BY due_date`,
+        [structureId, studentId]
+      )
+    ).rows;
+
+  it("prices stops by fee slab or their own fee, and keeps a slab that stops use", async () => {
+    const admit = async key =>
+      (
+        await post("/api/v1/users/students", {
+          user: { firstName: `Rider${key}`, lastName: "Billing", email: `rider${key}@test.school` },
+          parents: [],
+          enrollment: { academicYearId: world.y1.id, sectionId: world.s1A.id }
+        })
+      ).data;
+    t.b1 = await admit(1);
+    t.b2 = await admit(2);
+    t.b3 = await admit(3);
+
+    t.slab = (await post(`${T}/fee-slabs`, { name: "Up to 5 km", monthlyFee: 1000 })).data;
+    await post(`${T}/fee-slabs`, { name: "Up to 5 km", monthlyFee: 5 }, {}, 409);
+    await post(`${T}/fee-slabs`, { name: "Zone X", monthlyFee: 5 }, { as: h.tokens.teacher }, 403);
+    const bus = (await post(`${T}/vehicles`, { registrationNumber: "KA09BL0001", capacity: 30 })).data;
+    const route = await post(`${T}/routes`, {
+      name: "Billing Loop",
+      vehicleId: bus.id,
+      stops: [
+        { name: "Near", feeSlabId: t.slab.id, monthlyFee: 99 },
+        { name: "Far", monthlyFee: 1500 }
+      ]
+    });
+    t.route = route.data;
+    const [near, far] = t.route.stops;
+    assert.deepEqual(
+      [near.effectiveMonthlyFee, far.effectiveMonthlyFee, near.feeSlab.name],
+      [1000, 1500, "Up to 5 km"]
+    );
+    t.near = near;
+    t.far = far;
+    const stranger = await request("POST", `${T}/routes`, {
+      body: { name: "Stray", stops: [{ name: "S", feeSlabId: crypto.randomUUID() }] }
+    });
+    assert.equal(stranger.body.message, "feeSlabId does not refer to an existing fee slab");
+    const inUse = await request("DELETE", `${T}/fee-slabs/${t.slab.id}`);
+    assert.equal(inUse.status, 409);
+    assert.match(inUse.body.message, /1 stop\(s\) are priced by Up to 5 km/);
+    assert.equal((await get(`${T}/fee-slabs`)).data.find(s => s.id === t.slab.id).stops, 1);
+  });
+
+  it("bills each installment's months at the stop's fee, by the pro-rata rule for part months", async () => {
+    await post(`${T}/assignments`, {
+      studentId: t.b1.id,
+      routeId: t.route.id,
+      stopId: t.near.id,
+      startDate: "2026-06-01"
+    });
+    t.b2Seat = (
+      await post(`${T}/assignments`, {
+        studentId: t.b2.id,
+        routeId: t.route.id,
+        stopId: t.far.id,
+        startDate: "2026-07-16"
+      })
+    ).data;
+    t.b1Seat = (await get(`${T}/assignments?studentId=${t.b1.id}&status=ACTIVE`)).data[0];
+
+    const rule = await patch(`${F}/settings`, { prorataRule: "DAILY" });
+    assert.equal(rule.data.prorataRule, "DAILY");
+    await patch(`${F}/settings`, { prorataRule: "WEEKLY" }, {}, 400);
+
+    t.busHead = (await post(`${F}/fee-heads`, { name: "Bus fee", code: "BUS" })).data;
+    t.plan = (
+      await post(`${F}/installment-plans`, {
+        name: "Bus terms",
+        installments: [
+          { name: "Bus term 1", dueDate: "2026-06-10", sharePercent: 50 },
+          { name: "Bus term 2", dueDate: "2026-10-10", sharePercent: 50 }
+        ]
+      })
+    ).data;
+    const base = {
+      name: "Bus fee 2026-27",
+      kind: "TRANSPORT",
+      feeHeadId: t.busHead.id,
+      installmentPlanIds: [t.plan.id],
+      defaultInstallmentPlanId: t.plan.id,
+      chargesLateFee: false
+    };
+    /* No items on a transport structure, and a class structure needs them */
+    await post(`${F}/fee-structures`, { ...base, items: [{ feeHeadId: t.busHead.id, amount: 100 }] }, {}, 400);
+    await post(`${F}/fee-structures`, { ...base, kind: "CLASS", feeHeadId: undefined }, {}, 400);
+    t.bus = (await post(`${F}/fee-structures`, base)).data;
+    assert.deepEqual([t.bus.kind, t.bus.feeHead.name, t.bus.totalAmount], ["TRANSPORT", "Bus fee", null]);
+    const items = await request("PATCH", `${F}/fee-structures/${t.bus.id}`, {
+      body: { items: [{ feeHeadId: t.busHead.id, amount: 100 }] }
+    });
+    assert.equal(items.status, 422);
+
+    /* Term 1 covers June to September: b1 rides all of it at the slab's 1000; b2 joins on
+       16 July, so July is 16 of 31 days at 1500 (DAILY), then August and September */
+    const issued = await post(`${F}/invoices/generation`, {
+      feeStructureId: t.bus.id,
+      studentIds: riders(),
+      throughDate: "2026-06-30"
+    });
+    assert.equal(issued.data.created, 2);
+    const total = id => issued.data.invoices.find(i => i.studentId === id).total;
+    assert.equal(total(t.b1.id), 4000);
+    assert.equal(total(t.b2.id), 3774.19);
+    const b2Invoice = (await get(`${F}/invoices/${issued.data.invoices.find(i => i.studentId === t.b2.id).id}`)).data;
+    assert.equal(b2Invoice.lines.length, 1);
+    assert.equal(
+      b2Invoice.lines[0].description,
+      "Bus fee (Bus term 1): Billing Loop, Far; part month: 2026-07 16/31 days"
+    );
+    assert.equal(b2Invoice.lines[0].feeHeadId, t.busHead.id);
+
+    const again = await post(`${F}/invoices/generation`, {
+      feeStructureId: t.bus.id,
+      studentIds: riders(),
+      throughDate: "2026-06-30"
+    });
+    assert.deepEqual([again.data.created, again.data.skipped], [0, 2]);
+    assert.deepEqual(await receivablesMismatches(), []);
+  });
+
+  it("re-prices unpaid invoices when a student leaves, and bills nothing for months not used", async () => {
+    await post(`${T}/assignments/${t.b1Seat.id}/end`, { endDate: "2026-08-15" }, {}, 200);
+    await settleJobs();
+    /* June and July in full, then 15 of 31 August days */
+    const [term1] = await invoiceOf(t.bus.id, t.b1.id);
+    assert.equal(term1.total, 2483.87);
+
+    /* Term 2 (October to March): nothing for b1, six months for b2 */
+    const rest = await post(`${F}/invoices/generation`, { feeStructureId: t.bus.id, studentIds: riders() });
+    assert.deepEqual([rest.data.created, rest.data.skipped], [1, 2]);
+    assert.equal(rest.data.invoices[0].studentId, t.b2.id);
+    assert.equal(rest.data.invoices[0].total, 9000);
+    assert.equal((await invoiceOf(t.bus.id, t.b1.id)).length, 1);
+
+    /* Only students with transport are billed */
+    const stranger = await request("POST", `${F}/invoices/generation`, {
+      body: { feeStructureId: t.bus.id, studentIds: [t.b3.id] }
+    });
+    assert.equal(stranger.status, 422);
+    assert.equal(stranger.body.message, "1 of the students have no transport assignment in this year");
+    assert.deepEqual(await receivablesMismatches(), []);
+  });
+
+  it("bills hostel stays at the room's monthly fee and re-prices when the bed is vacated", async () => {
+    await patch(`${F}/settings`, { prorataRule: "DAILY" });
+    const hostel = (await post(`${HS}/hostels`, { name: "Billing House", residentGender: "COED" })).data;
+    const room = (
+      await post(`${HS}/rooms`, {
+        hostelId: hostel.id,
+        roomNumber: "B1",
+        capacity: 2,
+        roomType: "AC",
+        monthlyFee: 3000
+      })
+    ).data;
+    const stay = (await post(`${HS}/allocations`, { studentId: t.b1.id, roomId: room.id, fromDate: "2026-06-01" }))
+      .data;
+
+    t.hostelHead = (await post(`${F}/fee-heads`, { name: "Hostel fee", code: "HOSTEL" })).data;
+    t.hostel = (
+      await post(`${F}/fee-structures`, {
+        name: "Hostel 2026-27",
+        kind: "HOSTEL",
+        feeHeadId: t.hostelHead.id,
+        installmentPlanIds: [t.plan.id],
+        defaultInstallmentPlanId: t.plan.id
+      })
+    ).data;
+    const issued = await post(`${F}/invoices/generation`, {
+      feeStructureId: t.hostel.id,
+      studentIds: [t.b1.id],
+      throughDate: "2026-06-30"
+    });
+    assert.equal(issued.data.created, 1);
+    assert.equal(issued.data.invoices[0].total, 12000);
+    const invoice = (await get(`${F}/invoices/${issued.data.invoices[0].id}`)).data;
+    assert.equal(invoice.lines[0].description, "Hostel fee (Bus term 1): Billing House, room B1 (AC)");
+
+    await post(`${HS}/allocations/${stay.id}/vacate`, { vacatedOn: "2026-09-10" }, {}, 200);
+    await settleJobs();
+    /* June to August in full, then 10 of 30 September days */
+    assert.equal((await invoiceOf(t.hostel.id, t.b1.id))[0].total, 10000);
+    assert.deepEqual(await receivablesMismatches(), []);
+  });
+
+  it("shows transport and hostel invoices to the family and in the defaulter lists", async () => {
+    const report = (
+      await get(`/api/v1/reports/dashboards/fees?from=2026-01-01&to=2027-12-31`, { as: h.tokens.accountant })
+    ).data;
+    const row = report.defaulters.find(d => d.studentId === t.b2.id);
+    assert.ok(row, "b2 owes transport fees");
+    assert.deepEqual([row.overdue, row.invoices], [12774.19, 2]);
+    const statement = (await get(`${F}/students/${t.b2.id}/statement`, { as: h.tokens.accountant })).data;
+    assert.deepEqual(statement.invoices.map(i => [i.kind, i.total]).sort(), [
+      ["STRUCTURE", 3774.19],
+      ["STRUCTURE", 9000]
+    ]);
   });
 });
 

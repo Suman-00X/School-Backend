@@ -24,6 +24,7 @@ import {
 } from "../repositories/invoiceGenerationRun.repository.js";
 import { INVOICES_ISSUED } from "./invoice.service.js";
 import { postInvoice } from "./invoicePosting.service.js";
+import { usageBasis, usageLines } from "./usageCharges.service.js";
 
 const nameOf = student => `${student?.user?.firstName ?? ""} ${student?.user?.lastName ?? ""}`.trim();
 
@@ -42,8 +43,10 @@ const byStudent = grants => {
   return map;
 };
 
-/* Lines of one installment for a student: gross, concessions (named) and net per fee head */
-const buildLines = (structure, plan, installment, concessions) => {
+/* Lines of one installment for a student: gross, concessions (named) and net per fee head.
+   A TRANSPORT or HOSTEL structure (basis set) bills the months the installment covers instead. */
+const buildLines = (structure, plan, installment, concessions, basis, studentId) => {
+  if (basis) return usageLines(structure, plan, installment, concessions, basis, studentId);
   const shares = plan.installments.map(i => i.sharePercent);
   const index = plan.installments.findIndex(i => i.id === installment.id);
   return installmentLines(annualFees(structure.items, concessions), shares, index).map((line, k) => ({
@@ -80,13 +83,15 @@ const signature = lines =>
     .sort()
     .join("|");
 
-/* Insert one invoice (inside the caller's transaction) */
+/* Insert one invoice (inside the caller's transaction). null: nothing is due for it (a
+   transport or hostel period the student did not use) */
 const issueOne = async (
   ctx,
-  { structure, plan, installment, studentId, concessions, academicYear, issueDate, notes },
+  { structure, plan, installment, studentId, concessions, academicYear, issueDate, notes, basis },
   tx
 ) => {
-  const lines = buildLines(structure, plan, installment, concessions);
+  const lines = buildLines(structure, plan, installment, concessions, basis, studentId);
+  if (!lines.length) return null;
   const { subtotal, discount, net } = amountsOf(lines);
   const invoice = await invoiceRepository.create(
     ctx.tenantId,
@@ -121,8 +126,21 @@ const issueOne = async (
 };
 
 /* Active students of the sections a structure covers (optionally one section, or some
-   students): every section's roster in one query */
-const studentsCovered = async (ctx, structure, { sectionId, studentIds }) => {
+   students): every section's roster in one query. A TRANSPORT or HOSTEL structure covers the
+   students with assignments or allocations in the year (of its class or the section, when it
+   has one), whether or not they are still enrolled. */
+const studentsCovered = async (ctx, structure, { sectionId, studentIds }, basis) => {
+  if (basis && !structure.classId && !sectionId) {
+    const users = [...basis.byStudent.keys()];
+    if (!studentIds) return users;
+    const strangers = studentIds.filter(id => !basis.byStudent.has(id));
+    if (strangers.length) {
+      throw unprocessable(
+        `${strangers.length} of the students have no ${structure.kind === "TRANSPORT" ? "transport assignment" : "hostel allocation"} in this year`
+      );
+    }
+    return studentIds;
+  }
   let sections = await sectionService.findAllInYear(ctx, structure.academicYearId);
   if (structure.classId) sections = sections.filter(section => section.classId === structure.classId);
   if (sectionId) {
@@ -133,7 +151,8 @@ const studentsCovered = async (ctx, structure, { sectionId, studentIds }) => {
     ctx,
     sections.map(section => section.id)
   );
-  const covered = new Set([...rosters.values()].flat().map(enrollment => enrollment.studentId));
+  let covered = new Set([...rosters.values()].flat().map(enrollment => enrollment.studentId));
+  if (basis) covered = new Set([...covered].filter(id => basis.byStudent.has(id)));
   if (!studentIds) return [...covered];
   const missing = studentIds.filter(id => !covered.has(id));
   if (missing.length) {
@@ -157,7 +176,10 @@ export const generationLimits = { inlineMaxStudents: 200, batchStudents: 200 };
    invoices, their lines, their concessions, the ledger entries and their lines each in one
    statement or a few). Plans and concessions are read under the students' locks, so a
    concurrent plan change or grant either sees these invoices or is seen by them. Installments
-   already invoiced are skipped (and the database's unique index refuses a duplicate).
+   already invoiced are skipped (and the database's unique index refuses a duplicate). A
+   TRANSPORT or HOSTEL structure prices each installment from the batch's assignments or
+   allocations, read in this transaction (usageCharges.service.js); an installment whose period
+   a student did not use is not invoiced.
    -> { created: [{ id, invoiceNumber, studentId, installmentPlanId, installment, dueDate, total }], skipped } */
 const issueBatch = async (ctx, { structure, academicYear, students, through, issueDate, notes }, tx) => {
   const locked = await installmentPlanService.lockStudents(ctx, academicYear.id, students, { dbc: tx });
@@ -167,6 +189,7 @@ const issueBatch = async (ctx, { structure, academicYear, students, through, iss
     row => row.studentId
   );
   const grants = byStudent(await concessionService.grantsInYear(ctx, academicYear.id, students, { dbc: tx }));
+  const basis = await usageBasis(ctx, structure, academicYear, students, { dbc: tx });
 
   const planned = [];
   let skipped = 0;
@@ -182,7 +205,8 @@ const issueBatch = async (ctx, { structure, academicYear, students, through, iss
         skipped++;
         continue;
       }
-      const lines = buildLines(structure, plan, installment, concessions);
+      const lines = buildLines(structure, plan, installment, concessions, basis, studentId);
+      if (!lines.length) continue;
       planned.push({ studentId, plan, installment, lines, ...amountsOf(lines) });
     }
   }
@@ -302,7 +326,8 @@ export const invoiceIssuingService = {
         `Academic year ${academicYear.yearName} is archived, so no new invoices are issued for it. Its existing invoices can still be paid.`
       );
     }
-    const students = (await studentsCovered(ctx, structure, { sectionId, studentIds })).sort();
+    const basis = await usageBasis(ctx, structure, academicYear);
+    const students = (await studentsCovered(ctx, structure, { sectionId, studentIds }, basis)).sort();
     const through = throughDate ?? academicYear.endDate;
     const issuedOn = issueDate ?? (await tenantToday(ctx.tenantId));
     const runValues = {
@@ -492,6 +517,7 @@ export const invoiceIssuingService = {
       const structure = await feeStructureService.getById(ctx, feeStructureId);
       const plan = planFor(structure, installmentPlanId);
       if (plan.id === invoices[0].installmentPlanId) continue;
+      const basis = await usageBasis(ctx, structure, academicYear, [student.id], { dbc });
 
       for (const invoice of invoices) {
         const cancelReason = `Installment plan changed to ${plan.name}`;
@@ -507,30 +533,31 @@ export const invoiceIssuingService = {
       const horizon = invoices.map(i => i.dueDate).reduce(maxDate);
       const due = plan.installments.filter(i => i.dueDate <= horizon);
       for (const installment of due.length ? due : plan.installments.slice(0, 1)) {
-        result.issued.push(
-          await issueOne(
-            ctx,
-            {
-              structure,
-              plan,
-              installment,
-              studentId: student.id,
-              concessions,
-              academicYear,
-              issueDate: today,
-              notes: `Re-issued: installment plan changed to ${plan.name}`
-            },
-            dbc
-          )
+        const invoice = await issueOne(
+          ctx,
+          {
+            structure,
+            plan,
+            installment,
+            studentId: student.id,
+            concessions,
+            academicYear,
+            issueDate: today,
+            notes: `Re-issued: installment plan changed to ${plan.name}`,
+            basis
+          },
+          dbc
         );
+        if (invoice) result.issued.push(invoice);
       }
     }
     return result;
   },
 
-  /* Concessions changed (the student's plan row is locked by the caller): rebuild the
-     lines of every invoice of the year with nothing paid. Invoices with money on them
-     are never touched. -> invoice numbers that changed */
+  /* Concessions changed, or the student's transport or hostel use (the student's plan row is
+     locked by the caller): rebuild the lines of every invoice of the year with nothing paid.
+     Invoices with money on them are never touched. A transport or hostel invoice whose period
+     the student no longer uses is cancelled. -> invoice numbers that changed */
   recalculateUnpaid: async (ctx, studentId, academicYearId, { dbc }) => {
     const unpaid = (
       await invoiceRepository.lockLiveForStudent(ctx.tenantId, studentId, academicYearId, { dbc })
@@ -540,14 +567,30 @@ export const invoiceIssuingService = {
     const concessions = concessionsOf(await concessionService.grantsInYear(ctx, academicYearId, [studentId], { dbc }));
     const structures = new Map();
     const changed = [];
-    for (const invoice of unpaid) {
+    let academicYear;
+    for (const invoice of unpaid.filter(i => i.feeStructureId)) {
       if (!structures.has(invoice.feeStructureId)) {
-        structures.set(invoice.feeStructureId, await feeStructureService.getById(ctx, invoice.feeStructureId));
+        const structure = await feeStructureService.getById(ctx, invoice.feeStructureId);
+        academicYear ??= structure.kind === "CLASS" ? null : await academicYearService.findById(ctx, academicYearId);
+        const basis = academicYear && (await usageBasis(ctx, structure, academicYear, [studentId], { dbc }));
+        structures.set(invoice.feeStructureId, { structure, basis });
       }
-      const structure = structures.get(invoice.feeStructureId);
+      const { structure, basis } = structures.get(invoice.feeStructureId);
       const plan = structure.installmentPlans.find(p => p.id === invoice.installmentPlanId);
       const installment = plan.installments.find(i => i.id === invoice.planInstallmentId);
-      const lines = buildLines(structure, plan, installment, concessions);
+      const lines = buildLines(structure, plan, installment, concessions, basis, studentId);
+      if (!lines.length) {
+        const cancelReason = `No ${structure.kind === "TRANSPORT" ? "transport" : "hostel stay"} in ${installment.name}`;
+        await invoiceRepository.update(
+          ctx.tenantId,
+          invoice.id,
+          { status: "CANCELLED", cancelledAt: new Date(), cancelReason },
+          { dbc }
+        );
+        await postInvoice(ctx, invoice.id, "cancelled", { dbc, note: cancelReason });
+        changed.push(invoice.invoiceNumber);
+        continue;
+      }
 
       const current = await invoiceRepository.findById(ctx.tenantId, invoice.id, {
         with: { lines: { with: { concessions: true } } },

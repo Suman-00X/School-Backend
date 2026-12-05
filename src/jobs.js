@@ -6,6 +6,7 @@ import "./common/http/idempotency.job.js";
 import "./modules/administration/imports/jobs/import.job.js";
 import "./modules/finance/invoices/jobs/lateFee.job.js";
 import "./modules/finance/invoices/jobs/invoiceGeneration.job.js";
+import "./modules/finance/invoices/jobs/usageCharges.job.js";
 import "./modules/finance/settlements/jobs/settlementImport.job.js";
 import "./modules/finance/payments/jobs/paymentReconciliation.job.js";
 import "./modules/communication/notifications/jobs/deliver.job.js";
