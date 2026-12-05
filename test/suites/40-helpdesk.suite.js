@@ -774,7 +774,22 @@ describe("Helpdesk", () => {
     assert.equal(byCategory.find(c => c.name === "Fees & payments").averageRating, 5);
     assert.equal(byType.length, 5);
     assert.equal(monthly.length, 12);
-    assert.equal(monthly.at(-1).raised, raised);
+    /* Date-independent: one ticket was moved 9 days back, which is last month on the 1st-9th */
+    assert.equal(
+      monthly.reduce((n, m) => n + m.raised, 0),
+      raised
+    );
+    const tz = (await get("/api/v1/administration/settings")).data.timezone ?? "UTC";
+    const thisMonth = Number(
+      (
+        await h.pool.query(
+          `SELECT count(*) FROM helpdesk_tickets
+           WHERE to_char(created_at AT TIME ZONE $1, 'YYYY-MM') = to_char(now() AT TIME ZONE $1, 'YYYY-MM')`,
+          [tz]
+        )
+      ).rows[0].count
+    );
+    assert.equal(monthly.at(-1).raised, thisMonth);
     assertNoMother(report, "the report");
     assert.equal((await request("GET", `${HD}/reports/summary`, as(h.tokens.teacher))).status, 403);
     assert.equal(
