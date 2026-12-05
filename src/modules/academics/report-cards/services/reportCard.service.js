@@ -40,14 +40,41 @@ export const subjectGroups = papers => {
     .sort((a, b) => a.papers[0].displayCode.localeCompare(b.papers[0].displayCode));
 };
 
+/* A grade scale, read once per request however many sheets use it */
+const scaleOf = (ctx, gradeScaleId) => {
+  ctx.gradeScales ??= new Map();
+  const key = gradeScaleId ?? "default";
+  if (!ctx.gradeScales.has(key)) ctx.gradeScales.set(key, gradingService.resolveScale(ctx, gradeScaleId));
+  return ctx.gradeScales.get(key);
+};
+
 /* Policy + grade scales for one exam in one section's class (or a preview override) */
 export const policyContext = async (ctx, { examId, classId, gradeScaleId, override }) => {
   const resolved = override ?? (await resultPolicyService.resolve(ctx, { examId, classId }));
-  const scale = await gradingService.resolveScale(ctx, gradeScaleId ?? resolved.policy.gradeScaleId);
-  const coScale = resolved.policy.coScholasticScaleId
-    ? await gradingService.resolveScale(ctx, resolved.policy.coScholasticScaleId)
-    : scale;
+  const scale = await scaleOf(ctx, gradeScaleId ?? resolved.policy.gradeScaleId);
+  const coScale = resolved.policy.coScholasticScaleId ? await scaleOf(ctx, resolved.policy.coScholasticScaleId) : scale;
   return { ...resolved, scale, coScale };
+};
+
+/* The rosters (students who left included) and marks of some sections' papers, in two
+   queries however many sections (AUD-020): -> { rosterOf(sectionId), markOf(studentId, paperId) } */
+export const sheetData = async (ctx, entries) => {
+  const [rosters, marks] = await Promise.all([
+    enrollmentService.findRosters(
+      ctx,
+      entries.map(entry => entry.section.id),
+      { includeLeft: true }
+    ),
+    marksService.findForPapers(
+      ctx,
+      entries.flatMap(entry => entry.papers.map(paper => paper.id))
+    )
+  ]);
+  const marksBy = new Map(marks.map(m => [`${m.studentId}:${m.examPaperId}`, m]));
+  return {
+    rosterOf: sectionId => rosters.get(sectionId) ?? [],
+    markOf: (studentId, paperId) => marksBy.get(`${studentId}:${paperId}`) ?? null
+  };
 };
 
 /* What a sheet says about its policy (JSON-safe; snapshots keep it) */
@@ -68,8 +95,9 @@ const examView = exam => ({
   resultsPublishedAt: exam.resultsPublishedAt
 });
 
-/* A section's sheet: every student of the roster (left ones too) under the policy */
-const buildSheet = async (ctx, exam, { section, papers }, override) => {
+/* A section's sheet: every student of the roster (left ones too) under the policy.
+   data: sheetData() of the sections being built */
+const buildSheet = async (ctx, exam, { section, papers }, override, data) => {
   const context = await policyContext(ctx, {
     examId: exam.id,
     classId: section.classId,
@@ -78,16 +106,8 @@ const buildSheet = async (ctx, exam, { section, papers }, override) => {
   });
   const { policy, scale, coScale } = context;
   const groups = subjectGroups(papers);
-  const [roster, marks] = await Promise.all([
-    enrollmentService.findRoster(ctx, section.id, { includeLeft: true }),
-    marksService.findForPapers(
-      ctx,
-      papers.map(p => p.id)
-    )
-  ]);
-  const markOf = new Map(marks.map(m => [`${m.studentId}:${m.examPaperId}`, m]));
 
-  const students = roster.map(enrollment => ({
+  const students = data.rosterOf(section.id).map(enrollment => ({
     studentId: enrollment.studentId,
     rollNumber: enrollment.rollNumber,
     firstName: enrollment.student?.user?.firstName,
@@ -103,7 +123,7 @@ const buildSheet = async (ctx, exam, { section, papers }, override) => {
         subject: group.subject,
         papers: group.papers.map(paper => ({
           ...paper,
-          mark: markOf.get(`${enrollment.studentId}:${paper.id}`) ?? null
+          mark: data.markOf(enrollment.studentId, paper.id)
         }))
       }))
     }),
@@ -139,6 +159,13 @@ const buildSheet = async (ctx, exam, { section, papers }, override) => {
   };
 };
 
+/* Sheets of some sections of an exam, their data read together */
+const buildSheets = async (ctx, exam, entries, override) => {
+  if (!entries.length) return [];
+  const data = await sheetData(ctx, entries);
+  return Promise.all(entries.map(entry => buildSheet(ctx, exam, entry, override, data)));
+};
+
 /* Class ranks across the sections of one class (same exam, same policy) */
 export const rankAcrossClasses = sheets => {
   for (const group of groupBy(sheets, sheet => sheet.section.classId).values()) {
@@ -155,9 +182,8 @@ export const rankAcrossClasses = sheets => {
 const examSections = async (ctx, exam) => {
   const papers = await examPaperService.findForExam(ctx, exam.id);
   const bySection = groupBy(papers, paper => paper.sectionId);
-  const sections = await Promise.all([...bySection.keys()].map(id => sectionService.findById(ctx, id)));
+  const sections = await sectionService.findManyByIds(ctx, [...bySection.keys()], { withClass: true });
   return sections
-    .filter(Boolean)
     .map(section => ({ section, papers: bySection.get(section.id) }))
     .sort((a, b) => sectionLabel(a.section).localeCompare(sectionLabel(b.section)));
 };
@@ -166,10 +192,10 @@ const examSections = async (ctx, exam) => {
 const sheetFor = async (ctx, exam, section, override) => {
   const all = await examSections(ctx, exam);
   const target = all.find(entry => entry.section.id === section.id) ?? { section, papers: [] };
-  const sheet = await buildSheet(ctx, exam, target, override);
+  const [sheet] = await buildSheets(ctx, exam, [target], override);
   if (!sheet.display.classRank) return sheet;
   const siblings = all.filter(entry => entry.section.id !== section.id && entry.section.classId === section.classId);
-  const others = await Promise.all(siblings.map(entry => buildSheet(ctx, exam, entry, override)));
+  const others = await buildSheets(ctx, exam, siblings, override);
   rankAcrossClasses([sheet, ...others]);
   return sheet;
 };
@@ -252,10 +278,7 @@ export const reportCardService = {
      override = { policy, source } computes under another policy without saving anything. */
   forExam: async (ctx, examOrId, { override } = {}) => {
     const exam = typeof examOrId === "string" ? await loadExam(ctx, examOrId) : examOrId;
-    const sheets = await Promise.all(
-      (await examSections(ctx, exam)).map(entry => buildSheet(ctx, exam, entry, override))
-    );
-    return rankAcrossClasses(sheets);
+    return rankAcrossClasses(await buildSheets(ctx, exam, await examSections(ctx, exam), override));
   },
 
   /* One student's live report card: one exam, or every exam of a year */

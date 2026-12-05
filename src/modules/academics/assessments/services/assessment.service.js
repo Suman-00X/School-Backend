@@ -308,12 +308,17 @@ export const assessmentService = {
   /* A section's bucket averages -> scoreOf(bucketId, subjectId, studentId):
      undefined = the bucket has no marked items for the subject (it drops out),
      null = every item dropped for the student (exempt), else the average percentage */
-  sectionScores: async (ctx, sectionId, bucketIds) => {
-    if (!bucketIds.length) return () => undefined;
+  sectionScores: async (ctx, sectionId, bucketIds) =>
+    (await assessmentService.sectionsScores(ctx, [sectionId], bucketIds)).get(sectionId),
+
+  /* sectionScores for many sections in three queries (AUD-020) -> Map(sectionId -> scoreOf) */
+  sectionsScores: async (ctx, sectionIds, bucketIds) => {
+    const none = () => undefined;
+    if (!bucketIds.length || !sectionIds.length) return new Map(sectionIds.map(id => [id, none]));
     const items = await assessmentRepository.findMany(ctx.tenantId, {
       conditions: [
         inArray(assessments.bucketId, bucketIds),
-        eq(assessments.sectionId, sectionId),
+        inArray(assessments.sectionId, sectionIds),
         eq(assessments.counts, true)
       ]
     });
@@ -330,19 +335,21 @@ export const assessmentService = {
     const entryOf = new Map(entries.map(e => [`${e.assessmentId}:${e.studentId}`, e]));
     const gradedOf = new Map(graded.map(g => [`${g.homeworkId}:${g.studentId}`, g.marksAwarded]));
     /* Started: someone has marks (or is marked absent) */
+    const markedItems = new Set(
+      entries.filter(e => e.status === "MARKED" || e.status === "ABSENT").map(e => e.assessmentId)
+    );
+    const gradedHomework = new Set(graded.map(g => g.homeworkId));
     const started = items.filter(
-      item =>
-        entries.some(e => e.assessmentId === item.id && (e.status === "MARKED" || e.status === "ABSENT")) ||
-        (item.homeworkId && graded.some(g => g.homeworkId === item.homeworkId))
+      item => markedItems.has(item.id) || (item.homeworkId && gradedHomework.has(item.homeworkId))
     );
     const groups = new Map();
     for (const item of started) {
-      const key = `${item.bucketId}:${item.subjectId}`;
+      const key = `${item.sectionId}:${item.bucketId}:${item.subjectId}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(item);
     }
-    return (bucketId, subjectId, studentId) => {
-      const group = groups.get(`${bucketId}:${subjectId}`);
+    const scoreIn = sectionId => (bucketId, subjectId, studentId) => {
+      const group = groups.get(`${sectionId}:${bucketId}:${subjectId}`);
       if (!group) return undefined;
       const percents = group
         .map(item =>
@@ -356,6 +363,7 @@ export const assessmentService = {
         .map(p => p ?? 0);
       return percents.length ? round2(sum(percents) / percents.length) : null;
     };
+    return new Map(sectionIds.map(id => [id, scoreIn(id)]));
   },
 
   /* For homework */

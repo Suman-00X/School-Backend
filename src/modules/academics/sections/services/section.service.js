@@ -166,9 +166,13 @@ export const sectionService = {
       with: { class: { columns: { id: true, level: true, className: true, classOrder: true } } }
     }),
 
-  findManyByIds: (ctx, sectionIds) =>
+  /* withClass: each with its class, as findById gives it */
+  findManyByIds: (ctx, sectionIds, { withClass = false } = {}) =>
     sectionIds.length
-      ? sectionRepository.findMany(ctx.tenantId, { conditions: [inArray(sections.id, sectionIds)] })
+      ? sectionRepository.findMany(ctx.tenantId, {
+          conditions: [inArray(sections.id, sectionIds)],
+          ...(withClass && { with: { class: true } })
+        })
       : [],
 
   /* Sections of a year where the teacher is class teacher or deputy class teacher */

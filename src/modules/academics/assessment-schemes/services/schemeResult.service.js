@@ -1,7 +1,6 @@
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { assessmentService } from "../../assessments/index.js";
 import { enrollmentService } from "../../enrollments/index.js";
-import { marksService } from "../../marks/index.js";
 import { policyView, resultEngine, resultPolicyService } from "../../result-policies/index.js";
 import {
   policyContext,
@@ -10,6 +9,7 @@ import {
   reportCardService,
   resultPreviewService,
   resultPublicationService,
+  sheetData,
   subjectGroups
 } from "../../report-cards/index.js";
 import { sectionService } from "../../sections/index.js";
@@ -142,8 +142,8 @@ const bucketEntry = (bucket, score) => {
   return { exam, weight: bucket.weight, line };
 };
 
-/* One section's weighted sheet */
-const buildSheet = async (ctx, scheme, section, perExamPapers, override) => {
+/* One section's weighted sheet. data: schemeData() of the sections being built */
+const buildSheet = async (ctx, scheme, section, perExamPapers, override, data) => {
   const context = await policyContext(ctx, {
     classId: section.classId,
     gradeScaleId: null,
@@ -153,21 +153,9 @@ const buildSheet = async (ctx, scheme, section, perExamPapers, override) => {
   const examPolicy = perExamPolicy(policy);
   const exams = perExamPapers.map(entry => ({ ...entry, groups: subjectGroups(entry.papers) }));
   const buckets = scheme.buckets ?? [];
-  const [roster, marks, scoreOf] = await Promise.all([
-    enrollmentService.findRoster(ctx, section.id, { includeLeft: true }),
-    marksService.findForPapers(
-      ctx,
-      exams.flatMap(e => e.papers.map(p => p.id))
-    ),
-    assessmentService.sectionScores(
-      ctx,
-      section.id,
-      buckets.map(b => b.id)
-    )
-  ]);
-  const markOf = new Map(marks.map(m => [`${m.studentId}:${m.examPaperId}`, m]));
+  const scoreOf = data.scoresOf(section.id);
 
-  const students = roster.map(enrollment => {
+  const students = data.rosterOf(section.id).map(enrollment => {
     const perExam = exams.map(({ exam, weight, groups }) => ({
       exam,
       weight,
@@ -177,7 +165,7 @@ const buildSheet = async (ctx, scheme, section, perExamPapers, override) => {
         coScale,
         subjects: groups.map(group => ({
           subject: group.subject,
-          papers: group.papers.map(p => ({ ...p, mark: markOf.get(`${enrollment.studentId}:${p.id}`) ?? null }))
+          papers: group.papers.map(p => ({ ...p, mark: data.markOf(enrollment.studentId, p.id) }))
         }))
       })
     }));
@@ -266,10 +254,30 @@ const schemeSections = async (ctx, scheme) => {
   return [...sections.values()].map(entry => ({ ...entry, exams: entry.exams.filter(e => e.papers.length) }));
 };
 
-const allSheets = async (ctx, scheme, override) => {
-  const sections = await schemeSections(ctx, scheme);
+/* Rosters, marks and bucket scores of the sections, read together (AUD-020) */
+const schemeData = async (ctx, scheme, sections) => {
+  const [{ rosterOf, markOf }, scores] = await Promise.all([
+    sheetData(
+      ctx,
+      sections.map(({ section, exams }) => ({ section, papers: exams.flatMap(e => e.papers) }))
+    ),
+    assessmentService.sectionsScores(
+      ctx,
+      sections.map(({ section }) => section.id),
+      (scheme.buckets ?? []).map(b => b.id)
+    )
+  ]);
+  return { rosterOf, markOf, scoresOf: sectionId => scores.get(sectionId) };
+};
+
+/* The sheets of every section of the scheme, or only of one class (classId: the sections a
+   class rank compares, enough for one section's or one student's sheet) */
+const allSheets = async (ctx, scheme, override, { classId } = {}) => {
+  const sections = (await schemeSections(ctx, scheme)).filter(entry => !classId || entry.section.classId === classId);
+  if (!sections.length) return [];
+  const data = await schemeData(ctx, scheme, sections);
   const sheets = await Promise.all(
-    sections.map(({ section, exams }) => buildSheet(ctx, scheme, section, exams, override))
+    sections.map(({ section, exams }) => buildSheet(ctx, scheme, section, exams, override, data))
   );
   return rankAcrossClasses(sheets);
 };
@@ -326,7 +334,7 @@ export const schemeResultService = {
     if (section.academicYearId !== scheme.academicYearId) {
       throw unprocessable("The scheme and the section are in different academic years");
     }
-    const sheets = await allSheets(ctx, scheme);
+    const sheets = await allSheets(ctx, scheme, undefined, { classId: section.classId });
     const sheet = sheets.find(s => s.section.id === sectionId);
     if (!sheet) throw unprocessable(`The section sits none of the exams in ${scheme.name}`);
     return sheet;
@@ -338,7 +346,10 @@ export const schemeResultService = {
     const enrollment = await enrollmentService.findForStudent(ctx, studentId, scheme.academicYearId);
     if (!enrollment) throw notFound("Enrollment for this student in the academic year");
     await teachingScope.assertReportCards(ctx, enrollment.sectionId);
-    const sheet = (await allSheets(ctx, scheme)).find(s => s.section.id === enrollment.sectionId);
+    const section = await sectionService.findById(ctx, enrollment.sectionId);
+    const sheet = (await allSheets(ctx, scheme, undefined, { classId: section?.classId })).find(
+      s => s.section.id === enrollment.sectionId
+    );
     const row = sheet?.students.find(s => s.studentId === studentId);
     if (!row) throw notFound(`${scheme.name} results for this student`);
     return {

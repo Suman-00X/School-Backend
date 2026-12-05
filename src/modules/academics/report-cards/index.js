@@ -2,7 +2,13 @@
    previews, result publication with versioned report snapshots, and PDFs (printed from
    the school's REPORT_CARD format, kept with the certificate formats) */
 export { examPublicationRoutes, reportCardRoutes } from "./routes/reportCard.routes.js";
-export { policyContext, rankAcrossClasses, reportCardService, subjectGroups } from "./services/reportCard.service.js";
+export {
+  policyContext,
+  rankAcrossClasses,
+  reportCardService,
+  sheetData,
+  subjectGroups
+} from "./services/reportCard.service.js";
 export { reportCardFormat } from "./services/reportCardFormat.service.js";
 export { reportCardPdfService } from "./services/reportCardPdf.service.js";
 export { reportSnapshotService } from "./services/reportSnapshot.service.js";
