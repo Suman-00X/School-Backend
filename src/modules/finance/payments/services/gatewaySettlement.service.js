@@ -10,8 +10,8 @@ import { invoiceService } from "../../invoices/index.js";
 import { financePostings } from "../../ledger/index.js";
 import { OPEN_INVOICE_STATUSES } from "../../shared/constants/finance.constants.js";
 import { payments } from "../models/payment.schema.js";
-import { money } from "../utils/payment.util.js";
 import { receiptNumberFor } from "./paymentChecks.service.js";
+import { amountText } from "../../../../common/utils/format.util.js";
 
 /* The payment service reaches the invoices entry through here: a second import of it from this
    submodule would add an import cycle inside finance (npm run check:cycles counts them) */
@@ -66,10 +66,10 @@ export const settleGatewayPayment = async ({
     const amountDiffers = Number.isInteger(expectedMinor) && expectedMinor !== orderMinor;
     const currencyDiffers = Boolean(currency && school && currency !== school.currency);
     if (amountDiffers || currencyDiffers) {
-      const reported = `${money(amountDiffers ? fromMinor(expectedMinor) : payment.amount)} ${currency ?? school?.currency ?? ""}`;
+      const reported = `${amountText(amountDiffers ? fromMinor(expectedMinor) : payment.amount)} ${currency ?? school?.currency ?? ""}`;
       const reason =
         `The gateway reported payment ${gatewayPaymentId} of ${reported.trim()} ` +
-        `for this order of ${money(payment.amount)} ${school?.currency ?? ""}`.trim();
+        `for this order of ${amountText(payment.amount)} ${school?.currency ?? ""}`.trim();
       logger.warn({ tenantId, orderId, expectedMinor, orderMinor, currency }, "Gateway payment differs from its order");
       const [flagged] = await tx
         .update(payments)
@@ -106,7 +106,7 @@ export const settleGatewayPayment = async ({
           paymentId: payment.id,
           amount: excess,
           notes: open
-            ? `${money(excess)} more than the balance of ${invoice.invoiceNumber}`
+            ? `${amountText(excess)} more than the balance of ${invoice.invoiceNumber}`
             : `${invoice.invoiceNumber} was ${invoice.status === "PAID" ? "already paid" : "cancelled"}`
         },
         { dbc: tx }

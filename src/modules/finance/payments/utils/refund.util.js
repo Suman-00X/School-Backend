@@ -1,8 +1,7 @@
 /* Refund rules without side effects: amounts, the refund method, approval fields, labels and the detail columns */
 import { unprocessable } from "../../../../common/http/errors.js";
-import { toMinor } from "../../../../common/money/money.js";
-
-export const money = minor => (minor / 100).toFixed(2);
+import { fromMinor, toMinor } from "../../../../common/money/money.js";
+import { amountText } from "../../../../common/utils/format.util.js";
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -51,7 +50,7 @@ export const methodFor = (payment, method) => {
 export const coverable = (split, amountMinor) => {
   if (split.unallocated > 0) {
     throw unprocessable(
-      `Only ${money(amountMinor - split.unallocated)} can be refunded now: the rest of this payment's credit was already used on other invoices`
+      `Only ${amountText(fromMinor(amountMinor - split.unallocated))} can be refunded now: the rest of this payment's credit was already used on other invoices`
     );
   }
 };

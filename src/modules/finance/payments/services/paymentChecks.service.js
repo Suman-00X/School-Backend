@@ -10,7 +10,7 @@ import { nextReceiptNumber } from "../../shared/utils/codes.util.js";
 import { noonIn } from "../../shared/utils/date.util.js";
 import { paymentRepository } from "../repositories/payment.repository.js";
 import { paymentRefundRepository } from "../repositories/paymentRefund.repository.js";
-import { money } from "../utils/payment.util.js";
+import { amountText } from "../../../../common/utils/format.util.js";
 
 export const receiptNumberFor = async (tenantId, invoice, dbc) => {
   const year = await academicYearService.findById({ tenantId }, invoice.academicYearId, { dbc });
@@ -69,7 +69,7 @@ export const refuseLikelyDuplicate = async (ctx, tx, invoice, { amount, method, 
   const what =
     method !== "CASH" && reference
       ? `${method} ${reference} is already recorded on ${invoice.invoiceNumber}`
-      : `A ${method} payment of ${money(amount)} was recorded on ${invoice.invoiceNumber} ${minutes ? `${minutes} minute(s) ago` : "just now"}`;
+      : `A ${method} payment of ${amountText(amount)} was recorded on ${invoice.invoiceNumber} ${minutes ? `${minutes} minute(s) ago` : "just now"}`;
   throw new AppError(
     409,
     ERROR_CODES.CONFLICT,

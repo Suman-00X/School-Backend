@@ -36,8 +36,6 @@ export const withDetails = {
   }
 };
 
-export const money = amount => Number(amount).toFixed(2);
-
 export const assertPayable = invoice => {
   if (!invoice) throw notFound("Invoice");
   if (invoice.status === "CANCELLED") throw unprocessable("This invoice is cancelled");

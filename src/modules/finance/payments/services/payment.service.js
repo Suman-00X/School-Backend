@@ -22,14 +22,8 @@ import {
   receiptNumberFor,
   refuseLikelyDuplicate
 } from "./paymentChecks.service.js";
-import {
-  assertPayable,
-  money,
-  NOT_CONFIRMED_YET,
-  orderView,
-  PAYMENT_SORTS,
-  withDetails
-} from "../utils/payment.util.js";
+import { assertPayable, NOT_CONFIRMED_YET, orderView, PAYMENT_SORTS, withDetails } from "../utils/payment.util.js";
+import { amountText } from "../../../../common/utils/format.util.js";
 
 export { PAYMENT_NEEDS_REVIEW, PAYMENT_RECEIVED } from "./gatewaySettlement.service.js";
 export { DUPLICATE_WINDOW_MINUTES } from "./paymentChecks.service.js";
@@ -121,7 +115,7 @@ export const paymentService = {
     const minimumMinor = Math.min(toMinor(MIN_ONLINE_PAYMENT), toMinor(invoice.balance));
     if (payMinor < minimumMinor) {
       throw unprocessable(
-        `The minimum online payment is ${money(MIN_ONLINE_PAYMENT)}, or the full balance of ${money(invoice.balance)}`
+        `The minimum online payment is ${amountText(MIN_ONLINE_PAYMENT)}, or the full balance of ${amountText(invoice.balance)}`
       );
     }
 

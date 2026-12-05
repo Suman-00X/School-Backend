@@ -11,7 +11,7 @@ import { financePostings } from "../../ledger/index.js";
 import { EXECUTED_REFUND_STATUSES } from "../../shared/constants/finance.constants.js";
 import { paymentRefunds } from "../models/paymentRefund.schema.js";
 import { paymentRefundRepository as refunds } from "../repositories/paymentRefund.repository.js";
-import { coverable, methodFor, money, refundableOf, UUID, withDetails } from "../utils/refund.util.js";
+import { coverable, methodFor, refundableOf, UUID, withDetails } from "../utils/refund.util.js";
 import {
   allocate,
   applyEffects,
@@ -26,6 +26,7 @@ import {
   submitToGateway
 } from "./refundExecution.service.js";
 import { afterCreate, afterSettle, announce, notice, REFUND_DECIDED } from "./refundNotices.service.js";
+import { amountText } from "../../../../common/utils/format.util.js";
 
 export { refundLabel } from "../utils/refund.util.js";
 export { REFUND_DECIDED, REFUND_PROCESSED, REFUND_REQUESTED } from "./refundNotices.service.js";
@@ -52,14 +53,14 @@ export const refundService = {
       const availableMinor = refundableMinor - waitingMinor;
       if (availableMinor <= 0) {
         throw conflict(
-          `The rest of payment ${payment.receiptNumber} (${money(waitingMinor)}) is already waiting for approval`
+          `The rest of payment ${payment.receiptNumber} (${amountText(fromMinor(waitingMinor))}) is already waiting for approval`
         );
       }
       const amountMinor = amount === undefined ? availableMinor : toMinor(amount);
       if (amountMinor > availableMinor) {
         throw unprocessable(
-          `At most ${money(availableMinor)} of payment ${payment.receiptNumber} can still be refunded` +
-            (waitingMinor > 0 ? ` (${money(waitingMinor)} more is waiting for approval)` : "")
+          `At most ${amountText(fromMinor(availableMinor))} of payment ${payment.receiptNumber} can still be refunded` +
+            (waitingMinor > 0 ? ` (${amountText(fromMinor(waitingMinor))} more is waiting for approval)` : "")
         );
       }
       const how = methodFor(payment, method);
@@ -113,12 +114,14 @@ export const refundService = {
       const availableMinor = balanceMinor - waitingMinor;
       if (balanceMinor <= 0) throw unprocessable("The student has no credit to pay back");
       if (availableMinor <= 0)
-        throw conflict(`All of the student's credit (${money(waitingMinor)}) is already waiting for approval`);
+        throw conflict(
+          `All of the student's credit (${amountText(fromMinor(waitingMinor))}) is already waiting for approval`
+        );
       const amountMinor = amount === undefined ? availableMinor : toMinor(amount);
       if (amountMinor > availableMinor) {
         throw unprocessable(
-          `At most ${money(availableMinor)} of the student's credit can be paid back` +
-            (waitingMinor > 0 ? ` (${money(waitingMinor)} more is waiting for approval)` : "")
+          `At most ${amountText(fromMinor(availableMinor))} of the student's credit can be paid back` +
+            (waitingMinor > 0 ? ` (${amountText(fromMinor(waitingMinor))} more is waiting for approval)` : "")
         );
       }
       const requested = await refunds.create(

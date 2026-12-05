@@ -15,7 +15,8 @@ import { paymentSettingsService } from "../../payment-settings/index.js";
 import { financeSettingsService } from "../../settings/index.js";
 import { nextRefundNumber } from "../../shared/utils/codes.util.js";
 import { paymentRefundRepository as refunds } from "../repositories/paymentRefund.repository.js";
-import { approvalOf, coverable, money, refundableOf, refundLabel } from "../utils/refund.util.js";
+import { approvalOf, coverable, refundableOf, refundLabel } from "../utils/refund.util.js";
+import { amountText } from "../../../../common/utils/format.util.js";
 
 /* The refund service reaches the invoices entry through here: a second import of it from this
    submodule would add an import cycle inside finance (npm run check:cycles counts them) */
@@ -65,7 +66,7 @@ export const execute = async (ctx, tx, { refund, payment }, approval) => {
   if (amountMinor > refundableMinor) {
     throw unprocessable(
       (refundableMinor > 0
-        ? `Only ${money(refundableMinor)} of payment ${payment.receiptNumber} can still be refunded`
+        ? `Only ${amountText(fromMinor(refundableMinor))} of payment ${payment.receiptNumber} can still be refunded`
         : `Payment ${payment.receiptNumber} has already been refunded in full`) +
         "; reject this request and request again if needed"
     );
