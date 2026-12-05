@@ -90,3 +90,5 @@ await import("./suites/60-expected-access.suite.js");
 await import("./suites/61-cross-family.suite.js");
 await import("./suites/62-cross-school.suite.js");
 await import("./suites/63-teacher-scope.suite.js");
+/* Production adapters and paths against local stand-ins (AUD-026) */
+await import("./suites/64-storage-s3.suite.js");
