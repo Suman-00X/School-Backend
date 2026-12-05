@@ -14,7 +14,7 @@ import { sectionName } from "../utils/planText.util.js";
    vacations and weekly off days are left out) and other exams' papers in those days,
    turns the request into solver input and words what the solver found. */
 
-const hhmm = time => (time ? time.slice(0, 5) : time);
+const shortTime = time => (time ? time.slice(0, 5) : time);
 
 const REASON_TEXT = {
   SECTION_BUSY: "a section already sits another paper of this exam",
@@ -131,14 +131,14 @@ export const examTimetablePlanner = {
           ...data.otherExams.map(p => ({
             sectionId: p.sectionId,
             date: p.examDate,
-            startTime: hhmm(p.startTime),
-            endTime: hhmm(p.endTime)
+            startTime: shortTime(p.startTime),
+            endTime: shortTime(p.endTime)
           })),
           ...kept.map(p => ({
             sectionId: p.sectionId,
             date: p.examDate,
-            startTime: hhmm(p.startTime),
-            endTime: hhmm(p.endTime)
+            startTime: shortTime(p.startTime),
+            endTime: shortTime(p.endTime)
           }))
         ],
         rules: {
@@ -195,8 +195,8 @@ export const examTimetablePlanner = {
       ...kept.map(p => ({
         paperId: p.id,
         examDate: p.examDate,
-        startTime: hhmm(p.startTime),
-        endTime: hhmm(p.endTime),
+        startTime: shortTime(p.startTime),
+        endTime: shortTime(p.endTime),
         kept: true
       })),
       ...solved.rows
