@@ -333,6 +333,63 @@ describe("fee billing: transport and hostel from assignments and allocations (AU
       ["STRUCTURE", 9000]
     ]);
   });
+
+  it("prices transport the same way in a background run, batch by batch (AUD-021)", async () => {
+    const { generationLimits } = await import("../../src/modules/finance/invoices/services/invoiceIssuing.service.js");
+    const saved = { ...generationLimits };
+    Object.assign(generationLimits, { batchStudents: 1 });
+    try {
+      const admit = async key =>
+        (
+          await post("/api/v1/users/students", {
+            user: { firstName: `Runner${key}`, lastName: "Billing", email: `runner${key}@test.school` },
+            parents: [],
+            enrollment: { academicYearId: world.y1.id, sectionId: world.s1A.id }
+          })
+        ).data;
+      const [r1, r2] = [await admit(1), await admit(2)];
+      await post(`${T}/assignments`, {
+        studentId: r1.id,
+        routeId: t.route.id,
+        stopId: t.near.id,
+        startDate: "2026-06-01"
+      });
+      await post(`${T}/assignments`, {
+        studentId: r2.id,
+        routeId: t.route.id,
+        stopId: t.far.id,
+        startDate: "2026-07-16"
+      });
+      const structure = (
+        await post(`${F}/fee-structures`, {
+          name: "Bus fee 2026-27 (runs)",
+          kind: "TRANSPORT",
+          feeHeadId: t.busHead.id,
+          installmentPlanIds: [t.plan.id],
+          defaultInstallmentPlanId: t.plan.id,
+          chargesLateFee: false
+        })
+      ).data;
+
+      const queued = await request("POST", `${F}/invoices/generation`, {
+        body: { feeStructureId: structure.id, studentIds: [r1.id, r2.id], throughDate: "2026-06-30", background: true }
+      });
+      assert.equal(queued.status, 202, JSON.stringify(queued.body));
+      await settleJobs();
+      const run = (await get(`${F}/invoices/generation-runs/${queued.body.data.id}`)).data;
+      assert.deepEqual([run.status, run.studentsDone, run.created], ["COMPLETED", 2, 2]);
+      /* The same lines as an inline generation: the slab's 1000 for June to September, and
+         16 of 31 July days at 1500 (DAILY) then August and September */
+      const [first] = await invoiceOf(structure.id, r1.id);
+      const [second] = await invoiceOf(structure.id, r2.id);
+      assert.deepEqual([first.total, second.total], [4000, 3774.19]);
+      const lines = (await get(`${F}/invoices/${second.id}`)).data.lines;
+      assert.equal(lines[0].description, "Bus fee (Bus term 1): Billing Loop, Far; part month: 2026-07 16/31 days");
+      assert.deepEqual(await receivablesMismatches(), []);
+    } finally {
+      Object.assign(generationLimits, saved);
+    }
+  });
 });
 
 describe("fee billing: opening balances and past payments brought in (AUD-031)", () => {
