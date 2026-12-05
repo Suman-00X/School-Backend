@@ -28,7 +28,7 @@ describe("module administrators", () => {
     const S = "/api/v1/users/staff";
     const as = h.tokens.hrManager;
     /* Adds, reads, edits and deactivates an office employee */
-    const clerk = await post(S, { role: "ACCOUNTANT", user: person("hrclerk") }, { as });
+    const clerk = await post(S, { role: "ACCOUNTANT", user: person("hrkeptclerk") }, { as });
     assert.equal(clerk.data.user.role, "ACCOUNTANT");
     assert.ok((await get(`${S}?limit=100`, { as })).data.some(s => s.id === clerk.data.id));
     const edited = await patch(`${S}/${clerk.data.id}`, { designation: "Fee clerk" }, { as });
