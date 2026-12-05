@@ -4198,6 +4198,1786 @@
           "concessions"
         ]
       },
+      "LibraryAccount": {
+        "type": "object",
+        "properties": {
+          "borrower": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "role",
+              "status"
+            ]
+          },
+          "openLoans": {
+            "type": "integer"
+          },
+          "overdueLoans": {
+            "type": "integer"
+          },
+          "finesOutstanding": {
+            "type": "number"
+          },
+          "credit": {
+            "type": "number"
+          },
+          "canBorrow": {
+            "type": "boolean"
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryBorrowerBlock"
+            }
+          },
+          "loansWithFines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "loanId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "accessionNumber": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "ISSUED",
+                    "RETURNED",
+                    "LOST"
+                  ]
+                },
+                "dueDate": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "lateFine": {
+                  "type": "number"
+                },
+                "lostCharge": {
+                  "type": "number"
+                },
+                "damageCharge": {
+                  "type": "number"
+                },
+                "finePaid": {
+                  "type": "number"
+                },
+                "fineWaived": {
+                  "type": "number"
+                },
+                "fineOutstanding": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "loanId",
+                "title",
+                "accessionNumber",
+                "status",
+                "dueDate",
+                "lateFine",
+                "lostCharge",
+                "damageCharge",
+                "finePaid",
+                "fineWaived",
+                "fineOutstanding"
+              ]
+            }
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "loanId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "amount": {
+                  "type": "number"
+                },
+                "method": {
+                  "type": "string",
+                  "enum": [
+                    "CASH",
+                    "UPI",
+                    "CARD",
+                    "LIBRARY_CREDIT"
+                  ]
+                },
+                "receiptNumber": {
+                  "type": "string"
+                },
+                "paidAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "loanId",
+                "amount",
+                "method",
+                "receiptNumber",
+                "paidAt",
+                "title"
+              ]
+            }
+          },
+          "credits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "tenantId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "isActive": {
+                  "type": "boolean"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "borrowerUserId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "amount": {
+                  "type": "number"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "loanId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "paymentId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "createdBy": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "tenantId",
+                "isActive",
+                "createdAt",
+                "updatedAt",
+                "borrowerUserId",
+                "amount",
+                "reason",
+                "loanId",
+                "paymentId",
+                "createdBy"
+              ]
+            }
+          }
+        },
+        "required": [
+          "borrower",
+          "openLoans",
+          "overdueLoans",
+          "finesOutstanding",
+          "credit",
+          "canBorrow",
+          "blocks",
+          "loansWithFines",
+          "payments",
+          "credits"
+        ]
+      },
+      "LibraryBorrower": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "STUDENT",
+              "ADMIN",
+              "PRINCIPAL",
+              "ACCOUNTANT",
+              "STAFF",
+              "HR_MANAGER",
+              "LIBRARIAN",
+              "TRANSPORT_MANAGER",
+              "HOSTEL_MANAGER",
+              "INVENTORY_MANAGER",
+              "HELPDESK_MANAGER",
+              "TEACHER"
+            ]
+          },
+          "className": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "admissionNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "role",
+          "className",
+          "admissionNumber"
+        ]
+      },
+      "LibraryBorrowerBlock": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "OVERDUE",
+              "FINES"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "message"
+        ]
+      },
+      "LibraryFinePayment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "loanId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "CASH",
+              "UPI",
+              "CARD",
+              "LIBRARY_CREDIT"
+            ]
+          },
+          "receiptNumber": {
+            "type": "string"
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "receivedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "loanId",
+          "amount",
+          "method",
+          "receiptNumber",
+          "paidAt",
+          "reference",
+          "receivedBy"
+        ]
+      },
+      "LibraryFinePaymentResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "loanId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "CASH",
+              "UPI",
+              "CARD",
+              "LIBRARY_CREDIT"
+            ]
+          },
+          "receiptNumber": {
+            "type": "string"
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "receivedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "loan": {
+            "$ref": "#/components/schemas/LibraryLoanDetail"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "loanId",
+          "amount",
+          "method",
+          "receiptNumber",
+          "paidAt",
+          "reference",
+          "receivedBy",
+          "loan"
+        ]
+      },
+      "LibraryFineWaiver": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "loanId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "waivedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waivedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "loanId",
+          "amount",
+          "reason",
+          "waivedBy",
+          "waivedAt"
+        ]
+      },
+      "LibraryFineWaiverResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "loanId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "waivedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "loan": {
+            "$ref": "#/components/schemas/LibraryLoanDetail"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "loanId",
+          "amount",
+          "reason",
+          "waivedBy",
+          "waivedAt",
+          "loan"
+        ]
+      },
+      "LibraryLoan": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "copyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bookId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "borrowerUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "borrowerRole": {
+            "type": "string",
+            "enum": [
+              "STUDENT",
+              "ADMIN",
+              "PRINCIPAL",
+              "ACCOUNTANT",
+              "STAFF",
+              "HR_MANAGER",
+              "LIBRARIAN",
+              "TRANSPORT_MANAGER",
+              "HOSTEL_MANAGER",
+              "INVENTORY_MANAGER",
+              "HELPDESK_MANAGER",
+              "TEACHER"
+            ]
+          },
+          "itemType": {
+            "type": "string",
+            "enum": [
+              "BOOK",
+              "REFERENCE",
+              "PERIODICAL",
+              "MEDIA"
+            ]
+          },
+          "ruleId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "loanDays": {
+            "type": "integer"
+          },
+          "maxRenewals": {
+            "type": "integer"
+          },
+          "finePerDay": {
+            "type": "number"
+          },
+          "fineGraceDays": {
+            "type": "integer"
+          },
+          "fineCap": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "issuedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "returnedOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lostOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "foundOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ISSUED",
+              "RETURNED",
+              "LOST"
+            ]
+          },
+          "returnCondition": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "OK",
+                  "DAMAGED",
+                  "LOST"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "returnNotes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "renewalCount": {
+            "type": "integer"
+          },
+          "lateFine": {
+            "type": "number"
+          },
+          "lostCharge": {
+            "type": "number"
+          },
+          "damageCharge": {
+            "type": "number"
+          },
+          "lostChargeReversed": {
+            "type": "number"
+          },
+          "finePaid": {
+            "type": "number"
+          },
+          "fineWaived": {
+            "type": "number"
+          },
+          "fineCredited": {
+            "type": "number"
+          },
+          "fineOutstanding": {
+            "type": "number"
+          },
+          "backdateReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "blockOverrideReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issuedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "returnedTo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "copy": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "accessionNumber": {
+                "type": "string"
+              },
+              "barcode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "AVAILABLE",
+                  "ISSUED",
+                  "ON_HOLD",
+                  "LOST",
+                  "DAMAGED",
+                  "WITHDRAWN",
+                  "MISSING"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "accessionNumber",
+              "barcode",
+              "status"
+            ]
+          },
+          "book": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string"
+              },
+              "authors": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "isbn": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "authors",
+              "isbn"
+            ]
+          },
+          "borrower": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "firstName": {
+                "type": "string"
+              },
+              "lastName": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "firstName",
+              "lastName",
+              "role",
+              "name"
+            ]
+          },
+          "fineTotal": {
+            "type": "number"
+          },
+          "fineIsFinal": {
+            "type": "boolean"
+          },
+          "isOverdue": {
+            "type": "boolean"
+          },
+          "daysOverdue": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "copyId",
+          "bookId",
+          "borrowerUserId",
+          "borrowerRole",
+          "itemType",
+          "ruleId",
+          "loanDays",
+          "maxRenewals",
+          "finePerDay",
+          "fineGraceDays",
+          "fineCap",
+          "issuedOn",
+          "dueDate",
+          "returnedOn",
+          "lostOn",
+          "foundOn",
+          "status",
+          "returnCondition",
+          "returnNotes",
+          "renewalCount",
+          "lateFine",
+          "lostCharge",
+          "damageCharge",
+          "lostChargeReversed",
+          "finePaid",
+          "fineWaived",
+          "fineCredited",
+          "fineOutstanding",
+          "backdateReason",
+          "blockOverrideReason",
+          "issuedBy",
+          "returnedTo",
+          "copy",
+          "book",
+          "borrower",
+          "fineTotal",
+          "fineIsFinal",
+          "isOverdue",
+          "daysOverdue"
+        ]
+      },
+      "LibraryLoanDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "copyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bookId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "borrowerUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "borrowerRole": {
+            "type": "string",
+            "enum": [
+              "STUDENT",
+              "ADMIN",
+              "PRINCIPAL",
+              "ACCOUNTANT",
+              "STAFF",
+              "HR_MANAGER",
+              "LIBRARIAN",
+              "TRANSPORT_MANAGER",
+              "HOSTEL_MANAGER",
+              "INVENTORY_MANAGER",
+              "HELPDESK_MANAGER",
+              "TEACHER"
+            ]
+          },
+          "itemType": {
+            "type": "string",
+            "enum": [
+              "BOOK",
+              "REFERENCE",
+              "PERIODICAL",
+              "MEDIA"
+            ]
+          },
+          "ruleId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "loanDays": {
+            "type": "integer"
+          },
+          "maxRenewals": {
+            "type": "integer"
+          },
+          "finePerDay": {
+            "type": "number"
+          },
+          "fineGraceDays": {
+            "type": "integer"
+          },
+          "fineCap": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "issuedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "returnedOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lostOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "foundOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ISSUED",
+              "RETURNED",
+              "LOST"
+            ]
+          },
+          "returnCondition": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "OK",
+                  "DAMAGED",
+                  "LOST"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "returnNotes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "renewalCount": {
+            "type": "integer"
+          },
+          "lateFine": {
+            "type": "number"
+          },
+          "lostCharge": {
+            "type": "number"
+          },
+          "damageCharge": {
+            "type": "number"
+          },
+          "lostChargeReversed": {
+            "type": "number"
+          },
+          "finePaid": {
+            "type": "number"
+          },
+          "fineWaived": {
+            "type": "number"
+          },
+          "fineCredited": {
+            "type": "number"
+          },
+          "fineOutstanding": {
+            "type": "number"
+          },
+          "backdateReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "blockOverrideReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issuedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "returnedTo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "copy": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "accessionNumber": {
+                "type": "string"
+              },
+              "barcode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "AVAILABLE",
+                  "ISSUED",
+                  "ON_HOLD",
+                  "LOST",
+                  "DAMAGED",
+                  "WITHDRAWN",
+                  "MISSING"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "accessionNumber",
+              "barcode",
+              "status"
+            ]
+          },
+          "book": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string"
+              },
+              "authors": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "isbn": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "authors",
+              "isbn"
+            ]
+          },
+          "borrower": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "firstName": {
+                "type": "string"
+              },
+              "lastName": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "firstName",
+              "lastName",
+              "role",
+              "name"
+            ]
+          },
+          "fineTotal": {
+            "type": "number"
+          },
+          "fineIsFinal": {
+            "type": "boolean"
+          },
+          "isOverdue": {
+            "type": "boolean"
+          },
+          "daysOverdue": {
+            "type": "integer"
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryFinePayment"
+            }
+          },
+          "waivers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryFineWaiver"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "copyId",
+          "bookId",
+          "borrowerUserId",
+          "borrowerRole",
+          "itemType",
+          "ruleId",
+          "loanDays",
+          "maxRenewals",
+          "finePerDay",
+          "fineGraceDays",
+          "fineCap",
+          "issuedOn",
+          "dueDate",
+          "returnedOn",
+          "lostOn",
+          "foundOn",
+          "status",
+          "returnCondition",
+          "returnNotes",
+          "renewalCount",
+          "lateFine",
+          "lostCharge",
+          "damageCharge",
+          "lostChargeReversed",
+          "finePaid",
+          "fineWaived",
+          "fineCredited",
+          "fineOutstanding",
+          "backdateReason",
+          "blockOverrideReason",
+          "issuedBy",
+          "returnedTo",
+          "copy",
+          "book",
+          "borrower",
+          "fineTotal",
+          "fineIsFinal",
+          "isOverdue",
+          "daysOverdue",
+          "payments",
+          "waivers"
+        ]
+      },
+      "LibraryLoanRecovery": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "copyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bookId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "borrowerUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "borrowerRole": {
+            "type": "string",
+            "enum": [
+              "STUDENT",
+              "ADMIN",
+              "PRINCIPAL",
+              "ACCOUNTANT",
+              "STAFF",
+              "HR_MANAGER",
+              "LIBRARIAN",
+              "TRANSPORT_MANAGER",
+              "HOSTEL_MANAGER",
+              "INVENTORY_MANAGER",
+              "HELPDESK_MANAGER",
+              "TEACHER"
+            ]
+          },
+          "itemType": {
+            "type": "string",
+            "enum": [
+              "BOOK",
+              "REFERENCE",
+              "PERIODICAL",
+              "MEDIA"
+            ]
+          },
+          "ruleId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "loanDays": {
+            "type": "integer"
+          },
+          "maxRenewals": {
+            "type": "integer"
+          },
+          "finePerDay": {
+            "type": "number"
+          },
+          "fineGraceDays": {
+            "type": "integer"
+          },
+          "fineCap": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "issuedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "returnedOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lostOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "foundOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ISSUED",
+              "RETURNED",
+              "LOST"
+            ]
+          },
+          "returnCondition": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "OK",
+                  "DAMAGED",
+                  "LOST"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "returnNotes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "renewalCount": {
+            "type": "integer"
+          },
+          "lateFine": {
+            "type": "number"
+          },
+          "lostCharge": {
+            "type": "number"
+          },
+          "damageCharge": {
+            "type": "number"
+          },
+          "lostChargeReversed": {
+            "type": "number"
+          },
+          "finePaid": {
+            "type": "number"
+          },
+          "fineWaived": {
+            "type": "number"
+          },
+          "fineCredited": {
+            "type": "number"
+          },
+          "fineOutstanding": {
+            "type": "number"
+          },
+          "backdateReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "blockOverrideReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issuedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "returnedTo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "copy": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "accessionNumber": {
+                "type": "string"
+              },
+              "barcode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "AVAILABLE",
+                  "ISSUED",
+                  "ON_HOLD",
+                  "LOST",
+                  "DAMAGED",
+                  "WITHDRAWN",
+                  "MISSING"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "accessionNumber",
+              "barcode",
+              "status"
+            ]
+          },
+          "book": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string"
+              },
+              "authors": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "isbn": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "authors",
+              "isbn"
+            ]
+          },
+          "borrower": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "firstName": {
+                "type": "string"
+              },
+              "lastName": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "firstName",
+              "lastName",
+              "role",
+              "name"
+            ]
+          },
+          "fineTotal": {
+            "type": "number"
+          },
+          "fineIsFinal": {
+            "type": "boolean"
+          },
+          "isOverdue": {
+            "type": "boolean"
+          },
+          "daysOverdue": {
+            "type": "integer"
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryFinePayment"
+            }
+          },
+          "waivers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryFineWaiver"
+            }
+          },
+          "found": {
+            "type": "object",
+            "properties": {
+              "reversed": {
+                "type": "number"
+              },
+              "credited": {
+                "type": "number"
+              },
+              "daysLost": {
+                "type": "integer"
+              },
+              "refundDays": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "reversed",
+              "credited",
+              "daysLost",
+              "refundDays"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "copyId",
+          "bookId",
+          "borrowerUserId",
+          "borrowerRole",
+          "itemType",
+          "ruleId",
+          "loanDays",
+          "maxRenewals",
+          "finePerDay",
+          "fineGraceDays",
+          "fineCap",
+          "issuedOn",
+          "dueDate",
+          "returnedOn",
+          "lostOn",
+          "foundOn",
+          "status",
+          "returnCondition",
+          "returnNotes",
+          "renewalCount",
+          "lateFine",
+          "lostCharge",
+          "damageCharge",
+          "lostChargeReversed",
+          "finePaid",
+          "fineWaived",
+          "fineCredited",
+          "fineOutstanding",
+          "backdateReason",
+          "blockOverrideReason",
+          "issuedBy",
+          "returnedTo",
+          "copy",
+          "book",
+          "borrower",
+          "fineTotal",
+          "fineIsFinal",
+          "isOverdue",
+          "daysOverdue",
+          "payments",
+          "waivers",
+          "found"
+        ]
+      },
       "ListMeta": {
         "type": "object",
         "properties": {
@@ -60941,7 +62721,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/LibraryLoanDetail"
+                    }
+                  }
                 }
               }
             }
@@ -61118,7 +62914,29 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/LibraryLoan"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ListMeta"
+                    }
+                  }
                 }
               }
             }
@@ -61176,7 +62994,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/LibraryLoanDetail"
+                    }
+                  }
                 }
               }
             }
@@ -61228,12 +63062,28 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/LibraryLoanDetail"
+                    }
+                  }
                 }
               }
             }
@@ -61316,12 +63166,28 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/LibraryLoanRecovery"
+                    }
+                  }
                 }
               }
             }
@@ -61389,12 +63255,28 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/LibraryLoanDetail"
+                    }
+                  }
                 }
               }
             }
@@ -61451,7 +63333,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/LibraryFinePaymentResult"
+                    }
+                  }
                 }
               }
             }
@@ -61543,7 +63441,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/LibraryFineWaiverResult"
+                    }
+                  }
                 }
               }
             }
@@ -61989,7 +63903,29 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/LibraryBorrower"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ListMeta"
+                    }
+                  }
                 }
               }
             }
@@ -62047,7 +63983,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/LibraryAccount"
+                    }
+                  }
                 }
               }
             }
@@ -63282,7 +65234,29 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/LibraryLoan"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ListMeta"
+                    }
+                  }
                 }
               }
             }
@@ -63345,12 +65319,28 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/LibraryLoanDetail"
+                    }
+                  }
                 }
               }
             }
@@ -63694,7 +65684,26 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/LibraryAccount"
+                      }
+                    }
+                  }
                 }
               }
             }
