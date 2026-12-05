@@ -15,6 +15,10 @@ x-app: &app
     APP_ENV: development
     # The platform registry; each school gets school_<code> on the same servers
     DATABASE_URL: postgres://school:school@postgres:5432/school_platform
+    # One role here (the container's owner); .env's local two-role settings do not apply
+    POSTGRES_ADMIN_URL: postgres://school:school@postgres:5432/postgres
+    DATABASE_APP_ROLE: ""
+    DATABASE_APP_PASSWORD: ""
     MONGO_URI: mongodb://mongo:27017/school_platform
     REDIS_URL: redis://redis:6379
     STORAGE_LOCAL_DIR: /app/storage

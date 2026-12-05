@@ -8,6 +8,8 @@ Covers academics (attendance, timetable, exams, report cards, homework), fees wi
 - [Endpoints](docs/ENDPOINTS.md): every endpoint with its roles (generated), plus live docs at `/api/docs`
 - [Data model](docs/DATA_MODEL.md): what lives in PostgreSQL and what lives in MongoDB
 - [Operations](docs/OPERATIONS.md): deploy, observe, back up and restore
+- [Hosting](docs/HOSTING.md): the production architecture for India, the three environments, the region move
+- [Release process](docs/RELEASE.md): CI gate, branch protection, versions, changelog, migrations, rollback
 - [Incident response](docs/INCIDENT_RESPONSE.md): severities, on-call, containment, evidence, CERT-In and DPDP notification
 - [Decisions for review](docs/DECISIONS.md) (open items), the [Decision log](docs/DECISION_LOG.md) (settled, with reasoning) and the [Roadmap](docs/ROADMAP.md)
 
@@ -34,8 +36,11 @@ All dates are relative to today. `npm run school:seed-demo -- [--code DEMO] [--p
 **Against real databases:**
 
 ```bash
-cp .env.example .env     # set DATABASE_URL, MONGO_URI (the platform database), JWT_SECRET, WEB_APP_URL
+cp .env.example .env     # set DATABASE_URL (runtime role), POSTGRES_ADMIN_URL (owner), MONGO_URI, JWT_SECRET, WEB_APP_URL
+createdb school_platform                  # once, as the owner
+node scripts/db-roles.js --create         # once: the API's least-privilege role (school_app)
 npm run db:migrate       # create/upgrade the platform database and every school's
+npm run db:environment -- --set development   # once: mark these databases as development
 npm run school:create -- --name "Demo School" --code DEMO \
   --admin-email admin@demo.school --admin-first Demo --admin-last Admin   # creates school_demo
 npm run dev              # or: npm start
@@ -66,7 +71,8 @@ docker compose run --rm api node scripts/create-school.js --name "Demo School" -
 | `npm run school:create -- …` | Creates a school's databases, migrates them, and invites its first admin |
 | `npm run dev:demo`, `npm run school:seed-demo -- …` | A demo school full of linked data: in memory, or on the configured databases |
 | `npm run backup`, `npm run restore -- <dir> [CODE]` | Portable backups of every school with a manifest; verified restore (see OPERATIONS.md) |
-| `node scripts/backup-drill.js --pg-bin <dir>` | Backup → wipe → restore round trip on throwaway servers it starts itself |
+| `npm run backup:drill [-- --pg-bin <dir> --mongo-tools-bin <dir>]` | Backup → wipe → restore round trip, region move (`--relocate`) and environment guard, on throwaway servers it starts itself; prints the timings |
+| `npm run db:environment -- --show / --set <env>` | The platform database's environment marker ([HOSTING.md](docs/HOSTING.md#environments)) |
 | `node scripts/smoke-test.js <url>` | Post-deploy smoke test (health, readiness, web headers, a synthetic sign-in) |
 | `node scripts/lint-migrations.js` | Migration safety linter (CI) |
 | `node scripts/db-roles.js --create/--check` | The API's least-privilege PostgreSQL role |
