@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { before, describe, it } from "node:test";
 import { addDays, todayIn } from "../../src/common/utils/date.util.js";
 import { h, world, request, get, post, patch, del, person, settleJobs, uuid } from "../helpers/harness.js";
+import { moduleManagers } from "../helpers/fixtures.js";
 
 const T = "/api/v1/transport";
 const today = todayIn("Asia/Kolkata");
@@ -18,6 +19,9 @@ const activeOnRoute = async routeId =>
   );
 
 describe("transport: vehicles", () => {
+  /* Its module administrator (made by 09b-module-managers in a full run) */
+  before(() => moduleManagers(["transportManager"]));
+
   it("adds vehicles with normalised, unique registration numbers", async () => {
     const bus = await post(
       `${T}/vehicles`,

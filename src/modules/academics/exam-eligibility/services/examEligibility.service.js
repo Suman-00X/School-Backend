@@ -30,14 +30,14 @@ const minDate = (a, b) => (a <= b ? a : b);
 /* The dates an exam is judged on. Attendance counts from the start of the year up to the
    day before the exam starts (or today, if earlier), so it stops changing once the exam
    begins. Dues are what is overdue today: fees paid since count straight away. */
-const judgedOn = (exam, today) => ({
+export const judgedOn = (exam, today) => ({
   attendanceThrough: exam.startDate ? minDate(today, addDays(exam.startDate, -1)) : today,
   duesAsOf: today
 });
 
 /* One student against the policy. attendance: the summary's percentage (null when no
    working day has passed yet, which never blocks); overdue: amount owed past due */
-const judge = (policy, { percentage, overdue, exemption }) => {
+export const judge = (policy, { percentage, overdue, exemption }) => {
   const attendanceMet =
     !policy.attendanceRuleEnabled || percentage === null || percentage >= policy.minAttendancePercentage;
   const duesMet = !policy.duesRuleEnabled || toMinor(overdue) <= toMinor(policy.maxOverdueAmount);

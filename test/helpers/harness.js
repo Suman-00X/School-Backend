@@ -5,6 +5,7 @@ import path from "node:path";
 import jwt from "jsonwebtoken";
 import pg from "pg";
 import { startInMemoryDatabases } from "../../scripts/lib/inMemoryDatabases.js";
+import { traceState } from "./suite-plan.js";
 
 /* One running API + databases shared by every suite (see test/e2e.test.js) */
 export const h = {
@@ -15,12 +16,12 @@ export const h = {
   tenant: null,
   otherTenant: null,
   admin: null,
-  tokens: {},
+  tokens: traceState({}, "h.tokens"),
   modules: {}
 };
 
 /* Values created by earlier suites, read by later ones (suites run in order) */
-export const world = {};
+export const world = traceState({}, "world");
 
 let databases;
 let server;

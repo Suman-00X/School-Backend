@@ -19,7 +19,7 @@ import { round2 } from "../../../../common/utils/number.util.js";
 const ruleOf = policy => ({ threshold: policy.lowAttendanceThreshold, minDays: policy.lowAttendanceMinDays });
 
 /* A summary's totals over the marked days only. An unmarked day adds credit 0 and countable 1. */
-const markedTotals = totals => {
+export const markedTotals = totals => {
   const countedDays = round2(totals.countableDays - totals.unmarked);
   const [unit, attended, countable] =
     totals.basis === "PERIODS"
@@ -36,12 +36,12 @@ const markedTotals = totals => {
   };
 };
 
-const isLow = (rule, marked) =>
+export const isLow = (rule, marked) =>
   marked.percentage !== null && marked.countedDays >= rule.minDays && marked.percentage < rule.threshold;
 
 /* Fully attended days (or periods) in a row that bring the student back to the threshold:
    (attended + n) / (countable + n) >= threshold */
-const toRecover = (rule, { unit, attended, countable }) => {
+export const toRecover = (rule, { unit, attended, countable }) => {
   if (rule.threshold >= 100) return null;
   const share = rule.threshold / 100;
   return { unit, count: Math.max(1, Math.ceil((share * countable - attended) / (1 - share) - 1e-9)) };
@@ -57,7 +57,7 @@ const studentView = (rule, marked) => ({
 
 /* A section's students under the threshold, lowest first (students: its rows of
    attendanceService.sectionsTotals) */
-const lowAmong = (rule, students) =>
+export const lowAmong = (rule, students) =>
   students
     .map(student => ({ student, marked: markedTotals(student) }))
     .filter(({ marked }) => isLow(rule, marked))

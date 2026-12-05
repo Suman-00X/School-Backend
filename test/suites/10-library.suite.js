@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { before, describe, it } from "node:test";
 import { addDays, daysBetween, todayIn } from "../../src/common/utils/date.util.js";
 import { h, world, request, get, post, patch, del, settleJobs, tokenFor, uuid } from "../helpers/harness.js";
+import { moduleManagers } from "../helpers/fixtures.js";
 
 const L = "/api/v1/library";
 const lib = {};
@@ -58,6 +59,9 @@ const whileLocked = async (lockSql, params, requests) => {
 };
 
 describe("library: policy, circulation rules and catalogue", () => {
+  /* Its module administrator (made by 09b-module-managers in a full run) */
+  before(() => moduleManagers(["librarian"]));
+
   it("creates the policy and the default rules on first read, once, and lets librarians change it", async () => {
     const settings = await get(`${L}/policy`, { as: h.tokens.student1 });
     assert.deepEqual(
