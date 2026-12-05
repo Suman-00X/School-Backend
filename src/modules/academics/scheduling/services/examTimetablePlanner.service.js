@@ -3,9 +3,10 @@ import { academicYearService } from "../../academic-years/index.js";
 import { calendarService } from "../../calendar/index.js";
 import { examPaperService, examService } from "../../exams/index.js";
 import { sectionService } from "../../sections/index.js";
-import { solveExamTimetable } from "../solvers/examTimetable.solver.js";
+import { DEFAULT_TIME_LIMIT_MS } from "../constants/scheduling.constants.js";
 import { fingerprintOf } from "../utils/fingerprint.util.js";
 import { newSeed } from "../utils/random.util.js";
+import { solverRunner } from "./solverRunner.service.js";
 
 /* Exam timetables: reads the exam's papers, the school days in its window (holidays,
    vacations and weekly off days are left out) and other exams' papers in those days,
@@ -101,7 +102,7 @@ const isScheduled = paper => Boolean(paper.examDate && paper.startTime && paper.
 
 export const examTimetablePlanner = {
   /* Solve: -> { academicYear, examId, request, result, report, fingerprint, summary, seed } */
-  plan: async (ctx, request) => {
+  plan: async (ctx, request, { signal } = {}) => {
     const data = await gather(ctx, request);
     const { exam, papers, sectionsById, dates } = data;
     const classOf = paper => sectionsById.get(paper.sectionId)?.classId ?? paper.sectionId;
@@ -113,41 +114,46 @@ export const examTimetablePlanner = {
     const toPlan = papers.filter(p => !keptIds.has(p.id));
     const seed = request.seed ?? newSeed();
 
-    const solved = solveExamTimetable({
-      dates,
-      sessions: request.sessions,
-      papers: toPlan.map(p => ({
-        id: p.id,
-        sectionId: p.sectionId,
-        classId: classOf(p),
-        subjectId: p.subjectId,
-        component: p.component,
-        durationMinutes: durationFor(request.durations, p, classOf(p))
-      })),
-      busy: [
-        ...data.otherExams.map(p => ({
+    const solved = await solverRunner.solve(
+      "EXAM",
+      {
+        dates,
+        sessions: request.sessions,
+        papers: toPlan.map(p => ({
+          id: p.id,
           sectionId: p.sectionId,
-          date: p.examDate,
-          startTime: hhmm(p.startTime),
-          endTime: hhmm(p.endTime)
+          classId: classOf(p),
+          subjectId: p.subjectId,
+          component: p.component,
+          durationMinutes: durationFor(request.durations, p, classOf(p))
         })),
-        ...kept.map(p => ({
-          sectionId: p.sectionId,
-          date: p.examDate,
-          startTime: hhmm(p.startTime),
-          endTime: hhmm(p.endTime)
-        }))
-      ],
-      rules: {
-        maxPapersPerDay: request.maxPapersPerDay,
-        minGapDays: request.minGapDays,
-        align: request.align,
-        spread: request.spread,
-        restDayBefore: request.restDayBefore
+        busy: [
+          ...data.otherExams.map(p => ({
+            sectionId: p.sectionId,
+            date: p.examDate,
+            startTime: hhmm(p.startTime),
+            endTime: hhmm(p.endTime)
+          })),
+          ...kept.map(p => ({
+            sectionId: p.sectionId,
+            date: p.examDate,
+            startTime: hhmm(p.startTime),
+            endTime: hhmm(p.endTime)
+          }))
+        ],
+        rules: {
+          maxPapersPerDay: request.maxPapersPerDay,
+          minGapDays: request.minGapDays,
+          align: request.align,
+          spread: request.spread,
+          restDayBefore: request.restDayBefore
+        },
+        seed,
+        attempts: request.attempts,
+        timeLimitMs: request.timeLimitMs ?? DEFAULT_TIME_LIMIT_MS
       },
-      seed,
-      attempts: request.attempts
-    });
+      { signal }
+    );
 
     const paperById = new Map(papers.map(p => [p.id, p]));
     const label = paper =>

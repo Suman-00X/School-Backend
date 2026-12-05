@@ -13,6 +13,7 @@ import { schedulingRunRepository, schedulingRunSummaryRepository } from "../repo
 import { changedParts } from "../utils/fingerprint.util.js";
 import { classTimetablePlanner } from "./classTimetablePlanner.service.js";
 import { examTimetablePlanner } from "./examTimetablePlanner.service.js";
+import { solverRunner } from "./solverRunner.service.js";
 
 /* Scheduling runs: generate a draft, look at it, then apply or discard it.
    Generating never changes the timetable or the exam; applying does, once, and only while
@@ -150,18 +151,22 @@ export const schedulingRunService = {
   /* What a class timetable for the year (or some sections) would be made from, and its problems */
   classInputs: (ctx, academicYear, request) => classTimetablePlanner.inputs(ctx, academicYear, request),
 
-  /* A draft class timetable for the year in ctx (or some of its sections) */
-  generateClassTimetable: async (ctx, academicYear, request, { origin = "API" } = {}) => {
+  /* A draft class timetable for the year in ctx (or some of its sections). The solve runs in
+     a worker thread, one generation per school at a time; signal (AbortSignal) cancels it. */
+  generateClassTimetable: async (ctx, academicYear, request, { origin = "API", signal } = {}) => {
     await assertWritableYear(ctx, academicYear.id);
-    const planned = await classTimetablePlanner.plan(ctx, academicYear, request);
-    return present(await save(ctx, academicYear.id, "CLASS_TIMETABLE", origin, planned));
+    return solverRunner.exclusive(ctx.tenantId, async () => {
+      const planned = await classTimetablePlanner.plan(ctx, academicYear, request, { signal });
+      return present(await save(ctx, academicYear.id, "CLASS_TIMETABLE", origin, planned));
+    });
   },
 
-  /* A draft timetable for an exam (in the exam's own academic year) */
-  generateExamTimetable: async (ctx, request, { origin = "API" } = {}) => {
-    const planned = await examTimetablePlanner.plan(ctx, request);
-    return present(await save(ctx, planned.academicYear.id, "EXAM_TIMETABLE", origin, planned));
-  },
+  /* A draft timetable for an exam (in the exam's own academic year); as above */
+  generateExamTimetable: async (ctx, request, { origin = "API", signal } = {}) =>
+    solverRunner.exclusive(ctx.tenantId, async () => {
+      const planned = await examTimetablePlanner.plan(ctx, request, { signal });
+      return present(await save(ctx, planned.academicYear.id, "EXAM_TIMETABLE", origin, planned));
+    }),
 
   /* Runs of the year in ctx, newest first, without their proposed timetables */
   list: async (ctx, { page, limit, kind, status, examId }) => {

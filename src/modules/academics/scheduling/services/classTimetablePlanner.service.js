@@ -7,9 +7,10 @@ import { WEEKDAY_NAMES } from "../../shared/constants/academic.constants.js";
 import { teacherAssignmentService } from "../../teacher-assignments/index.js";
 import { periodService, timetableService } from "../../timetable/index.js";
 import { DEFAULT_TIME_LIMIT_MS } from "../constants/scheduling.constants.js";
-import { CLASS_REASONS, solveClassTimetable } from "../solvers/classTimetable.solver.js";
+import { CLASS_REASONS } from "../solvers/classTimetable.solver.js";
 import { fingerprintOf } from "../utils/fingerprint.util.js";
 import { newSeed } from "../utils/random.util.js";
+import { solverRunner } from "./solverRunner.service.js";
 
 /* Class timetables: reads what the solver needs from the school's records (sections, their
    subjects and classes a week, teacher assignments, the bell schedule, the timetable so far),
@@ -469,11 +470,12 @@ export const classTimetablePlanner = {
   },
 
   /* Solve: -> { request, result, report, fingerprint, summary, seed } for a draft run */
-  plan: async (ctx, academicYear, request) => {
+  plan: async (ctx, academicYear, request, { signal } = {}) => {
     const data = await gather(ctx, academicYear, request);
     const built = buildInput(data, request);
     const { names, input } = built;
-    const solved = solveClassTimetable(input);
+    /* In a worker thread: the event loop stays free for every other request (AUD-007) */
+    const solved = await solverRunner.solve("CLASS", input, { signal });
 
     const placements = [...solved.placements, ...built.pins.map(pin => ({ ...pin, double: false, pinned: true }))];
     const issues = [...built.issues, ...solved.issues.map(found => describeSolverIssue(found, names, input.days))];

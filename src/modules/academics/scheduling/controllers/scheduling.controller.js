@@ -2,6 +2,15 @@ import { created, done, ok, paginated } from "../../../../common/http/responses.
 import { schedulingRunService } from "../services/schedulingRun.service.js";
 import { classTimetableRequest } from "../validators/scheduling.validator.js";
 
+/* Aborted when the client goes away before the answer: its timetable solve is cancelled */
+const abortOnClose = (req, res) => {
+  const controller = new AbortController();
+  res.once("close", () => {
+    if (!res.writableFinished) controller.abort();
+  });
+  return controller.signal;
+};
+
 export const schedulingController = {
   classInputs: async (req, res) =>
     ok(
@@ -15,12 +24,16 @@ export const schedulingController = {
     ),
 
   generateClass: async (req, res) => {
-    const run = await schedulingRunService.generateClassTimetable(req.context, req.context.academicYear, req.body);
+    const run = await schedulingRunService.generateClassTimetable(req.context, req.context.academicYear, req.body, {
+      signal: abortOnClose(req, res)
+    });
     return created(res, run, `Draft timetable generated: ${run.summary}`);
   },
 
   generateExam: async (req, res) => {
-    const run = await schedulingRunService.generateExamTimetable(req.context, req.body);
+    const run = await schedulingRunService.generateExamTimetable(req.context, req.body, {
+      signal: abortOnClose(req, res)
+    });
     return created(res, run, `Draft exam timetable generated: ${run.summary}`);
   },
 

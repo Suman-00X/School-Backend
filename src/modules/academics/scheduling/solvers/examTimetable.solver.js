@@ -12,7 +12,8 @@ import { createRandom } from "../utils/random.util.js";
                (a paper lasts its sitting unless it has a duration)
      busy      times a section already sits another exam: [{ sectionId, date, startTime, endTime }]
      rules     { maxPapersPerDay = 1, minGapDays = 0, align = CLASS, spread = EVEN, restDayBefore = [subjectId] }
-     seed, attempts, improveIterations
+     seed, attempts, improveIterations, timeLimitMs (default 20000: the search stops then with
+               the best timetable so far, stats.timedOut)
 
    align: the papers sat together, in one sitting. CLASS: a subject's paper (or component)
    for every section of a class, so the class shares one question paper; SCHOOL: for every
@@ -36,6 +37,9 @@ const clock = total => `${String(Math.floor(total / 60)).padStart(2, "0")}:${Str
 
 export const solveExamTimetable = input => {
   const startedAt = Date.now();
+  const timeLimitMs = input.timeLimitMs ?? 20_000;
+  const outOfTime = () => Date.now() - startedAt > timeLimitMs;
+  let timedOut = false;
   const seed = input.seed ?? 1;
   const rand = createRandom(seed);
   const rules = {
@@ -294,6 +298,10 @@ export const solveExamTimetable = input => {
   /* spread-minded constructions first; if any paper is left over, tightly packed ones */
   for (let a = 0; a < 2 * attempts; a++) {
     if (a >= attempts && best.missing === 0) break;
+    if (a > 0 && outOfTime()) {
+      timedOut = true;
+      break;
+    }
     construct(a >= attempts);
     const m = missing();
     const cost = totalCost();
@@ -306,6 +314,10 @@ export const solveExamTimetable = input => {
   let current = best.cost;
   let it = 0;
   for (; it < iterations && blocks.length && Q > 1; it++) {
+    if ((it & 255) === 0 && outOfTime()) {
+      timedOut = true;
+      break;
+    }
     const temperature = 4 * (0.02 / 4) ** (it / iterations);
     const b = blocks[rand.below(blocks.length)];
     if (b.slot < 0) continue;
@@ -401,6 +413,7 @@ export const solveExamTimetable = input => {
       attempts,
       improveIterations: it,
       elapsedMs: Date.now() - startedAt,
+      timedOut,
       grid: { dates: ND, sessions: NS, blocks: blocks.length, sections: nSec }
     }
   };

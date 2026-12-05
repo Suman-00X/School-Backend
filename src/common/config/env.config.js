@@ -213,6 +213,15 @@ const config = {
     outboxRetentionDays: nonNegative("OUTBOX_RETENTION_DAYS", 7)
   },
 
+  /* Timetable generation runs in worker threads, off the event loop (AUD-007): how many solves
+     one process runs at once, how many may wait for a free thread (more are refused with 503),
+     and how long past its own time limit a solve may run before its thread is terminated */
+  scheduling: {
+    solverThreads: positive("TIMETABLE_SOLVER_THREADS", 2),
+    solverQueue: nonNegative("TIMETABLE_SOLVER_QUEUE", 10),
+    solverGraceMs: nonNegative("TIMETABLE_SOLVER_GRACE_MS", 15_000)
+  },
+
   jwtSecret: str("JWT_SECRET"),
 
   auth: {
