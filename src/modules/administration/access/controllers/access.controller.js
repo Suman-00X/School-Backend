@@ -5,9 +5,8 @@ import { handoverService } from "../services/handover.service.js";
 import { operatorRoleService } from "../services/operatorRole.service.js";
 import { rolePolicyService } from "../services/rolePolicy.service.js";
 import { userAccessService } from "../services/userAccess.service.js";
-import { fullName } from "../../../../common/utils/format.util.js";
+import { fullName, plural } from "../../../../common/utils/format.util.js";
 
-const plural = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 const permissionCount = count => plural(count, "permission");
 const moduleCount = count => plural(count, "module");
 

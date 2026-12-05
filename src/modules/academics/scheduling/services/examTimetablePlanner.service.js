@@ -7,13 +7,13 @@ import { DEFAULT_TIME_LIMIT_MS } from "../constants/scheduling.constants.js";
 import { fingerprintOf } from "../utils/fingerprint.util.js";
 import { newSeed } from "../utils/random.util.js";
 import { solverRunner } from "./solverRunner.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 /* Exam timetables: reads the exam's papers, the school days in its window (holidays,
    vacations and weekly off days are left out) and other exams' papers in those days,
    turns the request into solver input and words what the solver found. */
 
 const sectionName = section => `${section.class?.className ?? "Class"}-${section.sectionName}`;
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const hhmm = time => (time ? time.slice(0, 5) : time);
 
 const REASON_TEXT = {

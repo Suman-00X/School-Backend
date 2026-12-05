@@ -2,8 +2,7 @@ import { createCrudController } from "../../../../common/crud/crudController.js"
 import { ok, paginated } from "../../../../common/http/responses.js";
 import { installmentPlanService } from "../services/installmentPlan.service.js";
 import { planAssignmentService } from "../services/planAssignment.service.js";
-
-const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+import { plural } from "../../../../common/utils/format.util.js";
 
 /* "Quarterly plan (4 installments)" */
 const planName = plan => `${plan.name} plan (${plural(plan.installmentCount, "installment")})`;

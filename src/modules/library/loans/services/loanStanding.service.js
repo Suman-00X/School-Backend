@@ -4,10 +4,11 @@ import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { daysBetween } from "../../../../common/utils/date.util.js";
 import { libraryPolicyService } from "../../policy/index.js";
 import { borrowers } from "../../shared/services/borrowers.service.js";
-import { formatAmount, plural } from "../../shared/utils/circulation.util.js";
+import { formatAmount } from "../../shared/utils/circulation.util.js";
 import { libraryCreditEntries } from "../models/loan.schema.js";
 import { creditRepository, finePaymentRepository, loanRepository } from "../repositories/loan.repository.js";
 import { loanView } from "./loanView.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 /* A borrower's standing: what is out, what is overdue, what is owed (late fines
    as of today), library credit, and whether the policy blocks new loans */

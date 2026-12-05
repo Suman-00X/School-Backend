@@ -1,8 +1,9 @@
 import { sendTable } from "../../../../common/export/exporters.js";
 import { ok, okPage } from "../../../../common/http/responses.js";
 import { buildPageMeta } from "../../../../common/utils/pagination.util.js";
-import { formatAmount, plural } from "../../shared/utils/circulation.util.js";
+import { formatAmount } from "../../shared/utils/circulation.util.js";
 import { reportService } from "../services/report.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 /* JSON by default; ?format=csv|xlsx downloads the same report as a file (every row).
    `rows`: the report's list that grows with the school; JSON sends it a page at a time

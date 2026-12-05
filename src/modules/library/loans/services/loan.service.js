@@ -14,20 +14,14 @@ import { COPY_STATUS_ON_RETURN } from "../../shared/constants/library.constants.
 import { sendNotices } from "../../shared/jobs/notice.job.js";
 import { borrowers } from "../../shared/services/borrowers.service.js";
 import { libraryCalendar } from "../../shared/services/libraryCalendar.service.js";
-import {
-  fineCapFor,
-  itemTypeOf,
-  lostChargeFor,
-  outstandingOf,
-  plural,
-  settle
-} from "../../shared/utils/circulation.util.js";
+import { fineCapFor, itemTypeOf, lostChargeFor, outstandingOf, settle } from "../../shared/utils/circulation.util.js";
 import { lockBorrower } from "../../shared/utils/locks.util.js";
 import { fineChargedNotice } from "../../shared/utils/notices.util.js";
 import { libraryFinePayments, libraryFineWaivers, libraryLoans } from "../models/loan.schema.js";
 import { creditRepository, loanRepository } from "../repositories/loan.repository.js";
 import { loanStanding } from "./loanStanding.service.js";
 import { loanView } from "./loanView.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 /* The furthest a loan may be back-dated, or a due date set ahead by hand */
 const MAX_DAYS = 365;
