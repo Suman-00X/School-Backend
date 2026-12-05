@@ -711,7 +711,7 @@ Administration is where the school is set up and watched over: the school profil
 **Route:** `/users` (list), `/users/:userId` (detail) · **Type:** Operations · **Who:** read: ADMIN, PRINCIPAL (`users.accounts.read`); edit and deactivate: ADMIN (`users.accounts.update`, `users.accounts.deactivate`); invite: ADMIN, PRINCIPAL, STAFF (`auth.credentials.invite`)
 
 **Data shown**
-- List: `firstName`, `lastName`, `email`, `phone`, `role`, `status`, `lastLoginAt`, `passwordChangedAt` (empty = never set a password, so invitable)
+- List: `firstName`, `lastName`, `email`, `phone`, `role`, `status`, `lastLoginAt`, `passwordChangedAt` (when a password was last set through an invitation or reset), `hasPassword` (the account has a password, including one stored when it was seeded or imported; also on `GET /users/:userId`)
 - Detail, "Account" tab: also `middleName`, `gender`, `dob`, `address`, `createdAt`
 - Detail, "Access" tab: `GET /administration/access/users/:userId/access` → `asOf`, `modules[] { label, owner, resources[] { label, permissions[] { key, label, sources[] { type: ROLE|OPERATOR|OWNER, operatorRoleName, validFrom, validTo } } } }`, `assignments[] { kind, module, operatorRole, validFrom, validTo, status }`
 - Detail, "Activity" tab: the person's actions (audit log filtered by `userId`)

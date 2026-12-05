@@ -100,32 +100,50 @@ const assertUsernameFree = async (ctx, username, exceptUserId) => {
 
 const SIGN_IN_FIELDS = ["email", "username", "phone"];
 
+/* hasPassword: the account can sign in with a password. Accounts seeded or imported with one
+   have no passwordChangedAt (that records invitations and resets), so the flag reads the stored
+   hash instead (never returned itself) */
+const withPasswordFlag = async (ctx, rows) => {
+  const has = await userRepository.idsWithPassword(
+    ctx.tenantId,
+    rows.map(r => r.id)
+  );
+  return rows.map(r => ({ ...r, hasPassword: has.has(r.id) }));
+};
+
+const listAccounts = (ctx, { page, limit, sort, search, role, status }) =>
+  status === "INACTIVE"
+    ? userRepository.listDeactivated(ctx.tenantId, {
+        page,
+        limit,
+        conditions: [role && eq(users.role, role), search && accountMatches(ctx.tenantId, search)].filter(Boolean)
+      })
+    : base.list(
+        ctx,
+        { page, limit, sort },
+        [
+          role && eq(users.role, role),
+          status && eq(users.status, status),
+          search && accountMatches(ctx.tenantId, search)
+        ].filter(Boolean)
+      );
+
 export const accountService = {
   /* status=INACTIVE: the deactivated accounts (to restore one); otherwise active accounts */
-  list: (ctx, { page, limit, sort, search, role, status }) =>
-    status === "INACTIVE"
-      ? userRepository.listDeactivated(ctx.tenantId, {
-          page,
-          limit,
-          conditions: [role && eq(users.role, role), search && accountMatches(ctx.tenantId, search)].filter(Boolean)
-        })
-      : base.list(
-          ctx,
-          { page, limit, sort },
-          [
-            role && eq(users.role, role),
-            status && eq(users.status, status),
-            search && accountMatches(ctx.tenantId, search)
-          ].filter(Boolean)
-        ),
+  list: async (ctx, query) => {
+    const page = await listAccounts(ctx, query);
+    return { ...page, rows: await withPasswordFlag(ctx, page.rows) };
+  },
 
   /* An active account, or a deactivated one (isActive false) */
-  getById: async (ctx, userId) =>
-    (await userRepository.findById(ctx.tenantId, userId)) ??
-    (await userRepository.findDeactivated(ctx.tenantId, eq(users.id, userId))) ??
-    (() => {
-      throw notFound("User");
-    })(),
+  getById: async (ctx, userId) => {
+    const user =
+      (await userRepository.findById(ctx.tenantId, userId)) ??
+      (await userRepository.findDeactivated(ctx.tenantId, eq(users.id, userId)));
+    if (!user) throw notFound("User");
+    const [flagged] = await withPasswordFlag(ctx, [user]);
+    return flagged;
+  },
 
   /* A deactivated account becomes active again: it can sign in with its old password (or an
      invitation) and is listed in the login directory again. Its profile and history were kept. */

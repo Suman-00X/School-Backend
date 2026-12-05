@@ -135,4 +135,23 @@ describe("account lifecycle: role changes", () => {
     assert.equal(becameTeacher.data.profile, "teacher profile created");
     assert.ok((await get(`${U}/teachers?limit=100`)).data.some(x => x.userId === officeToTeacher.userId));
   });
+
+  it("says whether an account has a password, also one stored when it was seeded or imported", async () => {
+    const invited = await staffAccount("lcpwinvited");
+    const seeded = (await post(`${U}/staff`, { role: "STAFF", user: person("lcpwseeded") })).data;
+    const none = (await post(`${U}/staff`, { role: "STAFF", user: person("lcpwnone") })).data;
+    /* A seeder or import writes the hash directly, without password_changed_at */
+    await h.pool.query("UPDATE users SET password_hash = 'scrypt$seeded' WHERE id = $1", [seeded.userId]);
+
+    const rows = (await get(`${U}?search=lcpw&limit=100`)).data;
+    const flag = id => rows.find(u => u.id === id)?.hasPassword;
+    assert.equal(flag(invited.userId), true);
+    assert.equal(flag(seeded.userId), true);
+    assert.equal(flag(none.userId), false);
+    assert.ok(rows.every(u => !("passwordHash" in u)));
+    const one = (await get(`${U}/${seeded.userId}`)).data;
+    assert.equal(one.hasPassword, true);
+    assert.equal(one.passwordChangedAt, null);
+    assert.equal((await get(`${U}/${none.userId}`)).data.hasPassword, false);
+  });
 });

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { createRepository, scoped } from "../../../../common/database/repository.js";
 import { db } from "../../../../common/database/postgres.js";
 import { buildPageMeta } from "../../../../common/utils/pagination.util.js";
@@ -59,6 +59,18 @@ export const userRepository = {
       .update(users)
       .set({ passwordHash, passwordChangedAt: new Date() })
       .where(scoped(users, tenantId, eq(users.id, userId))),
+
+  /* Of these accounts (deactivated ones included), the ids that have a password, whether it was
+     set through an invitation or reset (password_changed_at) or stored when the account was
+     seeded or imported -> Set of ids */
+  idsWithPassword: async (tenantId, userIds) => {
+    if (!userIds.length) return new Set();
+    const rows = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.tenantId, tenantId), inArray(users.id, userIds), isNotNull(users.passwordHash)));
+    return new Set(rows.map(r => r.id));
+  },
 
   /* Every account that can still sign in, whatever its status (the login directory) */
   listSignInIdentifiers: tenantId =>
