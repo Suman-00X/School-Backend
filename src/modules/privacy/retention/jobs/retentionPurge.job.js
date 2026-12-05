@@ -10,6 +10,6 @@ export const retentionPurgeJob = defineJob(
 
 defineSchedule("privacy.retentionPurge.nightly", {
   job: retentionPurgeJob,
-  cron: "45 2 * * *",
-  everyMs: 24 * 60 * 60 * 1000
+  /* The school's own night (AUD-089) */
+  localTime: "02:45"
 });
