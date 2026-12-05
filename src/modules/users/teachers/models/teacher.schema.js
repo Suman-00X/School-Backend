@@ -14,6 +14,9 @@ export const teachers = pgTable(
       .references(() => users.id),
     employeeCode: text("employee_code").notNull(),
     qualification: text("qualification"),
+    /* "Science", "PGT Physics" (free text, as on staff profiles) */
+    department: text("department"),
+    designation: text("designation"),
     experienceYears: integer("experience_years"),
     joiningDate: date("joining_date"),
     employmentType: employmentType("employment_type"),

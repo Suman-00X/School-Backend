@@ -1,6 +1,11 @@
 import { z } from "../../../../common/validation/zod.js";
 import { id, idParams, listQuery, optionalText, patchBody, text } from "../../../../common/validation/schemas.js";
-import { ADMISSION_TYPES, ENROLLMENT_STATUSES, ROLL_NUMBER_ORDERS } from "../../shared/constants/academic.constants.js";
+import {
+  ADMISSION_TYPES,
+  ENROLLMENT_STATUSES,
+  ADMISSION_NUMBER_SERIES,
+  ROLL_NUMBER_ORDERS
+} from "../../shared/constants/academic.constants.js";
 
 /* A full section (AUD-053): an administrator places a student over its capacity with a reason */
 const capacityOverrideReason = () => text(500).optional();
@@ -33,7 +38,23 @@ export const enrollmentValidators = {
     body: patchBody(
       z.object({
         rollNumberOrder: z.enum(ROLL_NUMBER_ORDERS),
-        ageToleranceYears: z.number().int().min(0).max(10).nullable()
+        ageToleranceYears: z.number().int().min(0).max(10).nullable(),
+        /* AUD-031: CONTINUOUS carries one series (prefix + serial padded to width) across years;
+           next restarts it at that number */
+        admissionNumbers: z
+          .object({
+            series: z.enum(ADMISSION_NUMBER_SERIES).optional(),
+            prefix: z
+              .string()
+              .trim()
+              .toUpperCase()
+              .max(20)
+              .regex(/^[A-Z0-9/._-]*$/, "may hold letters, digits and / . _ - only")
+              .optional(),
+            width: z.number().int().min(1).max(10).optional(),
+            next: z.number().int().min(1).max(999_999_999).optional()
+          })
+          .refine(value => Object.keys(value).length > 0, "needs at least one of series, prefix, width or next")
       })
     )
   },

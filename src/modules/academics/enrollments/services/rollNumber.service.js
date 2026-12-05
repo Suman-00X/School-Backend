@@ -9,6 +9,7 @@ import { reportSnapshotService } from "../../report-cards/index.js";
 import { sectionService } from "../../sections/index.js";
 import { formatRollNumber, rollNumberScope } from "../../shared/utils/codes.util.js";
 import { enrollmentRepository } from "../repositories/enrollment.repository.js";
+import { admissionNumbers } from "./admissionNumber.service.js";
 import { enrollmentPolicyRepository } from "../repositories/enrollmentPolicy.repository.js";
 
 /* Roll numbers: the order of a section, by the school's rule (enrollment policy).
@@ -83,13 +84,24 @@ export const rollNumberPolicyService = {
     return {
       rollNumberOrder: policy.rollNumberOrder,
       ageToleranceYears: policy.ageToleranceYears,
+      admissionNumbers: await admissionNumbers.get(ctx),
       updatedAt: policy.updatedAt
     };
   },
 
-  update: async (ctx, { rollNumberOrder, ageToleranceYears }) => {
+  update: async (ctx, { rollNumberOrder, ageToleranceYears, admissionNumbers: numbering }) => {
     const policy = await enrollmentPolicyRepository.ensure(ctx.tenantId);
-    await enrollmentPolicyRepository.update(ctx.tenantId, policy.id, { rollNumberOrder, ageToleranceYears });
+    await transaction(async tx => {
+      if (rollNumberOrder !== undefined || ageToleranceYears !== undefined) {
+        await enrollmentPolicyRepository.update(
+          ctx.tenantId,
+          policy.id,
+          { rollNumberOrder, ageToleranceYears },
+          { dbc: tx }
+        );
+      }
+      if (numbering) await admissionNumbers.set(ctx, numbering, { dbc: tx });
+    });
     return rollNumberPolicyService.get(ctx);
   }
 };

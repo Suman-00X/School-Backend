@@ -6,7 +6,7 @@ import { conflict, notFound, unprocessable } from "../../../../common/http/error
 import { accountService } from "../../accounts/index.js";
 import { parentService } from "../../parents/index.js";
 import { sectionService } from "../../../academics/sections/index.js";
-import { enrollmentService } from "../../../academics/enrollments/index.js";
+import { admissionNumbers, enrollmentService } from "../../../academics/enrollments/index.js";
 import { studentEnrollments } from "../../../academics/enrollments/models/enrollment.schema.js";
 import { sections } from "../../../academics/sections/models/section.schema.js";
 import { classes } from "../../../academics/classes/models/class.schema.js";
@@ -38,11 +38,14 @@ const base = createCrudService(studentRepository, {
   sorts: STUDENT_SORTS
 });
 
-/* The next admission number of the admitting year. A number already held (data from
-   before numbers were generated, soft-deleted students included) is skipped. */
+/* The next admission number by the school's rule (enrollment policy): the admitting year's
+   series (ADM26-0001), or the school's one continuous series (AUD-031). A number already
+   held (imported, from before numbers were generated, soft-deleted students included) is
+   skipped. */
 const newAdmissionNumber = async (ctx, yearYY, dbc) => {
   for (;;) {
-    const candidate = await nextAdmissionNumber(ctx.tenantId, yearYY, { dbc });
+    const candidate =
+      (await admissionNumbers.nextInSeries(ctx, { dbc })) ?? (await nextAdmissionNumber(ctx.tenantId, yearYY, { dbc }));
     const [held] = await dbc
       .select({ id: students.id })
       .from(students)
@@ -51,6 +54,15 @@ const newAdmissionNumber = async (ctx, yearYY, dbc) => {
     if (!held) return candidate;
   }
 };
+
+/* Students (soft-deleted ones too: the unique index covers them) holding any of these numbers */
+const admissionNumbersHeld = (ctx, numbers, dbc = db) =>
+  numbers.length
+    ? dbc
+        .select({ id: students.id, userId: students.userId, admissionNumber: students.admissionNumber })
+        .from(students)
+        .where(and(eq(students.tenantId, ctx.tenantId), inArray(students.admissionNumber, numbers)))
+    : [];
 
 /* PEN and APAAR id are unique in a school; stored encrypted, so compared by digest */
 const assertIdsFree = async (ctx, { pen, apaarId } = {}, exceptId) => {
@@ -191,8 +203,14 @@ export const studentService = {
   /* Admission: student account + profile, parents (new or existing) and
      their links, and the enrollment in a section, all in one transaction.
      The admission number (ADM26-0001, the admitting year's start year) and the student
-     code are generated; the roll number is the next one in the section. */
-  admit: async (ctx, { user, profile, parents, enrollment, consents }, { source = "FORM" } = {}) => {
+     code are generated; the roll number is the next one in the section unless
+     enrollment.rollNumber gives one. Only an import moving a school's records in may keep
+     the student's old admission number (options.admissionNumber, AUD-031): forms never can. */
+  admit: async (
+    ctx,
+    { user, profile, parents, enrollment, consents },
+    { source = "FORM", admissionNumber: kept } = {}
+  ) => {
     const placement = await sectionService.getPlacement(ctx, enrollment.academicYearId, enrollment.sectionId);
     await enrollmentService.assertAgeFits(ctx, { dob: user.dob, placement, field: "user.dob" });
 
@@ -207,7 +225,10 @@ export const studentService = {
     return transaction(async tx => {
       const account = await accountService.createAccount(ctx, user, ROLES.STUDENT, { dbc: tx });
       const studentCode = await nextStudentCode(ctx.tenantId, placement, { dbc: tx });
-      const admissionNumber = await newAdmissionNumber(ctx, placement.yearYY, tx);
+      if (kept && (await admissionNumbersHeld(ctx, [kept], tx)).length) {
+        throw conflict(`Admission number ${kept} is already held by another student`);
+      }
+      const admissionNumber = kept ?? (await newAdmissionNumber(ctx, placement.yearYY, tx));
       const student = await studentRepository.create(
         ctx.tenantId,
         { ...profile, userId: account.id, studentCode, admissionNumber },
@@ -231,6 +252,7 @@ export const studentService = {
         {
           studentId: student.id,
           sectionId: enrollment.sectionId,
+          rollNumber: enrollment.rollNumber,
           admissionType: enrollment.admissionType,
           capacityOverrideReason: enrollment.capacityOverrideReason
         },
@@ -284,6 +306,24 @@ export const studentService = {
       else if (row.classAllows) seen.classAllows = true;
     }
     return [...byUser.values()];
+  },
+
+  /* For imports: who already holds these admission numbers
+     -> [{ id, userId, admissionNumber, user: { firstName, lastName } }] */
+  findByAdmissionNumbers: async (ctx, numbers) => {
+    if (!numbers.length) return [];
+    const rows = await db
+      .select({
+        id: students.id,
+        userId: students.userId,
+        admissionNumber: students.admissionNumber,
+        firstName: users.firstName,
+        lastName: users.lastName
+      })
+      .from(students)
+      .innerJoin(users, eq(users.id, students.userId))
+      .where(and(eq(students.tenantId, ctx.tenantId), inArray(students.admissionNumber, numbers)));
+    return rows.map(({ firstName, lastName, ...row }) => ({ ...row, user: { firstName, lastName } }));
   },
 
   /* For other modules */

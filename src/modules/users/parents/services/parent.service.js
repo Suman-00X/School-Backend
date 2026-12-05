@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { ROLES } from "../../../../common/auth/roles.js";
 import { createProfileService } from "../../shared/services/profileService.factory.js";
 import { nextParentCode } from "../../shared/utils/codes.util.js";
@@ -42,6 +42,12 @@ export const parentService = {
   /* Pass { dbc: tx } to create inside a student admission */
   create: (ctx, { user, profile }, options) =>
     base.createWithAccount(ctx, { role: ROLES.PARENT, user, profile }, options),
+
+  /* For imports: parent profiles of these accounts -> [{ id, userId }] */
+  findByUserIds: (ctx, userIds) =>
+    userIds.length
+      ? parentRepository.findMany(ctx.tenantId, { conditions: [inArray(parents.userId, [...new Set(userIds)])] })
+      : [],
 
   exists: (ctx, parentId) => parentRepository.exists(ctx.tenantId, [eq(parents.id, parentId)])
 };

@@ -1,6 +1,6 @@
 import { accepted, created, ok, paginated } from "../../../../common/http/responses.js";
-import { studentImportJob } from "../jobs/studentImport.job.js";
-import { studentImportService } from "../services/studentImport.service.js";
+import { importJob } from "../jobs/import.job.js";
+import { importService } from "../services/import.service.js";
 
 const location = (res, job) => {
   res.locals.entityId = job.id;
@@ -16,9 +16,11 @@ const mappingSummary = job => {
 };
 
 export const importController = {
+  types: async (req, res) => ok(res, await importService.types(req.context), "Import types retrieved successfully"),
+
   /* 201: the file is stored; confirm the column mapping, then start */
-  createStudents: async (req, res) => {
-    const job = await studentImportService.upload(req.context, req.file, { ...req.query, ...req.body });
+  upload: definition => async (req, res) => {
+    const job = await importService.upload(req.context, definition, req.file, { ...req.query, ...req.body });
     location(res, job);
     return created(
       res,
@@ -28,34 +30,52 @@ export const importController = {
   },
 
   updateMapping: async (req, res) => {
-    const job = await studentImportService.updateMapping(req.context, req.params.importId, req.body.mapping);
+    const job = await importService.updateMapping(req.context, req.params.importId, req.body.mapping);
     return ok(res, job, `Mapping updated: ${mappingSummary(job)}`);
+  },
+
+  /* 200: every row checked as starting would, nothing written */
+  dryRun: async (req, res) => {
+    const job = await importService.dryRun(req.context, req.params.importId);
+    const { wouldCreate, wouldSkip, failed } = job.dryRun;
+    return ok(
+      res,
+      job,
+      `Dry run: ${wouldCreate} row(s) would be imported, ${wouldSkip} already in the school would be skipped, ${failed} need attention. Nothing was saved.`
+    );
   },
 
   /* 202 Accepted: the import runs in the background; poll Location for progress */
   start: async (req, res) => {
-    const job = await studentImportService.start(req.context, req.params.importId, data =>
-      studentImportJob.enqueue(data)
-    );
+    const job = await importService.start(req.context, req.params.importId, data => importJob.enqueue(data));
     location(res, job);
     return accepted(res, job, `Import accepted: ${job.totalRows} row(s) queued`);
   },
 
+  sendInvitations: async (req, res) => {
+    const result = await importService.sendInvitations(req.context, req.params.importId);
+    return ok(
+      res,
+      result,
+      `${result.invited} invitation(s) sent${result.skipped.length ? `; ${result.skipped.length} skipped` : ""}`
+    );
+  },
+
   /* Cancels an import being mapped; deletes a finished one */
   remove: async (req, res) => {
-    const result = await studentImportService.remove(req.context, req.params.importId);
+    const result = await importService.remove(req.context, req.params.importId);
     return result.cancelled ? ok(res, result.cancelled, "Import cancelled") : ok(res, null, "Import deleted");
   },
 
   list: async (req, res) =>
-    paginated(res, await studentImportService.list(req.context, req.query), "Imports retrieved successfully"),
+    paginated(res, await importService.list(req.context, req.query), "Imports retrieved successfully"),
 
   getById: async (req, res) =>
-    ok(res, await studentImportService.getById(req.context, req.params.importId), "Import retrieved successfully"),
+    ok(res, await importService.getById(req.context, req.params.importId), "Import retrieved successfully"),
 
-  template: (req, res) => {
+  template: definition => (req, res) => {
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
-    res.setHeader("Content-Disposition", 'attachment; filename="student-import-template.csv"');
-    return res.send(studentImportService.template());
+    res.setHeader("Content-Disposition", `attachment; filename="${definition.slug}-import-template.csv"`);
+    return res.send(importService.template(definition));
   }
 };

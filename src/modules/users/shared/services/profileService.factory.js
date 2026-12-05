@@ -44,11 +44,23 @@ export const createProfileService = ({ repository, entity, codeField, nextCode, 
     findManyByIds: (ctx, ids) =>
       ids.length ? repository.findMany(ctx.tenantId, { conditions: [inArray(repository.table.id, ids)] }) : [],
 
-    /* Pass { dbc: tx } to run inside the caller's transaction */
-    createWithAccount: (ctx, { role, user, profile = {} }, { dbc } = {}) => {
+    /* For imports: profiles holding any of these codes (an employee code kept from the
+       school's old records) -> [{ id, userId, code }] */
+    findByCodes: async (ctx, codes) =>
+      codes.length
+        ? (await repository.findMany(ctx.tenantId, { conditions: [inArray(table[codeField], codes)] })).map(row => ({
+            id: row.id,
+            userId: row.userId,
+            code: row[codeField]
+          }))
+        : [],
+
+    /* Pass { dbc: tx } to run inside the caller's transaction. The code is generated; only an
+       import moving a school's records in passes one (options.code, AUD-031). */
+    createWithAccount: (ctx, { role, user, profile = {} }, { dbc, code: kept } = {}) => {
       const run = async tx => {
         const account = await accountService.createAccount(ctx, user, role, { dbc: tx });
-        const code = await nextCode(ctx, profile, { dbc: tx });
+        const code = kept ?? (await nextCode(ctx, profile, { dbc: tx }));
         const row = await repository.create(
           ctx.tenantId,
           { ...profile, userId: account.id, [codeField]: code },

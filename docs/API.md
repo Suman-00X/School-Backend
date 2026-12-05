@@ -332,23 +332,40 @@ Access tokens are short-lived (see Authentication), so this suits trying it out.
 ```
 
 The **admission number** (`ADM26-0001`), the student code (`STU26-1-000001`) and the roll number are generated, and returned with the student (`admissionNumber`, `studentCode`, `enrollment.rollNumber`).
-- **Admission number:** `ADM<yy>-<serial>`, where yy is the start year of the academic year the student is admitted into and the serial counts that year's admissions in the school (4 digits, then 5 after 9999). A failed admission takes no number. Numbers held by students admitted before numbers were generated are kept, and skipped. The admission number never changes: `profile.admissionNumber` is not accepted on admission or on `PATCH /users/students/:id`, and is ignored like any unknown field (a `PATCH` with nothing else is refused with 400, as an empty update).
+- **Admission number:** by the school's rule (`GET/PATCH /academics/enrollments/policy`, `admissionNumbers`). `YEARLY` (the default): `ADM<yy>-<serial>`, where yy is the start year of the academic year the student is admitted into and the serial counts that year's admissions in the school (4 digits, then 5 after 9999). `CONTINUOUS`: one series across years, `prefix` + serial padded to `width` (`2019/0461`), which is what an import that kept a school's old numbers switches to. A failed admission takes no number. Numbers already held (imported, or from before numbers were generated) are skipped. The admission number never changes: `profile.admissionNumber` is not accepted on admission or on `PATCH /users/students/:id`, and is ignored like any unknown field (a `PATCH` with nothing else is refused with 400, as an empty update). Only an import may keep a student's old number (below).
 - **Roll number:** the next number at the end of the section (`1A-008`). Sections are put in order with an [assignment](#roll-numbers).
 
 `GET /users/students?search=` finds students by part of the name (first, middle, last, or first and last), admission number, student code, email, phone, or the roll number they hold now (their `ACTIVE` enrollment). Any case; a teacher still sees only their sections' students.
 
-For many students (any spreadsheet layout, saved as CSV):
-1. `POST /administration/imports/students` (multipart `file`) → **201**. Nothing is imported yet; the status is `MAPPING`. The response lists the sheet's columns with sample values, the form fields with the column each was matched to, any required fields still unmatched, and a dry-run check of the first 20 rows.
-2. Optionally, `PATCH /administration/imports/:importId { "mapping": { "email": "Pupil Email" } }` corrects the matching (`null` unmaps a field). There is no admission-number field: each imported student gets a generated one, and a column holding old numbers stays unmapped and is ignored.
-3. `POST /administration/imports/:importId/start` → **202**: the import runs in the background. `GET /administration/imports/:importId` shows progress and per-row errors. `DELETE` cancels before the start.
+For many students (any spreadsheet layout, saved as CSV), and for everything else a school moves in from its old system, see [Imports](#imports-moving-a-school-in).
 
 `GET /administration/imports/students/template` downloads a CSV whose headers match the fields exactly. Email is optional, for the student and the parent; a parent is found (or created) by email, else by mobile number (one parent account per number).
+
+### Imports (moving a school in)
+
+Every kind works the same way (AUD-031). `GET /administration/imports/types` lists the kinds the caller may run, with their fields and options:
+
+| Kind (`slug`) | Who | What one row is |
+| --- | --- | --- |
+| `students` | ADMIN, STAFF | a student with class, section, optional roll number, up to two parents; options `academicYearId`, `keepAdmissionNumbers` |
+| `staff` | ADMIN | a teacher or staff member: role (any but ADMIN), employee code (kept, or generated), department, designation, joining date, contact |
+
+1. `GET /administration/imports/<slug>/template` downloads a CSV whose headers match the fields exactly, with an example row that passes as it is.
+2. `POST /administration/imports/<slug>` (multipart `file`, options as form fields or query) → **201**. Nothing is imported yet; the status is `MAPPING`. The response lists the sheet's columns with sample values, the fields with the column each was matched to, any required fields still unmatched, and a check of the first 20 rows (`preview`: `ok`, or a `message`; `skip: true` for a row already in the school).
+3. Optionally, `PATCH /administration/imports/:importId { "mapping": { "email": "Pupil Email" } }` corrects the matching (`null` unmaps a field; a field the kind does not have is 422).
+4. Optionally, `POST /administration/imports/:importId/dry-run` → 200: every row checked against the school's records and the rows above it, as starting would, and nothing written. `dryRun: { checkedAt, totalRows, wouldCreate, wouldSkip, failed, rowErrors }` stays on the import until the mapping changes.
+5. `POST /administration/imports/:importId/start` → **202**: the import runs in the background. `GET /administration/imports/:importId` shows progress (`succeeded`, `skipped`, `failed`), per-row errors (without the rows' personal data) and a `summary`. `DELETE` cancels before the start, or deletes a finished import.
+
+Running the same file again adds nothing: a row already in the school is **skipped** (a student or employee with the same email and name; for students who keep their numbers, the number too). A different person with an email or number already used is a row error.
+
+- **Students:** a parent is found by email (an existing parent account), else by phone (an existing parent whose number ends with the same 10 digits; spaces, dashes and +91 do not matter), else created (a new parent needs an email, names and the relation; every parent needs the relation). `rollNumber` empty: the next free number of the section. With `keepAdmissionNumbers=true` the `admissionNumber` column becomes a field: each number is kept (letters, digits, `/ . _ -`, in capitals), refused when another student holds it or another row has it, and a row without one takes the next number of the series. Before the first row, the school's rule becomes `CONTINUOUS` after the highest kept number (the most common prefix among numbers ending in digits, padded like its shortest; the series never moves backwards); `summary.admissionNumbers` says where it stands. Send `continueSeries=false` to keep the numbers but leave the rule alone.
+- **Teachers and staff:** accounts are created **without invitations**. `POST /administration/imports/:importId/invitations` → 200 `{ invited, skipped }` sends the set-password invitations to the accounts the finished import created (`accountsCreated`), when the school chooses; accounts that already set a password are skipped. `summary.accountsByRole` counts what was created.
 
 ### Roll numbers
 
 Roll numbers keep their format (`<class><section>-<serial>`: `1A-001`, `LKGA-012`). The **order** follows the school's rule.
 
-1. **The rule:** `GET /academics/enrollments/policy` (every employee) → `{ rollNumberOrder, updatedAt }`. `PATCH /academics/enrollments/policy { rollNumberOrder }` (ADMIN, PRINCIPAL) → 200; it applies to the next assignment and promotion, never to numbers already given.
+1. **The rule:** `GET /academics/enrollments/policy` (every employee) → `{ rollNumberOrder, ageToleranceYears, admissionNumbers: { series, prefix, width, next }, updatedAt }`. `PATCH … { admissionNumbers: { series?, prefix?, width?, next? } }` sets the admission-number rule (`next`: the number the next admission gets in a `CONTINUOUS` series). `PATCH /academics/enrollments/policy { rollNumberOrder }` (ADMIN, PRINCIPAL) → 200; it applies to the next assignment and promotion, never to numbers already given.
 
    | `rollNumberOrder` | Order |
    |---|---|

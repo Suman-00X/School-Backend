@@ -178,7 +178,7 @@ describe("CSV student import", () => {
     const cells = sample.split(",");
     assert.equal(cells.length, columns.length);
     const { studentRowSchema } =
-      await import("../../src/modules/administration/imports/validators/importRow.validator.js");
+      await import("../../src/modules/administration/imports/definitions/students.definition.js");
     const row = Object.fromEntries(columns.map((column, i) => [column, cells[i] === "" ? undefined : cells[i]]));
     const parsed = studentRowSchema.safeParse(row);
     assert.ok(parsed.success, JSON.stringify(parsed.error?.issues));
@@ -208,13 +208,14 @@ describe("CSV student import", () => {
     assert.equal(uploaded.status, 201);
     assert.equal(
       uploaded.body.message,
-      "students.csv: 5 row(s), 12 column(s). 11 of 16 fields matched to columns; all required fields are mapped. Review the mapping, then start the import."
+      "students.csv: 5 row(s), 12 column(s). 11 of 22 fields matched to columns; all required fields are mapped. Review the mapping, then start the import."
     );
     assert.equal(uploaded.body.data.status, "MAPPING");
-    /* The preview validates the first rows before anything is written */
+    /* The preview checks the first rows before anything is written: the last repeats the
+       first row's email for someone else */
     assert.deepEqual(
       uploaded.body.data.preview.map(r => r.ok),
-      [true, true, false, false, true]
+      [true, true, false, false, false]
     );
 
     const accepted = await startImport(uploaded.body.data.id);
@@ -306,15 +307,16 @@ describe("CSV student import", () => {
     assert.equal(twice.body.message, 'Column "Surname" is mapped to both lastName and email');
     const ghost = await request("PATCH", path, { as: h.tokens.office, body: { mapping: { email: "Roll" } } });
     assert.equal(ghost.body.message, 'The file has no column named "Roll"');
-    /* admissionNumber is no longer a field */
+    /* admissionNumber is a field only when the upload keeps old numbers (AUD-031) */
     const retired = await request("PATCH", path, {
       as: h.tokens.office,
       body: { mapping: { admissionNumber: "Pupil Code" } }
     });
-    assert.equal(retired.status, 400);
+    assert.equal(retired.status, 422);
+    assert.equal(retired.body.message, 'This import has no field "admissionNumber"');
 
     const fixed = await patch(path, { mapping: { sectionName: "Div", parentEmail: null } }, { as: h.tokens.office });
-    assert.equal(fixed.message, "Mapping updated: 5 of 16 fields matched to columns; all required fields are mapped");
+    assert.equal(fixed.message, "Mapping updated: 5 of 22 fields matched to columns; all required fields are mapped");
     assert.deepEqual(fixed.data.preview, [{ row: 2, ok: true }]);
 
     /* Not wanted after all */

@@ -1,7 +1,21 @@
 import { definePermissions } from "../../../../common/auth/authorize.middleware.js";
-import { ROLE_GROUPS } from "../../../../common/auth/roles.js";
+import { ROLE_GROUPS, ROLES } from "../../../../common/auth/roles.js";
 
+/* Everyone who may run some kind of import */
+const IMPORTERS = [...ROLE_GROUPS.OFFICE, ROLES.ACCOUNTANT, ROLES.LIBRARIAN, ROLES.INVENTORY_MANAGER];
+
+/* Who may run which import (AUD-031). Uploading checks the kind's permission on its route;
+   one import's own routes (mapping, dry run, start, delete) need `run`, and the service
+   checks the permission of the import's kind as well. */
 export const IMPORT_PERMISSIONS = definePermissions("administration.imports", {
-  create: ROLE_GROUPS.OFFICE,
-  read: ROLE_GROUPS.OFFICE
+  create: { roles: ROLE_GROUPS.OFFICE, label: "Import students" },
+  read: { roles: IMPORTERS, label: "View imports" },
+  run: { roles: IMPORTERS, label: "Map, check and start imports" },
+  staff: { roles: [ROLES.ADMIN], label: "Import teachers and staff" }
 });
+
+/* The permission behind each kind of import (a definition's `permission`) */
+export const IMPORT_TYPE_PERMISSIONS = {
+  students: IMPORT_PERMISSIONS.create,
+  staff: IMPORT_PERMISSIONS.staff
+};

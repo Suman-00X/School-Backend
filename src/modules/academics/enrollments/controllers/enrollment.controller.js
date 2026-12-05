@@ -53,7 +53,12 @@ export const enrollmentController = {
         : policy.ageToleranceYears === null
           ? ". Admissions no longer check the student's age"
           : `. Admissions take students of a class's usual age give or take ${policy.ageToleranceYears} year(s)`;
-    return ok(res, policy, `Roll numbers will be assigned ${RULES[policy.rollNumberOrder]}${ages}`);
+    const numbers = !req.body.admissionNumbers
+      ? ""
+      : policy.admissionNumbers.series === "CONTINUOUS"
+        ? `. The next admission number is ${policy.admissionNumbers.next}`
+        : ". Admission numbers restart each admitting year (ADM<yy>-<serial>)";
+    return ok(res, policy, `Roll numbers will be assigned ${RULES[policy.rollNumberOrder]}${ages}${numbers}`);
   },
 
   /* 200 either way: an action on existing enrollments */

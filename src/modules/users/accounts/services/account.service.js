@@ -1,4 +1,4 @@
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { createCrudService } from "../../../../common/crud/crudService.js";
 import { lowerOf } from "../../../../common/database/sorting.js";
 import { revokeUserTokens } from "../../../../common/auth/revocation.js";
@@ -13,6 +13,13 @@ import { accountMatches } from "../../shared/utils/search.util.js";
 import { accountDirectory } from "./accountDirectory.service.js";
 
 export const USER_EMAIL_CHANGED = "users.account.emailChanged";
+
+/* A phone number compared by its last 10 digits ("+91 98765 43210" = "098765-43210"); null
+   when it has fewer */
+export const phoneKey = phone => {
+  const digits = String(phone ?? "").replace(/\D/g, "");
+  return digits.length >= 10 ? digits.slice(-10) : null;
+};
 
 const base = createCrudService(userRepository, {
   entity: "User",
@@ -228,6 +235,27 @@ export const accountService = {
   /* For other modules: an active account by email (case-insensitive), or null */
   findByEmail: (ctx, email) =>
     userRepository.findOne(ctx.tenantId, [eq(users.email, String(email).trim().toLowerCase())]),
+
+  /* For imports: active accounts holding any of these emails (lower-case) */
+  findByEmails: (ctx, emails) =>
+    emails.length
+      ? userRepository.findMany(ctx.tenantId, {
+          conditions: [inArray(users.email, [...new Set(emails.map(e => String(e).trim().toLowerCase()))])]
+        })
+      : [],
+
+  /* For imports: active accounts of a role whose phone ends with the same 10 digits as one of
+     these numbers (spaces, dashes and a +91 prefix do not matter) */
+  findByPhones: (ctx, phones, role) => {
+    const keys = [...new Set(phones.map(phoneKey).filter(Boolean))];
+    if (!keys.length) return [];
+    return userRepository.findMany(ctx.tenantId, {
+      conditions: [
+        eq(users.role, role),
+        inArray(sql`right(regexp_replace(coalesce(${users.phone}, ''), '[^0-9]', '', 'g'), 10)`, keys)
+      ]
+    });
+  },
 
   /* For the auth module (sign-in, passwords) */
   credentials: {

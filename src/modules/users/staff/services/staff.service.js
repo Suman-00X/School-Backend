@@ -46,5 +46,6 @@ export const staffService = {
       )
     ]),
 
-  create: (ctx, { role, user, profile }) => base.createWithAccount(ctx, { role, user, profile })
+  /* options: { code } an employee code kept by an import (AUD-031) */
+  create: (ctx, { role, user, profile }, options) => base.createWithAccount(ctx, { role, user, profile }, options)
 };

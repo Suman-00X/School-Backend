@@ -1,9 +1,18 @@
 import { z } from "../../../../common/validation/zod.js";
-import { idParams, listQuery, nonNegativeInt, patchBody, searchParam } from "../../../../common/validation/schemas.js";
+import {
+  idParams,
+  listQuery,
+  nonNegativeInt,
+  optionalText,
+  patchBody,
+  searchParam
+} from "../../../../common/validation/schemas.js";
 import { employmentSchema, personSchema } from "../../shared/validators/person.validator.js";
 
 const profileSchema = employmentSchema.extend({
-  experienceYears: nonNegativeInt().max(60).optional()
+  experienceYears: nonNegativeInt().max(60).optional(),
+  department: optionalText(100),
+  designation: optionalText(100)
 });
 
 const params = idParams("teacherId");

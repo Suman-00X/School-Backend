@@ -244,9 +244,12 @@ export const messages = {
     };
   },
 
-  importCompleted: ({ succeeded, failed }) => ({
-    title: "Student import finished",
-    body: `${succeeded} student(s) admitted, ${failed} row(s) need attention. Open the import to see the report.`
+  importCompleted: ({ label = "Student", succeeded, skipped = 0, failed }) => ({
+    title: `${label} import finished`,
+    body:
+      label === "Student"
+        ? `${succeeded} student(s) admitted, ${failed} row(s) need attention.${skipped ? ` ${skipped} already in the school were skipped.` : ""} Open the import to see the report.`
+        : `${succeeded} row(s) imported, ${skipped} already in the school skipped, ${failed} need attention. Open the import to see the report.`
   }),
 
   /* Helpdesk. To handlers, an anonymous raiser is never named (raiserName null). */

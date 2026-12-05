@@ -42,7 +42,9 @@ export const teacherService = {
       )
     ]),
 
-  create: (ctx, { user, profile }) => base.createWithAccount(ctx, { role: ROLES.TEACHER, user, profile }),
+  /* options: { code } an employee code kept by an import (AUD-031) */
+  create: (ctx, { user, profile }, options) =>
+    base.createWithAccount(ctx, { role: ROLES.TEACHER, user, profile }, options),
 
   /* For other modules */
   exists: (ctx, teacherId) => teacherRepository.exists(ctx.tenantId, [eq(teachers.id, teacherId)]),
