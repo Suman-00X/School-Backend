@@ -2,7 +2,6 @@
    message usage and limits, provider delivery reports (AUD-033) */
 import "./jobs/messaging.job.js";
 
-export { messagingRoutes, messagingWebhookRoutes } from "./routes/messaging.routes.js";
 export { dispatchService } from "./services/dispatch.service.js";
 export { messagingSettingsService } from "./services/messagingSettings.service.js";
 export { messageTemplatesService } from "./services/messageTemplates.service.js";

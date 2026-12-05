@@ -1,10 +1,10 @@
 import { createRouter } from "../../common/http/router.js";
 import { activityRoutes } from "../../common/audit/activity.routes.js";
-import { accountRoutes } from "./accounts/index.js";
-import { staffRoutes } from "./staff/index.js";
-import { teacherRoutes } from "./teachers/index.js";
-import { parentRoutes } from "./parents/index.js";
-import { studentRoutes } from "./students/index.js";
+import accountRoutes from "./accounts/routes/account.routes.js";
+import staffRoutes from "./staff/routes/staff.routes.js";
+import teacherRoutes from "./teachers/routes/teacher.routes.js";
+import parentRoutes from "./parents/routes/parent.routes.js";
+import studentRoutes from "./students/routes/student.routes.js";
 
 /* Users module, mounted at /api/v1/users */
 const router = createRouter();

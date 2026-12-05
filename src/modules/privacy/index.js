@@ -1,10 +1,10 @@
 import { createRouter } from "../../common/http/router.js";
 import { activityRoutes } from "../../common/audit/activity.routes.js";
-import { privacySettingsRoutes } from "./settings/index.js";
-import { retentionRoutes } from "./retention/index.js";
-import { erasureRouter, statutoryRecordRouter } from "./erasure/index.js";
-import { noticeRoutes } from "./notices/index.js";
-import { consentRoutes } from "./consents/index.js";
+import privacySettingsRoutes from "./settings/routes/privacySettings.routes.js";
+import retentionRoutes from "./retention/routes/retention.routes.js";
+import { erasureRouter, statutoryRecordRouter } from "./erasure/routes/erasure.routes.js";
+import noticeRoutes from "./notices/routes/notice.routes.js";
+import consentRoutes from "./consents/routes/consent.routes.js";
 
 /* Privacy module, mounted at /api/v1/privacy: the retention schedule and its purges, erasure of
    a person and the statutory records kept of them, the privacy notice, consents. Families and

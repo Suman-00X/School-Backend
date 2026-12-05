@@ -1,6 +1,6 @@
 import { createRouter } from "../../common/http/router.js";
 import { activityRoutes } from "../../common/audit/activity.routes.js";
-import { fileRoutes } from "./documents/index.js";
+import fileRoutes from "./documents/routes/file.routes.js";
 
 /* Files module, mounted at /api/v1/files */
 const router = createRouter();

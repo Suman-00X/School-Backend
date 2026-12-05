@@ -1,15 +1,15 @@
 import { createRouter } from "../../common/http/router.js";
-import { profileRoutes } from "./profile/index.js";
-import { learningRoutes } from "./learning/index.js";
-import { feesRoutes } from "./fees/index.js";
-import { portalHomeworkRoutes } from "./homework/index.js";
-import { portalBehaviourRoutes } from "./behaviour/index.js";
-import { portalDiaryRoutes } from "./diary/index.js";
-import { portalCertificateRoutes } from "./certificates/index.js";
-import { portalLeaveRoutes } from "./leave-requests/index.js";
-import { portalHelpdeskRoutes } from "./helpdesk/index.js";
-import { portalPrivacyRoutes } from "./privacy/index.js";
-import { inboxRoutes } from "../communication/notifications/index.js";
+import profileRoutes from "./profile/routes/profile.routes.js";
+import learningRoutes from "./learning/routes/learning.routes.js";
+import feesRoutes from "./fees/routes/fees.routes.js";
+import portalHomeworkRoutes from "./homework/routes/homework.routes.js";
+import portalBehaviourRoutes from "./behaviour/routes/behaviour.routes.js";
+import portalDiaryRoutes from "./diary/routes/diary.routes.js";
+import portalCertificateRoutes from "./certificates/routes/certificate.routes.js";
+import portalLeaveRoutes from "./leave-requests/routes/leaveRequest.routes.js";
+import portalHelpdeskRoutes from "./helpdesk/routes/helpdesk.routes.js";
+import portalPrivacyRoutes from "./privacy/routes/privacy.routes.js";
+import { inboxRoutes } from "../communication/index.js";
 
 /* Portal module (self-service), mounted at /api/v1/me */
 const router = createRouter();

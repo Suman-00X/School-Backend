@@ -1,9 +1,9 @@
 import { createRouter } from "../../common/http/router.js";
 import { activityRoutes } from "../../common/audit/activity.routes.js";
-import { importRoutes } from "./imports/index.js";
-import { settingsRoutes } from "./settings/index.js";
-import { auditLogRoutes } from "./audit-logs/index.js";
-import { accessRoutes } from "./access/index.js";
+import importRoutes from "./imports/routes/import.routes.js";
+import settingsRoutes from "./settings/routes/settings.routes.js";
+import auditLogRoutes from "./audit-logs/routes/auditLog.routes.js";
+import accessRoutes from "./access/routes/access.routes.js";
 
 /* Administration module, mounted at /api/v1/administration */
 const router = createRouter();

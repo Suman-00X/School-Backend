@@ -1,10 +1,10 @@
 import { createRouter } from "../../common/http/router.js";
 import { activityRoutes } from "../../common/audit/activity.routes.js";
-import { categoryRoutes } from "./categories/index.js";
-import { vendorRoutes } from "./vendors/index.js";
-import { itemRoutes } from "./items/index.js";
-import { itemMovementRoutes, movementRoutes } from "./stock/index.js";
-import { inventoryReportRoutes } from "./reports/index.js";
+import categoryRoutes from "./categories/routes/category.routes.js";
+import vendorRoutes from "./vendors/routes/vendor.routes.js";
+import itemRoutes from "./items/routes/item.routes.js";
+import { itemMovementRoutes, movementRoutes } from "./stock/routes/stock.routes.js";
+import inventoryReportRoutes from "./reports/routes/report.routes.js";
 
 /* Inventory module, mounted at /api/v1/inventory.
    Publishes "inventory.item.lowStock" (see shared/constants/inventory.constants.js). */

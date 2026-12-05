@@ -1,14 +1,14 @@
 import { createRouter } from "../../common/http/router.js";
 import { activityRoutes } from "../../common/audit/activity.routes.js";
-import { libraryPolicyRoutes } from "./policy/index.js";
-import { circulationRuleRoutes } from "./circulation-rules/index.js";
-import { bookRoutes, catalogueRoutes } from "./books/index.js";
-import { bookCopyRoutes, copyRoutes } from "./copies/index.js";
-import { borrowerRoutes, loanRoutes, myFineRoutes, myLoanRoutes } from "./loans/index.js";
-import { holdRoutes, myHoldRoutes } from "./holds/index.js";
-import { stockCheckRoutes } from "./stock-checks/index.js";
-import { libraryReportRoutes } from "./reports/index.js";
-import { libraryClosureRoutes } from "./closures/index.js";
+import libraryPolicyRoutes from "./policy/routes/libraryPolicy.routes.js";
+import circulationRuleRoutes from "./circulation-rules/routes/circulationRule.routes.js";
+import bookRoutes, { catalogueRoutes } from "./books/routes/book.routes.js";
+import { bookCopyRoutes, copyRoutes } from "./copies/routes/copy.routes.js";
+import { borrowerRoutes, loanRoutes, myFineRoutes, myLoanRoutes } from "./loans/routes/loan.routes.js";
+import { holdRoutes, myHoldRoutes } from "./holds/routes/hold.routes.js";
+import stockCheckRoutes from "./stock-checks/routes/stockCheck.routes.js";
+import libraryReportRoutes from "./reports/routes/report.routes.js";
+import libraryClosureRoutes from "./closures/routes/libraryClosure.routes.js";
 
 /* Library module, mounted at /api/v1/library */
 const router = createRouter();

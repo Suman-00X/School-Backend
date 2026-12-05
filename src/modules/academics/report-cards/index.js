@@ -1,7 +1,6 @@
 /* academics/report-cards: result sheets and report cards computed under result policies,
    previews, result publication with versioned report snapshots, and PDFs (printed from
    the school's REPORT_CARD format, kept with the certificate formats) */
-export { examPublicationRoutes, reportCardRoutes } from "./routes/reportCard.routes.js";
 export {
   policyContext,
   rankAcrossClasses,

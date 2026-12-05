@@ -1,13 +1,6 @@
 /* helpdesk/tickets: queries, requests, complaints, grievances and suggestions; the raiser's
    own tickets, the handlers' queue, the conversation, timeline and attachments */
-import { TICKET_PERMISSIONS } from "./permissions/ticket.permissions.js";
-import { myTicketRoutes } from "./routes/myTicket.routes.js";
-
-export { default as ticketRoutes } from "./routes/ticket.routes.js";
-export { myTicketRoutes } from "./routes/myTicket.routes.js";
 export { TICKET_PERMISSIONS } from "./permissions/ticket.permissions.js";
-/* /helpdesk/me: every employee's own tickets */
-export const employeeTicketRoutes = myTicketRoutes(TICKET_PERMISSIONS.raise, { staff: true });
 export {
   HELPDESK_TICKET_ASSIGNED,
   HELPDESK_TICKET_RAISED,
