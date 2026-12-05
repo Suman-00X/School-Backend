@@ -100,7 +100,8 @@ jobs:
       - run: node scripts/audit-check.js --level high
 
   # Backup -> wipe -> restore round trip on throwaway servers (scripts/backup-drill.js), with
-  # the PostgreSQL 16 of the runner image and the MongoDB Database Tools
+  # PostgreSQL 18 (the production major) from the PostgreSQL apt repository and the MongoDB
+  # Database Tools; also the region move (--relocate) and the environment guard
   backup-drill:
     name: Backup and restore drill
     runs-on: ubuntu-24.04
@@ -109,7 +110,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -122,7 +123,16 @@ jobs:
           echo "8f25dcd1d769560fae1b5e724dc0c5eba54f2410dd293a9bab62be055507e521  /tmp/tools.tgz" | sha256sum -c -
           tar -xzf /tmp/tools.tgz -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/mongodb-database-tools-debian12-x86_64-100.20.1/bin" >> "$GITHUB_PATH"
-      - run: node scripts/backup-drill.js --pg-bin /usr/lib/postgresql/16/bin --demo
+      - name: PostgreSQL 18 (server binaries for the throwaway clusters, pg_dump/pg_restore)
+        run: |
+          sh scripts/install-postgres-client.sh 18 server
+          /usr/lib/postgresql/18/bin/pg_dump --version
+      - run: npm run backup:drill -- --pg-bin /usr/lib/postgresql/18/bin --report drill-report.json
+      - name: Drill timings
+        if: always()
+        run: |
+          test -f drill-report.json || exit 0
+          { echo "### Backup and restore drill"; echo '```json'; cat drill-report.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   image:
     name: Docker images
