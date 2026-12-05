@@ -1,4 +1,3 @@
-import { unprocessable } from "../../../../common/http/errors.js";
 import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { academicYearService } from "../../academic-years/index.js";
 import { sectionService } from "../../sections/index.js";
@@ -56,12 +55,6 @@ const studentView = (rule, marked) => ({
   toRecover: toRecover(rule, marked)
 });
 
-const currentYear = async ctx => {
-  const year = await academicYearService.findCurrent(ctx);
-  if (!year) throw unprocessable("The school has not set a current academic year yet");
-  return year;
-};
-
 /* A section's students under the threshold, lowest first (students: its rows of
    attendanceService.sectionsTotals) */
 const lowAmong = (rule, students) =>
@@ -106,7 +99,7 @@ export const lowAttendanceService = {
      none are left out; the class teacher's own sections come first. */
   list: async (ctx, { sectionId } = {}) => {
     const [year, rule, today] = await Promise.all([
-      currentYear(ctx),
+      academicYearService.requireCurrent(ctx),
       lowAttendanceService.rule(ctx),
       tenantToday(ctx.tenantId)
     ]);

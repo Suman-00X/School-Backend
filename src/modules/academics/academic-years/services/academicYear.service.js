@@ -103,6 +103,14 @@ export const academicYearService = {
     return year;
   },
 
+  /* For work that only makes sense in the current year (low-attendance alerts, the portal's
+     timetable): 422 when the school has not marked one */
+  requireCurrent: async ctx => {
+    const year = await academicYearService.findCurrent(ctx);
+    if (!year) throw unprocessable("The school has not set a current academic year yet");
+    return year;
+  },
+
   /* Marking a year current un-marks the previous one in the same transaction */
   create: (ctx, data) =>
     changing(ctx, async (tx, afterCommit) => {
