@@ -7,8 +7,9 @@ import { EXECUTED_REFUND_STATUSES } from "../../shared/constants/finance.constan
 import { dateIn } from "../../shared/utils/date.util.js";
 import { formatAmount } from "../../shared/utils/money.util.js";
 import { refundLabel, refundService } from "./refund.service.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
-const nameOf = person => `${person?.firstName ?? ""} ${person?.lastName ?? ""}`.trim() || null;
+const nameOf = person => fullName(person) || null;
 
 const METHODS = {
   ORIGINAL: "Back to the card, UPI or bank account that paid (payment gateway)",

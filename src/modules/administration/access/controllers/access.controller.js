@@ -1,10 +1,11 @@
 import { created, ok, paginated } from "../../../../common/http/responses.js";
-import { accessLabel, assignmentService, fullName, period } from "../services/assignment.service.js";
+import { accessLabel, assignmentService, period } from "../services/assignment.service.js";
 import { catalogueService } from "../services/catalogue.service.js";
 import { handoverService } from "../services/handover.service.js";
 import { operatorRoleService } from "../services/operatorRole.service.js";
 import { rolePolicyService } from "../services/rolePolicy.service.js";
 import { userAccessService } from "../services/userAccess.service.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
 const plural = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 const permissionCount = count => plural(count, "permission");

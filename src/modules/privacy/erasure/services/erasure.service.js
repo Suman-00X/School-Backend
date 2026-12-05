@@ -15,6 +15,7 @@ import { lifecycleTransaction } from "../../shared/utils/lifecycle.util.js";
 import { removeFilesOf } from "../../retention/repositories/purge.repository.js";
 import { privacyErasures, statutoryRecords } from "../models/erasure.schema.js";
 import { erasureRepository, erasureSql, statutoryRecordRepository } from "../repositories/erasure.repository.js";
+import { fullNameWithMiddle } from "../../../../common/utils/format.util.js";
 
 /* Erasing a person (AUD-016a). Three different things, kept apart on purpose:
      - disable sign-in      DELETE /users/:userId (the account; data untouched)
@@ -26,7 +27,6 @@ import { erasureRepository, erasureSql, statutoryRecordRepository } from "../rep
 
 const LABEL = { STUDENT: "student", PARENT: "parent", TEACHER: "teacher", STAFF: "staff" };
 const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const fullName = p => [p?.firstName, p?.middleName, p?.lastName].filter(Boolean).join(" ");
 
 const findSubject = async (ctx, subjectType, subjectId) => {
   const subject = await erasureSql.findSubject(ctx.tenantId, subjectType, subjectId);
@@ -170,7 +170,7 @@ export const erasureService = {
       canErase: !blockers.length,
       blockers,
       /* With includeParents: these parents have no other child at the school */
-      parentsErasedWith: parents.map(p => ({ id: p.id, relation: p.relation, name: fullName(p) })),
+      parentsErasedWith: parents.map(p => ({ id: p.id, relation: p.relation, name: fullNameWithMiddle(p) })),
       erases: [
         "Name, contact details, date of birth, address and sign-in (the account keeps a placeholder name and cannot sign in)",
         subjectType === "STUDENT"
@@ -241,7 +241,7 @@ export const erasureService = {
           subjectType === "STUDENT"
             ? await erasureSql.admissionRegisterOf(subject.id, tx)
             : await erasureSql.employmentRecordOf(subjectType, subject.id, tx);
-        names.push(fullName(content.student ?? content.person));
+        names.push(fullNameWithMiddle(content.student ?? content.person));
         statutory = await statutoryRecordRepository.create(
           ctx.tenantId,
           {
@@ -256,7 +256,7 @@ export const erasureService = {
           { dbc: tx }
         );
       } else {
-        names.push(fullName(await erasureSql.nameOf(subject.userId, tx)));
+        names.push(fullNameWithMiddle(await erasureSql.nameOf(subject.userId, tx)));
       }
       const own = await erasePerson(ctx, subjectType, subject, tx);
       const erasure = await erasureRepository.create(
@@ -296,7 +296,12 @@ export const erasureService = {
           },
           { dbc: tx }
         );
-        withParents.push({ subject: parentSubject, own: parentOwn, erasure: parentErasure, name: fullName(parent) });
+        withParents.push({
+          subject: parentSubject,
+          own: parentOwn,
+          erasure: parentErasure,
+          name: fullNameWithMiddle(parent)
+        });
       }
       return { erasure, own, names, withParents };
     });

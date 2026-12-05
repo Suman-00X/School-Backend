@@ -12,6 +12,7 @@ import { accessAssignmentRepository, statusCondition } from "../repositories/acc
 import { accessGrants, statusOf } from "./grants.service.js";
 import { operatorRoleService } from "./operatorRole.service.js";
 import { accessScope } from "./scope.service.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
 const person = { columns: { id: true, firstName: true, lastName: true, role: true } };
 const relations = {
@@ -20,8 +21,6 @@ const relations = {
   assigner: person,
   revoker: person
 };
-
-export const fullName = user => `${user.firstName} ${user.lastName}`.trim();
 
 /* "from 2026-10-17 until 2026-12-31", "from 2026-10-17", "until 2026-12-31", "with no end date" */
 export const period = ({ validFrom, validTo }) =>

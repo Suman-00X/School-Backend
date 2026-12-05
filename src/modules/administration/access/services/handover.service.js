@@ -8,10 +8,11 @@ import { accountService } from "../../../users/accounts/index.js";
 import { ACCESS_MODULES } from "../../shared/constants/access.constants.js";
 import { lockKey } from "../../shared/utils/locks.util.js";
 import { accessAssignmentRepository } from "../repositories/accessAssignment.repository.js";
-import { accessLabel, assertAssignable, assertNoOverlap, fullName } from "./assignment.service.js";
+import { accessLabel, assertAssignable, assertNoOverlap } from "./assignment.service.js";
 import { accessGrants } from "./grants.service.js";
 import { operatorRoleService } from "./operatorRole.service.js";
 import { accessScope } from "./scope.service.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
 const person = user => ({ id: user.id, name: fullName(user), role: user.role });
 

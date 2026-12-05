@@ -5,8 +5,9 @@ import { studentService } from "../../users/students/index.js";
 import { notificationService } from "../notifications/index.js";
 import { recipients } from "../shared/services/recipients.service.js";
 import { messages } from "../shared/templates/messages.js";
+import { fullName } from "../../../common/utils/format.util.js";
 
-const nameOf = student => `${student?.user?.firstName ?? ""} ${student?.user?.lastName ?? ""}`.trim();
+const nameOf = student => fullName(student?.user);
 
 /* Newly issued admit cards -> each student and their parents. In-app only for now:
    email and WhatsApp join the channels once the school turns those on. */

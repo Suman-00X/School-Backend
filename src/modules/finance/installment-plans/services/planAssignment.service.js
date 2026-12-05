@@ -12,8 +12,9 @@ import { withUserNames } from "../../shared/utils/userNames.util.js";
 import { studentInstallmentPlans } from "../models/installmentPlan.schema.js";
 import { planAssignmentRepository } from "../repositories/installmentPlan.repository.js";
 import { installmentPlanService } from "./installmentPlan.service.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
-const nameOf = student => `${student?.user?.firstName ?? ""} ${student?.user?.lastName ?? ""}`.trim();
+const nameOf = student => fullName(student?.user);
 
 const planSummary = plan => plan && { id: plan.id, name: plan.name, installmentCount: plan.installments.length };
 

@@ -12,6 +12,7 @@ import {
 } from "../../shared/constants/file.constants.js";
 import { FILE_PERMISSIONS as can } from "../permissions/file.permissions.js";
 import { fileService } from "../services/file.service.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
 /* The owner types this caller may list, open, download and delete here (AR-C2A-2);
    anything else is "not found" */
@@ -89,8 +90,6 @@ const checkOwner = async (ctx, { ownerType, ownerId }) => {
   return ownerId;
 };
 
-const fullName = user => (user ? `${user.firstName} ${user.lastName}`.trim() : null);
-
 /* Rows keep the uploader's user id and the owner's record id; add the uploader's name (people
    who have left included) and the owner's name (a student's or staff member's name, which a
    caller who may see the file may see too: HR need not be able to list staff to know whose
@@ -104,7 +103,7 @@ const withNames = async (ctx, files) => {
   const accounts = await accountService.findAnyByIds(ctx, [
     ...new Set([...files.map(f => f.uploadedBy), ...staff.map(s => s.userId)].filter(Boolean))
   ]);
-  const accountName = new Map(accounts.map(a => [a.id, fullName(a)]));
+  const accountName = new Map(accounts.map(a => [a.id, fullName(a) || null]));
   const owners = new Map([
     ...students.map(s => [`STUDENT:${s.id}`, `${fullName(s.user)} · ${s.admissionNumber}`]),
     ...staff.map(s => [`STAFF:${s.id}`, accountName.get(s.userId) ?? null])

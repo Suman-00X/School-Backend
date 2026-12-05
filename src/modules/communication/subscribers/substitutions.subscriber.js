@@ -7,8 +7,9 @@ import {
 import { teacherService } from "../../users/teachers/index.js";
 import { notificationService } from "../notifications/index.js";
 import { messages } from "../shared/templates/messages.js";
+import { fullName } from "../../../common/utils/format.util.js";
 
-const nameOf = teacher => `${teacher?.user?.firstName ?? ""} ${teacher?.user?.lastName ?? ""}`.trim();
+const nameOf = teacher => fullName(teacher?.user);
 const sectionName = section => `${section.class?.className}-${section.sectionName}`;
 
 /* What the substitute does in the period: the subject they teach, or the activity */

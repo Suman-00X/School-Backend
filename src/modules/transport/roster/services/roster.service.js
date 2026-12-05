@@ -6,7 +6,8 @@ import { parentService } from "../../../users/parents/index.js";
 import { studentParentService, studentService } from "../../../users/students/index.js";
 import { assignmentService } from "../../assignments/index.js";
 import { routeService } from "../../routes/index.js";
-import { classSection, fullName, hhmm, routeLabel } from "../../shared/utils/format.util.js";
+import { classSection, hhmm, routeLabel } from "../../shared/utils/format.util.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
 const byId = rows => new Map(rows.map(row => [row.id, row]));
 

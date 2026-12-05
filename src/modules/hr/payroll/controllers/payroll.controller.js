@@ -7,8 +7,7 @@ import { employeeSalaryService } from "../services/employeeSalary.service.js";
 import { payrollRunService } from "../services/payrollRun.service.js";
 import { payslipService } from "../services/payslip.service.js";
 import { salaryComponentService } from "../services/salaryComponent.service.js";
-
-const fullName = user => [user?.firstName, user?.lastName].filter(Boolean).join(" ");
+import { fullName } from "../../../../common/utils/format.util.js";
 
 /* Amounts in messages in the school's currency, as people read them ("₹11,66,900.00") */
 const moneyFor = async ctx => {

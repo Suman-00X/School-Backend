@@ -10,8 +10,9 @@ import { REMARK_KINDS, REMARK_SEVERITIES, WATCH_DAYS, WATCH_LIMIT } from "../con
 import { behaviourRemarks } from "../models/behaviourRemark.schema.js";
 import { behaviourRemarkRepository } from "../repositories/behaviourRemark.repository.js";
 import { behaviourRemarkService } from "./behaviourRemark.service.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
-const nameOf = student => `${student?.user?.firstName ?? ""} ${student?.user?.lastName ?? ""}`.trim();
+const nameOf = student => fullName(student?.user);
 const sectionLabel = section => (section ? `${section.class?.className ?? ""}-${section.sectionName}` : null);
 
 /* from..to inside the year (the whole year by default) */

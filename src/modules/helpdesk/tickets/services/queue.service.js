@@ -23,9 +23,9 @@ import {
   recordEvent
 } from "./ticket.service.js";
 import { TICKET_WITH, staffTicket, threadOf } from "./ticketView.service.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
 const word = status => TICKET_STATUS_LABELS[status].toLowerCase();
-const fullName = person => `${person.firstName} ${person.lastName}`.trim();
 const CHANGED = "This ticket changed a moment ago; refresh to see it";
 
 /* What the signed-in employee works: every ticket (the principal and admins), else the

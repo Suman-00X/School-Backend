@@ -9,10 +9,11 @@ import { invoiceIssuingService } from "../../invoices/index.js";
 import { withUserName, withUserNames } from "../../shared/utils/userNames.util.js";
 import { studentConcessions } from "../models/concession.schema.js";
 import { concessionRepository, studentConcessionRepository } from "../repositories/concession.repository.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
 const withFeeHeads = { feeHeads: { with: { feeHead: { columns: { id: true, name: true, code: true } } } } };
 
-const nameOf = student => `${student?.user?.firstName ?? ""} ${student?.user?.lastName ?? ""}`.trim();
+const nameOf = student => fullName(student?.user);
 
 /* The template with its fee heads as ids and as names */
 const view = ({ feeHeads = [], ...concession }) => ({

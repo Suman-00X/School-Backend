@@ -15,16 +15,17 @@ import { HELPDESK_MANAGERS } from "../../helpdesk/shared/index.js";
 import { accountService } from "../../users/accounts/index.js";
 import { notificationService } from "../notifications/index.js";
 import { messages } from "../shared/templates/messages.js";
+import { fullName } from "../../../common/utils/format.util.js";
 
 /* Helpdesk notices (in-app). Handlers are never told who raised an anonymous ticket: no name
    in the text, no raiser id in the data. The raiser is never notified of their own actions. */
 
-const fullName = person => (person ? `${person.firstName} ${person.lastName}`.trim() : "Someone");
+const nameOrSomeone = person => fullName(person) || "Someone";
 const ROLE_WORDS = { PARENT: "parent", STUDENT: "student", TEACHER: "teacher" };
 const raiserName = ticket =>
   ticket.isAnonymous || !ticket.raiser
     ? null
-    : `${fullName(ticket.raiser)} (${ROLE_WORDS[ticket.raiser.role] ?? "staff"})`;
+    : `${nameOrSomeone(ticket.raiser)} (${ROLE_WORDS[ticket.raiser.role] ?? "staff"})`;
 
 /* The category's handlers, else the helpdesk managers and admins (so no ticket goes unseen) */
 const handlersOrManagers = async (ctx, categoryId) => {
@@ -144,7 +145,7 @@ subscribe(HELPDESK_TICKET_REPLIED, "communication.helpdeskTicketReplied", async 
     messages.helpdeskReplyToRaiser({
       ticketNumber: ticket.ticketNumber,
       subject: ticket.subject,
-      authorName: fullName(author)
+      authorName: nameOrSomeone(author)
     })
   );
 });

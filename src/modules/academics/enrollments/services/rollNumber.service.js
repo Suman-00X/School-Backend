@@ -11,6 +11,7 @@ import { formatRollNumber, rollNumberScope } from "../../shared/utils/codes.util
 import { enrollmentRepository } from "../repositories/enrollment.repository.js";
 import { admissionNumbers } from "./admissionNumber.service.js";
 import { enrollmentPolicyRepository } from "../repositories/enrollmentPolicy.repository.js";
+import { fullNameWithMiddle } from "../../../../common/utils/format.util.js";
 
 /* Roll numbers: the order of a section, by the school's rule (enrollment policy).
    - ALPHABETICAL: first, middle, then last name (case and accents ignored), then admission number
@@ -75,8 +76,6 @@ const targetSections = async (ctx, academicYear, { sectionId, classId }) => {
   }
   return sections;
 };
-
-const nameOf = row => [row.firstName, row.middleName, row.lastName].filter(Boolean).join(" ");
 
 export const rollNumberPolicyService = {
   get: async ctx => {
@@ -176,7 +175,7 @@ export const rollNumberService = {
               return {
                 enrollmentId: row.id,
                 studentId: row.studentId,
-                name: nameOf(row),
+                name: fullNameWithMiddle(row),
                 admissionNumber: row.admissionNumber,
                 currentRollNumber: row.rollNumber,
                 rollNumber: row.newRollNumber,

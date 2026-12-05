@@ -1,15 +1,14 @@
 import { created, ok, paginated } from "../../../../common/http/responses.js";
 import { formatQuantity } from "../../shared/utils/stockMath.util.js";
 import { stockService } from "../services/stock.service.js";
-
-const fullName = user => (user ? `${user.firstName} ${user.lastName}`.trim() : null);
+import { fullName } from "../../../../common/utils/format.util.js";
 
 /* "Issued 2 PCS of Whiteboard marker to Science lab. 13 PCS left (STK-000004)" */
 const describe = m => {
   const { item } = m;
   const amount = formatQuantity(Math.abs(m.quantityChange), item.unit);
   const balance = formatQuantity(m.balanceAfter, item.unit);
-  const who = fullName(m.issuedToUser) ?? m.issuedTo;
+  const who = fullName(m.issuedToUser) || m.issuedTo;
   const lead = {
     RECEIPT: `Received ${amount} of ${item.name}${m.vendor ? ` from ${m.vendor.name}` : ""}`,
     ISSUE: `Issued ${amount} of ${item.name}${who ? ` to ${who}` : ""}`,

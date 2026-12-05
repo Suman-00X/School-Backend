@@ -1,6 +1,5 @@
 import { accountService } from "../../../users/accounts/index.js";
-
-const fullName = user => [user.firstName, user.lastName].filter(Boolean).join(" ");
+import { fullName } from "../../../../common/utils/format.util.js";
 
 /* Who did something, by name: withUserNames(ctx, rows, ["receivedBy"]) gives each row
    receivedByName ("Ada Admin"; null when the id is unset). One lookup for all the rows;

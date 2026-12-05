@@ -5,8 +5,7 @@ import { teacherService } from "../../users/teachers/index.js";
 import { notificationService } from "../notifications/index.js";
 import { recipients } from "../shared/services/recipients.service.js";
 import { messages } from "../shared/templates/messages.js";
-
-const nameOf = student => `${student.firstName ?? ""} ${student.lastName ?? ""}`.trim();
+import { fullName } from "../../../common/utils/format.util.js";
 
 const recoverText = toRecover =>
   toRecover &&
@@ -31,7 +30,7 @@ export const alertLowAttendance = async ({ tenantId }) => {
         userIds: await recipients.forStudents(ctx, [student.studentId], { students: false, parents: true }),
         type: "ATTENDANCE_LOW",
         ...messages.attendanceLow({
-          studentName: nameOf(student),
+          studentName: fullName(student),
           percentage: student.percentage,
           threshold: rule.threshold,
           recover: recoverText(student.toRecover),
@@ -61,7 +60,7 @@ export const alertLowAttendance = async ({ tenantId }) => {
       type: "ATTENDANCE_LOW",
       ...messages.attendanceLowDigest({
         threshold: rule.threshold,
-        students: fallen.map(({ student, section }) => `${nameOf(student)} (${section.name}, ${student.percentage}%)`)
+        students: fallen.map(({ student, section }) => `${fullName(student)} (${section.name}, ${student.percentage}%)`)
       }),
       data: {
         threshold: rule.threshold,

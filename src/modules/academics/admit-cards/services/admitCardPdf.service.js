@@ -1,6 +1,7 @@
 import { drawLetterhead, logoBytes } from "../../../../common/export/branding.js";
 import { renderPdf } from "../../../../common/export/exporters.js";
 import { getTenant } from "../../../../common/tenancy/tenant.service.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
 const COMPONENT_LABEL = {
   THEORY: "Theory",
@@ -13,7 +14,6 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const dash = value => (value === null || value === undefined || value === "" ? "-" : String(value));
-const fullName = student => `${student?.firstName ?? ""} ${student?.lastName ?? ""}`.trim();
 const hhmm = time => (time ? time.slice(0, 5) : "");
 
 /* "2026-11-12" -> "Thu, 12 Nov 2026" */

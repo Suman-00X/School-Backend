@@ -6,6 +6,7 @@ import { certificateDataService, shortDate } from "../../certificates/index.js";
 import { examService } from "../../exams/index.js";
 import { defaultReportCardFormat } from "../templates/defaultReportCard.js";
 import { forFamilies, reportCardService } from "./reportCard.service.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
 /* The report card as a school's HTML format (stored with the certificate formats, type
    REPORT_CARD): the values its placeholders are filled with, and what the format editor
@@ -27,7 +28,6 @@ const RESULT_LABEL = {
 
 const dash = value => (value === null || value === undefined || value === "" ? "-" : String(value));
 const shown = (flag, value) => (flag && value !== null && value !== undefined && value !== "" ? String(value) : "");
-const fullName = student => `${student?.firstName ?? ""} ${student?.lastName ?? ""}`.trim();
 
 /* Marks cell: "AB", "EX", "33 (+2)" with grace */
 const marksCell = line => {
