@@ -16,7 +16,9 @@ import { productionEnv, startProcess } from "../helpers/processes.js";
    job runs in-process. Off (the production preload without OTEL_ENABLED): nothing from
    @opentelemetry loads and no trace context reaches logs or job data. On (an in-memory
    exporter): the request, its queries and the job are spans of one trace, and log lines carry
-   its trace_id; with the production preload the spans reach a stand-in OTLP collector. */
+   its trace_id; with the production preload the spans reach a stand-in OTLP collector.
+   Then the alert rules, their runbooks and the dashboard (AR-CQO-2) and the metrics added for
+   them (AR-CQO-3). */
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 
@@ -237,5 +239,73 @@ describe("tracing (OpenTelemetry, AR-CQO-1)", () => {
     const badRatio = await startProcess("src/server.js", productionEnv({ OTEL_TRACES_SAMPLER_ARG: "1.5" }));
     assert.notEqual(badRatio.code, 0);
     assert.match(badRatio.output, /OTEL_TRACES_SAMPLER_ARG must be a number from 0 to 1/);
+  });
+});
+
+describe("alert rules and dashboard as code (AR-CQO-2)", () => {
+  const read = file => readFileSync(path.join(ROOT, file), "utf8");
+  const scrape = async () =>
+    (await fetch(`${h.base}/metrics`, { headers: { authorization: "Bearer test-metrics-token" } })).text();
+  /* Written by the backup job's textfile collector, not by the API */
+  const external = new Set(["school_backup_last_success_timestamp_seconds"]);
+
+  it("every rule has an expression, a severity, a summary and a runbook section in OPERATIONS.md", () => {
+    const operations = read("docs/OPERATIONS.md");
+    const blocks = read("ops/prometheus/alerts.yml")
+      .split(/\n\s*- alert: /)
+      .slice(1);
+    assert.ok(blocks.length >= 30, `rules found: ${blocks.length}`);
+    const names = new Set();
+    for (const block of blocks) {
+      const name = block.split("\n")[0].trim();
+      assert.ok(!names.has(name), `${name} is defined once`);
+      names.add(name);
+      assert.match(block, /\n\s+expr: \S/, `${name} has an expression`);
+      assert.match(block, /severity: (page|ticket) /, `${name} has a severity`);
+      assert.match(block, /\n\s+summary: "/, `${name} has a summary`);
+      assert.match(
+        block,
+        new RegExp(`runbook_url: "https://\\S+/docs/OPERATIONS\\.md#${name.toLowerCase()}"`),
+        `${name} links its runbook`
+      );
+      assert.ok(operations.includes(`\n#### ${name}\n`), `OPERATIONS.md has a runbook for ${name}`);
+    }
+  });
+
+  it("every school_* metric the dashboard uses exists, and school_ready says whether the API is ready", async () => {
+    const dashboard = JSON.parse(read("ops/grafana/school-overview.json"));
+    const used = new Set();
+    for (const panel of dashboard.panels) {
+      for (const target of panel.targets ?? []) {
+        for (const match of target.expr.matchAll(/\b(school_[a-z0-9_]+)/g))
+          used.add(match[1].replace(/_(bucket|sum|count)$/, ""));
+      }
+    }
+    assert.ok(used.size > 20);
+    const text = await scrape();
+    const missing = [...used].filter(name => !external.has(name) && !text.includes(`# TYPE ${name} `));
+    assert.deepEqual(missing, []);
+    assert.match(text, /\nschool_ready 1\n/);
+    assert.match(text, /school_messages_total\{channel="sms",outcome="failed"\} \d+/);
+    assert.match(text, /school_pdf_renders_total\{outcome="completed"\} \d+/);
+  });
+
+  it("messages are counted by channel and outcome at the provider hand-over", async () => {
+    const { measured } = await import("../../src/common/messaging/deliveryMetrics.js");
+    const count = async (channel, outcome) =>
+      Number(
+        new RegExp(`school_messages_total\\{channel="${channel}",outcome="${outcome}"\\} (\\d+)`).exec(
+          await scrape()
+        )[1]
+      );
+    const before = { sent: await count("whatsapp", "sent"), rejected: await count("whatsapp", "rejected") };
+    await measured("whatsapp", async () => ({ status: "QUEUED" }))({});
+    await assert.rejects(
+      measured("whatsapp", async () => {
+        throw Object.assign(new Error("template not approved"), { permanent: true });
+      })({})
+    );
+    assert.equal(await count("whatsapp", "sent"), before.sent + 1);
+    assert.equal(await count("whatsapp", "rejected"), before.rejected + 1);
   });
 });

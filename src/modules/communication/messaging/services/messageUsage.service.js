@@ -1,4 +1,5 @@
 import { publish } from "../../../../common/events/events.js";
+import { messagingLimitReached } from "../../../../common/messaging/deliveryMetrics.js";
 import { getTenant } from "../../../../common/tenancy/tenant.service.js";
 import { addMonths, todayIn } from "../../../../common/utils/date.util.js";
 import { OUTBOUND_CHANNELS } from "../../shared/constants/communication.constants.js";
@@ -24,6 +25,7 @@ export const messageUsageService = {
     const cap = exempt ? null : await repository.capFor(tenantId, channel);
     const count = await repository.reserve(tenantId, channel, month, cap);
     if (count === null) {
+      messagingLimitReached(channel);
       await publish(MESSAGING_LIMIT_REACHED, { tenantId, channel, month, cap });
       throw Object.assign(
         new Error(

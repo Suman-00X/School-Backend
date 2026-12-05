@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import env from "../config/env.config.js";
 import { logger } from "../logging/logger.js";
 import { renderMetrics } from "./metrics.js";
+import { recordReadiness } from "./readiness.js";
 
 /* A small HTTP listener for a process without an API (the worker, AUD-074):
    GET /metrics (Prometheus; Authorization: Bearer METRICS_TOKEN, off without the token),
@@ -31,6 +32,7 @@ export const startProbeServer = ({ port, host = "0.0.0.0", ready }) => {
       if (path === "/metrics") {
         const token = req.headers.authorization?.replace(/^Bearer /, "") ?? "";
         if (env.metricsToken && sameSecret(token, env.metricsToken)) {
+          recordReadiness((await ready()).ready);
           return send(res, 200, renderMetrics(), "text/plain; version=0.0.4");
         }
       }
