@@ -212,6 +212,7 @@ export const erasureSql = {
         dbc,
         sql`
         UPDATE students SET blood_group = NULL, category = NULL, religion = NULL, pen = NULL, apaar_id = NULL,
+               pen_digest = NULL, apaar_id_digest = NULL,
                apaar_consent_on = NULL, mother_tongue = NULL, description = NULL, is_active = false, updated_at = now()
         WHERE id = ${studentId}`
       ),
@@ -271,7 +272,7 @@ export const erasureSql = {
   eraseParentRows: async (parentId, userId, dbc) => ({
     profile: await run(
       dbc,
-      sql`UPDATE parents SET occupation = NULL, annual_income = NULL, description = NULL, is_active = false, updated_at = now()
+      sql`UPDATE parents SET occupation = NULL, annual_income = NULL, annual_income_encrypted = NULL, description = NULL, is_active = false, updated_at = now()
           WHERE id = ${parentId}`
     ),
     parentLinks: await run(
