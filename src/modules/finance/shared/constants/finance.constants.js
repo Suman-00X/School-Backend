@@ -7,6 +7,10 @@ export const LATE_FEE_CHARGE_TYPES = ["FIXED", "PER_DAY"];
 export const INVOICE_STATUSES = ["ISSUED", "PARTIALLY_PAID", "PAID", "CANCELLED"];
 /* Invoices that still expect money */
 export const OPEN_INVOICE_STATUSES = ["ISSUED", "PARTIALLY_PAID"];
+/* A bulk invoice generation (AUD-021): QUEUED for the background job, RUNNING batch by
+   batch, then COMPLETED or FAILED (a failed run can be generated again: what it issued stays
+   issued and is skipped) */
+export const INVOICE_RUN_STATUSES = ["QUEUED", "RUNNING", "COMPLETED", "FAILED"];
 export const PAYMENT_METHODS = ["CASH", "CHEQUE", "UPI", "CARD", "BANK_TRANSFER", "ONLINE"];
 export const OFFLINE_PAYMENT_METHODS = ["CASH", "CHEQUE", "UPI", "CARD", "BANK_TRANSFER"];
 /* VOIDED: a counter payment recorded by mistake (never received), reversed by an

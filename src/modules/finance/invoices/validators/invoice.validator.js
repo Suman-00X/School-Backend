@@ -1,6 +1,6 @@
 import { z } from "../../../../common/validation/zod.js";
 import { date, id, idParams, listQuery, optionalText, text } from "../../../../common/validation/schemas.js";
-import { INVOICE_STATUSES } from "../../shared/constants/finance.constants.js";
+import { INVOICE_RUN_STATUSES, INVOICE_STATUSES } from "../../shared/constants/finance.constants.js";
 
 const params = idParams("invoiceId");
 
@@ -20,13 +20,22 @@ export const invoiceValidators = {
         /* Issue installments due on or before this date (default: the whole year) */
         throughDate: date().optional(),
         issueDate: date().optional(),
-        notes: optionalText(500)
+        notes: optionalText(500),
+        /* Queue it as a background run even when it is small (larger ones always are) */
+        background: z.boolean().optional()
       })
       .refine(body => !(body.sectionId && body.studentIds), {
         path: ["studentIds"],
         message: "cannot be combined with sectionId"
       })
   },
+  listRuns: {
+    query: listQuery({
+      feeStructureId: id().optional(),
+      status: z.enum(INVOICE_RUN_STATUSES).optional()
+    })
+  },
+  getRun: { params: idParams("runId") },
   list: {
     query: listQuery(
       {

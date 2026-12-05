@@ -128,6 +128,23 @@ export const financePostings = {
     return post(ONCE.has(kind) ? kind : `${kind}:${count + 1}`, kind, difference);
   },
 
+  /* Invoices created in the caller's transaction, issued: what syncInvoice(kind "issued")
+     posts for each, in one bulk posting (AUD-021). items: [{ invoice, lines, note }] */
+  invoicesIssued: async (ctx, items, { dbc }) => {
+    const entries = [];
+    for (const { invoice, lines, note } of items) {
+      entries.push({
+        date: invoice.issueDate,
+        narration: NARRATIONS.issued(invoice, note),
+        sourceType: INVOICE,
+        sourceId: invoice.id,
+        event: "issued",
+        lines: toLines(await byAccount(ctx.tenantId, invoiceTarget(invoice, lines)))
+      });
+    }
+    return ledgerService.postMany(ctx, entries, { dbc });
+  },
+
   /* A successful payment: applied to the invoice, any excess kept as credit */
   paymentReceived: async (ctx, { payment, invoice, appliedMinor }, { dbc }) => {
     const tenant = await getTenant(ctx.tenantId);

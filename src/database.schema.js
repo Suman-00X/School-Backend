@@ -58,6 +58,7 @@ export * from "./modules/finance/late-fee-rules/models/lateFeeRule.schema.js";
 export * from "./modules/finance/fee-structures/models/feeStructure.schema.js";
 export * from "./modules/finance/concessions/models/concession.schema.js";
 export * from "./modules/finance/invoices/models/invoice.schema.js";
+export * from "./modules/finance/invoices/models/invoiceGenerationRun.schema.js";
 export * from "./modules/finance/payments/models/payment.schema.js";
 export * from "./modules/finance/payments/models/paymentRefund.schema.js";
 export * from "./modules/finance/credits/models/studentCredit.schema.js";

@@ -89,6 +89,24 @@ export const invoiceRepository = {
     if (applied.length) await dbc.insert(invoiceLineConcessions).values(applied);
   },
 
+  /* The lines of many new invoices (bulk issuing, AUD-021): [{ invoiceId, lines }], at most
+     1000 rows per statement */
+  insertLinesOfMany: async (tenantId, items, { dbc }) => {
+    const rows = [];
+    const applied = [];
+    for (const { invoiceId, lines } of items) {
+      for (const { concessions, ...line } of lines) {
+        const id = randomUUID();
+        rows.push({ ...line, id, invoiceId, tenantId });
+        for (const c of concessions) applied.push({ ...c, invoiceId, invoiceLineId: id, tenantId });
+      }
+    }
+    for (let i = 0; i < rows.length; i += 1000) await dbc.insert(invoiceLines).values(rows.slice(i, i + 1000));
+    for (let i = 0; i < applied.length; i += 1000) {
+      await dbc.insert(invoiceLineConcessions).values(applied.slice(i, i + 1000));
+    }
+  },
+
   /* Lines are rebuilt when an unpaid invoice is recalculated */
   deleteLines: async (tenantId, invoiceId, { dbc }) => {
     await dbc

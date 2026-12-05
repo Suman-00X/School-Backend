@@ -17,6 +17,20 @@ export const nextSequence = async (tenantId, scope, { dbc = db } = {}) => {
   return counter.seq;
 };
 
+/* Take `count` numbers at once (bulk issuing): -> the first; the numbers are first..first+count-1.
+   One statement however many; inside a transaction they roll back with it, like nextSequence. */
+export const takeSequenceRange = async (tenantId, scope, count, { dbc = db } = {}) => {
+  const [counter] = await dbc
+    .insert(serialCounters)
+    .values({ tenantId, scope, seq: count })
+    .onConflictDoUpdate({
+      target: [serialCounters.tenantId, serialCounters.scope],
+      set: { seq: sql`${serialCounters.seq} + ${count}`, updatedAt: new Date() }
+    })
+    .returning({ seq: serialCounters.seq });
+  return counter.seq - count + 1;
+};
+
 /* Hold a sequence for the rest of the transaction (nobody can take a number meanwhile)
    -> the last number taken (0 when none). Call inside a transaction. */
 export const lockSequence = async (tenantId, scope, { dbc }) => {

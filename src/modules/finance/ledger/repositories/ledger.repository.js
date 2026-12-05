@@ -93,6 +93,18 @@ export const journalRepository = {
     return row ?? null;
   },
 
+  /* Many new entries in one statement (bulk issuing): a source event already posted fails the
+     statement (unique index), so the caller's transaction rolls back -> the rows */
+  insertEntries: (tenantId, rows, { dbc }) =>
+    dbc
+      .insert(journalEntries)
+      .values(rows.map(row => ({ ...row, tenantId })))
+      .returning(),
+
+  /* Lines of many entries in one statement: rows carry their entryId */
+  insertLinesOfMany: (tenantId, rows, { dbc }) =>
+    dbc.insert(journalLines).values(rows.map(row => ({ ...row, tenantId }))),
+
   insertLines: (tenantId, entryId, lines, { dbc }) =>
     dbc
       .insert(journalLines)

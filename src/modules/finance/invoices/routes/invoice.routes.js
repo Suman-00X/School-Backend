@@ -11,6 +11,9 @@ export const invoiceRoutes = createRouter();
 
 /* Issuing creates invoices in bulk, scheduled by each student's installment plan */
 invoiceRoutes.post("/generation", authorize(can.issue), validate(rules.generate), controller.generate);
+/* Bulk generations and their progress (a large one runs in the background, AUD-021) */
+invoiceRoutes.get("/generation-runs", authorize(can.read), validate(rules.listRuns), controller.listRuns);
+invoiceRoutes.get("/generation-runs/:runId", authorize(can.read), validate(rules.getRun), controller.getRun);
 invoiceRoutes.get("/", authorize(can.read), validate(rules.list), inYear, controller.list);
 invoiceRoutes.get("/:invoiceId", authorize(can.read), validate(rules.getById), controller.getById);
 invoiceRoutes.post("/:invoiceId/cancellation", authorize(can.cancel), validate(rules.cancel), controller.cancel);
