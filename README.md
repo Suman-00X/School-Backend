@@ -62,6 +62,7 @@ docker compose run --rm api node scripts/create-school.js --name "Demo School" -
 | Script | Does |
 |---|---|
 | `npm test` | End-to-end suite on embedded PostgreSQL 18 + in-memory MongoDB (about 10 s) |
+| `npm run test:policy-snapshot` | After a deliberate change to who may call a route: rewrites `test/fixtures/policy.snapshot.json` for review (the API matrix and CI fail while it differs from the code) |
 | `npm run lint`, `npm run format` | ESLint, Prettier |
 | `npm run db:generate -- --name <change>` | Writes a SQL migration from school-table changes (`db:generate:platform` for the registry) |
 | `npm run db:migrate` | Applies pending migrations to the platform database and every school |
