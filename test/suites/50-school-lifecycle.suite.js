@@ -97,6 +97,41 @@ describe("platform: suspend, export, delete and re-code a school", () => {
     assert.match(res.body.message, /Suspend Lifecycle School before deleting it/);
   });
 
+  /* Sign-in by mobile number (AUD-013): the platform's DLT sender with the OTP template, as
+     production has it, for the two tests around the suspension */
+  const FAMILY_PHONE = "+919876549901";
+  const otp = {};
+  const freshOtp = async () => {
+    for (const part of ["code", "recent", "sends", "fails", "lock"])
+      await otp.cache.del(`auth:otp:${part}:${otp.phoneDigest(FAMILY_PHONE)}`);
+  };
+  const smsToFamily = () => h.modules.outbox.sms.filter(m => m.to === FAMILY_PHONE);
+
+  it("an active school's parent known only by mobile number gets a sign-in code", async () => {
+    otp.env = (await import("../../src/common/config/env.config.js")).default;
+    ({ cache: otp.cache } = await import("../../src/common/cache/cache.js"));
+    ({ phoneDigest: otp.phoneDigest } = await import("../../src/common/tenancy/directory.js"));
+    ({ otpService: otp.service } = await import("../../src/modules/auth/otp/services/otp.service.js"));
+    otp.saved = { senderId: otp.env.sms.senderId, entityId: otp.env.sms.entityId, templates: otp.env.sms.templates };
+    Object.assign(otp.env.sms, {
+      senderId: "SCHOOL",
+      entityId: "1101100000000000001",
+      templates: { ...otp.env.sms.templates, OTP: "1107100000000000001" }
+    });
+    await post(
+      "/api/v1/users/parents",
+      { user: { firstName: "Lata", lastName: "Lifecycle", phone: "98765 49901" } },
+      { as: state.token },
+      201
+    );
+    await freshOtp();
+    const res = await request("POST", "/api/v1/auth/otp-requests", { as: null, body: { phone: "9876549901" } });
+    assert.equal(res.status, 202, JSON.stringify(res.body));
+    state.otpAnswer = res.body;
+    await settleJobs();
+    assert.equal(smsToFamily().length, 1, "one code sent");
+  });
+
   it("suspends: users are told so on sign-in and in the app, sessions end, jobs wait", async () => {
     assert.equal(
       (await call("POST", `/schools/${state.school.id}/suspension`, {})).status,
@@ -157,6 +192,29 @@ describe("platform: suspend, export, delete and re-code a school", () => {
     assert.equal(entry.details.reason, "Fees unpaid since April");
     assert.ok(entry.details.sessionsEnded >= 1);
     assert.equal(entry.actor.label, "lifecycle@platform.test");
+  });
+
+  it("a suspended school's family asking for a code gets the same answer, and no code is made or sent", async () => {
+    try {
+      await freshOtp();
+      const res = await request("POST", "/api/v1/auth/otp-requests", { as: null, body: { phone: "9876549901" } });
+      assert.equal(res.status, 202, JSON.stringify(res.body));
+      /* The generic answer (anti-enumeration): the same as while the school was active */
+      assert.deepEqual(res.body, state.otpAnswer);
+      await settleJobs();
+      assert.equal(smsToFamily().length, 1, "no SMS since the active school's one");
+      assert.equal(
+        (await otp.cache.get(`auth:otp:code:${otp.phoneDigest(FAMILY_PHONE)}`)) ?? null,
+        null,
+        "no code kept"
+      );
+      /* The job itself finds no account to send to: the school is not active */
+      assert.deepEqual(await otp.service.sendCode({ phone: FAMILY_PHONE }), { sent: false, reason: "unknown" });
+      assert.equal(smsToFamily().length, 1);
+    } finally {
+      await freshOtp();
+      Object.assign(otp.env.sms, otp.saved);
+    }
   });
 
   it("resumes: people sign in again; tokens from before the suspension stay dead", async () => {
