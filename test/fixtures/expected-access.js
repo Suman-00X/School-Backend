@@ -236,8 +236,8 @@ export const EXPECTED_ACCESS = [
   },
   {
     group: "staff: staff records",
-    allowed: ["ADMIN", "PRINCIPAL"],
-    why: "The accountant, teachers and managers cannot see staff records (HR works through the HR module)",
+    allowed: ["ADMIN", "HR_MANAGER"],
+    why: "Owner decision 2026-12-05: staff records are the administrator's and the HR manager's, not the principal's",
     requests: [
       ["GET", "/users/staff"],
       ["GET", "/users/staff/{staffId}"]
@@ -256,12 +256,13 @@ export const EXPECTED_ACCESS = [
     requests: [["GET", "/hr/leave-requests"]]
   },
   {
-    group: "staff: create or edit staff accounts",
-    allowed: ["ADMIN"],
-    why: "Only the administrator creates staff (including other administrators)",
+    group: "staff: add, edit or deactivate staff",
+    allowed: ["ADMIN", "HR_MANAGER"],
+    why: "Owner decision 2026-12-05: the HR manager keeps staff records too, except administrators, principals and HR managers (and role changes), which stay the administrator's (09b checks those refusals)",
     requests: [
       ["POST", "/users/staff"],
-      ["PATCH", "/users/staff/{missing}"]
+      ["PATCH", "/users/staff/{missing}"],
+      ["DELETE", "/users/staff/{missing}"]
     ]
   },
   {

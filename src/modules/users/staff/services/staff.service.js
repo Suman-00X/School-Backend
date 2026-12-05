@@ -1,5 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { ROLE_GROUPS } from "../../../../common/auth/roles.js";
+import { ROLE_GROUPS, ROLES } from "../../../../common/auth/roles.js";
+import { forbidden, notFound } from "../../../../common/http/errors.js";
+import { accountService } from "../../accounts/index.js";
 import { db } from "../../../../common/database/postgres.js";
 import { users } from "../../accounts/models/user.schema.js";
 import { createProfileService } from "../../shared/services/profileService.factory.js";
@@ -24,6 +26,14 @@ const base = createProfileService({
   }
 });
 
+/* Accounts only the administrator adds, edits or deactivates (owner decision 2026-12-05): the
+   HR manager keeps every other staff record */
+const ADMIN_KEPT_ROLES = [ROLES.ADMIN, ROLES.PRINCIPAL, ROLES.HR_MANAGER];
+const assertMayKeep = (ctx, role, action) => {
+  if (ctx.role === ROLES.ADMIN || ctx.role === "SYSTEM" || !ADMIN_KEPT_ROLES.includes(role)) return;
+  throw forbidden(`Only an administrator can ${action} an administrator, principal or HR manager`);
+};
+
 export const staffService = {
   ...base,
 
@@ -47,5 +57,23 @@ export const staffService = {
     ]),
 
   /* options: { code } an employee code kept by an import (AUD-031) */
-  create: (ctx, { role, user, profile }, options) => base.createWithAccount(ctx, { role, user, profile }, options)
+  create: (ctx, { role, user, profile }, options) => {
+    assertMayKeep(ctx, role, "add");
+    return base.createWithAccount(ctx, { role, user, profile }, options);
+  },
+
+  update: async (ctx, staffId, data, options) => {
+    const member = await base.getById(ctx, staffId);
+    assertMayKeep(ctx, member.user?.role, "edit");
+    return base.update(ctx, staffId, data, options);
+  },
+
+  /* The staff member's account is deactivated (as DELETE /users/:userId does); the record,
+     documents and HR history stay */
+  deactivate: async (ctx, staffId) => {
+    const member = await base.getById(ctx, staffId);
+    if (!ROLE_GROUPS.STAFF_ROLES.includes(member.user?.role)) throw notFound("Staff member");
+    assertMayKeep(ctx, member.user.role, "deactivate");
+    return accountService.deactivate(ctx, member.userId);
+  }
 };

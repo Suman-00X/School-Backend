@@ -180,6 +180,8 @@ An access token carries `{ userId, tenantId, role, sid }`. Each endpoint allows 
 | `STUDENT` | Student | `/me`: own timetable, attendance, homework (and submitting it), results, fees, library, transport, hostel |
 | `PARENT` | Parent/guardian | `/me`: the same, for **linked children only**; pays fees online |
 
+**Staff records** (`/users/staff`: list, view, add, edit, `DELETE /users/staff/:staffId` to deactivate) are ADMIN's and HR_MANAGER's, not the principal's (owner decision 2026-12-05). The HR manager gets 403 adding, editing or deactivating an administrator, principal or HR manager; role changes (`PUT /users/:userId/role`) stay ADMIN's.
+
 **What a teacher reaches.** "My sections" means the sections **of the current academic year** where the teacher is class teacher or deputy class teacher, plus the sections where they teach a subject. Last year's sections, with their students and records, are outside it: lists leave them out, and naming one gives 403 (a student, 404). ADMIN and PRINCIPAL see every year.
 
 | Area | Teacher can |

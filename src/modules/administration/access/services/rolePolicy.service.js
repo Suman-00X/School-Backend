@@ -31,7 +31,8 @@ const NEVER_ADDED_PREFIXES = [
   "administration.settings.",
   "users.accounts.",
   "users.staff.create",
-  "users.staff.update"
+  "users.staff.update",
+  "users.staff.deactivate"
 ];
 
 const everyRole = entry => ALL_ROLES.every(role => entry.roles.includes(role));

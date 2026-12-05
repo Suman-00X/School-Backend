@@ -687,7 +687,7 @@ Administration is where the school is set up and watched over: the school profil
 | DELETE | `/administration/access/assignments/:assignmentId` | Revoke (row stays with status `REVOKED`) |
 | POST | `/administration/access/handovers` | `{ module, fromUserId, toUserId, note?, includeOwnership? }` → 201 with what moved |
 | GET | `/administration/access/operator-roles?module=` | Role select in the "Add operator" form |
-| GET | `/users/staff`, `/users/teachers` | Person picker (ADMIN, PRINCIPAL; teachers also STAFF) |
+| GET | `/users/staff`, `/users/teachers` | Person picker (staff: ADMIN, HR_MANAGER; teachers: ADMIN, PRINCIPAL, STAFF) |
 
 **Layout**
 - Tabs: "Operators" (`kind=OPERATOR`) and "Owners" (`kind=OWNER`, ADMIN only). Filters: module → `module`, status → `status` (default `ACTIVE` + `SCHEDULED` shown, others on request), role → `operatorRoleId`, person → `userId`.
@@ -986,7 +986,7 @@ People covers the school's records of students, parents, teachers and staff (the
 ---
 
 ### PE-06 · Staff
-**Route:** `/users/staff` (list), `/users/staff/:staffId` (detail), `/users/staff/new` · **Type:** Setup · **Who:** read: ADMIN, PRINCIPAL (`users.staff.read`); create and edit: ADMIN (`users.staff.create`, `users.staff.update`)
+**Route:** `/users/staff` (list), `/users/staff/:staffId` (detail), `/users/staff/new` · **Type:** Setup · **Who:** ADMIN and HR_MANAGER read, add, edit and deactivate (`users.staff.read`, `create`, `update`, `deactivate`; owner decision 2026-12-05, AR-INT2-4). The HR manager never adds, edits or deactivates an administrator, principal or HR manager (403), and changing a role stays ADMIN's. PRINCIPAL has no staff records.
 
 **Data shown**
 - List: `employeeCode`, `user.firstName`, `user.lastName`, `user.email`, `user.phone`, `user.role`, `designation`, `department`
@@ -995,8 +995,9 @@ People covers the school's records of students, parents, teachers and staff (the
 **Actions**
 | Action | Permission / roles | API |
 |---|---|---|
-| Create a staff account | `users.staff.create` (ADMIN) | `POST /users/staff` `{ role, user, profile }` |
-| Edit profile fields | `users.staff.update` (ADMIN) | `PATCH /users/staff/:staffId` |
+| Create a staff account | `users.staff.create` (ADMIN; HR_MANAGER for roles other than ADMIN, PRINCIPAL, HR_MANAGER) | `POST /users/staff` `{ role, user, profile }` |
+| Edit profile fields | `users.staff.update` (ADMIN; HR_MANAGER as above) | `PATCH /users/staff/:staffId` |
+| Deactivate | `users.staff.deactivate` (ADMIN; HR_MANAGER as above) | `DELETE /users/staff/:staffId` (the account is deactivated as `DELETE /users/:userId`; the record stays) |
 | Edit name, email, phone | `users.accounts.update` (ADMIN) | `PATCH /users/:userId` |
 | Invite | `auth.credentials.invite` (only ADMIN for these privileged roles) | `POST /auth/invitations` |
 | Make module owner / add operator role | `administration.access.manageOwners` / `manage` | AD-05 prefilled |
@@ -1010,13 +1011,14 @@ People covers the school's records of students, parents, teachers and staff (the
 | GET | `/users/staff/:staffId` | Detail |
 | POST | `/users/staff` | Create |
 | PATCH | `/users/staff/:staffId` | `designation`, `department`, `qualification`, `joiningDate`, `employmentType`, `bloodGroup`, `description` |
+| DELETE | `/users/staff/:staffId` | Deactivate |
 | GET | `/administration/access/users/:userId/access` | Access panel |
 | GET | `/files?ownerType=STAFF&ownerId=:staffId` | Documents panel |
 
 **Layout**
-- List: filter role → `role` (`ADMIN`, `PRINCIPAL`, `ACCOUNTANT`, `STAFF`, `HR_MANAGER`, `LIBRARIAN`, `TRANSPORT_MANAGER`, `HOSTEL_MANAGER`, `INVENTORY_MANAGER`, `HELPDESK_MANAGER`). Columns: code, name, role badge, designation, department, phone, email. "New staff member" (ADMIN only).
+- List: filter role → `role` (`ADMIN`, `PRINCIPAL`, `ACCOUNTANT`, `STAFF`, `HR_MANAGER`, `LIBRARIAN`, `TRANSPORT_MANAGER`, `HOSTEL_MANAGER`, `INVENTORY_MANAGER`, `HELPDESK_MANAGER`). Columns: code, name, role badge, designation, department, phone, email. "New staff member" (ADMIN, HR_MANAGER; the HR manager's role list leaves out Administrator, Principal and HR manager).
 - Create form: role select first (with a one-line description of each; module manager roles labelled "Owner of Library/Transport/Hostel/HR/Inventory"), then person and employment fields. Role cannot be changed after creation: say so under the select.
-- Detail page: profile card (edit drawer, ADMIN), "Access" panel (modules and sources, as AD-06) with "Manage access" link to AD-05, "Documents" panel, "Account" link to AD-06.
+- Detail page: profile card (edit drawer and Deactivate, ADMIN and HR_MANAGER, hidden for the HR manager on an administrator, principal or HR manager), "Access" panel (modules and sources, as AD-06) with "Manage access" link to AD-05, "Documents" panel, "Account" link to AD-06.
 - 409 duplicate email; 403 "Only an administrator can invite staff with privileged roles" if a non-ADMIN tries to invite.
 
 **Notes / Gap:**
@@ -4012,7 +4014,7 @@ HR covers staff attendance, leave and payroll for every employee (accounts with 
   - 409 "This employee already has a salary revision effective …"; 422 "userId is not an active employee".
 - Read-only when the user lacks the matching `manage` permission.
 
-**Gap:** there is no HR employee directory. `GET /users/staff` and `GET /users/teachers` are not open to ACCOUNTANT or HR_MANAGER. The only employee list HR can read is `GET /hr/staff-attendance/register?date=`, which needs `hr.staffAttendance.read`, so ACCOUNTANT and payroll-only operators have no employee picker.
+**Gap:** there is no HR employee directory. `GET /users/staff` is open to HR_MANAGER (owner decision 2026-12-05) but not to ACCOUNTANT, and `GET /users/teachers` to neither. The only employee list HR can read is `GET /hr/staff-attendance/register?date=`, which needs `hr.staffAttendance.read`, so ACCOUNTANT and payroll-only operators have no employee picker.
 
 **Gap:** no "current salary per employee" view. The list returns every revision, so the page groups revisions by employee on the client. The only list of employees without a salary is `withoutSalary`, returned by a payroll run or a recalculation (HR-05).
 
