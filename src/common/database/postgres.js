@@ -1,4 +1,6 @@
 import { sql } from "drizzle-orm";
+import env from "../config/env.config.js";
+import { assertDatabaseEnvironment } from "../config/environment.js";
 import { logger } from "../logging/logger.js";
 import { gauge } from "../observability/metrics.js";
 import {
@@ -49,7 +51,12 @@ gauge(
 
 export const connectPostgres = async () => {
   await platformDb().execute(sql`select 1`);
-  logger.info("Platform database connected");
+  /* APP_ENV against the database's environment marker (AUD-018) */
+  const marker = await assertDatabaseEnvironment(
+    async text => (await platformDb().execute(sql.raw(text))).rows,
+    env.appEnv
+  );
+  logger.info({ appEnv: env.appEnv, databaseEnvironment: marker ?? "unmarked" }, "Platform database connected");
   logConnectionBudget();
 };
 

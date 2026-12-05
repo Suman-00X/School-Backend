@@ -12,6 +12,7 @@ x-app: &app
   env_file: .env
   environment:
     NODE_ENV: production
+    APP_ENV: development
     # The platform registry; each school gets school_<code> on the same servers
     DATABASE_URL: postgres://school:school@postgres:5432/school_platform
     MONGO_URI: mongodb://mongo:27017/school_platform

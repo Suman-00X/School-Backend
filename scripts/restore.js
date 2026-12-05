@@ -13,7 +13,8 @@
 
    Afterwards (also printed): npm run db:migrate, npm run mongo:sync-indexes,
    npm run directory:rebuild. Settings as for scripts/backup.js (POSTGRES_ADMIN_URL must be
-   allowed to create and drop the databases). */
+   allowed to create and drop the databases). Refuses a platform database whose environment
+   marker differs from APP_ENV (scripts/db-environment.js); an unmarked one is accepted. */
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline/promises";
@@ -28,6 +29,7 @@ import {
   mongoCounts,
   pgInventory,
   pgTarget,
+  assertWritableEnvironment,
   quoteIdent,
   run,
   seconds,
@@ -254,6 +256,8 @@ const main = async () => {
   await toolVersion("pg_restore");
   if (useMongo) await toolVersion("mongorestore");
 
+  /* Never a restore into a database marked for another environment (AUD-018) */
+  const marker = await assertWritableEnvironment(platformAdminUrl(), env.appEnv, "restore");
   const plan = [
     ...(full ? [`platform registry ${pgTarget(platformAdminUrl()).where}`] : []),
     ...schools.map(
@@ -270,6 +274,14 @@ const main = async () => {
       restorePostgres(manifest.platform.postgres, platformAdminUrl(), { shared: true })
     );
     if (results.at(-1).ok === false) throw fail("the platform registry did not restore; stopping before the schools");
+    /* The database was recreated: it keeps the environment marker it had (a dump has none) */
+    if (marker) {
+      await withPg(platformAdminUrl(), client =>
+        client.query(
+          `COMMENT ON DATABASE ${quoteIdent(pgTarget(platformAdminUrl()).database)} IS 'school_environment=${marker}'`
+        )
+      );
+    }
     if (useMongo && manifest.platform.mongo?.file) {
       await step("platform mongo", () =>
         restoreMongo(manifest.platform.mongo, {

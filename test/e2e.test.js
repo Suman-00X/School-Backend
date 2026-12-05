@@ -63,6 +63,7 @@ await import("./suites/43-jobs-bullmq.suite.js");
 await import("./suites/44-shared-state.suite.js");
 await import("./suites/45-http.suite.js");
 await import("./suites/46-config.suite.js");
+await import("./suites/59-environments.suite.js");
 await import("./suites/28-platform-onboarding.suite.js");
 await import("./suites/48-platform-sign-in.suite.js");
 await import("./suites/49-platform-audit.suite.js");

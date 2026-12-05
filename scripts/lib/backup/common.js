@@ -107,6 +107,24 @@ export const withPg = async (url, fn) => {
   }
 };
 
+/* migrate.js and restore.js write to the database at url: refuse one whose environment marker
+   differs from APP_ENV (src/common/config/environment.js). An unmarked or missing database
+   is accepted (an empty server). Returns the marker. */
+export const assertWritableEnvironment = async (url, appEnv, action) => {
+  const { assertDatabaseEnvironment } = await import("../../../src/common/config/environment.js");
+  try {
+    return await withPg(url, client =>
+      assertDatabaseEnvironment(async text => (await client.query(text)).rows, appEnv, {
+        requireMarker: false,
+        action
+      })
+    );
+  } catch (error) {
+    if (error.code === "3D000") return null; /* no such database yet */
+    throw error;
+  }
+};
+
 const quote = name => `"${String(name).replace(/"/g, '""')}"`;
 export const quoteIdent = quote;
 

@@ -59,6 +59,19 @@ const flag = key => {
 
 const nodeEnv = oneOf("NODE_ENV", ["development", "test", "production"], "development");
 
+/* Which environment this is (AUD-018): NODE_ENV switches the production safeguards, APP_ENV
+   names the data set. Staging runs NODE_ENV=production with APP_ENV=staging; the development
+   compose stack runs the production image with APP_ENV=development. Start-up compares it
+   with the platform database's environment marker (common/config/environment.js). */
+const appEnv = oneOf(
+  "APP_ENV",
+  ["development", "test", "staging", "production"],
+  nodeEnv === "production" ? "production" : nodeEnv
+);
+if (["staging", "production"].includes(appEnv) && nodeEnv !== "production") {
+  problems.push(`APP_ENV=${appEnv} needs NODE_ENV=production (the production safeguards)`);
+}
+
 /* "postgres://u:p@host/platform?x" -> "postgres://u:p@host/{database}?x", also for strings
    the URL parser refuses, such as "mongodb://h1:27017,h2:27017/platform?replicaSet=rs" */
 export const withDatabasePlaceholder = url => {
@@ -106,6 +119,7 @@ if (nodeEnv === "production" && str("PAYMENT_PROVIDER") === "mock") {
 
 const config = {
   nodeEnv,
+  appEnv,
   isProduction: nodeEnv === "production",
   isTest: nodeEnv === "test",
   port: num("PORT", 3000),

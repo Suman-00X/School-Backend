@@ -12,7 +12,8 @@
    newest applied one but never applied fails the run instead of being skipped
    (src/common/tenancy/migrator.js). One fleet run at a time. Exit code 1 when anything
    failed (or, with --status, when a database is behind or inconsistent). The API refuses a
-   school whose database is behind (TENANT_SCHEMA_CHECK). Uses POSTGRES_ADMIN_URL. */
+   school whose database is behind (TENANT_SCHEMA_CHECK). Uses POSTGRES_ADMIN_URL. Refuses a
+   platform database whose environment marker is not APP_ENV (scripts/db-environment.js). */
 import { parseArgs } from "node:util";
 
 const { values: args } = parseArgs({
@@ -25,6 +26,8 @@ const { values: args } = parseArgs({
   }
 });
 
+const { default: env } = await import("../src/common/config/env.config.js");
+const { assertWritableEnvironment } = await import("./lib/backup/common.js");
 const { closePostgres, initPostgres } = await import("../src/common/database/postgres.js");
 const { listTenantRecords } = await import("../src/common/tenancy/context.js");
 const { platformAdminUrl, schoolAdminUrl } = await import("../src/common/tenancy/adminUrls.js");
@@ -68,6 +71,8 @@ const status = async () => {
 };
 
 const migrate = async () => {
+  /* Never development migrations into the production database, or the reverse (AUD-018) */
+  await assertWritableEnvironment(platformAdminUrl(), env.appEnv, "migrate");
   const platform = await migratePlatformDatabase();
   console.log(`Platform database migrated${platform.applied.length ? ` (${platform.applied.join(", ")})` : ""}`);
   const results = await migrateAllTenants({
