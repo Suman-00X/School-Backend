@@ -1,8 +1,6 @@
 import { z } from "../../../../common/validation/zod.js";
-import { id, listQuery } from "../../../../common/validation/schemas.js";
+import { id, listQuery, objectId } from "../../../../common/validation/schemas.js";
 import { CONSENT_CHANNELS, CONSENT_PURPOSES, CONSENT_STATUSES } from "../../shared/constants/privacy.constants.js";
-
-const objectId = () => z.string().regex(/^[0-9a-f]{24}$/, "must be a valid id");
 
 /* One decision: the purpose, given / refused / withdrawn, by which parent, how */
 export const consentEntry = z.object({

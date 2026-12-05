@@ -7,7 +7,8 @@ import {
   listQuery,
   name,
   optionalText,
-  patchBody
+  patchBody,
+  timeOfDay
 } from "../../../../common/validation/schemas.js";
 import { EXAM_TYPES, PAPER_COMPONENTS, PAPER_GRADING_TYPES } from "../../shared/constants/academic.constants.js";
 
@@ -26,7 +27,7 @@ const datesInOrder = [
 ];
 
 const marks = () => z.coerce.number().min(0).max(1000);
-const time = () => z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, "must be a time like 09:30");
+const time = () => timeOfDay();
 const room = () => z.string().trim().min(1).max(30);
 
 const paperShape = z.object({

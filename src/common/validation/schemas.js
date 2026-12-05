@@ -37,6 +37,13 @@ export const phone = () =>
 /* "2026-06-01" */
 export const date = () => z.iso.date();
 
+/* A time of day, "09:30" or "09:30:00"; `example` is shown in the error message */
+export const timeOfDay = (example = "09:30") =>
+  z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, `must be a time like ${example}`);
+
+/* A MongoDB document id (24 hex characters) */
+export const objectId = () => z.string().regex(/^[0-9a-f]{24}$/, "must be a valid id");
+
 export const positiveInt = () => z.coerce.number().int().positive();
 
 export const nonNegativeInt = () => z.coerce.number().int().min(0);

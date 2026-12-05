@@ -1,8 +1,6 @@
 import { z } from "../../../../common/validation/zod.js";
-import { id, listQuery, text } from "../../../../common/validation/schemas.js";
+import { id, listQuery, objectId, text } from "../../../../common/validation/schemas.js";
 import { CHANNELS, NOTIFICATION_TYPES } from "../../shared/constants/communication.constants.js";
-
-const objectId = () => z.string().regex(/^[0-9a-f]{24}$/, "must be a valid id");
 
 export const notificationValidators = {
   /* Staff -> specific people, or the parents of specific students */

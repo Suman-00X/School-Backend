@@ -1,7 +1,16 @@
 import { z } from "../../../../common/validation/zod.js";
-import { code, id, idParams, listQuery, name, optionalText, patchBody } from "../../../../common/validation/schemas.js";
+import {
+  code,
+  id,
+  idParams,
+  listQuery,
+  name,
+  optionalText,
+  patchBody,
+  timeOfDay
+} from "../../../../common/validation/schemas.js";
 
-const time = () => z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, "must be a time like 07:30");
+const time = () => timeOfDay("07:30");
 
 const routeCode = () => code(/^[A-Z0-9_-]{1,20}$/, "must be 1-20 letters, digits, - or _");
 

@@ -1,8 +1,17 @@
 import { z } from "../../../../common/validation/zod.js";
-import { date, id, idParams, listQuery, optionalText, patchBody, text } from "../../../../common/validation/schemas.js";
+import {
+  date,
+  id,
+  idParams,
+  listQuery,
+  optionalText,
+  patchBody,
+  text,
+  timeOfDay
+} from "../../../../common/validation/schemas.js";
 import { CALENDAR_EVENT_CATEGORIES, CALENDAR_EVENT_TYPES } from "../../shared/constants/academic.constants.js";
 
-const time = () => z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, "must be a time like 09:30");
+const time = () => timeOfDay();
 
 const CATEGORIES = [...new Set(Object.values(CALENDAR_EVENT_CATEGORIES).flat())];
 
