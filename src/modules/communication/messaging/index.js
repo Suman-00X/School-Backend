@@ -1,7 +1,5 @@
 /* communication/messaging: SMS and WhatsApp senders, DLT and WhatsApp template registrations,
    message usage and limits, provider delivery reports (AUD-033) */
-import "./jobs/messaging.job.js";
-
 export { dispatchService } from "./services/dispatch.service.js";
 export { messagingSettingsService } from "./services/messagingSettings.service.js";
 export { messageTemplatesService } from "./services/messageTemplates.service.js";

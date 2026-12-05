@@ -11,6 +11,7 @@ import "./modules/finance/settlements/jobs/settlementImport.job.js";
 import "./modules/finance/payments/jobs/paymentReconciliation.job.js";
 import "./modules/communication/notifications/jobs/deliver.job.js";
 import "./modules/communication/announcements/jobs/publish.job.js";
+import "./modules/communication/messaging/jobs/messaging.job.js";
 import "./modules/communication/subscribers/index.js";
 import "./modules/library/shared/jobs/notice.job.js";
 import "./modules/library/loans/jobs/dailyCirculation.job.js";
