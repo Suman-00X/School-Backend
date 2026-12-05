@@ -811,6 +811,40 @@ describe("API matrix", () => {
       assert.ok([400, 401, 422].includes(unknown.status), show(unknown));
     });
 
+    it("POST /api/v1/auth/otp-requests and otp-sessions: refuse an empty body (400) and a wrong code (401)", async () => {
+      assert.equal((await request("POST", "/api/v1/auth/otp-requests", { as: null, body: {} })).status, 400);
+      assert.equal((await request("POST", "/api/v1/auth/otp-sessions", { as: null, body: {} })).status, 400);
+      const wrong = await request("POST", "/api/v1/auth/otp-sessions", {
+        as: null,
+        body: { phone: "9000000123", code: "123456" }
+      });
+      assert.equal(wrong.status, 401, show(wrong));
+    });
+
+    it("POST /api/v1/auth/first-sign-in: refuses an empty body (400) and an unknown slip (422)", async () => {
+      assert.equal((await request("POST", "/api/v1/auth/first-sign-in", { as: null, body: {} })).status, 400);
+      const unknown = await request("POST", "/api/v1/auth/first-sign-in", {
+        as: null,
+        body: { username: "nobody-here", code: "ABCD-EFGH", password: "A-good-new-password-1" }
+      });
+      assert.equal(unknown.status, 422, show(unknown));
+    });
+
+    it("the delivery-report webhooks refuse an unverified report (401) and Meta's check a wrong token (403)", async () => {
+      for (const path of ["/sms/msg91/reports", "/sms/http/reports", "/whatsapp/meta"]) {
+        const res = await request("POST", `/api/v1/public/messaging${path}`, { as: null, body: {} });
+        assert.equal(res.status, 401, `${path}: ${show(res)}`);
+      }
+      const check = await request(
+        "GET",
+        "/api/v1/public/messaging/whatsapp/meta?hub.mode=subscribe&hub.verify_token=x",
+        {
+          as: null
+        }
+      );
+      assert.equal(check.status, 403);
+    });
+
     it("POST /api/v1/public/payments/razorpay/:tenantId/webhook: refuses an unsigned webhook", async () => {
       const res = await request("POST", `/api/v1/public/payments/razorpay/${h.tenant.id}/webhook`, {
         as: null,

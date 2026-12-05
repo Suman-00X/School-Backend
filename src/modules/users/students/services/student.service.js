@@ -8,6 +8,8 @@ import { parentService } from "../../parents/index.js";
 import { sectionService } from "../../../academics/sections/index.js";
 import { enrollmentService } from "../../../academics/enrollments/index.js";
 import { studentEnrollments } from "../../../academics/enrollments/models/enrollment.schema.js";
+import { sections } from "../../../academics/sections/models/section.schema.js";
+import { classes } from "../../../academics/classes/models/class.schema.js";
 import { teachingScope } from "../../../academics/teacher-assignments/index.js";
 import { users } from "../../accounts/models/user.schema.js";
 import { USER_SUMMARY_COLUMNS, toUserSummary } from "../../shared/constants/user.constants.js";
@@ -249,6 +251,40 @@ export const studentService = {
 
   /* For other modules: a row read with raw SQL -> plain PEN, APAAR id, category, religion */
   openSensitive: openStudent,
+
+  /* For sign-in (AUD-013): each student account's own setting and its current class's
+     -> [{ userId, studentId, mode: CLASS|ALLOWED|NONE, classAllows: boolean|null }]
+     (classAllows null: no current enrollment) */
+  loginSettings: async (ctx, userIds) => {
+    if (!userIds.length) return [];
+    const rows = await db
+      .select({
+        userId: students.userId,
+        studentId: students.id,
+        mode: students.studentLogin,
+        classAllows: classes.studentLogin
+      })
+      .from(students)
+      .leftJoin(
+        studentEnrollments,
+        and(
+          eq(studentEnrollments.studentId, students.id),
+          eq(studentEnrollments.isActive, true),
+          eq(studentEnrollments.status, "ACTIVE")
+        )
+      )
+      .leftJoin(sections, eq(sections.id, studentEnrollments.sectionId))
+      .leftJoin(classes, eq(classes.id, sections.classId))
+      .where(and(eq(students.tenantId, ctx.tenantId), eq(students.isActive, true), inArray(students.userId, userIds)));
+    /* A student enrolled twice (two years overlapping): any class that allows it counts */
+    const byUser = new Map();
+    for (const row of rows) {
+      const seen = byUser.get(row.userId);
+      if (!seen) byUser.set(row.userId, { ...row, classAllows: row.classAllows ?? null });
+      else if (row.classAllows) seen.classAllows = true;
+    }
+    return [...byUser.values()];
+  },
 
   /* For other modules */
   exists: (ctx, studentId) => studentRepository.exists(ctx.tenantId, [eq(students.id, studentId)]),

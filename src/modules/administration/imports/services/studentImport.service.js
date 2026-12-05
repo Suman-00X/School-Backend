@@ -55,13 +55,16 @@ const discardRowData = async (tenantId, job) => {
 
 const describeIssues = error => error.issues.map(i => `${i.path.join(".") || "row"} ${i.message}`).join("; ");
 
-/* The parent for a row: an existing parent with that email, else a new one */
+/* The parent for a row: an existing parent with that email or mobile number (siblings share
+   one parent account, AUD-013), else a new one; no parent email or phone: none */
 const resolveParent = async (ctx, row) => {
-  if (!row.parentEmail) return [];
-  const account = await accountService.findByEmail(ctx, row.parentEmail);
+  if (!row.parentEmail && !row.parentPhone) return [];
+  const account =
+    (row.parentEmail && (await accountService.findByEmail(ctx, row.parentEmail))) ||
+    (row.parentPhone && (await accountService.findByMobile(ctx, row.parentPhone, "PARENT")));
   if (account) {
     const parent = await parentService.findByUserId(ctx, account.id);
-    if (!parent) throw unprocessable(`${row.parentEmail} belongs to an account that is not a parent`);
+    if (!parent) throw unprocessable("The parent's email belongs to an account that is not a parent");
     return [{ parentId: parent.id, relation: row.parentRelation, isPrimaryContact: true }];
   }
   return [

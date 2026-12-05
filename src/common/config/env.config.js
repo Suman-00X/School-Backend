@@ -243,7 +243,16 @@ const config = {
     rateLimitMax: positive("AUTH_RATE_LIMIT_MAX", 10),
     /* Each request compares the token with the stored account (status, role), cached this
        long per user; 0 reads the database on every request (common/auth/accountState.js) */
-    accountStateTtlSeconds: nonNegative("ACCOUNT_STATE_TTL_SECONDS", 30)
+    accountStateTtlSeconds: nonNegative("ACCOUNT_STATE_TTL_SECONDS", 30),
+    /* Sign-in by mobile number (AUD-013): a 6-digit code by SMS, valid this long; this many
+       wrong codes lock the number for AUTH_LOCKOUT_MINUTES; at most otpMaxSends codes per
+       number in that window, and otpResendSeconds between two */
+    otpTtlSeconds: positive("OTP_TTL_SECONDS", 300),
+    otpMaxAttempts: positive("OTP_MAX_ATTEMPTS", 5),
+    otpMaxSends: positive("OTP_MAX_SENDS", 5),
+    otpResendSeconds: nonNegative("OTP_RESEND_SECONDS", 30),
+    /* First sign-in slips (a username and a one-time code printed by the office) */
+    slipTtlDays: positive("FIRST_SIGN_IN_SLIP_DAYS", 14)
   },
   /* The admin console (system admins, modules/platform) */
   platform: {

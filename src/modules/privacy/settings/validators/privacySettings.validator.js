@@ -20,6 +20,8 @@ export const privacySettingsValidators = {
       retention: retention.optional(),
       governmentExportRequiresConsent: z.boolean().optional(),
       requireAdmissionConsent: z.boolean().optional(),
+      /* A student signs in only once a parent gave the consent STUDENT_LOGIN (AUD-013) */
+      studentLoginNeedsConsent: z.boolean().optional(),
       grievanceOfficer: z
         .object({
           name: optionalText(150),

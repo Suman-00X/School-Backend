@@ -33,6 +33,7 @@ describe("tenancy: a database per school", () => {
         "platform_message_receipts",
         "platform_message_usage",
         "platform_messaging_limits",
+        "platform_phone_directory",
         "platform_school_exports",
         "platform_tenant_tombstones",
         "platform_tenants"

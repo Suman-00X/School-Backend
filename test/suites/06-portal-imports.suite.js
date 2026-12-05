@@ -287,11 +287,16 @@ describe("CSV student import", () => {
     );
 
     const path = `/api/v1/administration/imports/${uploaded.id}`;
-    const unmapped = await patch(path, { mapping: { email: null } }, { as: h.tokens.office });
-    assert.deepEqual(unmapped.data.missingRequired, ["email"]);
+    /* Email is optional (AUD-013); the section is not */
+    assert.deepEqual(
+      (await patch(path, { mapping: { email: null } }, { as: h.tokens.office })).data.missingRequired,
+      []
+    );
+    const unmapped = await patch(path, { mapping: { email: "E-mail", sectionName: null } }, { as: h.tokens.office });
+    assert.deepEqual(unmapped.data.missingRequired, ["sectionName"]);
     const blocked = await startImport(uploaded.id);
     assert.equal(blocked.status, 422);
-    assert.equal(blocked.body.message, "Map these required fields to a column first: Email");
+    assert.equal(blocked.body.message, "Map these required fields to a column first: Section");
 
     const twice = await request("PATCH", path, {
       as: h.tokens.office,
@@ -308,7 +313,7 @@ describe("CSV student import", () => {
     });
     assert.equal(retired.status, 400);
 
-    const fixed = await patch(path, { mapping: { email: "E-mail", parentEmail: null } }, { as: h.tokens.office });
+    const fixed = await patch(path, { mapping: { sectionName: "Div", parentEmail: null } }, { as: h.tokens.office });
     assert.equal(fixed.message, "Mapping updated: 5 of 16 fields matched to columns; all required fields are mapped");
     assert.deepEqual(fixed.data.preview, [{ row: 2, ok: true }]);
 

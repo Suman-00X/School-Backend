@@ -99,6 +99,27 @@ export const platformAccountDirectory = pgTable(
   ]
 );
 
+/* Sign-in by mobile number (AUD-013): which accounts use a number, by keyed digest of its
+   E.164 form only (tenancy/directory.js). Several accounts of one school may share a number
+   (a parent, and a child given the parent's number): sign-in then asks which account. Only
+   family accounts (PARENT, STUDENT) are listed. Rebuilt with the email directory. */
+export const platformPhoneDirectory = pgTable(
+  "platform_phone_directory",
+  {
+    phoneDigest: text("phone_digest").notNull(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => platformTenants.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  t => [
+    primaryKey({ columns: [t.phoneDigest, t.tenantId, t.userId] }),
+    index("platform_phone_directory_user_idx").on(t.tenantId, t.userId)
+  ]
+);
+
 /* Messages a school sent per channel and month (AUD-033): counted when a provider accepts
    one, so the platform can see and recharge each school's cost. month: "YYYY-MM" in the
    school's time zone. */

@@ -24,6 +24,11 @@ export const credentialController = {
     );
   },
 
+  myMethods: async (req, res) => ok(res, await credentialService.signInMethods(req.context), "Your ways to sign in"),
+
+  methodsOf: async (req, res) =>
+    ok(res, await credentialService.signInMethods(req.context, req.params.userId), "Ways this account can sign in"),
+
   change: async (req, res) => {
     const signedOut = await credentialService.changePassword(req.context, req.body, clientInfo(req));
     return done(res, `Password changed${signedOut ? `; ${signedOut} other device(s) signed out` : ""}`);

@@ -3,7 +3,7 @@ import { ROLE_GROUPS } from "../../../../common/auth/roles.js";
 import { hashPassword, verifyPassword } from "../../../../common/crypto/password.js";
 import { digest, randomToken } from "../../../../common/crypto/tokens.js";
 import { transaction } from "../../../../common/database/postgres.js";
-import { forbidden, unprocessable } from "../../../../common/http/errors.js";
+import { forbidden, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { logger } from "../../../../common/logging/logger.js";
 import { email } from "../../../../common/messaging/email.js";
 import { sms } from "../../../../common/messaging/sms.js";
@@ -12,6 +12,7 @@ import { findTenantByCode, getTenant } from "../../../../common/tenancy/tenant.s
 import { accountService } from "../../../users/accounts/index.js";
 import { sessionService } from "../../sessions/index.js";
 import { TOKEN_TTL_HOURS } from "../../shared/constants/auth.constants.js";
+import { familyAccess } from "../../shared/services/familyAccess.service.js";
 import { authEmails, authTexts } from "../../shared/utils/authEmails.util.js";
 import { signInThrottle } from "../../shared/utils/signInThrottle.util.js";
 import { authTokenRepository } from "../repositories/authToken.repository.js";
@@ -57,7 +58,9 @@ const spendLink = async ({ token, password }) => {
   const passwordHash = await hashPassword(password);
   const outcome = await transaction(async tx => {
     const row = await authTokenRepository.lockByHash(digest(token), { dbc: tx });
-    if (!row || row.usedAt || new Date(row.expiresAt) <= new Date()) return { error: LINK_INVALID };
+    /* A slip's code is spent through /auth/first-sign-in only */
+    if (!row || row.purpose === "FIRST_SIGN_IN" || row.usedAt || new Date(row.expiresAt) <= new Date())
+      return { error: LINK_INVALID };
     const ctx = { tenantId: row.tenantId, role: "SYSTEM" };
     const [user] = await accountService.findManyByIds(ctx, [row.userId], { dbc: tx });
     if (!user || user.status !== "ACTIVE") return { error: LINK_INVALID };
@@ -87,11 +90,16 @@ export const credentialService = {
     }
 
     const school = await getTenant(ctx.tenantId);
+    const logins = await familyAccess.studentLogins(ctx, accounts);
     const invited = [];
     const skipped = [];
     for (const user of accounts) {
       if (user.status !== "ACTIVE") {
         skipped.push({ userId: user.id, reason: "The account is not active" });
+      } else if (!user.email) {
+        skipped.push({ userId: user.id, reason: "No email: issue a first sign-in slip instead" });
+      } else if (logins.get(user.id)?.allowed === false) {
+        skipped.push({ userId: user.id, reason: logins.get(user.id).reason });
       } else if (user.passwordChangedAt) {
         skipped.push({ userId: user.id, reason: "The account already has a password; use password reset" });
       } else {
@@ -170,6 +178,31 @@ export const credentialService = {
       if (error.status === 404 || error.status === 403) throw unprocessable(LINK_INVALID);
       throw error;
     }
+  },
+
+  /* How an account can sign in (AUD-013): mine, or (the office) anyone's in the school */
+  signInMethods: async (ctx, userId = ctx.userId) => {
+    const user = await accountService.credentials.findById(ctx, userId);
+    if (!user) throw notFound("User");
+    const family = ["STUDENT", "PARENT"].includes(user.role);
+    const studentLogin = user.role === "STUDENT" ? await familyAccess.canSignIn(ctx, user) : null;
+    const allowed = studentLogin?.allowed !== false;
+    return {
+      userId: user.id,
+      role: user.role,
+      email: user.email ?? null,
+      username: user.username ?? null,
+      phone: user.phone ?? null,
+      hasPassword: Boolean(user.passwordHash),
+      methods: {
+        emailPassword: allowed && Boolean(user.email && user.passwordHash),
+        usernamePassword: allowed && Boolean(user.username && user.passwordHash),
+        /* Families only, with an Indian mobile number */
+        mobileCode: allowed && family && Boolean(user.phoneE164)
+      },
+      phoneUsableForCode: family && Boolean(user.phoneE164),
+      studentLogin: studentLogin && { allowed: studentLogin.allowed, reason: studentLogin.reason }
+    };
   },
 
   /* Signed in: change my password; my other devices are signed out */

@@ -18,7 +18,14 @@ const { listPermissions } = await import("../../src/common/auth/catalogue.js");
 const { default: v1 } = await import("../../src/routes.js");
 
 const BASE = "/api/v1";
-const PUBLIC = ["/api/v1/public", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/password-reset"];
+const PUBLIC = [
+  "/api/v1/public",
+  "/api/v1/auth/login",
+  "/api/v1/auth/refresh",
+  "/api/v1/auth/password-reset",
+  "/api/v1/auth/otp-",
+  "/api/v1/auth/first-sign-in"
+];
 /* The admin console: system admins' own session (cookie), never a school permission; its sign-in
    steps are public. Checked in the matrix's own test and suites 28, 48-50. */
 const PLATFORM = "/api/v1/platform/";

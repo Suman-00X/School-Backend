@@ -13,13 +13,17 @@ import { GENDERS, PARENT_RELATIONS } from "../../../users/shared/constants/user.
 import { STUDENT_FIELD_NAMES } from "../../shared/utils/studentFields.util.js";
 import { IMPORT_STATUSES } from "../models/importJob.model.js";
 
+/* An empty cell is a missing value */
+const blank = schema => z.preprocess(v => (typeof v === "string" && !v.trim() ? undefined : v), schema);
+
 /* One CSV row of a student import (headers are camel-cased: "First Name" -> firstName) */
 export const studentRowSchema = z
   .object({
     firstName: text(100),
     lastName: text(100),
-    email: email(),
-    phone: phone().optional(),
+    /* Optional (AUD-013): a student needs no email */
+    email: blank(email().optional()),
+    phone: blank(phone().optional()),
     gender: z.string().trim().toUpperCase().pipe(z.enum(GENDERS)).optional(),
     dob: birthDate().optional(),
     admissionDate: date().optional(),
@@ -38,14 +42,17 @@ export const studentRowSchema = z
     sectionName: z.string().trim().toUpperCase().min(1).max(5),
     parentFirstName: optionalText(100),
     parentLastName: optionalText(100),
-    parentEmail: email().optional(),
-    parentPhone: phone().optional(),
+    parentEmail: blank(email().optional()),
+    parentPhone: blank(phone().optional()),
     parentRelation: z.string().trim().toUpperCase().pipe(z.enum(PARENT_RELATIONS)).optional()
   })
-  .refine(row => !row.parentEmail || (row.parentRelation && row.parentFirstName && row.parentLastName), {
-    path: ["parentEmail"],
-    message: "needs parentFirstName, parentLastName and parentRelation"
-  });
+  .refine(
+    row => !(row.parentEmail || row.parentPhone) || (row.parentRelation && row.parentFirstName && row.parentLastName),
+    {
+      path: ["parentEmail"],
+      message: "(or parentPhone) needs parentFirstName, parentLastName and parentRelation"
+    }
+  );
 
 /* The downloadable template: every column with its example, in column order. The header and
    the sample row both come from this one list, so they cannot drift apart (AUD-116). The

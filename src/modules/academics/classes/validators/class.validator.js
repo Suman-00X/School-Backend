@@ -27,7 +27,9 @@ const toLevel = ({ className, ...body }, ctx) => {
 
 const required = [body => body.level !== undefined, { path: ["level"], message: "is required" }];
 
-const fields = z.object({ ...levelOrName, description: optionalText() });
+/* studentLogin (AUD-013): students of the class have their own sign-in (default true); off for
+   young children, who are followed through a parent's account */
+const fields = z.object({ ...levelOrName, description: optionalText(), studentLogin: z.boolean().optional() });
 const create = fields.transform(toLevel).refine(...required);
 
 const params = idParams("classId");

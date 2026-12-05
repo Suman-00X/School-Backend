@@ -145,7 +145,10 @@ describe("auth: sign-in without a school code", () => {
     assert.deepEqual(operation.security, []);
     assert.ok(operation.responses[200] && operation.responses[201] && operation.responses[429]);
     assert.match(operation.description, /chooseSchool/);
-    assert.deepEqual(operation.requestBody.content["application/json"].schema.required.sort(), ["email", "password"]);
+    /* email or username (AUD-013): exactly one, checked by the validator */
+    const body = operation.requestBody.content["application/json"].schema;
+    assert.deepEqual(body.required, ["password"]);
+    assert.ok(body.properties.email && body.properties.username);
     const reset = doc.paths["/api/v1/auth/password-reset-requests"].post;
     assert.ok(reset.responses[202] && !reset.responses[201]);
   });

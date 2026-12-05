@@ -11,6 +11,7 @@ import { signInSchoolByCode, signInSchoolById } from "../../../../common/tenancy
 import { settingsService } from "../../../administration/settings/index.js";
 import { accountService } from "../../../users/accounts/index.js";
 import { BAD_CREDENTIALS } from "../../shared/constants/auth.constants.js";
+import { familyAccess } from "../../shared/services/familyAccess.service.js";
 import { auditAuth } from "../../shared/utils/authAudit.util.js";
 import { signInThrottle } from "../../shared/utils/signInThrottle.util.js";
 import { authSessionRepository } from "../repositories/authSession.repository.js";
@@ -22,9 +23,13 @@ const summary = user => ({
   id: user.id,
   firstName: user.firstName,
   lastName: user.lastName,
-  email: user.email,
+  email: user.email ?? null,
+  username: user.username ?? null,
   role: user.role
 });
+
+/* The throttle key of a sign-in: the email, or the username (never both) */
+const throttleKey = ({ email, username }) => email ?? `username:${username}`;
 
 /* Access token + rotated refresh token for a session */
 const tokens = (user, session, secret) => ({
@@ -41,13 +46,14 @@ const ROTATION_GRACE_MS = 30_000;
 
 const DISABLED = "This account is disabled. Please contact the school office.";
 
-/* One school's answer to an email and password, inside the school's databases.
+/* One school's answer to an email (or username) and password, inside the school's databases.
    The attempt is claimed first (lockout), and there is always one hash check, so timing
-   does not reveal unknown accounts -> { outcome: MATCH | WRONG | DISABLED | LOCKED |
-   SUSPENDED, user? }. A suspended school's database is opened for this check only: the right
-   password hears that the school is suspended, a wrong one gets the usual answer. */
-const checkPassword = async (tenant, { email, password }, client) => {
-  const attempt = { tenantKey: tenant.id, email, ip: client.ipAddress ?? "unknown" };
+   does not reveal unknown accounts
+   -> { outcome: MATCH | WRONG | DISABLED | NO_LOGIN | LOCKED | SUSPENDED, user?, reason? }.
+   A suspended school's database is opened for this check only: the right password hears that
+   the school is suspended, a wrong one gets the usual answer. */
+const checkPassword = async (tenant, { email, username, password }, client) => {
+  const attempt = { tenantKey: tenant.id, email: throttleKey({ email, username }), ip: client.ipAddress ?? "unknown" };
   try {
     await signInThrottle.claim(attempt);
   } catch (error) {
@@ -59,7 +65,7 @@ const checkPassword = async (tenant, { email, password }, client) => {
     tenant.id,
     async () => {
       const ctx = { tenantId: tenant.id, role: "SYSTEM" };
-      const user = await accountService.credentials.find(ctx, email);
+      const user = await accountService.credentials.find(ctx, email ? { email } : { username });
       const valid = await verifyPassword(password, user?.passwordHash);
       if (!user || !valid) {
         if (user) {
@@ -77,17 +83,21 @@ const checkPassword = async (tenant, { email, password }, client) => {
       if (user.status !== "ACTIVE") return { outcome: "DISABLED" };
       await signInThrottle.clear(attempt);
       if (suspended) return { outcome: "SUSPENDED" };
+      /* A young child followed through a parent's account (AUD-013) */
+      const access = await familyAccess.canSignIn(ctx, user);
+      if (!access.allowed) return { outcome: "NO_LOGIN", reason: access.reason };
       return { outcome: "MATCH", tenant, user };
     },
     { allowSuspended: suspended }
   );
 };
 
-/* A new session for a checked account, inside its school's databases */
-const startSession = (tenant, user, password, client) =>
+/* A new session for a checked account, inside its school's databases. password: to upgrade
+   an old hash (null when signed in otherwise); method: how (audit: login, login.otp, …) */
+const startSession = (tenant, user, password, client, { event = "login" } = {}) =>
   runInTenant(tenant.id, async () => {
     const ctx = { tenantId: tenant.id, role: "SYSTEM" };
-    const rehash = needsRehash(user.passwordHash) ? { passwordHash: await hashPassword(password) } : {};
+    const rehash = password && needsRehash(user.passwordHash) ? { passwordHash: await hashPassword(password) } : {};
     await accountService.credentials.recordLogin(ctx, user.id, rehash);
 
     const secret = randomToken();
@@ -98,7 +108,7 @@ const startSession = (tenant, user, password, client) =>
       userAgent: client.userAgent,
       ipAddress: client.ipAddress
     });
-    auditAuth({ tenantId: tenant.id, userId: user.id, role: user.role, event: "login", statusCode: 201, ...client });
+    auditAuth({ tenantId: tenant.id, userId: user.id, role: user.role, event, statusCode: 201, ...client });
 
     return {
       ...tokens(user, session, secret),
@@ -111,7 +121,11 @@ const startSession = (tenant, user, password, client) =>
    by email. Unknown school: the same claim, hash check and answer as a wrong password. */
 const signInToSchool = async (tenant, unknownKey, credentials, client) => {
   if (!tenant) {
-    await signInThrottle.claim({ tenantKey: unknownKey, email: credentials.email, ip: client.ipAddress ?? "unknown" });
+    await signInThrottle.claim({
+      tenantKey: unknownKey,
+      email: throttleKey(credentials),
+      ip: client.ipAddress ?? "unknown"
+    });
     await verifyPassword(credentials.password, null);
     throw unauthorized(BAD_CREDENTIALS);
   }
@@ -120,6 +134,7 @@ const signInToSchool = async (tenant, unknownKey, credentials, client) => {
   if (result.outcome === "WRONG") throw unauthorized(BAD_CREDENTIALS);
   if (result.outcome === "DISABLED") throw forbidden(DISABLED);
   if (result.outcome === "SUSPENDED") throw schoolSuspended();
+  if (result.outcome === "NO_LOGIN") throw forbidden(result.reason);
   const session = await startSession(tenant, result.user, credentials.password, client);
   /* Self-healing: an account the login directory missed is listed from now on */
   await accountService.credentials.signedIn({ tenantId: tenant.id, role: "SYSTEM" }, result.user);
@@ -153,7 +168,10 @@ const schoolChoice = ({ tenant, user }) =>
      could not be checked because of a lockout (500 when it could not answer); else 401.
    Disabled or locked accounts in one school never block the others. */
 const signInByEmail = async (credentials, client) => {
-  const schools = await accountService.credentials.schoolsFor(credentials.email, { includeSuspended: true });
+  const schools = await accountService.credentials.schoolsFor(
+    credentials.email ? { email: credentials.email } : { username: credentials.username },
+    { includeSuspended: true }
+  );
   if (!schools.length) return signInToSchool(null, "directory", credentials, client);
 
   const results = await Promise.all(schools.map(tenant => checkSafely(tenant, credentials, client)));
@@ -163,6 +181,8 @@ const signInByEmail = async (credentials, client) => {
 
   if (results.some(r => r.outcome === "SUSPENDED")) throw schoolSuspended();
   if (results.some(r => r.outcome === "DISABLED")) throw forbidden(DISABLED);
+  const noLogin = results.find(r => r.outcome === "NO_LOGIN");
+  if (noLogin) throw forbidden(noLogin.reason);
   const unchecked = results.find(r => r.outcome === "LOCKED") ?? results.find(r => r.outcome === "ERROR");
   if (unchecked) throw unchecked.error;
   throw unauthorized(BAD_CREDENTIALS);
@@ -200,6 +220,16 @@ const rotate = async (sessionId, secret, client) => {
       );
       return { error: SESSION_ENDED, revoke: session.id };
     }
+    /* A student whose own sign-in was turned off since (class, student or parents) */
+    if (!(await familyAccess.canSignIn(ctx, user)).allowed) {
+      await authSessionRepository.update(
+        session.tenantId,
+        session.id,
+        { revokedAt: new Date(), revokedReason: "ACCOUNT_DISABLED" },
+        { dbc: tx }
+      );
+      return { error: SESSION_ENDED, revoke: session.id };
+    }
 
     const next = randomToken();
     const updated = await authSessionRepository.update(
@@ -224,11 +254,18 @@ const rotate = async (sessionId, secret, client) => {
 };
 
 export const sessionService = {
+  /* For other auth submodules (sign-in by mobile number, first sign-in slips): a session for
+     an account they checked themselves -> the same answer as login */
+  startFor: (tenant, user, client, { event }) => startSession(tenant, user, null, client, { event }),
+
+  /* What a school is called in a chooser (name, code, logo) */
+  schoolChoice: (tenant, user) => schoolChoice({ tenant, user }),
+
   /* Sign in with email and password -> tokens, or the schools to choose from when the
      password is right in more than one. schoolId (after choosing) or schoolCode (older
      clients) names the school and skips the search. */
-  login: async ({ email, password, schoolId, schoolCode }, client) => {
-    const credentials = { email, password };
+  login: async ({ email, username, password, schoolId, schoolCode }, client) => {
+    const credentials = email ? { email, password } : { username, password };
     if (schoolId) return signInToSchool(await signInSchoolById(schoolId), `id:${schoolId}`, credentials, client);
     if (schoolCode) {
       const unknownKey = `code:${String(schoolCode).trim().toUpperCase()}`;

@@ -18,7 +18,8 @@ export const STUDENT_FIELDS = [
   {
     field: "email",
     label: "Email",
-    required: true,
+    /* Optional (AUD-013): a student without one gets a first sign-in slip, or none */
+    required: false,
     synonyms: ["email", "e-mail", "student email", "email address", "mail id"]
   },
   {

@@ -1,5 +1,5 @@
-/* Single-use links sent by email */
-export const TOKEN_PURPOSES = ["INVITE", "RESET"];
+/* Single-use links sent by email, and the one-time codes of first sign-in slips (AUD-013) */
+export const TOKEN_PURPOSES = ["INVITE", "RESET", "FIRST_SIGN_IN"];
 
 export const TOKEN_TTL_HOURS = { INVITE: 7 * 24, RESET: 1 };
 

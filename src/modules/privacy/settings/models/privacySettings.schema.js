@@ -16,6 +16,9 @@ export const privacySettings = pgTable(
     governmentExportRequiresConsent: boolean("government_export_requires_consent").notNull().default(false),
     /* An admission needs the core-processing consent recorded as given */
     requireAdmissionConsent: boolean("require_admission_consent").notNull().default(false),
+    /* A student signs in only once a parent gave the consent STUDENT_LOGIN (AUD-013); off: only
+       a refusal or withdrawal stops it */
+    studentLoginNeedsConsent: boolean("student_login_needs_consent").notNull().default(false),
     /* The school's grievance officer for personal data (DPDP s. 13, Rule 9), shown in the portal,
        and the days the school commits to answer a request in */
     grievanceOfficerName: text("grievance_officer_name"),

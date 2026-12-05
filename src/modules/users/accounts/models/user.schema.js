@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { date, index, pgEnum, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { check, date, index, pgEnum, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
 import { ALL_ROLES } from "../../../../common/auth/roles.js";
 import { GENDERS, USER_STATUSES } from "../../shared/constants/user.constants.js";
@@ -24,12 +24,17 @@ export const users = pgTable(
     firstName: text("first_name").notNull(),
     middleName: text("middle_name"),
     lastName: text("last_name").notNull(),
-    email: text("email").notNull(),
+    /* Optional for students and parents (AUD-013): a family may sign in with a mobile number
+       or a school-issued username instead; staff keep an email (users_staff_email_chk) */
+    email: text("email"),
     phone: text("phone"),
     /* The phone as an Indian mobile number in E.164 (+91XXXXXXXXXX), or null: what sign-in by
        mobile number, SMS and WhatsApp use. Computed by the database from phone; the same rule
        as common/messaging/phone.js indianMobile() */
     phoneE164: text("phone_e164").generatedAlwaysAs(PHONE_E164),
+    /* A school-issued sign-in name for people without email (first sign-in slips), unique in
+       the school: lower case letters, digits, dot, dash, underscore */
+    username: text("username"),
     passwordHash: text("password_hash"),
     role: userRole("role").notNull(),
     gender: gender("gender"),
@@ -44,7 +49,9 @@ export const users = pgTable(
   },
   t => [
     uniqueIndex("users_tenant_email_uq").on(t.tenantId, t.email),
+    uniqueIndex("users_tenant_username_uq").on(t.tenantId, t.username),
     index("users_tenant_phone_e164_idx").on(t.tenantId, t.phoneE164),
-    index("users_tenant_role_idx").on(t.tenantId, t.role)
+    index("users_tenant_role_idx").on(t.tenantId, t.role),
+    check("users_staff_email_chk", sql`${t.email} IS NOT NULL OR ${t.role} IN ('STUDENT', 'PARENT')`)
   ]
 );

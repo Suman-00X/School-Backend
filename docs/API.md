@@ -29,7 +29,9 @@ Base URL: `/api/v1`. Every endpoint needs `Authorization: Bearer <access token>`
 
 | Step | Request | Notes |
 |---|---|---|
-| Sign in | `POST /auth/login { email, password }` → 201, or 200 "Choose a school to continue" | 201 returns `accessToken` (JWT, 15 min), `refreshToken` (30 days), `user` and `school`. See [Signing in without a school code](#signing-in-without-a-school-code). |
+| Sign in | `POST /auth/login { email, password }` → 201, or 200 "Choose a school to continue" | 201 returns `accessToken` (JWT, 15 min), `refreshToken` (30 days), `user` and `school`. See [Signing in without a school code](#signing-in-without-a-school-code). A student or parent without an email sends `{ username, password }` instead |
+| Sign in by mobile (families) | `POST /auth/otp-requests { phone }` → 202, then `POST /auth/otp-sessions { phone, code }` → 201, or 200 "Choose an account" | See [Families: mobile number, usernames and slips](#families-mobile-number-usernames-and-slips) |
+| First sign-in slip | `POST /auth/sign-in-slips { userIds }` (office), then the person: `POST /auth/first-sign-in { username, code, password }` → 201 | For students and parents without a usable email |
 | Call the API | `Authorization: Bearer <accessToken>` | |
 | Stay signed in | `POST /auth/refresh { refreshToken }` → 200 | Returns a **new** refresh token every time. Store it and discard the old one: re-using an old one ends the session |
 | Sign out | `POST /auth/logout` | This device. `GET /auth/sessions` lists devices; `DELETE /auth/sessions/:id` signs one out |
@@ -72,6 +74,23 @@ A disabled or locked account in one school never blocks signing in to another. W
 - Sign-in and reset requests are rate-limited per IP and email.
 
 **Revocation:** an access token stops working at once when you sign out, reset your password, or an administrator deactivates the account.
+
+### Families: mobile number, usernames and slips
+
+Students and parents need no email (AUD-013): a parent needs an email **or** an Indian mobile number; a student neither. Staff keep signing in with their email.
+
+- **One mobile number, one parent account.** A new parent with the number of an existing parent is refused (409 `PARENT_PHONE_TAKEN`, with the existing `userId`): link the existing parent instead (`{ parentId }` in the admission). A child may share a parent's number.
+- **Sign-in by code:**
+  1. `POST /auth/otp-requests { "phone": "98765 43210" }` → always `202 { expiresInSeconds, resendAfterSeconds }`, whether or not the number is known. Any usual way of writing an Indian mobile number is accepted (`+91…`, `0…`, spaces, dashes); anything else is 400. A 6-digit code is sent by SMS to a number with a family account that may sign in.
+  2. `POST /auth/otp-sessions { phone, code }`:
+     - one account → `201`, signed in (the same body as `/auth/login`);
+     - several (a parent and a child, or a parent in two schools) → `200 { chooseAccount: true, accounts: [{ schoolId, schoolName, schoolCode, logoUrl, userId, firstName, lastName, role }] }` and no session: send the same `phone` and `code` again with the chosen `schoolId` and `userId` → `201`;
+     - wrong or expired code → `401`; after 5 wrong codes the number is locked for 15 minutes (`429`, even with the right code).
+  The code works once, for 5 minutes; a new request replaces it (at most 5 codes per number per 15 minutes, 30 seconds apart).
+- **Usernames:** `PATCH /users/:userId { username }` (lowercase letters, digits, `.`, `_`, `-`; 3–40 characters; unique in the school). A slip gives one when the account has none (from its student or parent code).
+- **First sign-in slips:** `POST /auth/sign-in-slips { userIds, reissue? }` (ADMIN, PRINCIPAL, STAFF) → `201 { school, signInUrl, slips: [{ userId, name, role, username, code, expiresAt }], skipped: [{ userId, name, reason }] }`. The codes (`XXXX-XXXX`, valid 14 days) are in this answer only: print them now. Staff, inactive accounts, students without their own sign-in and (without `reissue: true`) accounts that already have a password are skipped with the reason. The person signs in at `signInUrl`: `POST /auth/first-sign-in { username, code, password }` → `201`, signed in; the slip works once (422 otherwise).
+- **How a person signs in:** `GET /auth/sign-in-methods` (yourself) and `GET /auth/sign-in-methods/:userId` (office) → `{ email, username, phone, hasPassword, methods: { emailPassword, usernamePassword, mobileCode }, phoneUsableForCode, studentLogin }`.
+- **A student's own sign-in** is decided, in order, by the student's `studentLogin` (`CLASS` follows the class, `ALLOWED`, `NONE`), the class's `studentLogin` (true/false) and the parents' consent `STUDENT_LOGIN` (refused or withdrawn: off; with the privacy setting `studentLoginNeedsConsent`, it must be given). Off: no password sign-in (403), no code, no slip, no invitation, and the student's sessions end at their next refresh. Parents always follow the child through their own account.
 
 ---
 
@@ -323,7 +342,7 @@ For many students (any spreadsheet layout, saved as CSV):
 2. Optionally, `PATCH /administration/imports/:importId { "mapping": { "email": "Pupil Email" } }` corrects the matching (`null` unmaps a field). There is no admission-number field: each imported student gets a generated one, and a column holding old numbers stays unmapped and is ignored.
 3. `POST /administration/imports/:importId/start` → **202**: the import runs in the background. `GET /administration/imports/:importId` shows progress and per-row errors. `DELETE` cancels before the start.
 
-`GET /administration/imports/students/template` downloads a CSV whose headers match the fields exactly.
+`GET /administration/imports/students/template` downloads a CSV whose headers match the fields exactly. Email is optional, for the student and the parent; a parent is found (or created) by email, else by mobile number (one parent account per number).
 
 ### Roll numbers
 

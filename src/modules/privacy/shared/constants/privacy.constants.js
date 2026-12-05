@@ -135,7 +135,8 @@ export const CONSENT_PURPOSES = [
   "MESSAGES_WHATSAPP",
   "MESSAGES_EMAIL",
   "GOV_UDISE",
-  "GOV_APAAR"
+  "GOV_APAAR",
+  "STUDENT_LOGIN"
 ];
 export const CONSENT_PURPOSE_LABELS = {
   CORE_EDUCATION: "Processing the child's data for admission and schooling",
@@ -145,7 +146,8 @@ export const CONSENT_PURPOSE_LABELS = {
   MESSAGES_WHATSAPP: "Messages by WhatsApp",
   MESSAGES_EMAIL: "Messages by email",
   GOV_UDISE: "Sharing with UDISE+ (government school data)",
-  GOV_APAAR: "APAAR id (One Nation One Student ID)"
+  GOV_APAAR: "APAAR id (One Nation One Student ID)",
+  STUDENT_LOGIN: "The child's own sign-in to the student portal"
 };
 /* Parents change these themselves in the portal; core processing goes through the school */
 export const PARENT_CHANGEABLE_PURPOSES = CONSENT_PURPOSES.filter(purpose => purpose !== "CORE_EDUCATION");

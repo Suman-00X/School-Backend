@@ -69,6 +69,7 @@ await import("./suites/49-platform-audit.suite.js");
 await import("./suites/50-school-lifecycle.suite.js");
 await import("./suites/51-heavy-work.suite.js");
 await import("./suites/53-messaging.suite.js");
+await import("./suites/52-family-sign-in.suite.js");
 /* keep last of the feature suites */
 await import("./suites/99-year-end.suite.js");
 /* Every endpoint × every kind of user, on the data the suites above created */

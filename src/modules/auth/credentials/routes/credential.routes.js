@@ -28,3 +28,11 @@ publicCredentialRoutes.post("/password-resets", linkRateLimit, validate(rules.re
 export const credentialRoutes = createRouter();
 credentialRoutes.patch("/password", authorize(can.changeOwn), validate(rules.change), controller.change);
 credentialRoutes.post("/invitations", authorize(can.invite), validate(rules.invite), controller.invite);
+/* How an account signs in (email, username, mobile code): my own, or an account's (the office) */
+credentialRoutes.get("/sign-in-methods", authorize(can.changeOwn), controller.myMethods);
+credentialRoutes.get(
+  "/sign-in-methods/:userId",
+  authorize(can.invite),
+  validate(rules.methodsOf),
+  controller.methodsOf
+);

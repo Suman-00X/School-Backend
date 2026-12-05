@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { integer, pgEnum, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { boolean, integer, pgEnum, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
 import { CLASS_LEVEL_KEYS } from "../../shared/constants/academic.constants.js";
 
@@ -15,7 +15,10 @@ export const classes = pgTable(
     level: classLevel("level"),
     className: text("class_name").notNull(),
     classOrder: integer("class_order").notNull(),
-    description: text("description")
+    description: text("description"),
+    /* Students of this class have their own sign-in (AUD-013). Off for young children: they are
+       followed through a parent's account only. A student's own setting can override it. */
+    studentLogin: boolean("student_login").notNull().default(true)
   },
   t => [
     uniqueIndex("classes_tenant_level_uq")

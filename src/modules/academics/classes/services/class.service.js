@@ -32,8 +32,8 @@ export const classService = {
   ...base,
 
   /* A new class takes its level's default place in the subject codes (subject-codes) */
-  create: async (ctx, { level, description }) => {
-    const row = await classRepository.create(ctx.tenantId, { ...fromLevel(level), description });
+  create: async (ctx, { level, description, studentLogin }) => {
+    const row = await classRepository.create(ctx.tenantId, { ...fromLevel(level), description, studentLogin });
     await subjectCodeService.assignDefaults(ctx, [row]);
     return row;
   },
@@ -41,7 +41,7 @@ export const classService = {
   createMany: async (ctx, items) => {
     const rows = await classRepository.createMany(
       ctx.tenantId,
-      items.map(({ level, description }) => ({ ...fromLevel(level), description }))
+      items.map(({ level, description, studentLogin }) => ({ ...fromLevel(level), description, studentLogin }))
     );
     await subjectCodeService.assignDefaults(ctx, rows);
     return rows;
@@ -50,10 +50,10 @@ export const classService = {
   /* A class's level changes only while it has no sections (in any year): its students,
      marks and fees belong to that level. A class created before levels existed (no
      level) can always be given one. */
-  update: async (ctx, classId, { level, description }, options) => {
+  update: async (ctx, classId, { level, description, studentLogin }, options) => {
     const existing = await classRepository.findById(ctx.tenantId, classId);
     if (!existing) throw notFound("Class");
-    const changes = { description };
+    const changes = { description, studentLogin };
     if (level && level !== existing.level) {
       const { className } = levelInfo(level);
       const used = existing.level ? await sectionCount(ctx, classId) : 0;

@@ -18,14 +18,25 @@ const base = createRepository({
 export const userRepository = {
   ...base,
 
-  /* Sign-in only: the account with its password hash and lockout state */
-  findCredentials: async (tenantId, email) => {
+  /* Sign-in only: the account with its password hash, by { email } or { username } (a bare
+     string is an email) */
+  findCredentials: async (tenantId, identifier) => {
+    const { email, username } = typeof identifier === "string" ? { email: identifier } : identifier;
     const [user] = await db
       .select()
       .from(users)
-      .where(scoped(users, tenantId, eq(users.email, email)))
+      .where(scoped(users, tenantId, email ? eq(users.email, email) : eq(users.username, username)))
       .limit(1);
     return user ?? null;
+  },
+
+  /* Sign-in by mobile number: the accounts (not deactivated) with these ids that use the number */
+  findByPhone: async (tenantId, e164, userIds) => {
+    if (userIds && !userIds.length) return [];
+    return db
+      .select()
+      .from(users)
+      .where(scoped(users, tenantId, eq(users.phoneE164, e164), ...(userIds ? [inArray(users.id, userIds)] : [])));
   },
 
   findCredentialsById: async (tenantId, userId) => {
@@ -50,8 +61,17 @@ export const userRepository = {
       .where(scoped(users, tenantId, eq(users.id, userId))),
 
   /* Every account that can still sign in, whatever its status (the login directory) */
-  listSignInEmails: tenantId =>
-    db.select({ userId: users.id, email: users.email }).from(users).where(scoped(users, tenantId)),
+  listSignInIdentifiers: tenantId =>
+    db
+      .select({
+        userId: users.id,
+        email: users.email,
+        username: users.username,
+        phoneE164: users.phoneE164,
+        role: users.role
+      })
+      .from(users)
+      .where(scoped(users, tenantId)),
 
   /* Accounts by id, deactivated ones included (never the password hash) */
   findAnyByIds: (tenantId, userIds, { dbc = db } = {}) =>

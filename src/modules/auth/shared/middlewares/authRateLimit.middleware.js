@@ -3,10 +3,17 @@ import { ipKeyGenerator, strictRateLimit } from "../../../../common/http/securit
 
 const { rateLimitWindowMs: windowMs, rateLimitMax: limit } = env.auth;
 const ip = req => ipKeyGenerator(req.ip ?? "");
-const email = req =>
-  String(req.body?.email ?? "")
-    .trim()
-    .toLowerCase();
+/* The account a request is about: its email, username, or mobile number (last ten digits) */
+const email = req => {
+  const { email: address, username, phone } = req.body ?? {};
+  if (address || username)
+    return String(address ?? username)
+      .trim()
+      .toLowerCase();
+  return String(phone ?? "")
+    .replace(/\D/g, "")
+    .slice(-10);
+};
 
 /* Sign-in: per IP + email (one account), and per IP overall (one IP trying many accounts) */
 export const loginRateLimit = [
@@ -32,3 +39,10 @@ export const resetRequestRateLimit = [
 
 /* Spending a link: per IP */
 export const linkRateLimit = strictRateLimit({ windowMs, limit: limit * 5, key: ip });
+
+/* A sign-in code by SMS (AUD-013): per IP + number, and per IP overall. The number's own limit
+   (codes per window, time between two) is in the OTP service, shared by every instance. */
+export const otpRequestRateLimit = [
+  strictRateLimit({ windowMs, limit: Math.max(3, Math.floor(limit / 2)), key: req => `${ip(req)}:${email(req)}` }),
+  strictRateLimit({ windowMs, limit: limit * 5, key: ip })
+];

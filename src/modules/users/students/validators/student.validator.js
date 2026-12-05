@@ -2,8 +2,8 @@ import { z } from "../../../../common/validation/zod.js";
 import { date, id, idParams, listQuery, optionalText, patchBody, text } from "../../../../common/validation/schemas.js";
 import { parentProfileSchema } from "../../parents/index.js";
 import { ADMISSION_TYPES } from "../../../academics/shared/constants/academic.constants.js";
-import { PARENT_RELATIONS } from "../../shared/constants/user.constants.js";
-import { personSchema } from "../../shared/validators/person.validator.js";
+import { PARENT_RELATIONS, STUDENT_LOGIN_MODES } from "../../shared/constants/user.constants.js";
+import { parentPersonSchema, studentPersonSchema } from "../../shared/validators/person.validator.js";
 import { CONSENT_PURPOSES } from "../../../privacy/shared/constants/privacy.constants.js";
 
 /* null or "" (an emptied field) clears an id entered by mistake */
@@ -31,7 +31,9 @@ const profileSchema = z.object({
   ),
   apaarConsentOn: clearable(date()),
   motherTongue: optionalText(50),
-  description: optionalText()
+  description: optionalText(),
+  /* Own sign-in (AUD-013): CLASS (the class's setting), ALLOWED or NONE */
+  studentLogin: z.enum(STUDENT_LOGIN_MODES).optional()
 });
 
 const parentLink = {
@@ -42,7 +44,7 @@ const parentLink = {
 /* A parent in an admission: an existing one by id, or a new one */
 const admissionParent = z.union([
   z.object({ parentId: id(), ...parentLink }),
-  z.object({ user: personSchema, profile: parentProfileSchema.default({}), ...parentLink })
+  z.object({ user: parentPersonSchema, profile: parentProfileSchema.default({}), ...parentLink })
 ]);
 
 /* Consents on the admission form (privacy): the parent by position in `parents` */
@@ -57,7 +59,7 @@ const params = idParams("studentId");
 export const studentValidators = {
   admit: {
     body: z.object({
-      user: personSchema,
+      user: studentPersonSchema,
       profile: profileSchema.default({}),
       parents: z.array(admissionParent).max(4).default([]),
       enrollment: z.object({

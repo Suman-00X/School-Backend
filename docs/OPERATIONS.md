@@ -21,6 +21,7 @@ How to run, deploy, observe, back up and restore the backend. Decisions behind t
 - [Backups and restore](#backups-and-restore)
 - [Academic-year archiving](#academic-year-archiving)
 - [SMS and WhatsApp](#sms-and-whatsapp)
+- [Family sign-in: mobile codes and first sign-in slips](#family-sign-in-mobile-codes-and-first-sign-in-slips)
 - [Security checklist](#security-checklist)
 - [Design notes: languages](#design-note-languages-i18n)
 
@@ -590,6 +591,13 @@ A school with its own DLT registration (or its own WhatsApp number) enters it un
 - The owner sets limits: `npm run messaging:limit -- --code GVS --channel SMS --cap 5000` (`--cap none` removes it; without `--channel` it shows the school's limits). Past its limit a school sends nothing more on that channel until next month: deliveries are `SKIPPED` with the reason and the school's administrators get one in-app notice that month. Sign-in codes are counted but never stopped.
 - `npm run messaging:usage [-- --month 2026-11]`: every school's counts (and limits) for a month. A school's administrators see theirs under Communication › Messaging › Usage (`GET /api/v1/communication/messaging/usage`).
 - Delivery receipts (provider id → school, message) are kept `MESSAGE_RECEIPT_RETENTION_DAYS` (90) and pruned nightly (`communication.pruneMessageReceipts`, 02:40).
+
+## Family sign-in: mobile codes and first sign-in slips
+
+- **Mobile number + one-time code** (`POST /api/v1/auth/otp-requests`, then `/otp-sessions`): parents and students whose account has an Indian mobile number. The code is 6 digits, valid `OTP_TTL_SECONDS` (300), stored only as a keyed hash in Redis; `OTP_MAX_ATTEMPTS` (5) wrong codes lock the number for `AUTH_LOCKOUT_MINUTES`, at most `OTP_MAX_SENDS` (5) codes per number per that window, `OTP_RESEND_SECONDS` (30) between two. The SMS is the `OTP` template: register it (above) or nobody receives a code. A number with accounts in several schools (or a parent and a child sharing one) picks the account after the right code. Requests, wrong codes, lockouts and sign-ins are in each school's audit trail (`auth.otp.*`, `auth.login.otp`).
+- **Phone numbers in the directory.** The platform's login directory lists family accounts' mobile numbers (HMAC digests, as emails). After deploying this change run `npm run directory:rebuild` once so existing parents and students are listed; it is also safe to repeat later.
+- **First sign-in slips** (`POST /api/v1/auth/sign-in-slips`, office staff): for a student or parent without a usable email. The slip carries the school, the username and an 8-character code valid `FIRST_SIGN_IN_SLIP_DAYS` (14); the code is shown once, stored as a digest, and the issue is audit-logged. The person opens `<WEB_APP_URL>/first-sign-in`, sets a password and is signed in; from then on they sign in with the username and password (or their mobile number).
+- **A student's own sign-in** can be off per class (Academics › Classes), per student (`studentLogin`: follow the class, allowed, none) or by the parents (consent *The child's own sign-in*; with the privacy setting `studentLoginNeedsConsent` it must be given first). An account that may not sign in gets no code, no slip and no invitation; its live sessions end at the next refresh.
 
 ## Privacy: audit trail, retention and erasure
 

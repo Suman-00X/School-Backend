@@ -1,10 +1,12 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { createCrudService } from "../../../../common/crud/crudService.js";
 import { lowerOf } from "../../../../common/database/sorting.js";
 import { revokeUserTokens } from "../../../../common/auth/revocation.js";
 import { forgetAccountState } from "../../../../common/auth/accountState.js";
 import { publish } from "../../../../common/events/events.js";
-import { AppError, ERROR_CODES, notFound, unprocessable } from "../../../../common/http/errors.js";
+import { AppError, ERROR_CODES, conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
+import { indianMobile } from "../../../../common/messaging/phone.js";
+import { FAMILY_ROLES } from "../../shared/constants/user.constants.js";
 import { users } from "../models/user.schema.js";
 import { userRepository } from "../repositories/user.repository.js";
 import { accountMatches } from "../../shared/utils/search.util.js";
@@ -44,6 +46,52 @@ const assertEmailNotDeactivated = async (ctx, email) => {
     ]
   );
 };
+
+/* One parent account per mobile number in a school (AUD-013): siblings share their parent's
+   account, so a second parent record with the same number is almost always a duplicate. 409
+   naming the parent, so the caller can link that parent instead. (Checked here, not by an
+   index: schools may hold such duplicates from before.) */
+const assertParentPhoneFree = async (ctx, role, phone, exceptUserId) => {
+  const e164 = role === "PARENT" ? indianMobile(phone) : null;
+  if (!e164) return;
+  const held = await userRepository.findOne(ctx.tenantId, [
+    eq(users.phoneE164, e164),
+    eq(users.role, "PARENT"),
+    ...(exceptUserId ? [ne(users.id, exceptUserId)] : [])
+  ]);
+  if (!held) return;
+  throw new AppError(
+    409,
+    ERROR_CODES.CONFLICT,
+    `${phone} is already the mobile number of ${held.firstName} ${held.lastName} (parent). Link that parent instead of adding another one.`,
+    [
+      {
+        field: "phone",
+        message: "belongs to another parent (link them instead)",
+        reason: "PARENT_PHONE_TAKEN",
+        userId: held.id
+      }
+    ]
+  );
+};
+
+/* A username is unique in the school */
+const assertUsernameFree = async (ctx, username, exceptUserId) => {
+  if (!username) return;
+  const held = await userRepository.findOne(ctx.tenantId, [
+    eq(users.username, username),
+    ...(exceptUserId ? [ne(users.id, exceptUserId)] : [])
+  ]);
+  const deactivated =
+    !held &&
+    (await userRepository.findDeactivated(
+      ctx.tenantId,
+      and(eq(users.username, username), exceptUserId ? ne(users.id, exceptUserId) : undefined)
+    ));
+  if (held || deactivated) throw conflict(`The username ${username} is already taken in this school`);
+};
+
+const SIGN_IN_FIELDS = ["email", "username", "phone"];
 
 export const accountService = {
   /* status=INACTIVE: the deactivated accounts (to restore one); otherwise active accounts */
@@ -88,12 +136,24 @@ export const accountService = {
 
   /* A changed sign-in email ends the account's sessions and tells the old address (auth
      module), and moves the account in the login directory */
+  /* Email, username and phone are sign-in identifiers (AUD-013): a change moves the account in
+     the login directory; only students and parents may have no email */
   update: async (ctx, userId, data, options) => {
     await assertEmailNotDeactivated(ctx, data.email);
-    const before = data.email ? await userRepository.findById(ctx.tenantId, userId) : null;
+    const touchesSignIn = SIGN_IN_FIELDS.some(field => data[field] !== undefined);
+    const before = touchesSignIn ? await userRepository.findById(ctx.tenantId, userId) : null;
+    if (before) {
+      if (data.email === null && before.email && !FAMILY_ROLES.includes(before.role)) {
+        throw unprocessable("Staff and teachers sign in with their email: it cannot be removed");
+      }
+      if (data.phone !== undefined) await assertParentPhoneFree(ctx, before.role, data.phone, userId);
+      if (data.username) await assertUsernameFree(ctx, data.username, userId);
+    }
     const user = await base.update(ctx, userId, data, options);
-    if (before && before.email !== user.email) {
-      await accountDirectory.emailChanged(ctx.tenantId, userId, { oldEmail: before.email, newEmail: user.email });
+    if (before && SIGN_IN_FIELDS.some(field => (before[field] ?? null) !== (user[field] ?? null))) {
+      await accountDirectory.changed(ctx.tenantId, user);
+    }
+    if (before && (before.email ?? null) !== (user.email ?? null)) {
       await publish(USER_EMAIL_CHANGED, {
         tenantId: ctx.tenantId,
         userId,
@@ -102,6 +162,24 @@ export const accountService = {
       });
     }
     return user;
+  },
+
+  /* For the auth module: give an account a username (first sign-in slips) */
+  setUsername: async (ctx, userId, username) => {
+    await assertUsernameFree(ctx, username, userId);
+    const user = await userRepository.update(ctx.tenantId, userId, { username });
+    if (user) await accountDirectory.changed(ctx.tenantId, user);
+    return user;
+  },
+
+  /* Is this username free in the school (deactivated accounts included)? */
+  usernameFree: async (ctx, username) => {
+    try {
+      await assertUsernameFree(ctx, username);
+      return true;
+    } catch {
+      return false;
+    }
   },
 
   deactivate: async (ctx, userId) => {
@@ -139,16 +217,36 @@ export const accountService = {
   /* Active accounts with any of these roles */
   findByRoles: (ctx, roles) => userRepository.findMany(ctx.tenantId, { conditions: [inArray(users.role, roles)] }),
 
+  /* For other modules: the active account of this role with this Indian mobile number (any
+     way it is written), or null */
+  findByMobile: async (ctx, phone, role) => {
+    const e164 = indianMobile(phone);
+    if (!e164) return null;
+    return userRepository.findOne(ctx.tenantId, [eq(users.phoneE164, e164), eq(users.role, role)]);
+  },
+
   /* For other modules: an active account by email (case-insensitive), or null */
   findByEmail: (ctx, email) =>
     userRepository.findOne(ctx.tenantId, [eq(users.email, String(email).trim().toLowerCase())]),
 
   /* For the auth module (sign-in, passwords) */
   credentials: {
-    /* No school context: the active schools with an account for this email -> [{ id, code, name }] */
-    schoolsFor: (email, options) => accountDirectory.schoolsFor(email, options),
+    /* No school context: the active schools with an account for this email, or { email } /
+       { username } -> [{ id, code, name, status }]; { includeSuspended } adds suspended ones */
+    schoolsFor: (identifier, options) => accountDirectory.schoolsFor(identifier, options),
+    /* No school context: accounts using this mobile number -> [{ tenantId, code, name, userId }] */
+    accountsForPhone: e164 => accountDirectory.accountsForPhone(e164),
     signedIn: (ctx, user) => accountDirectory.signedIn(ctx.tenantId, user),
-    find: (ctx, email) => userRepository.findCredentials(ctx.tenantId, String(email).trim().toLowerCase()),
+    /* By email (a string), or { email } / { username } */
+    find: (ctx, identifier) => {
+      const { email, username } = typeof identifier === "string" ? { email: identifier } : identifier;
+      return userRepository.findCredentials(
+        ctx.tenantId,
+        email ? { email: String(email).trim().toLowerCase() } : { username: String(username).trim().toLowerCase() }
+      );
+    },
+    /* Family accounts of this school using the number, among userIds (from the directory) */
+    findByPhone: (ctx, e164, userIds) => userRepository.findByPhone(ctx.tenantId, e164, userIds),
     findById: (ctx, userId) => userRepository.findCredentialsById(ctx.tenantId, userId),
     recordLogin: (ctx, userId, extra) => userRepository.recordLogin(ctx.tenantId, userId, extra),
     setPasswordHash: (ctx, userId, passwordHash, options) =>
@@ -159,6 +257,8 @@ export const accountService = {
      the login directory). Pass { dbc: tx } to join the caller's transaction. */
   createAccount: async (ctx, person, role, options) => {
     await assertEmailNotDeactivated(ctx, person.email);
+    await assertParentPhoneFree(ctx, role, person.phone);
+    await assertUsernameFree(ctx, person.username);
     const account = await userRepository.create(ctx.tenantId, { ...person, role }, options);
     await accountDirectory.added(ctx.tenantId, account);
     return account;

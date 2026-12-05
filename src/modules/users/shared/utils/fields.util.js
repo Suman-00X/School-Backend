@@ -1,8 +1,8 @@
 /* Field groups of a person record (need-to-know, AR-C2A-1): the response leaves out what the
    caller may not read; nothing is blanked or masked, the keys are absent */
 
-/* The account summary's contact details (users.email, users.phone) */
-export const CONTACT_FIELDS = ["email", "phone"];
+/* The account summary's contact details and sign-in name (users.email, phone, username) */
+export const CONTACT_FIELDS = ["email", "phone", "username"];
 
 /* A copy of the row without these keys */
 export const omitFields = (row, keys) =>

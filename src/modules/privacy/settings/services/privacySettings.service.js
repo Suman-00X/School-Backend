@@ -45,7 +45,8 @@ const scheduleOf = row =>
 
 const optionsOf = row => ({
   governmentExportRequiresConsent: row?.governmentExportRequiresConsent ?? false,
-  requireAdmissionConsent: row?.requireAdmissionConsent ?? false
+  requireAdmissionConsent: row?.requireAdmissionConsent ?? false,
+  studentLoginNeedsConsent: row?.studentLoginNeedsConsent ?? false
 });
 
 /* The grievance officer as the portal shows it */
