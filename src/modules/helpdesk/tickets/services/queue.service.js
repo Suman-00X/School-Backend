@@ -73,13 +73,26 @@ const assertActive = ticket => {
     throw conflict(`This ticket is ${word(ticket.status)}; reopen it first`);
 };
 
+/* Who the caller may assign the ticket to: the category's handlers; a helpdesk manager (or
+   admin) also any other employee, themselves included, so a category without handlers yet can
+   still be worked. Each with handler: whether they handle the category. */
+const assignableOf = async (ctx, handlers) => {
+  const isHandler = new Set(handlers.map(h => h.id));
+  if (!(await scopeOf(ctx)).manager) return handlers.map(h => ({ ...h, handler: true }));
+  const employees = await categoryService.handlerOptions(ctx);
+  return [
+    ...handlers.map(h => ({ ...h, handler: true })),
+    ...employees.filter(e => !isHandler.has(e.id)).map(e => ({ ...e, handler: false }))
+  ];
+};
+
 const detail = async (ctx, ticketId) => {
   const ticket = await loadVisible(ctx, ticketId);
   const [thread, handlers] = await Promise.all([
     threadOf(ctx, ticket, { forRaiser: false }),
     categoryService.handlersOf(ctx, ticket.categoryId)
   ]);
-  return { ...staffTicket(ticket), ...thread, handlers };
+  return { ...staffTicket(ticket), ...thread, handlers, assignable: await assignableOf(ctx, handlers) };
 };
 
 export const queueService = {
@@ -133,7 +146,7 @@ export const queueService = {
   },
 
   /* Assign to a handler of the ticket's category ("assign to me" sends one's own id), or
-     null to unassign */
+     null to unassign. A helpdesk manager may also assign any employee (assignableOf). */
   assign: async (ctx, ticketId, { assigneeId }) => {
     const ticket = await loadVisible(ctx, ticketId);
     assertActive(ticket);
@@ -141,7 +154,8 @@ export const queueService = {
 
     let assignee = null;
     if (assigneeId) {
-      assignee = (await categoryService.handlersOf(ctx, ticket.categoryId)).find(h => h.id === assigneeId);
+      const handlers = await categoryService.handlersOf(ctx, ticket.categoryId);
+      assignee = (await assignableOf(ctx, handlers)).find(h => h.id === assigneeId);
       if (!assignee) {
         throw unprocessable(
           `Only handlers of ${ticket.category.name} can be assigned its tickets. Add them in Helpdesk › Categories first.`

@@ -391,6 +391,33 @@ describe("Helpdesk", () => {
       (await inbox(h.tokens.accountant)).some(n => n.title === `Ticket ${t.fees.ticketNumber} assigned to you`)
     );
     assert.equal((await get(`${HD}/tickets?view=MINE`, as(h.tokens.office))).data[0].id, t.fees.id);
+    assert.ok(
+      mine.body.data.assignable.every(x => x.handler),
+      "a handler may assign only handlers"
+    );
+
+    /* HR & payroll has no handlers yet: a helpdesk manager takes it, or gives it to any employee */
+    const payslip = await get(`${HD}/tickets/${t.payslip.id}`, as(h.tokens.helpdeskManager));
+    assert.equal(payslip.data.handlers.length, 0);
+    const me = payslip.data.assignable.find(x => x.id === world.helpdeskManager.userId);
+    assert.equal(me?.handler, false);
+    const taken = await assign(t.payslip.id, world.helpdeskManager.userId, h.tokens.helpdeskManager);
+    assert.equal(taken.status, 200, JSON.stringify(taken.body));
+    assert.equal(taken.body.message, "Ticket assigned to you");
+    const given = await assign(t.payslip.id, world.teacher.userId, h.tokens.helpdeskManager);
+    assert.equal(given.status, 200);
+    assert.equal(given.body.data.assignee.id, world.teacher.userId);
+    assert.equal(
+      (await get(`${HD}/tickets/${t.payslip.id}`, as(h.tokens.teacher))).data.id,
+      t.payslip.id,
+      "the assignee sees it"
+    );
+    assert.equal(
+      (await assign(t.payslip.id, world.s1.userId, h.tokens.helpdeskManager)).status,
+      422,
+      "never a student"
+    );
+    await assign(t.payslip.id, null, h.tokens.helpdeskManager);
 
     const note = await request("POST", `${HD}/tickets/${t.fees.id}/replies`, {
       as: h.tokens.office,
