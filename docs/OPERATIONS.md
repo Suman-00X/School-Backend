@@ -213,7 +213,7 @@ Backend `.github/workflows/ci.yml` (actions pinned by commit SHA, read-only toke
 | Compose files | Both compose files parse (the production one with dummy values) |
 | Dependency audit | `npm audit --omit=dev --audit-level=high`: **informational** until the known advisories in production dependencies (body-parser, mongoose, multer, nodemailer) are fixed by an update; then make it blocking and required |
 
-Frontend `School-Frontend/.github/workflows/ci.yml`: typecheck, lint (errors fail; existing warnings are reported), production build with a bundle-size report, tests once a test script exists, the nginx image with a header and SPA-fallback check, and a dependency audit (blocking: no high advisory today).
+Frontend `School-Frontend/.github/workflows/ci.yml`: typecheck, lint (errors fail; existing warnings are reported), production build with a bundle-size report, the tests (`npm test`: Vitest unit and journey tests, the API mocked with MSW), the nginx image with a header and SPA-fallback check, and a dependency audit (blocking: no high advisory today).
 
 None of these workflows has run yet (they run on the first push).
 
