@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import express from "express";
 import jwt from "jsonwebtoken";
 import { h, request } from "../helpers/harness.js";
+import { redisSkipReason } from "../helpers/redis.js";
 
 /* A user written straight to the database, and an access token for one of its sessions */
 const makeUser = async role => {
@@ -95,7 +96,7 @@ describe("auth: live tokens follow the stored account (AUD-042)", () => {
 });
 
 const REDIS = process.env.TEST_REDIS_URL;
-describe("shared state on a real Redis (AUD-042)", { skip: REDIS ? false : "TEST_REDIS_URL is not set" }, () => {
+describe("shared state on a real Redis (AUD-042)", { skip: redisSkipReason() }, () => {
   it("rate-limit counts, revocation markers and sign-in counters are shared by every instance", async () => {
     const cacheModule = await import("../../src/common/cache/cache.js");
     const { strictRateLimit } = await import("../../src/common/http/security.js");

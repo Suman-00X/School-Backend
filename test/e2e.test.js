@@ -2,9 +2,16 @@
    exercised over HTTP. Suites run in order and share state through `world`. */
 import { after, before } from "node:test";
 import { startHarness, stopHarness } from "./helpers/harness.js";
+import { redisSkipReason, startTestRedis, stopTestRedis } from "./helpers/redis.js";
+
+/* A real Redis for the BullMQ and shared-state suites: TEST_REDIS_URL, or a throwaway
+   redis-server when one is installed (set before the suites load: they read it then) */
+const redis = await startTestRedis();
+if (!redis.url) console.warn(`Redis suites skipped: ${redisSkipReason()}`);
 
 before(startHarness, { timeout: 240_000 });
 after(stopHarness);
+after(stopTestRedis);
 
 await import("./suites/01-framework.suite.js");
 await import("./suites/02-users.suite.js");

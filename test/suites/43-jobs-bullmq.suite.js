@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
 import { h } from "../helpers/harness.js";
+import { redisSkipReason } from "../helpers/redis.js";
 
-/* The production job path (BullMQ on Redis), against a real Redis server. Runs when
-   TEST_REDIS_URL is set (CI: a redis service container, see .github/workflows/ci.yml; locally:
-   redis-server --port 6391 --save "" --appendonly no, then
-   TEST_REDIS_URL=redis://127.0.0.1:6391 npm test). Each run uses its own queue names. */
+/* The production job path (BullMQ on Redis), against a real Redis server: TEST_REDIS_URL (CI:
+   a redis service container, see .github/workflows/ci.yml), else a throwaway redis-server
+   the test run starts when one is installed (test/helpers/redis.js). Each run uses its own
+   queue names. */
 const REDIS = process.env.TEST_REDIS_URL;
-const skip = REDIS ? false : "TEST_REDIS_URL is not set";
+const skip = redisSkipReason();
 
 const quiet = { error() {}, warn() {}, info() {} };
 const waitFor = async (check, { timeoutMs = 10_000, what = "condition" } = {}) => {
