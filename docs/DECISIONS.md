@@ -1004,3 +1004,24 @@ With managed databases, their **automatic backups and point-in-time recovery are
 
 ### AR-INT1-5: Transport and hostel structures through the background invoice run (AUD-021, AUD-032)
 - Both the inline generation (up to 200 students) and the background run go through one set-based batch. Each batch reads its students' transport assignments or hostel allocations (and the pro-rata rule) in its own transaction and builds the lines with the data package's line builder. An installment whose period a student did not use is not invoiced and not counted as skipped. Suite 55 checks a background run, one student per batch, against the inline amounts.
+
+### AR-W3U-1: Accounts say whether a password is set (`hasPassword`) (BUG-4)
+- `GET /users` (accounts) rows and `GET /users/:id` carry `hasPassword` (the password hash is not null), read in one query per page. The web app showed "Password set: No" from `passwordChangedAt`, which seeded and imported accounts never get although they have a password. The hash itself never leaves the server.
+
+### AR-W3U-2: The family statement and invoice say whether online payments are available (BUG-5)
+- `GET /me/students/:id/fees` and `…/fees/invoices/:id` carry `onlinePayments` (the school has an enabled, configured gateway). The portal shows "Pay at the school's fee counter" instead of Pay when it is false, rather than offering a Pay that ends in "not set up". Families cannot read the payment settings, so the answer travels with the statement.
+
+### AR-W3U-3: Sign-in audit entries name who signed in (BUG-7)
+- `auth.login` and `auth.login.failed` entries store an actor snapshot (name and role of the account that signed in, or that a wrong password was entered for), like other entries. Older entries with no actor are filled when read from the account as it is now (`withActors` in the audit query), so the log shows a name instead of "Someone"; nothing is rewritten in the store.
+
+### AR-W3U-4: Payroll messages format money in the school's currency, Indian grouping (BUG-8)
+- Run summaries and salary-revision messages use `formatMoney(amount, currency)` (`hr/shared/utils/money.util.js`, en-IN grouping, the school's currency): "net pay ₹11,66,900.00" instead of "11669 00". Payslip PDFs use the same helper.
+
+### AR-W3U-5: Helpdesk managers can assign a ticket to any employee (helpdesk)
+- The ticket detail carries `assignable`: for a helpdesk manager or admin, every active employee (each marked `handler` when they handle the category), so a manager can take a ticket themselves or give it to someone outside the category's handlers, including a category with none; for a handler, the category's handlers as before. `POST …/assignment` checks the assignee against the same list (422 otherwise; a student or parent is never assignable).
+
+### AR-W3U-6: Module managers can be an announcement's audience (announcements)
+- `AUDIENCE_ROLES` includes the module-manager roles (`ROLE_GROUPS.MODULE_MANAGERS`: HR, library, transport, hostel, inventory and helpdesk managers), so an announcement can go to them as a role, like teachers or accountants. The web app lists them under a "Module managers" caption.
+
+### AR-W3U-7: The helpdesk report test does not depend on the day of the month (tests)
+- 40-helpdesk compared "this month's tickets" from the report with tickets the suite made, which failed on the 1st–9th (tickets dated earlier fell in the previous month in the school's timezone). The test now sums the monthly figures and counts this month's tickets itself in SQL with the settings timezone.
