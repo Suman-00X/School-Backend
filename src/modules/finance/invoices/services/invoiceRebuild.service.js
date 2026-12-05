@@ -11,8 +11,9 @@ import { invoiceRepository } from "../repositories/invoice.repository.js";
 import { amountsOf, buildLines, concessionsOf, issueOne, planFor } from "./invoiceBatch.service.js";
 import { postInvoice } from "./invoicePosting.service.js";
 import { usageBasis } from "./usageCharges.service.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
-const nameOf = student => `${student?.user?.firstName ?? ""} ${student?.user?.lastName ?? ""}`.trim();
+const nameOf = student => fullName(student?.user);
 
 /* Lines compared by what they charge and which concessions took what */
 const signature = lines =>
