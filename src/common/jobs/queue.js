@@ -82,6 +82,8 @@ const instrument = (name, handler, attempts) => async (data, info) => {
 export const defineJob = (name, handler, { attempts = 3, backoffMs = 5000 } = {}) => {
   if (definitions.has(name)) throw new Error(`Job "${name}" is already defined`);
   definitions.set(name, { handler: instrument(name, handler, attempts), attempts, backoffMs });
+  /* A job defined after start-up has its counters too (startJobs creates the others) */
+  if (driver) for (const outcome of ["completed", "retried", "failed"]) jobRuns.inc({ job: name, outcome }, 0);
   return { name, enqueue: (data, options) => enqueue(name, data, options) };
 };
 
