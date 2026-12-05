@@ -85,7 +85,7 @@ Most pages use one of these six templates. Build them once.
 
 ## Page index
 
-**94 pages:** 42 Operations, 31 Setup, 12 Self-service, 9 Shared. A few pages reuse a shared component and only describe what differs.
+**96 pages:** 42 Operations, 32 Setup, 12 Self-service, 10 Shared. A few pages reuse a shared component and only describe what differs.
 
 Pages are numbered by area. Each row links to the page.
 
@@ -94,6 +94,7 @@ Pages are numbered by area. Each row links to the page.
 | Shared pages (everyone) | SH-01 | [Sign in](#sh-01--sign-in) | Shared |
 |  | SH-02 | [Forgot and reset password](#sh-02--forgot-and-reset-password) | Shared |
 |  | SH-03 | [Accept invitation (set first password)](#sh-03--accept-invitation-set-first-password) | Shared |
+|  | SH-03b | [First sign-in with a slip](#sh-03b--first-sign-in-with-a-slip) | Shared |
 |  | SH-04 | [App shell and navigation](#sh-04--app-shell-and-navigation) | Shared |
 |  | SH-05 | [Home dashboard](#sh-05--home-dashboard) | Shared |
 |  | SH-06 | [Notification inbox](#sh-06--notification-inbox) | Self-service |
@@ -148,6 +149,7 @@ Pages are numbered by area. Each row links to the page.
 |  | FI-14 | [Finance activity](#fi-14--finance-activity) | Shared |
 | Communication | CO-01 | [Announcements](#co-01--announcements) | Operations |
 |  | CO-02 | [Send message](#co-02--send-message) | Operations |
+|  | CO-03 | [Messaging settings](#co-03--messaging-settings) | Setup |
 | Reports | RP-01 | [Dashboards](#rp-01--dashboards) | Operations |
 |  | RP-02 | [Exports](#rp-02--exports) | Operations |
 | Files | FL-01 | [Documents](#fl-01--documents) | Operations |
@@ -246,6 +248,11 @@ These pages are used by every role: signing in, setting and resetting a password
 - 429: show the message ("Too many sign-in attempts. Try again in N minute(s), or reset your password.") and disable the button until `Retry-After` passes; offer the reset link.
 - 400 `VALIDATION_ERROR`: mark fields from `error.details[].field`.
 
+**Families: username and mobile number (AUD-013, AR-W2M-FE-1)**
+- Two tabs. **Email**: one field for an email or a username (contains "@" → `email`, else `username`), then the password, as above.
+- **Mobile number** (students and parents): phone → "Send code" (`POST /auth/otp-requests { phone }`, always 202 `{ expiresInSeconds, resendAfterSeconds }`) → 6-digit code input with a resend countdown and "Change number" → `POST /auth/otp-sessions { phone, code }`: 201 signed in as above; 200 `{ chooseAccount, accounts[] }` shows an account chooser (school logo, school, name, role) and sends the code again with `schoolId` + `userId`. 401 "The code is wrong or has expired"; 429 locked (the message names the minutes).
+- Link "Got a first sign-in slip?" → SH-03b.
+
 **Notes / Gap:**
 - Passwords are not checked against the policy at sign-in (old passwords still work); policy hints appear only on SH-02, SH-03 and SH-07.
 - `schoolCode` is still accepted instead of `schoolId` (older clients); the app does not need it. A deep link `/sign-in?school=CODE` (e.g. from a reset email) may send it to skip the choice.
@@ -307,6 +314,22 @@ These pages are used by every role: signing in, setting and resetting a password
 
 **Notes / Gap:**
 - The email address is not shown: the API takes only the token, and there is no endpoint to read who a link belongs to. **Gap:** no "peek" endpoint to show the account name or email before the password is set.
+
+---
+
+### SH-03b · First sign-in with a slip
+**Route:** `/first-sign-in` (`?username=` pre-fills) · **Type:** Shared · **Who:** public (no token; opens whether or not someone is signed in)
+
+**Data shown**
+- Form: `username`, slip `code` (`XXXX-XXXX`, any case, dash optional), new `password` + confirm with the policy checklist
+
+**APIs**
+| Method | Path | Used for |
+|---|---|---|
+| POST | `/auth/first-sign-in` | `{ username, code, password }` → **201** signed in (same body as `/auth/login`); 422 wrong or expired slip ("ask the school office for a new slip") |
+
+**Layout**
+- One card like SH-03; on 201 store the session and go Home. The slip is printed by the office (AD-06, PE-01, PE-02, PE-04) and works once, for 14 days.
 
 ---
 
@@ -485,6 +508,8 @@ These pages are used by every role: signing in, setting and resetting a password
 - Profile is read-only with the note "To change your details, contact the school office." (see Gap).
 - Password form: current, new, confirm, with the policy checklist. On success show the message (other devices were signed out) and refresh the devices list. 422 "The current password is incorrect" / "The new password must be different from the current one" on the matching field; 429 after repeated wrong current passwords.
 - Devices table: device, IP, signed in, last active, "This device" badge on `current`. Row button "Sign out" (confirm "Sign out this device?"); the current row's button is "Sign out here" and calls logout. 404 on a device already gone: refresh the list.
+
+- **How you sign in** card (AUD-013): `GET /auth/sign-in-methods` → email + password, username + password, mobile number + code (each on/off), the username and number on file, and for a student whose own sign-in is off, the reason.
 
 **Notes / Gap:**
 - **Gap:** there is no self-service profile edit (phone, address); `PATCH /users/:userId` is ADMIN only.
@@ -737,6 +762,7 @@ Administration is where the school is set up and watched over: the school profil
 - **Gap:** reads only return active accounts, so a deactivated account drops out of the list and its detail returns 404; `?status=INACTIVE` lists nothing in practice. There is no reactivation endpoint and no way to set `BLOCKED`.
 - **Gap:** no endpoint to change a person's role (e.g. STAFF to ACCOUNTANT); a new account is needed.
 - **Gap:** no search by name or email on `GET /users`.
+- **Families (AUD-013):** the account shows and edits `username` and the mobile number; phone, username and (students and parents only) email can be cleared (`null`). 409 for a taken username or `PARENT_PHONE_TAKEN` (another parent has the number: link that parent instead). A **Sign-in methods** card (`GET /auth/sign-in-methods/:userId`, `auth.credentials.invite`) and **Print first sign-in slip** (`POST /auth/sign-in-slips { userIds, reissue? }`, `auth.slips.issue`: ADMIN, PRINCIPAL, STAFF) for students and parents. The slip sheet (school, sign-in address, username, one-time code, valid until) is printed from the browser at once: the codes are never shown again. Skipped accounts are listed with the reason; an account that already has a password offers "Issue anyway (replaces the password when used)" (`reissue`).
 - **Gap:** an account does not link to its role profile (student, teacher, staff, parent id); going from AD-06 to PE pages needs a lookup by `userId`.
 
 ---
@@ -843,6 +869,7 @@ People covers the school's records of students, parents, teachers and staff (the
 - Results: list of exams with result and a PDF button.
 
 **Notes / Gap:**
+- **Own sign-in (AUD-013):** the overview shows "Own sign-in" and the Sign-in methods card; the Edit drawer has a RadioGroup Follow the class / Allowed / No own sign-in (`studentLogin` CLASS / ALLOWED / NONE); the header and the Parents tab offer "Print slip(s)". The students and parents lists (PE-01, PE-04) have a bulk "Print N sign-in slips".
 - **Gap:** no per-student enrollment endpoint: the student's current class and section, and enrollment history across years, cannot be read (`GET /academics/enrollments` requires `sectionId`). The Enrollment tab needs `GET /academics/enrollments?studentId=` (all years) or the current enrollment in `GET /users/students/:studentId`.
 - **Gap:** a parent link cannot be edited (relation, primary contact): only unlink and link again.
 - **Gap:** STAFF can admit a student but cannot fix the student's name, email or phone afterwards (`PATCH /users/:userId` is ADMIN only).
@@ -888,6 +915,7 @@ People covers the school's records of students, parents, teachers and staff (the
 - Errors: 409 "A record with this email already exists" (student or a new parent; jump to that step and field), 409 archived year ("Academic year … is archived and read-only"), 422 "parents[1].parentId does not refer to an existing parent", 422/404 when the section is not in the year. Nothing is saved on any error (single transaction).
 
 **Notes / Gap:**
+- **Email optional (AUD-013):** the student's email is optional; each new parent needs an email or a mobile number (409 `PARENT_PHONE_TAKEN`: link the existing parent). The success screen offers "Print sign-in slips" (AD-06).
 - **Gap:** no parent search by name, email or phone, which is what an office needs to find a sibling's parent; the sibling route works only when the sibling is known.
 
 ---
@@ -1088,6 +1116,7 @@ The academic side of the school: years, classes, sections, subjects, who teaches
 - Teacher view: same layout, no New/Edit buttons. Their sections can also come from `GET /me/teaching/sections` (role per section).
 
 **Notes / Gap:**
+- **Own sign-in (AUD-013):** every class has Edit; the drawer's switch "Students have their own sign-in" sets `studentLogin` (off for young classes: parents follow them through their own account).
 - **Gap:** sections return only `employeeCode` for the class teacher and deputy, not names. Admins can map them via `GET /users/teachers`, but TEACHER cannot call it, so the teacher view shows codes only.
 - **Gap:** no delete or deactivate for classes and sections. A wrongly created row cannot be removed.
 - **Gap:** `capacity` is stored but not enforced, and no endpoint gives a section's student count. A "28 / 40" badge would need one roster call per section.
@@ -2466,6 +2495,7 @@ Communication sends school news and direct messages to people. Every message lan
 - Empty state: "No announcements yet. Create one to notify staff, students or parents."
 
 **Notes / Gap:**
+- WhatsApp is a channel too (AUD-033); the delivery report counts PENDING, QUEUED, SENT, DELIVERED, FAILED, SKIPPED, STANDBY (waiting in a fallback order) and NOT_NEEDED.
 - **Gap:** there is no recipient count preview before publishing. `recipientCount` is known only after the fan-out.
 - **Gap:** the audience roles leave out HR_MANAGER, LIBRARIAN, TRANSPORT_MANAGER, HOSTEL_MANAGER and INVENTORY_MANAGER.
 - **Gap:** announcements cannot carry attachments. The `ANNOUNCEMENT` file owner type exists, but no route uses it.
@@ -2497,7 +2527,7 @@ Communication sends school news and direct messages to people. Every message lan
 **Layout**
 - One form page. Recipients come first, as two pickers: "Students (and their parents)" and "Staff and teachers".
 - Students: search, or "Add a whole section" (fills the picker from the section roster), up to 500. The switch "Also send to parents" maps to `includeParents`. To reach parents only, there is no option: students are always included (see Gap).
-- Channels: In-app (locked on), Email, SMS. Under SMS, show a cost note.
+- Channels: In-app (locked on), Email, SMS, WhatsApp. Under SMS/WhatsApp, note that they carry only "You have a new message: <title>" (the registered template) pointing to the app; a 422 says the template is not registered (CO-03).
 - Preview card on the right: title and body as the inbox will show them.
 - Send button with a confirmation showing how many people were picked. After success, toast "Message sent to N recipient(s)" and clear the form.
 - 400 "userIds: or studentIds must name at least one recipient": block Send until someone is picked.
@@ -2508,6 +2538,23 @@ Communication sends school news and direct messages to people. Every message lan
 - **Gap:** STAFF cannot list `/users` or `/users/staff` (ADMIN, PRINCIPAL only), so STAFF can pick only students, parents (through students) and teachers.
 - **Gap:** you cannot message parents without their children: `studentIds` always includes the students.
 - The 500-recipient limit applies to each list. For larger groups, use an announcement.
+
+---
+
+### CO-03 · Messaging settings
+**Route:** `/communication/messaging/:page` (`sender`, `templates`, `fallback`, `usage`; `/communication/messaging` opens `sender`) · **Type:** Setup · **Who:** `communication.messaging.read` (ADMIN, PRINCIPAL); changes `communication.messaging.manage` (ADMIN), read-only otherwise
+
+**APIs**
+| Method | Path | Used for |
+|---|---|---|
+| GET / PATCH | `/communication/messaging/settings` | Sender: SMS (platform sender, or own header + DLT entity id + short school name), WhatsApp (platform number, or own phone number id + write-only token), email (from-name, reply-to); `routes` (fallback order per type) |
+| GET | `/communication/messaging/templates` | Every template per channel: label, used for, the exact text to register (`{#var#}` / `{{1}}`), source (school / platform), registered |
+| PUT / DELETE | `/communication/messaging/templates/:channel/:templateKey` | SMS `{ dltTemplateId, providerTemplateId? }`; WhatsApp `{ whatsappName, whatsappLanguage? }`; DELETE clears the school's registration |
+| GET | `/communication/messaging/usage?months=6` | Tiles for this month against the limits (no limit: "No limit"), and a months table |
+
+**Layout**
+- Side list of the four pages. **Templates**: SMS and WhatsApp tables; a row opens a drawer with the text to copy and the id/name inputs (editable only while the school uses its own sender; otherwise the platform's registration is shown read-only). **Fallback**: per alert type an ordered list of channels (WhatsApp → SMS → Email) with up/down/remove. Owner setup behind these pages: OPERATIONS.md "SMS and WhatsApp".
+- Admins get an inbox notice `MESSAGING_LIMIT` (linking to Usage) when a monthly limit stops messages.
 
 ---
 
