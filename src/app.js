@@ -14,7 +14,8 @@ import { accessLog } from "./common/logging/accessLog.middleware.js";
 import { isDraining, requestsInFlight, trackRequests } from "./common/http/lifecycle.js";
 import { anonymousRateLimit, securityHeaders } from "./common/http/security.js";
 import { errorHandler, notFoundHandler } from "./common/http/errorHandler.middleware.js";
-import { buildOpenApi, docsPage, DOCS_CSP } from "./common/openapi/openapi.js";
+import { docsPage, DOCS_CSP } from "./common/openapi/openapi.js";
+import { buildApiDocument } from "./apiDocument.js";
 import downloadRoutes from "./common/storage/download.routes.js";
 import v1 from "./routes.js";
 
@@ -116,13 +117,7 @@ app.get("/adminConsole", (req, res) => res.redirect(302, `${env.webAppUrl.replac
 /* API documentation, generated from the route table */
 let openApiDocument = null;
 app.get("/api/v1/openapi.json", (req, res) => {
-  openApiDocument ??= buildOpenApi(v1, {
-    basePath: "/api/v1",
-    title: "School Management API",
-    version: "1.0.0",
-    description: "Multi-tenant school management platform. See docs/API.md for conventions.",
-    publicPaths: ["/api/v1/public"]
-  });
+  openApiDocument ??= buildApiDocument();
   res.json(openApiDocument);
 });
 app.get("/api/docs", (req, res) => {

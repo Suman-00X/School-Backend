@@ -32,7 +32,8 @@
     "test:policy-snapshot": "node test/helpers/policy-snapshot.js --write",
     "worker": "node src/worker.js",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "docs:openapi": "node scripts/generate-openapi.js"
   },
   "keywords": [],
   "author": "",
