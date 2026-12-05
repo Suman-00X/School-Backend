@@ -4,13 +4,12 @@ import { z } from "../validation/zod.js";
 import { date, id } from "../validation/schemas.js";
 import { actorOf } from "./audit.middleware.js";
 import AuditLog from "./auditLog.model.js";
+import { escapeRegex } from "../utils/text.util.js";
 
 /* Reading the audit trail: the central log (administration/audit-logs) and every module's
    activity tab (activity.routes.js) share these filters. Entries are never changed. */
 
 const repository = createMongoRepository(AuditLog);
-
-const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /* Query filters (zod), for listQuery() */
 export const auditLogFilters = {

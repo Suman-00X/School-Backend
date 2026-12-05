@@ -9,6 +9,9 @@ export const fullName = person => [person?.firstName, person?.lastName].filter(B
 export const fullNameWithMiddle = person =>
   [person?.firstName, person?.middleName, person?.lastName].filter(Boolean).join(" ");
 
+/* A printed field: "-" when there is no value */
+export const dash = value => (value === null || value === undefined || value === "" ? "-" : String(value));
+
 /* plural(1, "book") -> "1 book", plural(3, "book") -> "3 books", plural(2, "child", "children") */
 export const plural = (count, noun, nouns = `${noun}s`) => `${count} ${count === 1 ? noun : nouns}`;
 

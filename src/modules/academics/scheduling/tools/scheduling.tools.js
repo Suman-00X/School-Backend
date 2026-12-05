@@ -8,6 +8,7 @@ import { SCHEDULING_PERMISSIONS as can } from "../permissions/scheduling.permiss
 import { examTimetablePlanner } from "../services/examTimetablePlanner.service.js";
 import { schedulingRunService } from "../services/schedulingRun.service.js";
 import { applyRequest, classTimetableRequest, examTimetableRequest } from "../validators/scheduling.validator.js";
+import { hhmm } from "../../../../common/utils/date.util.js";
 
 /* Timetable generation as agent tools. The same services as the REST API; the results are
    shaped for a model to read: short, named, with what to do next. */
@@ -31,7 +32,6 @@ const yearOf = async (ctx, requested) => {
   return academicYear;
 };
 
-const hhmm = time => (time ? time.slice(0, 5) : "");
 const MAX_LISTED = 25;
 const firstOf = (list, map) => ({ shown: list.slice(0, MAX_LISTED).map(map), total: list.length });
 

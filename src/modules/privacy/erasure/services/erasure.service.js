@@ -16,6 +16,7 @@ import { removeFilesOf } from "../../retention/repositories/purge.repository.js"
 import { privacyErasures, statutoryRecords } from "../models/erasure.schema.js";
 import { erasureRepository, erasureSql, statutoryRecordRepository } from "../repositories/erasure.repository.js";
 import { fullNameWithMiddle } from "../../../../common/utils/format.util.js";
+import { escapeRegex } from "../../../../common/utils/text.util.js";
 
 /* Erasing a person (AUD-016a). Three different things, kept apart on purpose:
      - disable sign-in      DELETE /users/:userId (the account; data untouched)
@@ -26,7 +27,6 @@ import { fullNameWithMiddle } from "../../../../common/utils/format.util.js";
    step fails the erasure is PARTIAL and running it again finishes it (every step is idempotent). */
 
 const LABEL = { STUDENT: "student", PARENT: "parent", TEACHER: "teacher", STAFF: "staff" };
-const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const findSubject = async (ctx, subjectType, subjectId) => {
   const subject = await erasureSql.findSubject(ctx.tenantId, subjectType, subjectId);

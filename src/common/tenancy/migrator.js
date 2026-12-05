@@ -4,6 +4,7 @@ import path from "node:path";
 import pg from "pg";
 import env from "../config/env.config.js";
 import { grantRuntimeRole } from "./roles.js";
+import { sleep } from "../utils/async.util.js";
 
 /* Applies a folder of drizzle-kit migrations to one database, with the safeguards the bare
    drizzle migrator lacks (docs/OPERATIONS.md › Migrations):
@@ -84,8 +85,6 @@ export const compareHistory = (migrations, applied) => {
 
 const tagOf = (migrations, when) =>
   migrations.find(migration => migration.when === when)?.tag ?? (when ? `${when}` : null);
-
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /* Wait for the per-database lock inside the open transaction (released at COMMIT/ROLLBACK) */
 const takeLock = async (client, name, waitSeconds) => {

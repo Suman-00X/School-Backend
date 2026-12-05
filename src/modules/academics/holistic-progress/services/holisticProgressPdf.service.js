@@ -2,8 +2,8 @@ import { drawLetterhead, logoBytes } from "../../../../common/export/branding.js
 import { renderPdf } from "../../../../common/export/exporters.js";
 import { getTenant } from "../../../../common/tenancy/tenant.service.js";
 import { holisticProgressService } from "./holisticProgress.service.js";
+import { dash } from "../../../../common/utils/format.util.js";
 
-const dash = value => (value === null || value === undefined || value === "" ? "-" : String(value));
 const GENDER = { MALE: "Male", FEMALE: "Female", OTHER: "Other" };
 const RESULT = { PASS: "Pass", FAIL: "Fail", COMPARTMENT: "Compartment", INCOMPLETE: "Marks pending" };
 

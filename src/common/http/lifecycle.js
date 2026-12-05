@@ -1,4 +1,5 @@
 import { logger } from "../logging/logger.js";
+import { sleep } from "../utils/async.util.js";
 
 /* Graceful shutdown (AUD-073).
 
@@ -39,8 +40,6 @@ export const trackRequests = (req, res, next) => {
   if (draining) res.setHeader("Connection", "close");
   next();
 };
-
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /* -> shutdown(signal). stop({ deadline }): background work and pools, given the time left. */
 export const gracefulShutdown = ({

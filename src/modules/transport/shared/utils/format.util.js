@@ -1,8 +1,5 @@
 /* Display helpers shared by the transport submodules */
 
-/* "07:30:00" -> "07:30" */
-export const hhmm = time => (time ? String(time).slice(0, 5) : null);
-
 /* Route R1 (or the name when a route has no code) */
 export const routeLabel = route => `Route ${route.code ?? route.name}`;
 

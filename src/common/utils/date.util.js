@@ -59,3 +59,9 @@ export const daysBetween = (from, to) => Math.round((parse(to) - parse(from)) / 
 
 export const maxDate = (a, b) => (a > b ? a : b);
 export const minDate = (a, b) => (a < b ? a : b);
+
+/* Times of day as Postgres "time" columns hold them: "09:30" -> "09:30:00" (other values as they are) */
+export const toTime = value => (value && value.length === 5 ? `${value}:00` : value);
+
+/* "07:30:00" -> "07:30"; "" when there is no time */
+export const hhmm = time => (time ? String(time).slice(0, 5) : "");

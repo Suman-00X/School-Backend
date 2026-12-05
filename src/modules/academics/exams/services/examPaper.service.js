@@ -16,6 +16,7 @@ import { lockKey } from "../../shared/utils/locks.util.js";
 import { examPapers } from "../models/examPaper.schema.js";
 import { examPaperRepository } from "../repositories/examPaper.repository.js";
 import { EXAM_SCHEDULE_CHANGED, examService } from "./exam.service.js";
+import { toTime } from "../../../../common/utils/date.util.js";
 
 const withDetails = {
   section: { columns: { id: true, sectionName: true, classId: true } },
@@ -23,7 +24,6 @@ const withDetails = {
 };
 
 /* "09:00" -> "09:00:00" (stored form, compares as a string) */
-const toTime = value => (value && value.length === 5 ? `${value}:00` : value);
 
 /* A section cannot sit two papers at overlapping times on the same day */
 const assertNoScheduleClash = async (ctx, { sectionId, examDate, startTime, endTime }, exceptId) => {

@@ -1,7 +1,8 @@
 import { created, ok, paginated } from "../../../../common/http/responses.js";
-import { hhmm, routeLabel } from "../../shared/utils/format.util.js";
+import { routeLabel } from "../../shared/utils/format.util.js";
 import { assignmentService } from "../services/assignment.service.js";
 import { fullName } from "../../../../common/utils/format.util.js";
+import { hhmm } from "../../../../common/utils/date.util.js";
 
 /* "Asha Rao: Route R1, stop Market Road (pickup 07:30)" */
 const describe = assignment => {
