@@ -91,6 +91,392 @@
       }
     },
     "schemas": {
+      "Account": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "middleName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "email": {
+            "description": "null: a student or parent without email; staff always have one",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phoneE164": {
+            "description": "The phone as an Indian mobile number (+91XXXXXXXXXX), or null",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "username": {
+            "description": "A school-issued sign-in name (families)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "ADMIN",
+              "PRINCIPAL",
+              "ACCOUNTANT",
+              "STAFF",
+              "HR_MANAGER",
+              "LIBRARIAN",
+              "TRANSPORT_MANAGER",
+              "HOSTEL_MANAGER",
+              "INVENTORY_MANAGER",
+              "HELPDESK_MANAGER",
+              "TEACHER",
+              "STUDENT",
+              "PARENT"
+            ]
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "MALE",
+                  "FEMALE",
+                  "OTHER"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dob": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "INACTIVE",
+              "BLOCKED"
+            ]
+          },
+          "passwordChangedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastLoginAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "erasedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person was erased (privacy): only a placeholder name is kept"
+          },
+          "hasPassword": {
+            "description": "Can sign in with a password (lists and single reads; also one stored by a seed or import)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "firstName",
+          "middleName",
+          "lastName",
+          "email",
+          "phone",
+          "phoneE164",
+          "username",
+          "role",
+          "gender",
+          "dob",
+          "address",
+          "status",
+          "passwordChangedAt",
+          "lastLoginAt",
+          "erasedAt"
+        ]
+      },
+      "AccountRoleChange": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "middleName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "email": {
+            "description": "null: a student or parent without email; staff always have one",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phoneE164": {
+            "description": "The phone as an Indian mobile number (+91XXXXXXXXXX), or null",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "username": {
+            "description": "A school-issued sign-in name (families)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "ADMIN",
+              "PRINCIPAL",
+              "ACCOUNTANT",
+              "STAFF",
+              "HR_MANAGER",
+              "LIBRARIAN",
+              "TRANSPORT_MANAGER",
+              "HOSTEL_MANAGER",
+              "INVENTORY_MANAGER",
+              "HELPDESK_MANAGER",
+              "TEACHER",
+              "STUDENT",
+              "PARENT"
+            ]
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "MALE",
+                  "FEMALE",
+                  "OTHER"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dob": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "INACTIVE",
+              "BLOCKED"
+            ]
+          },
+          "passwordChangedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastLoginAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "erasedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person was erased (privacy): only a placeholder name is kept"
+          },
+          "hasPassword": {
+            "description": "Can sign in with a password (lists and single reads; also one stored by a seed or import)",
+            "type": "boolean"
+          },
+          "previousRole": {
+            "type": "string",
+            "enum": [
+              "ADMIN",
+              "PRINCIPAL",
+              "ACCOUNTANT",
+              "STAFF",
+              "HR_MANAGER",
+              "LIBRARIAN",
+              "TRANSPORT_MANAGER",
+              "HOSTEL_MANAGER",
+              "INVENTORY_MANAGER",
+              "HELPDESK_MANAGER",
+              "TEACHER",
+              "STUDENT",
+              "PARENT"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "description": "What happened to the profile: \"kept\", \"staff profile created\" or \"teacher profile created\""
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "firstName",
+          "middleName",
+          "lastName",
+          "email",
+          "phone",
+          "phoneE164",
+          "username",
+          "role",
+          "gender",
+          "dob",
+          "address",
+          "status",
+          "passwordChangedAt",
+          "lastLoginAt",
+          "erasedAt",
+          "previousRole",
+          "profile"
+        ]
+      },
       "ClassLevel": {
         "type": "object",
         "properties": {
@@ -7421,7 +7807,29 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Account"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ListMeta"
+                    }
+                  }
                 }
               }
             }
@@ -7478,7 +7886,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Account"
+                    }
+                  }
                 }
               }
             }
@@ -7532,7 +7956,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Account"
+                    }
+                  }
                 }
               }
             }
@@ -7656,7 +8096,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "null"
+                    }
+                  }
                 }
               }
             }
@@ -7707,12 +8163,28 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Account"
+                    }
+                  }
                 }
               }
             }
@@ -7768,7 +8240,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AccountRoleChange"
+                    }
+                  }
                 }
               }
             }
