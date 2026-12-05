@@ -166,6 +166,129 @@
           "totalPages"
         ]
       },
+      "Parent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parentCode": {
+            "type": "string"
+          },
+          "occupation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "annualIncome": {
+            "description": "An amount as text, e.g. \"1200000.00\"",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserSummary"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "userId",
+          "parentCode",
+          "user"
+        ]
+      },
+      "ParentProfile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parentCode": {
+            "type": "string"
+          },
+          "occupation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "annualIncome": {
+            "description": "An amount as text, e.g. \"1200000.00\"",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "userId",
+          "parentCode"
+        ],
+        "description": "A parent's profile without the account (what an edit answers)"
+      },
       "SchoolClass": {
         "type": "object",
         "properties": {
@@ -242,6 +365,693 @@
           "classOrder",
           "description",
           "studentLogin"
+        ]
+      },
+      "Student": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "studentCode": {
+            "type": "string"
+          },
+          "admissionNumber": {
+            "type": "string"
+          },
+          "admissionDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bloodGroup": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "religion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pen": {
+            "description": "UDISE+ Permanent Education Number (11 digits)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "apaarId": {
+            "description": "APAAR id (12 digits)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "apaarConsentOn": {
+            "description": "When the parents consented to the APAAR id",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "motherTongue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "optionalDataPurgedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the retention purge cleared the optional data of a student who left"
+          },
+          "studentLogin": {
+            "type": "string",
+            "enum": [
+              "CLASS",
+              "ALLOWED",
+              "NONE"
+            ],
+            "description": "Own sign-in: CLASS follows the class's setting; ALLOWED or NONE decide for this student"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserSummary"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "userId",
+          "studentCode",
+          "admissionNumber",
+          "admissionDate",
+          "optionalDataPurgedAt",
+          "studentLogin",
+          "user"
+        ]
+      },
+      "StudentAdmission": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "studentCode": {
+            "type": "string"
+          },
+          "admissionNumber": {
+            "type": "string"
+          },
+          "admissionDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bloodGroup": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "religion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pen": {
+            "description": "UDISE+ Permanent Education Number (11 digits)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "apaarId": {
+            "description": "APAAR id (12 digits)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "apaarConsentOn": {
+            "description": "When the parents consented to the APAAR id",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "motherTongue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "optionalDataPurgedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the retention purge cleared the optional data of a student who left"
+          },
+          "studentLogin": {
+            "type": "string",
+            "enum": [
+              "CLASS",
+              "ALLOWED",
+              "NONE"
+            ],
+            "description": "Own sign-in: CLASS follows the class's setting; ALLOWED or NONE decide for this student"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserSummary"
+          },
+          "parents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudentParentLink"
+            }
+          },
+          "enrollment": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "tenantId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "isActive": {
+                "type": "boolean"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "academicYearId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "studentId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "sectionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "rollNumber": {
+                "type": "string"
+              },
+              "admissionType": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "NEW",
+                      "PROMOTED",
+                      "REPEAT"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "status": {
+                "type": "string"
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "tenantId",
+              "isActive",
+              "createdAt",
+              "updatedAt",
+              "academicYearId",
+              "studentId",
+              "sectionId",
+              "rollNumber",
+              "admissionType",
+              "status",
+              "description"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "userId",
+          "studentCode",
+          "admissionNumber",
+          "admissionDate",
+          "optionalDataPurgedAt",
+          "studentLogin",
+          "user",
+          "parents",
+          "enrollment"
+        ]
+      },
+      "StudentParent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "relation": {
+            "type": "string",
+            "enum": [
+              "FATHER",
+              "MOTHER",
+              "GUARDIAN"
+            ]
+          },
+          "isPrimaryContact": {
+            "type": "boolean"
+          },
+          "parent": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "parentCode": {
+                "type": "string"
+              },
+              "user": {
+                "$ref": "#/components/schemas/UserSummary"
+              }
+            },
+            "required": [
+              "id",
+              "parentCode",
+              "user"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "studentId",
+          "parentId",
+          "relation",
+          "isPrimaryContact",
+          "parent"
+        ]
+      },
+      "StudentParentLink": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "relation": {
+            "type": "string",
+            "enum": [
+              "FATHER",
+              "MOTHER",
+              "GUARDIAN"
+            ]
+          },
+          "isPrimaryContact": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "studentId",
+          "parentId",
+          "relation",
+          "isPrimaryContact"
+        ]
+      },
+      "StudentProfile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "studentCode": {
+            "type": "string"
+          },
+          "admissionNumber": {
+            "type": "string"
+          },
+          "admissionDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bloodGroup": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "religion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pen": {
+            "description": "UDISE+ Permanent Education Number (11 digits)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "apaarId": {
+            "description": "APAAR id (12 digits)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "apaarConsentOn": {
+            "description": "When the parents consented to the APAAR id",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "motherTongue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "optionalDataPurgedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the retention purge cleared the optional data of a student who left"
+          },
+          "studentLogin": {
+            "type": "string",
+            "enum": [
+              "CLASS",
+              "ALLOWED",
+              "NONE"
+            ],
+            "description": "Own sign-in: CLASS follows the class's setting; ALLOWED or NONE decide for this student"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "userId",
+          "studentCode",
+          "admissionNumber",
+          "admissionDate",
+          "optionalDataPurgedAt",
+          "studentLogin"
+        ],
+        "description": "A student's profile without the account (what an edit answers)"
+      },
+      "UserSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "email": {
+            "description": "null: a student or parent without email",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "username": {
+            "description": "A school-issued sign-in name (families)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "ADMIN",
+              "PRINCIPAL",
+              "ACCOUNTANT",
+              "STAFF",
+              "HR_MANAGER",
+              "LIBRARIAN",
+              "TRANSPORT_MANAGER",
+              "HOSTEL_MANAGER",
+              "INVENTORY_MANAGER",
+              "HELPDESK_MANAGER",
+              "TEACHER",
+              "STUDENT",
+              "PARENT"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "firstName",
+          "lastName",
+          "role"
         ]
       },
       "Success": {
@@ -4504,7 +5314,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Parent"
+                    }
+                  }
                 }
               }
             }
@@ -4671,7 +5497,29 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Parent"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ListMeta"
+                    }
+                  }
                 }
               }
             }
@@ -4730,7 +5578,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Parent"
+                    }
+                  }
                 }
               }
             }
@@ -4785,7 +5649,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ParentProfile"
+                    }
+                  }
                 }
               }
             }
@@ -4857,7 +5737,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/StudentAdmission"
+                    }
+                  }
                 }
               }
             }
@@ -5272,7 +6168,29 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Student"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ListMeta"
+                    }
+                  }
                 }
               }
             }
@@ -5338,7 +6256,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Student"
+                    }
+                  }
                 }
               }
             }
@@ -5393,7 +6327,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/StudentProfile"
+                    }
+                  }
                 }
               }
             }
@@ -5553,7 +6503,29 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/StudentParent"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ListMeta"
+                    }
+                  }
                 }
               }
             }
@@ -5608,7 +6580,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/StudentParentLink"
+                    }
+                  }
                 }
               }
             }
@@ -5706,7 +6694,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "null"
+                    }
+                  }
                 }
               }
             }
