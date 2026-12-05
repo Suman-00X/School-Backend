@@ -292,8 +292,9 @@ const idOf = (item, name) => item[name] ?? item.id ?? item._id;
 const PER_PARAM = 4;
 const SELF_PATH = /\/me\/|\/my-/;
 /* Students are tried newest first, and later suites keep admitting more (some into sections that
-   sit no exams): enough room to reach the earlier suites' students with results */
-const MAX_CANDIDATES = 80;
+   sit no exams, 48-heavy-work 48 into a past year): enough room to reach the earlier suites'
+   students with results */
+const MAX_CANDIDATES = 140;
 
 /* Records to try for an id with no parent collection, or for a required filter: the seed
    first, then the school's others (a scheme's results need a section that sits its exams) */
@@ -304,7 +305,11 @@ const POOLS = {
     ...(await ids("/api/v1/academics/sections?limit=100")),
     ...(await ids("/api/v1/academics/sections?limit=100", { year: null }))
   ],
-  studentId: () => ids("/api/v1/users/students?limit=100"),
+  /* Newest first: two pages, so the earlier suites' students stay within reach */
+  studentId: async () => [
+    ...(await ids("/api/v1/users/students?limit=100")),
+    ...(await ids("/api/v1/users/students?limit=100&page=2"))
+  ],
   /* Absent teachers' lessons today (substitution planning; none when today has no classes) */
   timetableSlotId: async () =>
     ((await request("GET", `/api/v1/academics/substitutions?date=${today}`)).body?.data?.absentTeachers ?? []).flatMap(
