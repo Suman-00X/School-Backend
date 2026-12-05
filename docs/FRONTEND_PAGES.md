@@ -821,7 +821,7 @@ People covers the school's records of students, parents, teachers and staff (the
 | Add a new parent and link | `users.parents.create` + `users.students.manageParents` | `POST /users/parents`, then `POST /users/students/:studentId/parents` |
 | Unlink a parent | `users.students.manageParents` | `DELETE /users/students/:studentId/parents/:parentId` |
 | Invite student or parent | `auth.credentials.invite` | `POST /auth/invitations` |
-| Upload a document or photo | `files.documents.upload` (ADMIN, STAFF) | `POST /files` (multipart `file`, `ownerType=STUDENT`, `ownerId`, `category`, `description`) |
+| Upload a document or photo | `files.documents.upload` (ADMIN, PRINCIPAL, STAFF) | `POST /files` (multipart `file`, `ownerType=STUDENT`, `ownerId`, `category`, `description`) |
 | Download a document | `files.documents.read` | `GET /files/:fileId/download-url` |
 | Delete a document | `files.documents.remove` (ADMIN, STAFF) | `DELETE /files/:fileId` |
 | Open fees in Finance | `finance.invoices.read` | (link to the Finance student pages) |
@@ -2687,7 +2687,7 @@ Reports gives management read-only dashboards and spreadsheet exports. Dashboard
 Files stores documents for students, staff members and the school in general (certificates, ID copies, photos, circulars). ADMIN and STAFF upload and delete; every staff role (ADMIN, PRINCIPAL, ACCOUNTANT, STAFF and the module managers) can browse and download. Downloads are never direct: the API returns a signed link valid for 15 minutes. Homework, submission and logo files belong to their own modules and do not appear here. This is an operations page. The type and size rules are fixed in code, so there is no setup.
 
 ### FL-01 · Documents
-**Route:** `/files` (tabs `?ownerType=STUDENT|STAFF|GENERAL`) · **Type:** Operations · **Who:** `files.documents.read` (ADMIN, PRINCIPAL, ACCOUNTANT, STAFF, HR_MANAGER, LIBRARIAN, TRANSPORT_MANAGER, HOSTEL_MANAGER, INVENTORY_MANAGER) opens the page. `files.documents.upload` and `files.documents.remove` (ADMIN, STAFF) show Upload and Delete. Activity tab: `files.activity.read`
+**Route:** `/files` (tabs `?ownerType=STUDENT|STAFF|GENERAL`) · **Type:** Operations · **Who:** `files.documents.read` (ADMIN, PRINCIPAL, ACCOUNTANT, STAFF, HR_MANAGER, LIBRARIAN, TRANSPORT_MANAGER, HOSTEL_MANAGER, INVENTORY_MANAGER) opens the page. `files.documents.upload` (ADMIN, PRINCIPAL, STAFF) shows Upload and `files.documents.remove` (ADMIN, STAFF) Delete. Activity tab: `files.activity.read`
 
 **Data shown**
 - List: `fileName`, `category` (`PHOTO`, `DOCUMENT`), `description`, `contentType`, `size`, `ownerType`, `ownerId`, `uploadedBy`, `createdAt`

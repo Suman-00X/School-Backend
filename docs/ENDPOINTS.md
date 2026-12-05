@@ -598,9 +598,9 @@
 | Method | Path | Action | Roles |
 |---|---|---|---|
 | GET | `/api/v1/files` | Read — documents | ADMIN, PRINCIPAL, ACCOUNTANT, STAFF, HR_MANAGER, LIBRARIAN, TRANSPORT_MANAGER, HOSTEL_MANAGER, INVENTORY_MANAGER, HELPDESK_MANAGER |
-| POST | `/api/v1/files` | Upload — documents | ADMIN, STAFF |
+| POST | `/api/v1/files` | Upload — documents | ADMIN, PRINCIPAL, STAFF |
 | GET | `/api/v1/files/:fileId` | Read — documents | ADMIN, PRINCIPAL, ACCOUNTANT, STAFF, HR_MANAGER, LIBRARIAN, TRANSPORT_MANAGER, HOSTEL_MANAGER, INVENTORY_MANAGER, HELPDESK_MANAGER |
-| PATCH | `/api/v1/files/:fileId` | Upload — documents | ADMIN, STAFF |
+| PATCH | `/api/v1/files/:fileId` | Upload — documents | ADMIN, PRINCIPAL, STAFF |
 | DELETE | `/api/v1/files/:fileId` | Remove — documents | ADMIN, STAFF |
 | GET | `/api/v1/files/:fileId/download-url` | Read — documents | ADMIN, PRINCIPAL, ACCOUNTANT, STAFF, HR_MANAGER, LIBRARIAN, TRANSPORT_MANAGER, HOSTEL_MANAGER, INVENTORY_MANAGER, HELPDESK_MANAGER |
 | GET | `/api/v1/files/activity` | Read — activity | ADMIN |

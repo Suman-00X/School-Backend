@@ -411,13 +411,16 @@ export const EXPECTED_ACCESS = [
 
   /* ---------------- documents ---------------- */
   {
-    group: "documents: upload and delete",
+    group: "documents: upload",
+    allowed: ["ADMIN", "PRINCIPAL", "STAFF"],
+    why: "The front office files documents, and the principal may too (D-33; owner decision 2026-12-05)",
+    requests: [["POST", "/files"]]
+  },
+  {
+    group: "documents: delete",
     allowed: ["ADMIN", "STAFF"],
-    why: "The front office files documents",
-    requests: [
-      ["POST", "/files"],
-      ["DELETE", "/files/{missing}"]
-    ]
+    why: "Deleting removes the bytes at once; the front office and the administrator only",
+    requests: [["DELETE", "/files/{missing}"]]
   },
   {
     group: "documents: a student's identity or medical document (restricted)",

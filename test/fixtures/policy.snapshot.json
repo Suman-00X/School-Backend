@@ -143,7 +143,7 @@
     "files.documents.readStaff": "ADMIN HR_MANAGER",
     "files.documents.readStudent": "ADMIN PRINCIPAL STAFF",
     "files.documents.remove": "ADMIN STAFF",
-    "files.documents.upload": "ADMIN STAFF",
+    "files.documents.upload": "ADMIN PRINCIPAL STAFF",
     "finance.activity.read": "ADMIN +ownerOnly",
     "finance.concessions.manage": "ACCOUNTANT ADMIN",
     "finance.concessions.read": "ACCOUNTANT ADMIN PRINCIPAL STAFF",

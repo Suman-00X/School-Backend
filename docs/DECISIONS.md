@@ -382,7 +382,7 @@ Schools usually want their own report-card format. Treat the template as a per-s
 - **Metadata:** in MongoDB (`stored_files`): owner, category, type, size, uploader.
 - **Downloads:** always through 15-minute signed links. Storage keys are never returned.
 - **Owners:** files belong to an owner: school, student, staff member, homework, submission, announcement, or general.
-  - `/api/v1/files` is for the office (ADMIN, PRINCIPAL, STAFF upload and delete; every staff role reads): student documents, staff documents, general files.
+  - `/api/v1/files` is for the office (ADMIN, PRINCIPAL, STAFF upload; ADMIN and STAFF delete; reading per AR-C2A-2): student documents, staff documents, general files. The principal's upload was missing in the code until AR-INT2-5.
   - Homework files are reached **only** through homework endpoints, so homework access rules apply. The school logo goes only through settings.
 - **Deleting a file removes its bytes immediately.**
 
@@ -1096,3 +1096,7 @@ With managed databases, their **automatic backups and point-in-time recovery are
 - `users.staff.read`, `create`, `update` and the new `deactivate` (`DELETE /users/staff/:staffId`, deactivating the staff member's account as `DELETE /users/:userId` does; the record, documents and HR history stay) are ADMIN and HR_MANAGER. PRINCIPAL no longer reads staff records ("admin, not principal"); the principal keeps the teacher directory (`users.teachers.read`) and account reads (`users.accounts.read`, needed for students, parents and teachers), so timetables, substitutions and academics are unaffected.
 - The HR manager never adds, edits or deactivates an administrator, principal or HR manager (403 "Only an administrator can …"), so the HR manager cannot create or remove privileged or peer accounts; role changes stay `users.accounts.changeRole` (ADMIN). A school's role policy can never add `users.staff.create`, `update` or `deactivate` to another role.
 - Side effect: pickers that list office staff from `/users/staff` (direct messages, access assignments, staff documents) now offer the principal teachers only. Suite 09b checks the HR manager's reach and refusals; expected-access rows changed.
+
+### AR-INT2-5: The principal uploads school files (owner decision 2026-12-05; AR-W3T-3 item 2)
+- `files.documents.upload` is ADMIN, PRINCIPAL and STAFF, as D-33 says (the code had ADMIN and STAFF). Deleting (`files.documents.remove`) stays ADMIN and STAFF: the decision named uploads only, and a delete removes the bytes at once; D-33's text now says so. *Option:* give the principal deletes too.
+- The principal reads student documents already (`readStudent`); staff documents stay ADMIN and HR_MANAGER (`readStaff`), so a principal's upload to a staff member is filed but not listed back to them. Expected-access rows split into upload and delete.

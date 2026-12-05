@@ -6,7 +6,8 @@ import { ROLE_GROUPS, ROLES } from "../../../../common/auth/roles.js";
    (administrators and HR). `read` reaches the endpoints and the general documents; the other
    two add their owner type to what the caller lists, opens, downloads and deletes. */
 export const FILE_PERMISSIONS = definePermissions("files.documents", {
-  upload: ROLE_GROUPS.OFFICE,
+  /* The principal uploads too (D-33; owner decision 2026-12-05); deleting stays with the office */
+  upload: { roles: [ROLES.ADMIN, ROLES.PRINCIPAL, ROLES.STAFF], label: "Upload documents" },
   read: { roles: ROLE_GROUPS.STAFF_ROLES, label: "View the school's general documents" },
   readStudent: {
     roles: [ROLES.ADMIN, ROLES.PRINCIPAL, ROLES.STAFF],
