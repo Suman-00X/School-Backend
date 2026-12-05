@@ -4,7 +4,7 @@ import { isTimeZone } from "../../../../common/tenancy/tenant.service.js";
 import { SWITCHABLE_MODULE_KEYS } from "../../shared/constants/schoolModules.constants.js";
 
 /* The same rule as provisioning: 2-20 letters, digits or dashes */
-const schoolCode = () =>
+export const schoolCode = () =>
   z
     .string()
     .trim()
@@ -78,6 +78,5 @@ export const schoolValidators = {
   get: { params: schoolParams },
   update: { params: schoolParams, body: z.object({ studentCount: studentCount() }) },
   setModules: { params: schoolParams, body: z.object({ modules: modules() }) },
-  setStatus: { params: schoolParams, body: z.object({ status: z.enum(["ACTIVE", "SUSPENDED"]) }) },
   invite: { params: idParams("schoolId", "userId") }
 };

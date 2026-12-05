@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, isNull, ne, or, sql } from "drizzle-orm";
 import { platformDb } from "../../../../common/tenancy/context.js";
 import { platformTenants } from "../../../../common/tenancy/registry.schema.js";
 
@@ -10,6 +10,14 @@ const columns = {
   status: platformTenants.status,
   enabledModules: platformTenants.enabledModules,
   studentCount: platformTenants.studentCount,
+  suspendedAt: platformTenants.suspendedAt,
+  suspensionReason: platformTenants.suspensionReason,
+  deletionRequestedAt: platformTenants.deletionRequestedAt,
+  deletionDueAt: platformTenants.deletionDueAt,
+  deletionRequestedBy: platformTenants.deletionRequestedBy,
+  deletionExportId: platformTenants.deletionExportId,
+  deletionExportOverridden: platformTenants.deletionExportOverridden,
+  formerCodes: platformTenants.formerCodes,
   createdAt: platformTenants.createdAt,
   updatedAt: platformTenants.updatedAt
 };
@@ -68,11 +76,18 @@ export const schoolRepository = {
     return row ?? null;
   },
 
-  codeTaken: async code => {
+  /* A code is taken while any school has it, or had it before a re-code (exceptId: that
+     school may take back one of its own former codes) */
+  codeTaken: async (code, { exceptId } = {}) => {
     const [row] = await platformDb()
       .select({ id: platformTenants.id })
       .from(platformTenants)
-      .where(eq(platformTenants.code, code))
+      .where(
+        and(
+          or(eq(platformTenants.code, code), sql`${code} = ANY(${platformTenants.formerCodes})`),
+          exceptId ? ne(platformTenants.id, exceptId) : undefined
+        )
+      )
       .limit(1);
     return Boolean(row);
   },

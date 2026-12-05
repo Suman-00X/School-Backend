@@ -21,3 +21,4 @@ import "./modules/academics/calendar/jobs/examSchedule.job.js";
 import "./modules/academics/admit-cards/jobs/examSchedule.job.js";
 import "./modules/helpdesk/tickets/jobs/autoClose.job.js";
 import "./modules/privacy/retention/jobs/retentionPurge.job.js";
+import "./modules/platform/lifecycle/jobs/schoolLifecycle.job.js";

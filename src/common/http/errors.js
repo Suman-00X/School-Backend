@@ -22,6 +22,8 @@ export const ERROR_CODES = Object.freeze({
   UNPROCESSABLE_ENTITY: "UNPROCESSABLE_ENTITY",
   TOO_MANY_REQUESTS: "TOO_MANY_REQUESTS",
   SERVICE_UNAVAILABLE: "SERVICE_UNAVAILABLE",
+  /* 403: the school's access is suspended by the platform (AUD-038) */
+  SCHOOL_SUSPENDED: "SCHOOL_SUSPENDED",
   INTERNAL_ERROR: "INTERNAL_ERROR"
 });
 
@@ -36,6 +38,11 @@ export const unauthorized = (message = "Authentication required") =>
 
 export const forbidden = (message = "You do not have permission to perform this action") =>
   new AppError(403, ERROR_CODES.FORBIDDEN, message);
+
+/* The school's access is suspended: told to someone who signed in correctly or holds a token,
+   instead of "incorrect password" (AUD-038) */
+export const SCHOOL_SUSPENDED_MESSAGE = "This school's access is suspended — contact your school office.";
+export const schoolSuspended = () => new AppError(403, ERROR_CODES.SCHOOL_SUSPENDED, SCHOOL_SUSPENDED_MESSAGE);
 
 /* notFound("Class") -> "Class not found" */
 export const notFound = (entity = "Resource") => new AppError(404, ERROR_CODES.NOT_FOUND, `${entity} not found`);

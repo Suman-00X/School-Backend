@@ -3,7 +3,7 @@ import env from "../config/env.config.js";
 import { logger } from "../logging/logger.js";
 import { reportError } from "../observability/errorReporter.js";
 import { counter, gauge, histogram } from "../observability/metrics.js";
-import { currentTenantId, listTenantRecords, runInTenant } from "../tenancy/context.js";
+import { currentTenantId, listTenantRecords, runInTenant, tenantRecord } from "../tenancy/context.js";
 import { cache } from "../cache/cache.js";
 import { tenantTimeZone } from "../tenancy/tenant.service.js";
 import { moduleOnFor, switchOf } from "../tenancy/moduleSwitches.js";
@@ -57,9 +57,33 @@ const refreshQueueCounts = async () => {
   }
 };
 
+/* A school's jobs wait while it is suspended (AUD-038): the job is put back with a delay and
+   runs once the school is resumed; after PAUSE_LIMIT_MS of waiting, or when the school no
+   longer exists (deleted), it is dropped. -> true when the job must not run now */
+const PAUSE_RETRY_MS = 6 * 60 * 60 * 1000;
+const PAUSE_LIMIT_MS = 60 * 24 * 60 * 60 * 1000;
+const setAside = async (name, data) => {
+  const school = await tenantRecord(data.tenantId);
+  if (school?.status === "ACTIVE") return false;
+  const pausedSince = data.pausedSince ?? Date.now();
+  if (!school || Date.now() - pausedSince > PAUSE_LIMIT_MS) {
+    jobRuns.inc({ job: name, outcome: "dropped" });
+    logger.warn(
+      { job: name, tenantId: data.tenantId },
+      school ? "Job dropped: the school stayed suspended" : "Job dropped: the school no longer exists"
+    );
+    return true;
+  }
+  jobRuns.inc({ job: name, outcome: "paused" });
+  await enqueue(name, { ...data, pausedSince }, { delayMs: PAUSE_RETRY_MS, direct: true });
+  logger.info({ job: name, tenantId: data.tenantId }, "Job paused: the school is suspended");
+  return true;
+};
+
 /* Every attempt is measured; a job that fails its last attempt is reported */
 const instrument = (name, handler, attempts) => async (data, info) => {
   const start = process.hrtime.bigint();
+  if (data?.tenantId && (await setAside(name, data))) return undefined;
   try {
     const run = () => jobScope.run({ name }, () => handler(data, info));
     const result = await (data?.tenantId ? runInTenant(data.tenantId, run) : run());
@@ -263,6 +287,7 @@ export const startJobs = async ({ worker = true, redisUrl = env.redisUrl, queueN
   for (const name of definitions.keys()) {
     for (const outcome of ["completed", "retried", "failed"]) jobRuns.inc({ job: name, outcome }, 0);
   }
+  /* paused / dropped (suspended or deleted schools) appear when they first happen */
   await refreshQueueCounts();
   countsTimer = setInterval(refreshQueueCounts, 15_000);
   countsTimer.unref();

@@ -1,12 +1,12 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { eq, sql } from "drizzle-orm";
+import { eq, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import mongoose from "mongoose";
 import pg from "pg";
 import env from "../config/env.config.js";
 import { cache } from "../cache/cache.js";
 import { decryptField } from "../crypto/fieldEncryption.js";
-import { forbidden, notFound } from "../http/errors.js";
+import { notFound, schoolSuspended } from "../http/errors.js";
 import { logger } from "../logging/logger.js";
 import { counter } from "../observability/metrics.js";
 import { dbTimer } from "../observability/requestStats.js";
@@ -209,11 +209,15 @@ export const tenantRecord = tenantId =>
     return row ?? null;
   });
 
+/* By its code, or a code it had before a re-code (links and sign-ins naming the old code
+   still reach it; former codes are never given to another school) */
 export const tenantRecordByCode = async code => {
+  const wanted = String(code).trim().toUpperCase();
   const [row] = await platformDb()
     .select()
     .from(platformTenants)
-    .where(eq(platformTenants.code, String(code).trim().toUpperCase()))
+    .where(or(eq(platformTenants.code, wanted), sql`${wanted} = ANY(${platformTenants.formerCodes})`))
+    .orderBy(sql`${platformTenants.code} = ${wanted} DESC`)
     .limit(1);
   return row ?? null;
 };
@@ -327,13 +331,15 @@ const release = entry => {
   evictIdle();
 };
 
-/* Run fn inside a school's databases */
-export const runInTenant = async (tenantId, fn) => {
+/* Run fn inside a school's databases. A suspended school's databases are closed to everyone
+   (403 SCHOOL_SUSPENDED), except for allowSuspended: the platform's own lifecycle work and
+   sign-in's password check (so a right password hears "suspended", a wrong one does not). */
+export const runInTenant = async (tenantId, fn, { allowSuspended = false } = {}) => {
   const current = storage.getStore();
   if (current?.tenantId === tenantId) return fn();
   const record = tenantId ? await tenantRecord(tenantId) : null;
   if (!record) throw notFound("School");
-  if (record.status !== "ACTIVE") throw forbidden("This school's account is suspended. Please contact support.");
+  if (record.status !== "ACTIVE" && !allowSuspended) throw schoolSuspended();
   const entry = await acquire(record);
   evictIdle();
   try {

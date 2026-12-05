@@ -42,7 +42,7 @@ export const accountDirectory = {
     bestEffort("sign-in", { tenantId, userId: user.id }, () => loginDirectory.ensure(tenantId, user.id, user.email)),
 
   /* For sign-in: active schools with an account for this email (at most 20) */
-  schoolsFor: email => loginDirectory.schoolsFor(email, { limit: MAX_SCHOOLS }),
+  schoolsFor: (email, options = {}) => loginDirectory.schoolsFor(email, { ...options, limit: MAX_SCHOOLS }),
 
   /* Recompute one school's rows from its users table -> { accounts, removed } */
   rebuild: async tenantId => {

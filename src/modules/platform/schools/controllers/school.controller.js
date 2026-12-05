@@ -39,11 +39,6 @@ export const schoolController = {
       "Modules updated"
     ),
 
-  setStatus: async (req, res) => {
-    const school = await schoolService.setStatus(req.systemAdmin, req.params.schoolId, req.body, clientOf(req));
-    return ok(res, school, school.status === "ACTIVE" ? `${school.name} is active` : `${school.name} is suspended`);
-  },
-
   inviteAdmin: async (req, res) => {
     const invitation = await schoolService.inviteAdmin(
       req.systemAdmin,

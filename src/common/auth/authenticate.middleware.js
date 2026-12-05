@@ -1,6 +1,7 @@
 import jwt from "jsonwebtoken";
 import env from "../config/env.config.js";
-import { unauthorized } from "../http/errors.js";
+import { schoolSuspended, unauthorized } from "../http/errors.js";
+import { tenantRecord } from "../tenancy/context.js";
 import { isRevoked } from "./revocation.js";
 import { assertAccountLive, assertSessionLive } from "./accountState.js";
 import { ALL_ROLES } from "./roles.js";
@@ -32,6 +33,11 @@ export const authenticate = async (req, res, next) => {
   ) {
     throw unauthorized("Invalid token");
   }
+  /* A suspended school: say so, before "your session has ended" (its tokens were revoked too);
+     a deleted one: the session has ended */
+  const school = await tenantRecord(payload.tenantId);
+  if (!school) throw unauthorized("Your session has ended. Please sign in again.");
+  if (school.status === "SUSPENDED") throw schoolSuspended();
   let revoked;
   try {
     revoked = await isRevoked(payload);

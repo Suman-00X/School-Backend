@@ -1,4 +1,12 @@
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import fs from "node:fs";
+import {
+  DeleteObjectCommand,
+  DeleteObjectsCommand,
+  GetObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 /* AWS S3 or any S3-compatible store (MinIO, R2, Spaces) via S3_ENDPOINT.
@@ -21,7 +29,7 @@ export const createS3Driver = options => {
     ...(s3Endpoint && { endpoint: s3Endpoint, forcePathStyle: true })
   });
 
-  return {
+  const driver = {
     name: "s3",
 
     put: async (key, body, { contentType } = {}) => {
@@ -37,6 +45,50 @@ export const createS3Driver = options => {
       await client.send(new DeleteObjectCommand({ Bucket: s3Bucket, Key: key }));
     },
 
+    /* Upload a file already on disk, streamed (the length is known, as S3 needs) */
+    putFile: async (key, filePath, { contentType } = {}) => {
+      const { size } = await fs.promises.stat(filePath);
+      await client.send(
+        new PutObjectCommand({
+          Bucket: s3Bucket,
+          Key: key,
+          Body: fs.createReadStream(filePath),
+          ContentLength: size,
+          ContentType: contentType,
+          ...encryption
+        })
+      );
+      return { key };
+    },
+
+    /* Every object under a prefix -> [{ key, size }] (1,000 per request) */
+    list: async prefix => {
+      const found = [];
+      let token;
+      do {
+        const page = await client.send(
+          new ListObjectsV2Command({ Bucket: s3Bucket, Prefix: prefix, ContinuationToken: token })
+        );
+        for (const item of page.Contents ?? []) found.push({ key: item.Key, size: Number(item.Size ?? 0) });
+        token = page.IsTruncated ? page.NextContinuationToken : undefined;
+      } while (token);
+      return found;
+    },
+
+    /* Remove everything under a prefix, 1,000 per request -> objects removed */
+    removePrefix: async prefix => {
+      const objects = await driver.list(prefix);
+      for (let i = 0; i < objects.length; i += 1000) {
+        await client.send(
+          new DeleteObjectsCommand({
+            Bucket: s3Bucket,
+            Delete: { Objects: objects.slice(i, i + 1000).map(object => ({ Key: object.key })), Quiet: true }
+          })
+        );
+      }
+      return objects.length;
+    },
+
     signedUrl: (key, { fileName, expiresInSeconds = 900 } = {}) =>
       getSignedUrl(
         client,
@@ -48,4 +100,5 @@ export const createS3Driver = options => {
         { expiresIn: expiresInSeconds }
       )
   };
+  return driver;
 };

@@ -25,6 +25,17 @@ export const findTenantByCode = async code => signInView(await tenantRecordByCod
 
 export const findTenantById = async id => signInView(await tenantRecord(id));
 
+/* For sign-in only: active or suspended (a right password in a suspended school is told so)
+   -> { id, code, name, status } or null */
+const signInCandidate = record =>
+  record && ["ACTIVE", "SUSPENDED"].includes(record.status)
+    ? { id: record.id, code: record.code, name: record.name, status: record.status }
+    : null;
+
+export const signInSchoolByCode = async code => signInCandidate(await tenantRecordByCode(code));
+
+export const signInSchoolById = async id => signInCandidate(await tenantRecord(id));
+
 export const invalidateTenant = tenantId => cache.del(key(tenantId));
 
 /* Update the school's profile and drop the cached copy; the registry keeps its name */

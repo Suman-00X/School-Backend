@@ -330,17 +330,29 @@ describe("platform: the admin console onboards schools with modules", () => {
   });
 
   it("suspends a school and reactivates it", async () => {
-    const suspended = await ok("PATCH", `/schools/${state.schoolId}/status`, { body: { status: "SUSPENDED" } });
+    const suspended = await ok("POST", `/schools/${state.schoolId}/suspension`, {
+      body: { reason: "Contract renewal pending" }
+    });
     assert.equal(suspended.data.status, "SUSPENDED");
     assert.equal(suspended.data.profile, null);
-    assert.equal((await request("GET", "/api/v1/academics/academic-years", { as: state.adminToken })).status, 403);
+    const refused = await request("GET", "/api/v1/academics/academic-years", { as: state.adminToken });
+    assert.equal(refused.status, 403);
+    assert.equal(refused.body.message, "This school's access is suspended — contact your school office.");
     assert.deepEqual(
       (await ok("GET", "/schools?status=SUSPENDED")).data.map(s => s.code),
       ["GVS"]
     );
 
-    const active = await ok("PATCH", `/schools/${state.schoolId}/status`, { body: { status: "ACTIVE" } });
+    const active = await ok("DELETE", `/schools/${state.schoolId}/suspension`);
     assert.equal(active.data.status, "ACTIVE");
+    /* Sessions from before the suspension stay ended; signing in again works */
+    assert.equal((await request("GET", "/api/v1/academics/academic-years", { as: state.adminToken })).status, 401);
+    const session = await post(
+      "/api/v1/auth/login",
+      { email: "principal@gvs.school", password: "Green-Valley-1" },
+      { as: null }
+    );
+    state.adminToken = session.data.accessToken;
     assert.equal((await request("GET", "/api/v1/academics/academic-years", { as: state.adminToken })).status, 200);
   });
 

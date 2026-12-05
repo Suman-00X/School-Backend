@@ -29,6 +29,12 @@ export const revokeSession = sessionId =>
 export const revokeUserTokens = userId =>
   strictly(() => cache.set(userKey(userId), Date.now(), ttl(), { strict: true }));
 
+/* Every token of a school issued before now (the school was suspended: tokens from before
+   stay dead after it is resumed) */
+const tenantKey = tenantId => `auth:tenant:${tenantId}:validAfter`;
+export const revokeTenantTokens = tenantId =>
+  strictly(() => cache.set(tenantKey(tenantId), Date.now(), ttl(), { strict: true }));
+
 /* When a token was issued, in ms (iatMs is ours; iat is whole seconds) */
 const issuedAt = payload => payload.iatMs ?? payload.iat * 1000;
 
@@ -37,5 +43,9 @@ export const isRevoked = payload =>
   strictly(async () => {
     if (payload.sid && (await cache.get(sessionKey(payload.sid), { strict: true }))) return true;
     const validAfter = await cache.get(userKey(payload.userId), { strict: true });
-    return validAfter !== undefined && issuedAt(payload) < validAfter;
+    if (validAfter !== undefined && issuedAt(payload) < validAfter) return true;
+    const schoolValidAfter = payload.tenantId
+      ? await cache.get(tenantKey(payload.tenantId), { strict: true })
+      : undefined;
+    return schoolValidAfter !== undefined && issuedAt(payload) < schoolValidAfter;
   });

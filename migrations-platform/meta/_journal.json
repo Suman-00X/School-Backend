@@ -36,6 +36,13 @@
       "when": 1796466354220,
       "tag": "0004_platform_audit_log",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796466676140,
+      "tag": "0005_school_lifecycle",
+      "breakpoints": true
     }
   ]
 }

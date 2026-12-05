@@ -4,10 +4,10 @@ import env from "../../../../common/config/env.config.js";
 import { hashPassword, needsRehash, verifyPassword } from "../../../../common/crypto/password.js";
 import { digest, randomToken } from "../../../../common/crypto/tokens.js";
 import { transaction } from "../../../../common/database/postgres.js";
-import { forbidden, notFound, unauthorized } from "../../../../common/http/errors.js";
+import { forbidden, notFound, schoolSuspended, unauthorized } from "../../../../common/http/errors.js";
 import { logger } from "../../../../common/logging/logger.js";
 import { runInTenant } from "../../../../common/tenancy/context.js";
-import { findTenantByCode, findTenantById } from "../../../../common/tenancy/tenant.service.js";
+import { signInSchoolByCode, signInSchoolById } from "../../../../common/tenancy/tenant.service.js";
 import { settingsService } from "../../../administration/settings/index.js";
 import { accountService } from "../../../users/accounts/index.js";
 import { BAD_CREDENTIALS } from "../../shared/constants/auth.constants.js";
@@ -43,7 +43,9 @@ const DISABLED = "This account is disabled. Please contact the school office.";
 
 /* One school's answer to an email and password, inside the school's databases.
    The attempt is claimed first (lockout), and there is always one hash check, so timing
-   does not reveal unknown accounts -> { outcome: MATCH | WRONG | DISABLED | LOCKED, user? } */
+   does not reveal unknown accounts -> { outcome: MATCH | WRONG | DISABLED | LOCKED |
+   SUSPENDED, user? }. A suspended school's database is opened for this check only: the right
+   password hears that the school is suspended, a wrong one gets the usual answer. */
 const checkPassword = async (tenant, { email, password }, client) => {
   const attempt = { tenantKey: tenant.id, email, ip: client.ipAddress ?? "unknown" };
   try {
@@ -52,27 +54,33 @@ const checkPassword = async (tenant, { email, password }, client) => {
     if (error.status === 429) return { outcome: "LOCKED", error };
     throw error;
   }
-  return runInTenant(tenant.id, async () => {
-    const ctx = { tenantId: tenant.id, role: "SYSTEM" };
-    const user = await accountService.credentials.find(ctx, email);
-    const valid = await verifyPassword(password, user?.passwordHash);
-    if (!user || !valid) {
-      if (user) {
-        auditAuth({
-          tenantId: tenant.id,
-          userId: user.id,
-          role: user.role,
-          event: "login.failed",
-          statusCode: 401,
-          ...client
-        });
+  const suspended = tenant.status === "SUSPENDED";
+  return runInTenant(
+    tenant.id,
+    async () => {
+      const ctx = { tenantId: tenant.id, role: "SYSTEM" };
+      const user = await accountService.credentials.find(ctx, email);
+      const valid = await verifyPassword(password, user?.passwordHash);
+      if (!user || !valid) {
+        if (user) {
+          auditAuth({
+            tenantId: tenant.id,
+            userId: user.id,
+            role: user.role,
+            event: "login.failed",
+            statusCode: 401,
+            ...client
+          });
+        }
+        return { outcome: "WRONG" };
       }
-      return { outcome: "WRONG" };
-    }
-    if (user.status !== "ACTIVE") return { outcome: "DISABLED" };
-    await signInThrottle.clear(attempt);
-    return { outcome: "MATCH", tenant, user };
-  });
+      if (user.status !== "ACTIVE") return { outcome: "DISABLED" };
+      await signInThrottle.clear(attempt);
+      if (suspended) return { outcome: "SUSPENDED" };
+      return { outcome: "MATCH", tenant, user };
+    },
+    { allowSuspended: suspended }
+  );
 };
 
 /* A new session for a checked account, inside its school's databases */
@@ -111,6 +119,7 @@ const signInToSchool = async (tenant, unknownKey, credentials, client) => {
   if (result.outcome === "LOCKED") throw result.error;
   if (result.outcome === "WRONG") throw unauthorized(BAD_CREDENTIALS);
   if (result.outcome === "DISABLED") throw forbidden(DISABLED);
+  if (result.outcome === "SUSPENDED") throw schoolSuspended();
   const session = await startSession(tenant, result.user, credentials.password, client);
   /* Self-healing: an account the login directory missed is listed from now on */
   await accountService.credentials.signedIn({ tenantId: tenant.id, role: "SYSTEM" }, result.user);
@@ -144,7 +153,7 @@ const schoolChoice = ({ tenant, user }) =>
      could not be checked because of a lockout (500 when it could not answer); else 401.
    Disabled or locked accounts in one school never block the others. */
 const signInByEmail = async (credentials, client) => {
-  const schools = await accountService.credentials.schoolsFor(credentials.email);
+  const schools = await accountService.credentials.schoolsFor(credentials.email, { includeSuspended: true });
   if (!schools.length) return signInToSchool(null, "directory", credentials, client);
 
   const results = await Promise.all(schools.map(tenant => checkSafely(tenant, credentials, client)));
@@ -152,6 +161,7 @@ const signInByEmail = async (credentials, client) => {
   if (matches.length === 1) return startSession(matches[0].tenant, matches[0].user, credentials.password, client);
   if (matches.length > 1) return { chooseSchool: true, schools: await Promise.all(matches.map(schoolChoice)) };
 
+  if (results.some(r => r.outcome === "SUSPENDED")) throw schoolSuspended();
   if (results.some(r => r.outcome === "DISABLED")) throw forbidden(DISABLED);
   const unchecked = results.find(r => r.outcome === "LOCKED") ?? results.find(r => r.outcome === "ERROR");
   if (unchecked) throw unchecked.error;
@@ -219,10 +229,10 @@ export const sessionService = {
      clients) names the school and skips the search. */
   login: async ({ email, password, schoolId, schoolCode }, client) => {
     const credentials = { email, password };
-    if (schoolId) return signInToSchool(await findTenantById(schoolId), `id:${schoolId}`, credentials, client);
+    if (schoolId) return signInToSchool(await signInSchoolById(schoolId), `id:${schoolId}`, credentials, client);
     if (schoolCode) {
       const unknownKey = `code:${String(schoolCode).trim().toUpperCase()}`;
-      return signInToSchool(await findTenantByCode(schoolCode), unknownKey, credentials, client);
+      return signInToSchool(await signInSchoolByCode(schoolCode), unknownKey, credentials, client);
     }
     return signInByEmail(credentials, client);
   },
@@ -278,6 +288,10 @@ export const sessionService = {
     const session = await authSessionRepository.findById(ctx.tenantId, sessionId);
     return Boolean(session && !session.revokedAt && new Date(session.expiresAt) > new Date());
   },
+
+  /* For the platform (a school suspended): end every session in the school; its access tokens
+     are revoked by the caller (revokeTenantTokens). Inside the school's context. */
+  revokeEveryone: (ctx, reason) => authSessionRepository.revokeEveryone(ctx.tenantId, { reason }),
 
   /* For credentials: end a user's sessions (all, or all but the current one) */
   revokeAllForUser: async (ctx, userId, { exceptId, reason, dbc }) => {

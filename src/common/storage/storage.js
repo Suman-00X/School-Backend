@@ -21,9 +21,23 @@ const getDriver = async () => {
   return driver;
 };
 
+/* A prefix names a folder ("<tenantId>/"): never empty, so nothing can list or remove the
+   whole store by mistake */
+const folder = prefix => {
+  if (typeof prefix !== "string" || !/^[\w.-]+\/([\w.-]+\/)*$/.test(prefix)) {
+    throw new Error(`Storage prefix must be a folder such as "<tenantId>/" (got "${prefix}")`);
+  }
+  return prefix;
+};
+
 export const storage = {
   put: async (key, body, options = {}) => (await getDriver()).put(key, body, options),
   getStream: async key => (await getDriver()).getStream(key),
   remove: async key => (await getDriver()).remove(key),
-  signedUrl: async (key, options = {}) => (await getDriver()).signedUrl(key, options)
+  signedUrl: async (key, options = {}) => (await getDriver()).signedUrl(key, options),
+  /* A file on disk, streamed (school archives) */
+  putFile: async (key, filePath, options = {}) => (await getDriver()).putFile(key, filePath, options),
+  /* Every object under a prefix ("<tenantId>/") -> [{ key, size }]; removing them all */
+  list: async prefix => (await getDriver()).list(folder(prefix)),
+  removePrefix: async prefix => (await getDriver()).removePrefix(folder(prefix))
 };

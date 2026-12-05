@@ -53,13 +53,25 @@ export const loginDirectory = {
         )
       ),
 
-  /* Active schools with an account for this email -> [{ id, code, name }], by name */
-  schoolsFor: (email, { limit }) =>
+  /* Active schools with an account for this email -> [{ id, code, name, status }], by name.
+     includeSuspended: suspended schools too (sign-in tells a right password that the school
+     is suspended) */
+  schoolsFor: (email, { limit, includeSuspended = false }) =>
     platformDb()
-      .select({ id: platformTenants.id, code: platformTenants.code, name: platformTenants.name })
+      .select({
+        id: platformTenants.id,
+        code: platformTenants.code,
+        name: platformTenants.name,
+        status: platformTenants.status
+      })
       .from(directory)
       .innerJoin(platformTenants, eq(platformTenants.id, directory.tenantId))
-      .where(and(eq(directory.emailDigest, emailDigest(email)), eq(platformTenants.status, "ACTIVE")))
+      .where(
+        and(
+          eq(directory.emailDigest, emailDigest(email)),
+          includeSuspended ? undefined : eq(platformTenants.status, "ACTIVE")
+        )
+      )
       .orderBy(platformTenants.name, platformTenants.code)
       .limit(limit),
 

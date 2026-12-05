@@ -1,6 +1,6 @@
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { logger } from "../../../../common/logging/logger.js";
-import { forgetTenantRecord, refreshTenantRecord, runInTenant } from "../../../../common/tenancy/context.js";
+import { refreshTenantRecord, runInTenant } from "../../../../common/tenancy/context.js";
 import { provisionTenant } from "../../../../common/tenancy/provisioning.js";
 import { getTenant } from "../../../../common/tenancy/tenant.service.js";
 import { credentialService } from "../../../auth/credentials/index.js";
@@ -35,6 +35,17 @@ const listView = row => ({
     .map(module => module.key),
   /* Declared at onboarding; null for schools onboarded before it was asked */
   studentCount: row.studentCount ?? null,
+  suspendedAt: row.suspendedAt ?? null,
+  /* Deletion confirmed and waiting for its date (cancellable until then) */
+  deletion: row.deletionDueAt
+    ? {
+        requestedAt: row.deletionRequestedAt,
+        dueAt: row.deletionDueAt,
+        requestedBy: row.deletionRequestedBy,
+        exportId: row.deletionExportId ?? null,
+        exportOverridden: row.deletionExportOverridden
+      }
+    : null,
   createdAt: row.createdAt
 });
 
@@ -73,6 +84,8 @@ const schoolDetails = async row => {
 
 const detailView = async row => ({
   ...listView(row),
+  suspensionReason: row.suspensionReason ?? null,
+  formerCodes: row.formerCodes ?? [],
   moduleStates: moduleStates(row.enabledModules),
   ...(await schoolDetails(row))
 });
@@ -92,6 +105,9 @@ export const schoolService = {
   codeAvailable: async code => ({ code, available: !(await schoolRepository.codeTaken(code)) }),
 
   get: async schoolId => detailView(await findOrFail(schoolId)),
+
+  /* For the lifecycle (platform/lifecycle): the registry row, 404 when there is none */
+  findOrFail,
 
   /* A new school: its own databases with its profile, the chosen modules, and its first
      administrator, who is sent a link to set a password (by email, and SMS when a phone is
@@ -189,23 +205,6 @@ export const schoolService = {
       action: "school.modules",
       school: current,
       details: { from: current.enabledModules ?? "ALL", to: enabledModules }
-    });
-    return detailView(row);
-  },
-
-  /* Suspend (nobody in the school can sign in or use the API) or reactivate */
-  setStatus: async (systemAdmin, schoolId, { status }, client = {}) => {
-    const current = await findOrFail(schoolId);
-    if (current.status === status) return detailView(current);
-    const row = await schoolRepository.update(schoolId, { status });
-    if (status === "SUSPENDED") await forgetTenantRecord(schoolId);
-    else await refreshTenantRecord(schoolId);
-    logger.info({ systemAdminId: systemAdmin.id, tenantId: schoolId, status }, "School status changed");
-    await platformAudit.record({
-      actor: systemAdmin,
-      client,
-      action: status === "SUSPENDED" ? "school.suspend" : "school.resume",
-      school: current
     });
     return detailView(row);
   },

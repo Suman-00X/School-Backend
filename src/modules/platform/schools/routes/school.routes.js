@@ -12,7 +12,6 @@ router.post("/", validate(rules.onboard), controller.onboard);
 router.get("/:schoolId", validate(rules.get), controller.get);
 router.patch("/:schoolId", validate(rules.update), controller.update);
 router.put("/:schoolId/modules", validate(rules.setModules), controller.setModules);
-router.patch("/:schoolId/status", validate(rules.setStatus), controller.setStatus);
 router.post("/:schoolId/admins/:userId/invitations", validate(rules.invite), controller.inviteAdmin);
 
 export default router;

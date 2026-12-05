@@ -355,3 +355,61 @@ export const provisionTenant = async ({
   logger.info({ tenant: normalised, database: databaseName, mongoModels: indexed.length }, "School provisioned");
   return { record, profile, resumed: false };
 };
+
+/* The opposite of provisionTenant, for a school being deleted (modules/platform/lifecycle):
+   its PostgreSQL database is dropped (on its own server, whose database the platform may not
+   own: every object in it is removed instead) and its MongoDB database is dropped. Refuses
+   anything that is the platform's or another school's. Safe to run again (a retry after a
+   failure part-way). The caller removes the registry entry afterwards.
+   -> { postgres: "dropped" | "emptied", mongo: "dropped" } */
+export const dropTenantDatabases = async record => {
+  const url = databaseUrlFor(record);
+  const mongo = mongoUrlFor(record);
+  if (postgresTarget(url) === postgresTarget(env.databaseUrl) || mongoTarget(mongo) === mongoTarget(env.mongoUri)) {
+    throw conflict(`School ${record.code} points at the platform's own database: refusing to drop it`);
+  }
+  for (const other of await listTenantRecords()) {
+    if (other.id === record.id) continue;
+    let theirs;
+    try {
+      theirs = { postgres: postgresTarget(databaseUrlFor(other)), mongo: mongoTarget(mongoUrlFor(other)) };
+    } catch {
+      continue;
+    }
+    if (theirs.postgres === postgresTarget(url) || theirs.mongo === mongoTarget(mongo)) {
+      throw conflict(`School ${record.code} shares a database with school ${other.code}: refusing to drop it`);
+    }
+  }
+
+  let postgres;
+  if (record.databaseUrl) {
+    const client = new pg.Client({ connectionString: schoolAdminUrl(record) });
+    await client.connect();
+    try {
+      await client.query("DROP SCHEMA IF EXISTS drizzle CASCADE");
+      await client.query("DROP SCHEMA IF EXISTS public CASCADE");
+      await client.query("CREATE SCHEMA public");
+    } finally {
+      await client.end();
+    }
+    postgres = "emptied";
+  } else {
+    if (!isValidDatabaseName(record.databaseName)) throw unprocessable(`Invalid database name ${record.databaseName}`);
+    /* WITH (FORCE): ends the connections still open to it (PostgreSQL 13+) */
+    await withAdminClient(client => client.query(`DROP DATABASE IF EXISTS "${record.databaseName}" WITH (FORCE)`));
+    postgres = "dropped";
+  }
+
+  if (record.mongoUrl) {
+    const connection = await mongoose.createConnection(mongo).asPromise();
+    try {
+      await connection.dropDatabase();
+    } finally {
+      await connection.close();
+    }
+  } else {
+    await mongoose.connection.useDb(record.mongoDatabaseName, { useCache: false }).dropDatabase();
+  }
+  logger.warn({ tenant: record.code, postgres }, "School databases dropped");
+  return { postgres, mongo: "dropped" };
+};

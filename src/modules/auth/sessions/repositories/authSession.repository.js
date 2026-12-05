@@ -1,5 +1,6 @@
 import { and, eq, gt, isNull, ne } from "drizzle-orm";
 import { createRepository, scoped } from "../../../../common/database/repository.js";
+import { db } from "../../../../common/database/postgres.js";
 import { authSessions } from "../models/authSession.schema.js";
 
 const base = createRepository({
@@ -43,5 +44,15 @@ export const authSessionRepository = {
       )
       .returning({ id: authSessions.id });
     return rows.map(row => row.id);
+  },
+
+  /* Revoke every live session in the school (it was suspended) -> how many */
+  revokeEveryone: async (tenantId, { reason, dbc = db }) => {
+    const rows = await dbc
+      .update(authSessions)
+      .set({ revokedAt: new Date(), revokedReason: reason })
+      .where(scoped(authSessions, tenantId, live()))
+      .returning({ id: authSessions.id });
+    return rows.length;
   }
 };

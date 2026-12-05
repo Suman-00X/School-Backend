@@ -146,7 +146,7 @@ export const accountService = {
   /* For the auth module (sign-in, passwords) */
   credentials: {
     /* No school context: the active schools with an account for this email -> [{ id, code, name }] */
-    schoolsFor: email => accountDirectory.schoolsFor(email),
+    schoolsFor: (email, options) => accountDirectory.schoolsFor(email, options),
     signedIn: (ctx, user) => accountDirectory.signedIn(ctx.tenantId, user),
     find: (ctx, email) => userRepository.findCredentials(ctx.tenantId, String(email).trim().toLowerCase()),
     findById: (ctx, userId) => userRepository.findCredentialsById(ctx.tenantId, userId),

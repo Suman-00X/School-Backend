@@ -1,6 +1,7 @@
 import { createRouter } from "../../common/http/router.js";
 import { platformAuditRoutes } from "./audit/index.js";
 import { catalogueRoutes } from "./catalogue/index.js";
+import { lifecycleRoutes, tombstoneRoutes } from "./lifecycle/index.js";
 import { schoolRoutes } from "./schools/index.js";
 import { authenticateSystemAdmin } from "./shared/middlewares/authenticateSystemAdmin.middleware.js";
 import { publicSystemAdminRoutes, systemAdminRoutes } from "./system-admins/index.js";
@@ -18,7 +19,8 @@ router.use("/auth", publicRoutes);
 router.use("/auth", systemAdminRoutes);
 
 router.use("/modules", authenticateSystemAdmin, catalogueRoutes);
-router.use("/schools", authenticateSystemAdmin, schoolRoutes);
+router.use("/schools", authenticateSystemAdmin, schoolRoutes, lifecycleRoutes);
+router.use("/deleted-schools", authenticateSystemAdmin, tombstoneRoutes);
 router.use("/audit-log", authenticateSystemAdmin, platformAuditRoutes);
 
 export default router;
@@ -27,3 +29,4 @@ export default router;
 export { moduleOfPermission } from "./shared/constants/schoolModules.constants.js";
 export { systemAdminService } from "./system-admins/index.js";
 export { platformAudit } from "./audit/index.js";
+export { deletionService, exportService, recodeService, suspensionService } from "./lifecycle/index.js";

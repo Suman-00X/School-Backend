@@ -26,7 +26,14 @@ describe("tenancy: a database per school", () => {
     );
     assert.deepEqual(
       tables.map(t => t.table_name),
-      ["platform_account_directory", "platform_admins", "platform_audit_log", "platform_tenants"]
+      [
+        "platform_account_directory",
+        "platform_admins",
+        "platform_audit_log",
+        "platform_school_exports",
+        "platform_tenant_tombstones",
+        "platform_tenants"
+      ]
     );
   });
 
@@ -53,12 +60,13 @@ describe("tenancy: a database per school", () => {
     await h.modules.tenancy.refreshTenantRecord(h.otherTenant.id);
     const blocked = await request("GET", "/api/v1/academics/academic-years", { as: h.tokens.otherAdmin });
     assert.equal(blocked.status, 403);
-    assert.equal(blocked.body.message, "This school's account is suspended. Please contact support.");
+    assert.equal(blocked.body.message, "This school's access is suspended — contact your school office.");
+    assert.equal(blocked.body.error.code, "SCHOOL_SUSPENDED");
     const signIn = await request("POST", "/api/v1/auth/login", {
       as: null,
       body: { schoolCode: "OTH", email: "admin@other.school", password: "Whatever1" }
     });
-    assert.equal(signIn.status, 401, "same answer as an unknown school");
+    assert.equal(signIn.status, 401, "a wrong password learns nothing about the school");
 
     await suspend("ACTIVE");
     await h.modules.tenancy.refreshTenantRecord(h.otherTenant.id);
