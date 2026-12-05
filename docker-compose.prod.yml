@@ -177,7 +177,9 @@ services:
         limits: { cpus: "0.5", memory: 768M }
 
   # One-off on every start: the runtime role, migrations (platform, then every school; each
-  # run re-grants school_app) and MongoDB indexes. Also the container for operator tasks:
+  # run re-grants school_app), the registry's environment marker (this stack created its own
+  # database, so an unmarked one is marked production; one marked otherwise stops here) and
+  # MongoDB indexes. Also the container for operator tasks:
   #   docker compose -f docker-compose.prod.yml run --rm migrate node scripts/create-school.js …
   migrate:
     <<: *app
@@ -190,7 +192,7 @@ services:
       [
         "sh",
         "-c",
-        "node scripts/db-roles.js --create && node scripts/migrate.js && node scripts/sync-mongo-indexes.js && node scripts/db-roles.js --check"
+        "node scripts/db-roles.js --create && node scripts/migrate.js && node scripts/db-environment.js --ensure && node scripts/sync-mongo-indexes.js && node scripts/db-roles.js --check"
       ]
     restart: "no"
     depends_on:
