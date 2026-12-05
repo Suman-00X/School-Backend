@@ -6,6 +6,7 @@ Base URL: `/api/v1`. Every endpoint needs `Authorization: Bearer <access token>`
 - the API docs
 - signed file downloads
 - the payment webhook (one per school), verified with that school's webhook secret
+- the admin console (`/api/v1/platform`), which uses a system admin's session cookie and authenticator app instead: see [ONBOARDING.md](ONBOARDING.md)
 
 - **All endpoints** (generated from the code, always current): [ENDPOINTS.md](ENDPOINTS.md). There are 300+, each with its roles.
 - **Request and response schemas:** `GET /api/v1/openapi.json` (OpenAPI 3.1), or interactively at **`/api/docs`**.
@@ -57,6 +58,7 @@ A person may have accounts in several schools with the same email. The platform 
 
    The client shows the list and calls `POST /auth/login { email, password, schoolId }` again with the chosen `id` → `201`. Keep the password in memory only until then. `logoUrl` is a short-lived link (1 hour) or `null`.
 4. Right **nowhere**:
+   - `403` `SCHOOL_SUSPENDED` "This school's access is suspended — contact your school office." when the password was right only in a school the platform has suspended (this comes before "disabled");
    - `403` "This account is disabled. Please contact the school office." when the password was right only for disabled accounts;
    - `429` (the lockout message) when a school could not be checked because its account is locked;
    - otherwise `401` "The email or password is incorrect" (also for an unknown email).
@@ -134,6 +136,7 @@ A disabled or locked account in one school never blocks signing in to another. W
 | 400 | `VALIDATION_ERROR` | Body, query or params fail validation; `details` lists each problem |
 | 401 | `UNAUTHORIZED` | Missing, invalid, expired or revoked token; wrong credentials at sign-in |
 | 403 | `FORBIDDEN` | Your role may not do this, a teacher acts outside the sections they teach, or the attendance register is locked |
+| 403 | `SCHOOL_SUSPENDED` | The platform has suspended the school: "This school's access is suspended — contact your school office." Every token of the school gets it (sign the person out with the message); sign-in gives it only after a right password, and tokens from before the suspension stay invalid after it is lifted |
 | 404 | `NOT_FOUND` | The resource in the URL does not exist, belongs to another school, or is not visible to you (for example, another family's child). Also returned for unknown routes |
 | 409 | `CONFLICT` | Duplicate, or the resource's state forbids it: already exists, already graded, already finalized, archived year, seat or bed taken |
 | 422 | `UNPROCESSABLE_ENTITY` | Valid input that breaks a business rule ("Route R1 is full (40 of 40 seats)") |

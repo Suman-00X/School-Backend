@@ -12,7 +12,7 @@ Every page the product needs, built on the existing backend (`/api/v1`). For eac
 - [Rules every page follows](#rules-every-page-follows)
 - [Page templates](#page-templates)
 - [Page index](#page-index)
-- Pages: [Shared](#shared-pages-everyone) · [Administration](#administration) · [People](#people) · [Academics](#academics) · [Finance](#finance) · [Communication](#communication) · [Reports](#reports) · [Files](#files) · [Portal](#portal-students-and-parents) · [Library](#library) · [Transport](#transport) · [Hostel](#hostel) · [HR](#hr) · [Inventory](#inventory) · [Helpdesk](#helpdesk) · [Shared components](#shared-components)
+- Pages: [Shared](#shared-pages-everyone) · [Administration](#administration) · [People](#people) · [Academics](#academics) · [Finance](#finance) · [Communication](#communication) · [Reports](#reports) · [Files](#files) · [Portal](#portal-students-and-parents) · [Library](#library) · [Transport](#transport) · [Hostel](#hostel) · [HR](#hr) · [Inventory](#inventory) · [Helpdesk](#helpdesk) · [Admin console](#admin-console-system-admins) · [Shared components](#shared-components)
 - [Gaps found](#gaps-found) · [Endpoints not on a page](#endpoints-not-on-a-page)
 
 ---
@@ -200,6 +200,13 @@ Pages are numbered by area. Each row links to the page.
 |  | HD-06 | [Categories](#hd-06--categories) | Setup |
 |  | HD-07 | [Helpdesk activity](#hd-07--helpdesk-activity) | Shared |
 |  | HD-08 | [FAQs](#hd-08--faqs) | Self-service |
+| Admin console | PL-01 | [System admin sign-in](#pl-01--system-admin-sign-in) | Shared |
+|  | PL-02 | [Tenants](#pl-02--tenants) | Operations |
+|  | PL-03 | [Onboard a school](#pl-03--onboard-a-school) | Setup |
+|  | PL-04 | [School](#pl-04--school) | Operations |
+|  | PL-05 | [Audit trail](#pl-05--audit-trail) | Operations |
+|  | PL-06 | [Deleted schools](#pl-06--deleted-schools) | Operations |
+|  | PL-07 | [Sign-in security](#pl-07--sign-in-security) | Self-service |
 | Shared components | MA-01 | [Module activity tab](#ma-01--module-activity-tab) | Shared |
 
 ---
@@ -4433,6 +4440,111 @@ Statuses: Open → In progress → On hold (waiting on the raiser) → Resolved 
 | GET | `/helpdesk/faqs?status=&q=&page=` | Manage table (with `votes`) |
 | POST / PATCH / DELETE | `/helpdesk/faqs[/:faqId]` | Create, edit (`isPublished` publishes or takes it back to draft), remove |
 | GET | `/helpdesk/categories` | Category picker |
+
+---
+
+## Admin console (system admins)
+
+At `/adminConsole`, outside the school app: its own header (Tenants, Onboard a school, Audit trail, Deleted schools; Sign-in security and Sign out by the name). A system admin's session cookie only; school accounts never open it. APIs are under `/api/v1/platform` (ONBOARDING.md).
+
+### PL-01 · System admin sign-in
+**Route:** `/adminConsole/sign-in` · **Type:** Shared · **Who:** system admins.
+
+**Layout**
+- Step 1: email and password, **Continue**.
+- Step 2: a 6-digit code from the authenticator app, **Sign in**; "Lost your app? Use a recovery code" swaps in a recovery-code field; **Back** returns to step 1. A challenge older than 5 minutes returns to step 1 with the server's message.
+- First sign-in (or after `--reset-2fa`): the secret key in groups of four, the account and issuer, an `otpauth://` setup link, and a field for the first code (**Finish setting up**); then the ten recovery codes with Copy and Download, and **I have saved them — continue**.
+
+**APIs**
+| Method | Path | Used for |
+|---|---|---|
+| POST | `/platform/auth/login` | Step 1 |
+| POST | `/platform/auth/login/verify` | Step 2 (code or recovery code) |
+| POST | `/platform/auth/totp/enrolment` | First code from a new app; recovery codes |
+| GET | `/platform/auth/me` | Already signed in → the console |
+
+### PL-02 · Tenants
+**Route:** `/adminConsole` · **Type:** Operations · **Who:** system admins.
+
+**Layout**
+- Status tabs with counts (All, Active, Suspended), search by name or code, module filter, sort; filters in the URL.
+- Table: school (code), students charged for, add-on modules, status ("Deleting <date>" when a deletion is confirmed), onboarded. A row opens PL-04.
+
+**APIs**
+| Method | Path | Used for |
+|---|---|---|
+| GET | `/platform/schools?search=&status=&module=&sort=&page=` | Table and counts |
+| GET | `/platform/modules` | Module filter |
+
+### PL-03 · Onboard a school
+**Route:** `/adminConsole/tenants/new` · **Type:** Setup · **Who:** system admins.
+
+**Layout**
+- School details (name, code with a live availability check, address, contact email and phone, region), number of students, first administrator, modules (switchboard).
+- After onboarding: "Invitation sent" with where the link went (email, SMS) and when it expires; the link is never shown.
+
+**APIs**
+| Method | Path | Used for |
+|---|---|---|
+| GET | `/platform/schools/code-availability?code=` | Code check |
+| POST | `/platform/schools` | Onboard |
+
+### PL-04 · School
+**Route:** `/adminConsole/tenants/:schoolId` · **Type:** Operations · **Who:** system admins.
+
+**Layout**
+- Banner: "Suspended since …" (with the reason) or "To be deleted on …".
+- Main column: Modules (switchboard, save), Data export (Export now; list with status, size, contents and expiry; Download asks for a fresh link), Audit trail (this school's entries).
+- Side column: Students (charged for, on the roll), School details, Administrators (pending invitation → New link; shows only where it was sent), Access (Suspend school with a required reason / Resume school, disabled while a deletion is due), School code (Change: new code and the current code typed again; former codes listed), Delete school (only when suspended: dialog with the typed code, optional reason, "Delete without an export" and its reason when no export since the suspension; once confirmed, the due date and **Cancel deletion**).
+
+**APIs**
+| Method | Path | Used for |
+|---|---|---|
+| GET / PATCH | `/platform/schools/:schoolId` | The school; student count |
+| PUT | `/platform/schools/:schoolId/modules` | Modules |
+| POST | `/platform/schools/:schoolId/admins/:userId/invitations` | New link |
+| POST / DELETE | `/platform/schools/:schoolId/suspension` | Suspend / resume |
+| GET / POST | `/platform/schools/:schoolId/exports` | Export list (polled while one runs) / export now |
+| POST | `/platform/schools/:schoolId/exports/:exportId/download-link` | Download |
+| POST / DELETE | `/platform/schools/:schoolId/deletion` | Confirm / cancel the deletion |
+| PUT | `/platform/schools/:schoolId/code` | Re-code |
+| GET | `/platform/audit-log?schoolId=` | Audit trail card |
+
+### PL-05 · Audit trail
+**Route:** `/adminConsole/audit-log` · **Type:** Operations · **Who:** system admins.
+
+**Layout**
+- Filters: kind of action (sign-ins, school changes, exports, deletions, system admins), outcome.
+- Table, newest first: when, what (with a short reading of the details; "Failed" badge), who (system admin, command line, the platform, unknown), school code, from (IP and browser). Entries cannot be changed or removed.
+
+**APIs**
+| Method | Path | Used for |
+|---|---|---|
+| GET | `/platform/audit-log?action=&outcome=&page=` | Table |
+
+### PL-06 · Deleted schools
+**Route:** `/adminConsole/deleted-schools` · **Type:** Operations · **Who:** system admins.
+
+**Layout**
+- Table of tombstones: school (code), onboarded, deletion confirmed (when, by whom), deleted, export ("Exported first" or "Deleted without one").
+
+**APIs**
+| Method | Path | Used for |
+|---|---|---|
+| GET | `/platform/deleted-schools` | Table |
+
+### PL-07 · Sign-in security
+**Route:** `/adminConsole/security` · **Type:** Self-service · **Who:** the signed-in system admin.
+
+**Layout**
+- Authenticator app: when it was set up, recovery codes left (a warning at 3 or fewer).
+- New recovery codes: a current code from the app → ten new codes shown once (Copy, Download); the old ones stop working.
+
+**APIs**
+| Method | Path | Used for |
+|---|---|---|
+| GET | `/platform/auth/me` | Set up, codes left |
+| POST | `/platform/auth/recovery-codes` | New codes |
 
 ---
 

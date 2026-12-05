@@ -23,43 +23,103 @@ A school sees and uses only its switched-on modules. The others are:
 
 ## Set up
 
-1. Apply the platform migration `0002_school_onboarding`. It adds:
-   - the `platform_admins` table
-   - `platform_tenants.enabled_modules`
-   - `platform_tenants.student_count`
+1. Apply the platform migrations `0002_school_onboarding` to `0005_school_lifecycle` (with every
+   school's migrations, as always):
 
    ```sh
    npm run db:migrate
    ```
 
-   Run this **before** restarting a server on this code. The server reads the new columns on
-   every request.
+   | Platform migration | Adds |
+   | --- | --- |
+   | `0002_school_onboarding` | `platform_admins`; `platform_tenants.enabled_modules` and `student_count` |
+   | `0003_system_admin_totp` | the authenticator secret (encrypted), recovery-code digests and the last accepted code step on `platform_admins` |
+   | `0004_platform_audit_log` | `platform_audit_log` and the trigger that refuses UPDATE, DELETE and TRUNCATE on it |
+   | `0005_school_lifecycle` | suspension, deletion and former-code columns on `platform_tenants`; `platform_school_exports`; `platform_tenant_tombstones` |
 
-2. Create the first system admin. Without `--password`, a password is generated and printed
-   once. Run it again for the same email to set a new password. This also signs that admin out
+   Run this **before** restarting a server on this code: the server reads the new columns on
+   every request. No school migration is needed.
+
+2. Create the first system admin. The password is generated and printed once, or read from
+   `SYSTEM_ADMIN_PASSWORD` (there is no `--password` flag: it would land in the shell history).
+   Run it again for the same email to set a new password; that also signs the admin out
    everywhere and re-enables a disabled admin.
 
    ```sh
    npm run platform:admin -- --email owner@example.com --name "Asha Rao"
+   npm run platform:admin -- --email owner@example.com --reset-2fa   # lost authenticator app
+   npm run platform:admin -- --email owner@example.com --disable
    ```
 
-3. Open `<web app>/adminConsole` and sign in.
+3. Open `<web app>/adminConsole`, sign in with the password, and set up an authenticator app
+   (any TOTP app: enter the key shown, or open the setup link on the phone). Save the ten
+   recovery codes shown next: they are shown once.
 
-## Session
+## Sign-in and lockout
 
-- **The cookie.** `system_admin_session` is httpOnly, so page scripts cannot read it. It is
-  `SameSite=Strict`, `Secure` in production, sent only to `/api/v1/platform`, and lasts 8 hours.
-  The sign-in answer never contains the token.
-- **Changes need an extra header.** Every change, sign-in included, must carry
-  `X-Requested-With: XMLHttpRequest`. A page on another site cannot add that header, so the
-  cookie alone never changes anything.
-- **Signing out** ends every session of that admin, including any copied cookie. A new password
-  from the CLI does the same.
-- **Hosting.** The console works out of the box when the web app and the API share an origin,
-  as with the Vite proxy in dev or a reverse proxy in production. If they are on different
-  origins, list the web app in `ALLOWED_ORIGINS`: CORS then allows credentials for those
-  origins only. The two must still be on the same site (for example `app.example.com` and
-  `api.example.com`), because the cookie is `SameSite=Strict`.
+- **Two steps.** `POST /auth/login` checks the password and answers a 5-minute challenge plus
+  which second factor comes next: `TOTP` (a code from the app) or `ENROL` (first sign-in, or
+  after `--reset-2fa`: the answer carries the new secret and an `otpauth://` link). The
+  session cookie is set only by `POST /auth/login/verify` (a code or a recovery code) or
+  `POST /auth/totp/enrolment` (the first code from the new app, which also returns the
+  recovery codes). Every system admin needs the app: there is no session without it.
+- **Codes.** RFC 6238 (SHA-1, 30 seconds, 6 digits, one step of clock drift either way). Each
+  code is accepted once. Recovery codes work once each; new ones (`POST /auth/recovery-codes`,
+  with a current code) replace the old ones.
+- **Lockout.** `PLATFORM_MAX_FAILED_LOGINS` (5) failures from one IP, or
+  `PLATFORM_ACCOUNT_MAX_FAILED_LOGINS` (10) from anywhere, lock the account for
+  `AUTH_LOCKOUT_MINUTES`. Counted per account (email case and spacing do not matter), in Redis
+  when `REDIS_URL` is set, so every API instance shares the count. Codes have their own count.
+- **Secrets** are encrypted with `DATA_ENCRYPTION_KEY` (`enc:v1`); recovery codes are stored as
+  digests.
+
+## Audit trail
+
+Every console sign-in (and failed attempt and lockout), every change to a school and every
+system admin change from the CLI is written to `platform_audit_log` in the platform database:
+action, outcome, who (system admin, `cli:user@host`, or the platform itself), which school, IP,
+browser and time. Nobody can change or remove an entry, not even the application's own
+database role. The console shows it under **Audit trail**, and each school's page shows its
+own entries. Actions inside an active school are also written to that school's own audit log as
+"Platform: <email>".
+
+Set-password links for a school's administrators go to the administrator's own email and, when
+the account has a phone, by SMS. The console and the API answer say only where the link was
+sent; they never show it.
+
+## Suspend, export, delete and re-code
+
+| Action | Console (school page) | CLI |
+| --- | --- | --- |
+| Suspend | Access → Suspend school (with a reason) | `npm run school:suspend -- --code GVS --reason "…"` |
+| Resume | Access → Resume school | `npm run school:suspend -- --code GVS --resume` |
+| Export | Data export → Export now, then Download | `npm run school:export -- --code GVS` |
+| Delete | Delete school… (suspended first; type the code) | `npm run school:delete -- --code GVS --confirm GVS` |
+| Cancel a deletion | Delete school → Cancel deletion | `npm run school:delete -- --code GVS --cancel` |
+| Re-code | School code → Change | `npm run school:recode -- --code GVS --new GVPS` |
+| Deleted schools | Deleted schools | `npm run school:delete -- --list` |
+
+- **Suspend.** The school's users are told "This school's access is suspended — contact your
+  school office." when they sign in with the right password (a wrong one still gets the usual
+  answer) and on their next request. Every session ends, and tokens from before the
+  suspension stay dead after a resume. The school's background jobs wait (re-queued every 6
+  hours, dropped after 60 days); scheduled work skips it. Nothing is deleted.
+- **Export.** A background job writes one `.tar.gz`: every PostgreSQL table as CSV (one
+  consistent snapshot), every MongoDB collection as JSON lines, every uploaded file, and
+  `manifest.json` with row counts and SHA-256 sums. Encrypted fields are decrypted; password
+  hashes, secrets and digests are left out. It is stored under `platform-exports/` in the file
+  storage, downloaded through a link that lasts `PLATFORM_EXPORT_LINK_MINUTES` (10), and removed
+  after `PLATFORM_EXPORT_RETENTION_DAYS` (7). Each link issued is in the audit trail.
+- **Delete.** Two steps. First the confirmation: the school must be suspended, the operator types
+  its code, and an export made since the suspension must exist, unless the operator chooses to
+  delete without one and gives a reason. The deletion is then due
+  `PLATFORM_DELETION_GRACE_DAYS` (14) later and can be cancelled until then. On the date
+  (hourly job, or `npm run school:delete -- --run-due`) the school's PostgreSQL and MongoDB
+  databases, its files and its registry entry are removed, and a tombstone (code, name, dates,
+  who asked, which export) is kept. Consent records and every other record go with the
+  databases.
+- **Re-code.** The new code is used for sign-in and links. The old code keeps working as a
+  former code and is never given to another school. The databases keep their names.
 
 ## Tenants list
 
@@ -89,9 +149,10 @@ The filters are kept in the URL, so a link or a refresh keeps them.
 
 ## Modules
 
-- **Always included (core):** Academics, People (users), Administration, My school (portal).
+- **Always included (core):** Academics, People (users), Administration, My school (portal), Privacy
+  (notices, consent, erasure: statutory).
 - **Switchable:** Finance, Messages, Reports, Files, Library, Transport, Hostel, HR & payroll,
-  Inventory.
+  Inventory, Helpdesk (with the family helpdesk pages, `portal.helpdesk.*`).
 - **Fee pages belong to Finance,** wherever they live: the family fee pages (`portal.fees.*`) and
   the fee dashboard and export (`reports.*.fees`).
 - **`enabled_modules = NULL` means every module.** Schools created before this change, and
@@ -102,34 +163,50 @@ The filters are kept in the URL, so a link or a refresh keeps them.
 
 ## API (`/api/v1/platform`, system admin session cookie)
 
+Every change, sign-in included, needs `X-Requested-With: XMLHttpRequest`.
+
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | `/auth/login` | Sign in. Sets the cookie and returns `{ systemAdmin, expiresAt }`. Public, rate-limited, needs the XHR header. |
-| GET | `/auth/me` | The signed-in system admin. 401 when nobody is signed in. |
+| POST | `/auth/login` | Step 1, the password. Returns `{ secondFactor: "TOTP" \| "ENROL", challenge, expiresAt, enrolment? }`. Public, rate-limited. |
+| POST | `/auth/login/verify` | Step 2: `{ challenge, code }` or `{ challenge, recoveryCode }`. Sets the cookie; returns `{ systemAdmin, expiresAt }`. Public. |
+| POST | `/auth/totp/enrolment` | First sign-in: `{ challenge, code }` from the new app. Sets the cookie; returns the recovery codes, once. Public. |
+| GET | `/auth/me` | The signed-in system admin, with `twoFactorEnabledAt` and `recoveryCodesLeft`. 401 when nobody is signed in. |
+| POST | `/auth/recovery-codes` | `{ code }`: ten new recovery codes; the old ones stop working |
 | POST | `/auth/logout` | Ends every session of the admin and clears the cookie |
 | GET | `/modules` | The module catalogue |
 | GET | `/schools?search=&status=&module=&sort=&page=&limit=` | The tenants list. `meta` holds `total`, `totalPages` and `statusCounts`. |
-| GET | `/schools/code-availability?code=` | Whether a school code is still free |
-| POST | `/schools` | Onboard a school. Body: `{ school: { …, studentCount }, admin, modules }`. Returns `{ school, invitation }`. |
-| GET | `/schools/:id` | One school, with its profile, administrators, module states, `studentCount` and `enrolledStudents` |
+| GET | `/schools/code-availability?code=` | Whether a school code is free (former codes are not) |
+| POST | `/schools` | Onboard a school. Body: `{ school: { …, studentCount }, admin, modules }`. Returns `{ school, invitation: { sentTo, sent, expiresAt } }`. |
+| GET | `/schools/:id` | One school: profile, administrators, module states, `studentCount`, `enrolledStudents`, `suspendedAt`, `suspensionReason`, `deletion`, `formerCodes` |
 | PATCH | `/schools/:id` | `{ studentCount }` |
 | PUT | `/schools/:id/modules` | `{ modules: [...] }`: the full list of switched-on add-on modules |
-| PATCH | `/schools/:id/status` | `{ status: "ACTIVE" \| "SUSPENDED" }` |
-| POST | `/schools/:id/admins/:userId/invitations` | A new set-password link for an administrator who has not set a password yet |
+| POST | `/schools/:id/admins/:userId/invitations` | Send a pending administrator a new set-password link (by email and SMS); returns where it went |
+| POST / DELETE | `/schools/:id/suspension` | Suspend (`{ reason }`) / resume |
+| POST / GET | `/schools/:id/exports` | Ask for an export (202) / list them |
+| GET | `/schools/:id/exports/:exportId` | One export: status, size, SHA-256, contents |
+| POST | `/schools/:id/exports/:exportId/download-link` | A link that lasts `PLATFORM_EXPORT_LINK_MINUTES` |
+| POST / DELETE | `/schools/:id/deletion` | Confirm (`{ confirmCode, reason?, overrideExport?, overrideReason? }`) / cancel |
+| PUT | `/schools/:id/code` | `{ code, confirmCode }` (the current code) |
+| GET | `/deleted-schools` | Tombstones of deleted schools |
+| GET | `/audit-log?schoolId=&systemAdminId=&action=&outcome=&from=&to=&page=&limit=` | The platform audit trail, newest first. `action` ending in `.` matches a family (`school.`). |
 
 ## For review
 
 1. **No hard limit on students.** Admitting students past the declared number is not blocked;
    the console only warns. Say if admissions should stop at the limit, or if the limit should
    count active students only.
-2. **System admins are logged, not audited.** Their actions go to the server log (pino) only. If
-   you want a platform audit log, it would be a new table in the platform database.
+2. **No "enter the school" support session.** A system admin cannot open a school's app as
+   that school; support happens through the school's own administrators. A time-boxed,
+   read-only, audited support session could be added (the action name `school.enter` is kept for it).
 3. **Admin phone is optional.** The school's contact email, phone and address are required. For
    the administrator, the first name, last name and email are required.
 4. **Module manager roles.** Accounts with a role such as Librarian can still be created while
    that module is off; they simply see nothing of it.
-5. **`school:create` CLI.** The CLI still creates schools with every module and no student
+5. **Export encryption.** Exports are protected by access (short-lived links, bucket
+   encryption, 7-day removal), not by a password on the archive. Say if exports should be
+   encrypted for the school (a password channel would be needed).
+6. **`school:create` CLI.** The CLI still creates schools with every module and no student
    number. A `--modules` and `--students` option can be added.
-6. **Open tabs.** A school user's open tab picks up a module change after a reload, or the next
+7. **Open tabs.** A school user's open tab picks up a module change after a reload, or the next
    time the app re-reads access (at most every 2 minutes). Their API calls are refused
    immediately, whatever the tab shows.
