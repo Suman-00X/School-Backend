@@ -12,6 +12,8 @@ import { ledgerService } from "./ledger.service.js";
      invoice changed       the difference (late fee applied, recalculated, waived, reinstated)
      invoice cancelled     the reversal of everything it posted
      concessions changed   a reversal and a re-issue
+     opening balance       Dr receivables / Cr 3000 opening balance equity, dated as of the balance
+     arrears carried       Dr receivables (new invoice) / Cr receivables (the invoices it carries)
      payment received      Dr cash / bank / gateway clearing / Cr receivables (+ Cr student credit for any excess)
      payment voided        its reversal (a counter payment recorded by mistake)
      credit applied        Dr student credit / Cr receivables
@@ -31,6 +33,16 @@ const methodAccount = method => ({ key: METHOD_ACCOUNT_KEYS[method] ?? "BANK" })
 /* Events that happen once in an invoice's life; the others are numbered (late-fee:3) */
 const ONCE = new Set(["issued", "cancelled"]);
 
+/* Where a line's charge is credited: a fee head's income account; opening balances brought in
+   from the old system to opening balance equity (3000); previous dues carried from an earlier
+   invoice back to the same student's receivable, so carrying dues forward moves no money and
+   earns no income twice (AUD-031, AUD-032) */
+const lineAccount = (invoice, line) => {
+  if (line.lineType === "OPENING_BALANCE") return { ref: { key: "OPENING_BALANCES" } };
+  if (line.lineType === "PREVIOUS_DUES") return { ref: { key: "RECEIVABLES" }, studentId: invoice.studentId };
+  return { ref: { feeHeadId: line.feeHeadId } };
+};
+
 /* What an invoice should have posted, per account (paise, debit positive). Cancelled: nothing. */
 const invoiceTarget = (invoice, lines) => {
   if (invoice.status === "CANCELLED") return [];
@@ -42,7 +54,7 @@ const invoiceTarget = (invoice, lines) => {
       memo: invoice.invoiceNumber
     },
     ...lines.map(line => ({
-      ref: { feeHeadId: line.feeHeadId },
+      ...lineAccount(invoice, line),
       minor: -toMinor(line.amount),
       memo: line.description
     })),

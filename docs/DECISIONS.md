@@ -952,3 +952,8 @@ With managed databases, their **automatic backups and point-in-time recovery are
 
 ### AR-W2D-4 (AUD-031): Staff import creates accounts without invitations
 - Teachers and every staff role except ADMIN (administrators are added one by one, by an administrator). An employee code in the file is kept if no teacher or staff member holds it, else the code is generated. The import keeps only the ids of the accounts it created (no personal data); `POST /:importId/invitations` sends their set-password invitations through the existing invitation service (500 per batch; deactivated accounts are left out; accounts with a password are skipped).
+
+### AR-W2D-5 (AUD-032): Ad hoc charges are invoices of their own kind
+- `POST /finance/invoices` issues one `AD_HOC` invoice per chosen student with the given lines (fee head, amount, description), due date and notes, in the current (or named) year; an archived year is refused like generation (AR-E1-2). Posted to the heads' income accounts like any invoice, notified to the family like any invoice, paid and receipted like any invoice (the receipt says "Charges" where an installment name would be).
+- Invoices gain `kind` (`STRUCTURE` for every existing one) and the structure, plan and installment columns are set only for `STRUCTURE` (a check constraint). Only `STRUCTURE` invoices take late fees, and plan changes and concession changes rebuild only those: an ad hoc charge is a fixed amount. *Option:* a late-fee rule for ad hoc charges, or concessions on them.
+- One invoice per student per call, rather than one line added to the student's next installment: the charge is visible and payable at once, and a mistaken charge is cancelled on its own.

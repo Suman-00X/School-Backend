@@ -533,6 +533,13 @@
       "when": 1796470493223,
       "tag": "0075_import_people",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796470530100,
+      "tag": "0076_invoice_kinds",
+      "breakpoints": true
     }
   ]
 }

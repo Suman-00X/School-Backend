@@ -64,6 +64,9 @@ const view = (invoice, today) =>
       : null
   };
 
+const settledStatus = (invoice, amountPaid) =>
+  invoice.status === "CARRIED_FORWARD" ? invoice.status : statusFor(invoice.total, amountPaid);
+
 /* ?sort= fields (the validator lists the same) */
 const INVOICE_SORTS = {
   invoiceNumber: lowerOf(invoices.invoiceNumber),
@@ -79,7 +82,7 @@ const INVOICE_SORTS = {
 
 export const invoiceService = {
   /* Year-scoped list */
-  list: async (ctx, { page, limit, sort, status, studentId, feeStructureId, installmentPlanId, overdue }) => {
+  list: async (ctx, { page, limit, sort, status, kind, studentId, feeStructureId, installmentPlanId, overdue }) => {
     const today = await tenantToday(ctx.tenantId);
     const result = await invoiceRepository.list(ctx.tenantId, {
       page,
@@ -89,6 +92,7 @@ export const invoiceService = {
       conditions: [
         eq(invoices.academicYearId, ctx.academicYearId),
         status && eq(invoices.status, status),
+        kind && eq(invoices.kind, kind),
         studentId && eq(invoices.studentId, studentId),
         feeStructureId && eq(invoices.feeStructureId, feeStructureId),
         installmentPlanId && eq(invoices.installmentPlanId, installmentPlanId),
@@ -251,13 +255,14 @@ export const invoiceService = {
 
   lockForUpdate: (tenantId, invoiceId, options) => invoiceRepository.lockForUpdate(tenantId, invoiceId, options),
 
-  /* Take refunded money off a locked invoice. The caller makes sure it was paid. */
+  /* Take refunded money off a locked invoice. The caller makes sure it was paid. An invoice
+     carried forward stays so (its balance lives on the arrears invoice). */
   removePayment: (tenantId, invoice, amount, { dbc }) => {
     const amountPaid = fromMinor(toMinor(invoice.amountPaid) - toMinor(amount));
     return invoiceRepository.update(
       tenantId,
       invoice.id,
-      { amountPaid, status: statusFor(invoice.total, amountPaid) },
+      { amountPaid, status: settledStatus(invoice, amountPaid) },
       { dbc }
     );
   },
@@ -268,7 +273,7 @@ export const invoiceService = {
     return invoiceRepository.update(
       tenantId,
       invoice.id,
-      { amountPaid, status: statusFor(invoice.total, amountPaid) },
+      { amountPaid, status: settledStatus(invoice, amountPaid) },
       { dbc }
     );
   }

@@ -471,7 +471,8 @@ export const invoiceIssuingService = {
      due by the latest cancelled due date (at least its first) are issued instead. */
   rescheduleForPlanChange: async (ctx, { student, academicYear, installmentPlanId }, { dbc }) => {
     const live = await invoiceRepository.lockLiveForStudent(ctx.tenantId, student.id, academicYear.id, { dbc });
-    const paid = live.filter(invoice => toMinor(invoice.amountPaid) > 0);
+    /* Dues carried into a later year count as settled here: the plan no longer changes */
+    const paid = live.filter(invoice => toMinor(invoice.amountPaid) > 0 || invoice.status === "CARRIED_FORWARD");
     if (paid.length) {
       throw conflict(
         `${nameOf(student)} has already paid towards ${academicYear.yearName} invoices (${paid
@@ -533,7 +534,7 @@ export const invoiceIssuingService = {
   recalculateUnpaid: async (ctx, studentId, academicYearId, { dbc }) => {
     const unpaid = (
       await invoiceRepository.lockLiveForStudent(ctx.tenantId, studentId, academicYearId, { dbc })
-    ).filter(invoice => toMinor(invoice.amountPaid) === 0);
+    ).filter(invoice => toMinor(invoice.amountPaid) === 0 && invoice.status !== "CARRIED_FORWARD");
     if (!unpaid.length) return [];
 
     const concessions = concessionsOf(await concessionService.grantsInYear(ctx, academicYearId, [studentId], { dbc }));

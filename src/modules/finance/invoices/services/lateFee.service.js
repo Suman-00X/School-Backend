@@ -39,7 +39,11 @@ const lockOpen = async (ctx, invoiceId, tx) => {
   const invoice = await invoiceRepository.lockForUpdate(ctx.tenantId, invoiceId, { dbc: tx });
   if (!invoice) throw notFound("Invoice");
   if (!OPEN_INVOICE_STATUSES.includes(invoice.status)) {
-    throw conflict(`${invoice.invoiceNumber} is ${invoice.status === "PAID" ? "fully paid" : "cancelled"}`);
+    throw conflict(
+      `${invoice.invoiceNumber} is ${
+        { PAID: "fully paid", CARRIED_FORWARD: "carried forward to a later year" }[invoice.status] ?? "cancelled"
+      }`
+    );
   }
   return invoice;
 };
@@ -108,8 +112,10 @@ export const lateFeeService = {
     await transaction(async tx => {
       const invoice = await lockOpen(ctx, invoiceId, tx);
       if (!invoice.lateFeeWaivedAt) throw conflict(`There is no late-fee waiver on ${invoice.invoiceNumber}`);
-      const structure = await feeStructureService.getById(ctx, invoice.feeStructureId);
-      const rule = await lateFeeRuleService.forStructure(ctx, structure);
+      /* Only fee-structure invoices carry late fees (AR-W2D-5) */
+      const rule = invoice.feeStructureId
+        ? await lateFeeRuleService.forStructure(ctx, await feeStructureService.getById(ctx, invoice.feeStructureId))
+        : null;
       await setLateFee(
         invoice,
         lateFeeFor(rule, invoice.dueDate, today),

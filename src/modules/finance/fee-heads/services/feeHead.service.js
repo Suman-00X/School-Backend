@@ -1,4 +1,4 @@
-import { inArray } from "drizzle-orm";
+import { eq, inArray, or, sql } from "drizzle-orm";
 import { createCrudService } from "../../../../common/crud/crudService.js";
 import { conflict } from "../../../../common/http/errors.js";
 import { feeHeads } from "../models/feeHead.schema.js";
@@ -57,5 +57,16 @@ export const feeHeadService = {
     return (await feeHeadRepository.count(ctx.tenantId, [inArray(feeHeads.id, unique)])) === unique.length;
   },
 
-  findById: (ctx, id) => feeHeadRepository.findById(ctx.tenantId, id)
+  findById: (ctx, id) => feeHeadRepository.findById(ctx.tenantId, id),
+
+  /* For other submodules: the fee head the system bills something under (previous dues),
+     found by its code or name, else created ({ dbc } inside the caller's transaction) */
+  ensure: async (ctx, { code, name, description }, { dbc } = {}) => {
+    const found = await feeHeadRepository.findOne(
+      ctx.tenantId,
+      [or(eq(feeHeads.code, code), eq(sql`lower(${feeHeads.name})`, name.toLowerCase()))],
+      { dbc }
+    );
+    return found ?? feeHeadRepository.create(ctx.tenantId, { code, name, description }, { dbc });
+  }
 };

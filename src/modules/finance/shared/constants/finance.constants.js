@@ -4,7 +4,17 @@ export const CONCESSION_TYPES = ["PERCENT", "FIXED"];
 export const CONCESSION_CATEGORIES = ["SIBLING", "STAFF_WARD", "MERIT", "SCHOLARSHIP", "FINANCIAL_AID", "OTHER"];
 /* FIXED: the slab's amount is the fee. PER_DAY: the amount is added for each day in the slab */
 export const LATE_FEE_CHARGE_TYPES = ["FIXED", "PER_DAY"];
-export const INVOICE_STATUSES = ["ISSUED", "PARTIALLY_PAID", "PAID", "CANCELLED"];
+/* CARRIED_FORWARD: its unpaid balance moved into a later year's arrears invoice (AUD-032); it
+   owes nothing here any more and takes no payment, late fee or cancellation */
+export const INVOICE_STATUSES = ["ISSUED", "PARTIALLY_PAID", "PAID", "CANCELLED", "CARRIED_FORWARD"];
+/* What an invoice bills (AUD-031, AUD-032): STRUCTURE one installment of a fee structure (the
+   only kind before); AD_HOC charges for one student (admission fee, uniform, a fine);
+   OPENING_BALANCE what a student owed when the school moved in (credited to opening balance
+   equity); ARREARS last year's unpaid invoices carried into this year */
+export const INVOICE_KINDS = ["STRUCTURE", "AD_HOC", "OPENING_BALANCE", "ARREARS"];
+/* FEE: a fee head's charge (fee income); OPENING_BALANCE: dues brought in from the old system;
+   PREVIOUS_DUES: an earlier invoice's unpaid balance (carried_from_invoice_id) */
+export const INVOICE_LINE_TYPES = ["FEE", "OPENING_BALANCE", "PREVIOUS_DUES"];
 /* Invoices that still expect money */
 export const OPEN_INVOICE_STATUSES = ["ISSUED", "PARTIALLY_PAID"];
 /* A bulk invoice generation (AUD-021): QUEUED for the background job, RUNNING batch by

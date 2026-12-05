@@ -1,4 +1,5 @@
 import { accepted, created, ok, paginated } from "../../../../common/http/responses.js";
+import { adHocInvoiceService } from "../services/adHocInvoice.service.js";
 import { invoiceService } from "../services/invoice.service.js";
 import { invoiceIssuingService } from "../services/invoiceIssuing.service.js";
 import { lateFeeService } from "../services/lateFee.service.js";
@@ -42,6 +43,12 @@ export const invoiceController = {
           ? `Invoice generation stopped: ${run.error}`
           : `Invoice generation ${run.status.toLowerCase()}: ${run.studentsDone} of ${run.studentsTotal} student(s) done`;
     return ok(res, run, message);
+  },
+
+  /* Ad hoc charges: one invoice per student */
+  charge: async (req, res) => {
+    const result = await adHocInvoiceService.charge(req.context, req.body);
+    return created(res, result, `${result.created} invoice(s) issued`);
   },
 
   list: async (req, res) =>

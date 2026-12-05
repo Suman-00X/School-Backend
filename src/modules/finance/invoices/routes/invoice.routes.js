@@ -1,5 +1,6 @@
 import { createRouter } from "../../../../common/http/router.js";
 import { authorize } from "../../../../common/auth/authorize.middleware.js";
+import { idempotent } from "../../../../common/http/idempotency.js";
 import { validate } from "../../../../common/validation/validate.middleware.js";
 import { resolveAcademicYear as inYear } from "../../../academics/academic-years/index.js";
 import { invoiceController as controller } from "../controllers/invoice.controller.js";
@@ -14,6 +15,14 @@ invoiceRoutes.post("/generation", authorize(can.issue), validate(rules.generate)
 /* Bulk generations and their progress (a large one runs in the background, AUD-021) */
 invoiceRoutes.get("/generation-runs", authorize(can.read), validate(rules.listRuns), controller.listRuns);
 invoiceRoutes.get("/generation-runs/:runId", authorize(can.read), validate(rules.getRun), controller.getRun);
+/* Ad hoc charges for one student or a chosen set (admission fee, uniform, fine) */
+invoiceRoutes.post(
+  "/",
+  authorize(can.issue),
+  validate(rules.charge),
+  idempotent("finance.invoices.charge"),
+  controller.charge
+);
 invoiceRoutes.get("/", authorize(can.read), validate(rules.list), inYear, controller.list);
 invoiceRoutes.get("/:invoiceId", authorize(can.read), validate(rules.getById), controller.getById);
 invoiceRoutes.post("/:invoiceId/cancellation", authorize(can.cancel), validate(rules.cancel), controller.cancel);

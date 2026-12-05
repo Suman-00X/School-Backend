@@ -23,7 +23,9 @@ export const invoiceRepository = {
     return row ?? null;
   },
 
-  /* A student's live (not cancelled) invoices of a year, locked, in due-date order */
+  /* A student's live (not cancelled) fee-structure invoices of a year, locked, in due-date
+     order (plan changes and concessions rebuild only these; ad hoc, opening-balance and
+     arrears invoices keep their lines) */
   lockLiveForStudent: (tenantId, studentId, academicYearId, { dbc }) =>
     dbc
       .select()
@@ -34,6 +36,7 @@ export const invoiceRepository = {
           tenantId,
           eq(invoices.studentId, studentId),
           eq(invoices.academicYearId, academicYearId),
+          eq(invoices.kind, "STRUCTURE"),
           ne(invoices.status, "CANCELLED")
         )
       )

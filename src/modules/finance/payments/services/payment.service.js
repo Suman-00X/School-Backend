@@ -67,6 +67,8 @@ const money = amount => Number(amount).toFixed(2);
 const assertPayable = invoice => {
   if (!invoice) throw notFound("Invoice");
   if (invoice.status === "CANCELLED") throw unprocessable("This invoice is cancelled");
+  if (invoice.status === "CARRIED_FORWARD")
+    throw unprocessable("This invoice's balance was carried forward to a later year's invoice: pay that one instead");
   if (toMinor(invoice.balance) <= 0) throw unprocessable("This invoice is already fully paid");
 };
 

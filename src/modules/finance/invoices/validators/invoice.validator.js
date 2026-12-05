@@ -1,6 +1,7 @@
 import { z } from "../../../../common/validation/zod.js";
 import { date, id, idParams, listQuery, optionalText, text } from "../../../../common/validation/schemas.js";
-import { INVOICE_RUN_STATUSES, INVOICE_STATUSES } from "../../shared/constants/finance.constants.js";
+import { INVOICE_KINDS, INVOICE_RUN_STATUSES, INVOICE_STATUSES } from "../../shared/constants/finance.constants.js";
+import { amount } from "../../shared/validators/finance.validators.js";
 
 const params = idParams("invoiceId");
 
@@ -36,10 +37,30 @@ export const invoiceValidators = {
     })
   },
   getRun: { params: idParams("runId") },
+  /* Ad hoc charges (AUD-032) */
+  charge: {
+    body: z.object({
+      studentIds: z
+        .array(id())
+        .min(1)
+        .max(500)
+        .refine(list => new Set(list).size === list.length, "must not repeat a student"),
+      /* Default: the current year */
+      academicYearId: id().optional(),
+      issueDate: date().optional(),
+      dueDate: date(),
+      lines: z
+        .array(z.object({ feeHeadId: id(), description: optionalText(200), amount: amount() }))
+        .min(1)
+        .max(20),
+      notes: optionalText(500)
+    })
+  },
   list: {
     query: listQuery(
       {
         status: z.enum(INVOICE_STATUSES).optional(),
+        kind: z.enum(INVOICE_KINDS).optional(),
         studentId: id().optional(),
         feeStructureId: id().optional(),
         installmentPlanId: id().optional(),

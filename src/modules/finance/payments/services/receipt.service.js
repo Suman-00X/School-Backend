@@ -8,6 +8,10 @@ import { dateIn } from "../../shared/utils/date.util.js";
 import { formatAmount } from "../../shared/utils/money.util.js";
 import { paymentService } from "./payment.service.js";
 
+/* What an invoice bills, for its heading: the installment, or what kind of bill it is */
+const KIND_LABELS = { AD_HOC: "Charges", OPENING_BALANCE: "Opening balance", ARREARS: "Previous dues" };
+export const invoiceLabel = invoice => invoice.installment?.name ?? KIND_LABELS[invoice.kind] ?? "Fees";
+
 /* Fee lines as a small table: head, gross, concession, net, each fee line followed by its
    concessions. Every row moves the cursor down by its own height (a fee name may wrap; a
    concession row has empty cells, which move nothing by themselves), and a row that does not
@@ -112,8 +116,8 @@ export const receiptService = {
       field("Date", dateIn(tenant?.timezone, payment.paidAt));
       field("Student", `${student?.user?.firstName ?? ""} ${student?.user?.lastName ?? ""}`.trim());
       field("Admission number", student?.admissionNumber);
-      field("Invoice", `${invoice.invoiceNumber} (${invoice.installment?.name ?? ""}, due ${invoice.dueDate})`);
-      field("Installment plan", invoice.plan?.name);
+      field("Invoice", `${invoice.invoiceNumber} (${invoiceLabel(invoice)}, due ${invoice.dueDate})`);
+      if (invoice.kind === "STRUCTURE" || !invoice.kind) field("Installment plan", invoice.plan?.name);
       field("Payment method", payment.method + (payment.reference ? ` (${payment.reference})` : ""));
 
       doc.moveDown();
