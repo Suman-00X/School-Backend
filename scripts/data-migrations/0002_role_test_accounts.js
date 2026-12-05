@@ -69,7 +69,9 @@ try {
   const sessionId = randomUUID();
 
   for (const [role, label] of ROLES) {
-    const existing = await inSchool(() => postgres.db.select({ id: users.id }).from(users).where(eq(users.role, role)).limit(1));
+    const existing = await inSchool(() =>
+      postgres.db.select({ id: users.id }).from(users).where(eq(users.role, role)).limit(1)
+    );
     if (existing.length) {
       console.log(`· ${role}: already has an account, skipped`);
       continue;
@@ -78,11 +80,16 @@ try {
     const token = signAccessToken({ userId: admin.id, tenantId: tenant.id, role: admin.role, sessionId });
     const response = await fetch(`${baseUrl}/users/staff`, {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${token}`, "idempotency-key": randomUUID() },
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${token}`,
+        "idempotency-key": randomUUID()
+      },
       body: JSON.stringify({ role, user: { firstName: "Test", lastName: label, email } })
     });
     const json = await response.json().catch(() => null);
-    if (!response.ok) fail(`POST /users/staff (${role}) -> ${response.status}: ${json?.message ?? response.statusText}`);
+    if (!response.ok)
+      fail(`POST /users/staff (${role}) -> ${response.status}: ${json?.message ?? response.statusText}`);
     console.log(`· ${role}: ${email}`);
   }
 
