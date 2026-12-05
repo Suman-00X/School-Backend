@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, ilike, isNull, ne, or, sql } from "drizzle-orm";
 import { platformDb } from "../../../../common/tenancy/context.js";
 import { platformTenants } from "../../../../common/tenancy/registry.schema.js";
+import { escapeLike } from "../../../../common/database/sql.js";
 
 /* Schools as the platform registry knows them (where their data lives is never returned) */
 const columns = {
@@ -21,8 +22,6 @@ const columns = {
   createdAt: platformTenants.createdAt,
   updatedAt: platformTenants.updatedAt
 };
-
-const escapeLike = text => text.replace(/[\\%_]/g, char => `\\${char}`);
 
 const ORDER = {
   newest: [desc(platformTenants.createdAt)],

@@ -1,8 +1,7 @@
 import { and, count, desc, eq, gte, like, lte } from "drizzle-orm";
 import { platformDb } from "../../../../common/tenancy/context.js";
 import { platformAuditLog } from "../models/platformAudit.registry.js";
-
-const escapeLike = text => text.replace(/[\\%_]/g, char => `\\${char}`);
+import { escapeLike } from "../../../../common/database/sql.js";
 
 export const platformAuditRepository = {
   insert: async values => {

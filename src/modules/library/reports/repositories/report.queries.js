@@ -1,14 +1,13 @@
 import { sql } from "drizzle-orm";
-import { db } from "../../../../common/database/postgres.js";
+import { queryRows } from "../../../../common/database/sql.js";
 
 /* Read model for library reports: library tables only, filtered by tenant_id and
    is_active; money sums are exact in SQL. Names of people come from the users module. */
-const rows = async query => (await db.execute(query)).rows;
 
 export const reportQueries = {
   /* Fine payments received between two dates (school time zone), newest first */
   finePayments: (tenantId, from, to, timeZone) =>
-    rows(sql`
+    queryRows(sql`
       SELECT p.id, p.receipt_number AS "receiptNumber", p.amount::float8 AS amount, p.method,
              (p.paid_at AT TIME ZONE ${timeZone})::date::text AS "paidOn",
              l.borrower_user_id AS "borrowerUserId", b.title, c.accession_number AS "accessionNumber"
@@ -23,7 +22,7 @@ export const reportQueries = {
   /* Waivers granted between two dates */
   waiverTotal: async (tenantId, from, to, timeZone) =>
     (
-      await rows(sql`
+      await queryRows(sql`
         SELECT coalesce(sum(w.amount), 0)::float8 AS total, count(*)::int AS count
         FROM library_fine_waivers w
         WHERE w.tenant_id = ${tenantId} AND w.is_active
@@ -32,7 +31,7 @@ export const reportQueries = {
 
   /* Titles by loans issued between two dates */
   mostBorrowed: (tenantId, from, to, limit) =>
-    rows(sql`
+    queryRows(sql`
       SELECT b.id AS "bookId", b.title, array_to_string(b.authors, ', ') AS authors, b.category,
              count(*)::int AS loans, count(DISTINCT l.borrower_user_id)::int AS borrowers
       FROM library_loans l
@@ -45,7 +44,7 @@ export const reportQueries = {
 
   /* Latest loan of every borrower who ever borrowed */
   lastLoanByBorrower: tenantId =>
-    rows(sql`
+    queryRows(sql`
       SELECT l.borrower_user_id AS "userId", max(l.issued_on)::text AS "lastIssuedOn", count(*)::int AS loans
       FROM library_loans l
       WHERE l.tenant_id = ${tenantId} AND l.is_active
@@ -53,7 +52,7 @@ export const reportQueries = {
 
   /* Copies added between two dates (acquisition date, else the day they were catalogued) */
   acquisitions: (tenantId, from, to, timeZone) =>
-    rows(sql`
+    queryRows(sql`
       SELECT c.id, c.accession_number AS "accessionNumber", b.title, array_to_string(b.authors, ', ') AS authors,
              coalesce(c.item_type, b.item_type) AS "itemType", c.status, c.price::float8 AS price, c.source,
              coalesce(c.acquired_on, (c.created_at AT TIME ZONE ${timeZone})::date)::text AS "acquiredOn"
