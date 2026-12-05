@@ -1,6 +1,8 @@
 import { createCrudController } from "../../../../common/crud/crudController.js";
 import { sendFile } from "../../../../common/export/exporters.js";
 import { created, done, ok, paginated } from "../../../../common/http/responses.js";
+import { getTenant } from "../../../../common/tenancy/tenant.service.js";
+import { formatMoney } from "../../shared/utils/money.util.js";
 import { employeeSalaryService } from "../services/employeeSalary.service.js";
 import { payrollRunService } from "../services/payrollRun.service.js";
 import { payslipService } from "../services/payslip.service.js";
@@ -8,9 +10,16 @@ import { salaryComponentService } from "../services/salaryComponent.service.js";
 
 const fullName = user => [user?.firstName, user?.lastName].filter(Boolean).join(" ");
 
-const runSummary = run => {
+/* Amounts in messages in the school's currency, as people read them ("₹11,66,900.00") */
+const moneyFor = async ctx => {
+  const currency = (await getTenant(ctx.tenantId))?.currency;
+  return amount => formatMoney(amount, currency);
+};
+
+const runSummary = async (ctx, run) => {
+  const money = await moneyFor(ctx);
   const skipped = run.withoutSalary?.length ? `; ${run.withoutSalary.length} employee(s) without a salary skipped` : "";
-  return `${run.employeeCount} payslip(s), net pay ${run.totalNet}${skipped}`;
+  return `${run.employeeCount} payslip(s), net pay ${money(run.totalNet)}${skipped}`;
 };
 
 export const salaryComponentController = createCrudController(salaryComponentService, {
@@ -25,7 +34,7 @@ export const employeeSalaryController = {
     return created(
       res,
       salary,
-      `Salary revision for ${fullName(salary.user)} effective ${salary.effectiveFrom}: basic ${salary.monthlyBasic}`
+      `Salary revision for ${fullName(salary.user)} effective ${salary.effectiveFrom}: basic ${(await moneyFor(req.context))(salary.monthlyBasic)}`
     );
   },
 
@@ -48,17 +57,17 @@ export const payrollRunController = {
 
   create: async (req, res) => {
     const run = await payrollRunService.create(req.context, req.body);
-    return created(res, run, `Draft payroll for ${run.monthLabel} created: ${runSummary(run)}`);
+    return created(res, run, `Draft payroll for ${run.monthLabel} created: ${await runSummary(req.context, run)}`);
   },
 
   recalculate: async (req, res) => {
     const run = await payrollRunService.recalculate(req.context, req.params.runId);
-    return ok(res, run, `Payroll for ${run.monthLabel} recalculated: ${runSummary(run)}`);
+    return ok(res, run, `Payroll for ${run.monthLabel} recalculated: ${await runSummary(req.context, run)}`);
   },
 
   finalize: async (req, res) => {
     const run = await payrollRunService.finalize(req.context, req.params.runId);
-    return ok(res, run, `Payroll for ${run.monthLabel} finalized: ${runSummary(run)}`);
+    return ok(res, run, `Payroll for ${run.monthLabel} finalized: ${await runSummary(req.context, run)}`);
   },
 
   list: async (req, res) =>

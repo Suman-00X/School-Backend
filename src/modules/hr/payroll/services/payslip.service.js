@@ -5,6 +5,7 @@ import { getTenant } from "../../../../common/tenancy/tenant.service.js";
 import { monthLabel } from "../../shared/utils/period.util.js";
 import { payslips } from "../models/payroll.schema.js";
 import { payslipRepository } from "../repositories/payroll.repository.js";
+import { formatMoney } from "../../shared/utils/money.util.js";
 
 const withRun = { run: { columns: { id: true, month: true, status: true, finalizedAt: true } } };
 
@@ -13,9 +14,6 @@ const ownFinalized = ctx => [
   eq(payslips.userId, ctx.userId),
   inArray(payslips.runId, payslipRepository.finalizedRunIds(ctx.tenantId))
 ];
-
-const formatMoney = (amount, currency) =>
-  new Intl.NumberFormat("en-IN", { style: "currency", currency: currency ?? "INR" }).format(amount);
 
 const describeLine = line =>
   line.calculation === "PERCENT_OF_BASIC" ? `${line.name} (${line.value}% of basic)` : line.name;

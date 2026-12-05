@@ -454,7 +454,7 @@ describe("hr: payroll", () => {
       },
       { as: h.tokens.accountant }
     );
-    assert.equal(teacher.message, "Salary revision for Fteacher Lteacher effective 2026-06-01: basic 30000");
+    assert.equal(teacher.message, "Salary revision for Fteacher Lteacher effective 2026-06-01: basic ₹30,000.00");
     assert.equal(teacher.data.bankAccountNumber, "XXXXXXXX9012");
     assert.equal(teacher.data.panNumber, "XXXXXX234F");
     assert.equal(teacher.data.bankIfsc, "HDFC0001234");
@@ -604,7 +604,7 @@ describe("hr: payroll", () => {
     assert.ok(run.data.withoutSalary.some(e => e.userId === world.principal.userId));
     assert.match(
       run.message,
-      /^Draft payroll for September 2026 created: 3 payslip\(s\), net pay 67127\.26; \d+ employee\(s\) without a salary skipped$/
+      /^Draft payroll for September 2026 created: 3 payslip\(s\), net pay ₹67,127\.26; \d+ employee\(s\) without a salary skipped$/
     );
     world.run = run.data;
 
@@ -684,7 +684,7 @@ describe("hr: payroll", () => {
     assert.deepEqual(statuses(racing), [200, 409]);
     const done = racing.find(r => r.status === 200).body;
     assert.equal(done.data.status, "FINALIZED");
-    assert.match(done.message, /^Payroll for September 2026 finalized: 3 payslip\(s\), net pay 65673\.92$/);
+    assert.match(done.message, /^Payroll for September 2026 finalized: 3 payslip\(s\), net pay ₹65,673\.92$/);
 
     const recalc = await request("POST", `${P}/payroll-runs/${world.run.id}/recalculation`);
     assert.equal(recalc.status, 409);
