@@ -1,0 +1,4 @@
+{
+  "_comment": "Exceptions to the blocking dependency audit (scripts/audit-check.js). Each entry: id (GHSA-…), package, reason (why it cannot be updated yet and why it is not reachable), expires (YYYY-MM-DD, at most 90 days ahead). Keep this list empty whenever possible.",
+  "advisories": []
+}

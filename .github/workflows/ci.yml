@@ -1,10 +1,10 @@
 name: CI
 
-# Required checks for main (branch protection, docs/OPERATIONS.md › Release process):
-# "Static checks", "Lint and test (Node 22)", "Lint and test (Node 24)",
-# "Lint and test (Node 24, API as least-privilege role)", "Backup and restore drill",
-# "Docker images", "Compose files". "Dependency audit" is informational until the known
-# advisories are fixed (see the job).
+# Required checks for main (branch protection, docs/RELEASE.md; set by
+# scripts/setup-github-protection.sh): "Static checks", "Lint and test (Node 22)",
+# "Lint and test (Node 24)", "Lint and test (Node 24, API as least-privilege role)",
+# "Dependency audit", "Backup and restore drill", "Docker images", "Compose files".
+# Node: the version in .nvmrc (the test matrix also runs the oldest supported, 22).
 
 on:
   push:
@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - run: npx prettier --check .
@@ -86,20 +86,18 @@ jobs:
       - run: npm ci
       - run: npm test
 
-  # Informational (continue-on-error) while the production dependencies carry the known high
-  # advisories (body-parser, mongoose, multer, nodemailer: audit 2026-11). Once a dependency
-  # update clears them, delete continue-on-error and make this check required.
+  # Blocking: any high or critical advisory in any dependency (dev tools run here too) fails,
+  # unless audit-allowlist.json holds a reviewed, unexpired exception for it
   dependency-audit:
     name: Dependency audit
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
-      - run: npm audit --omit=dev --audit-level=high
+          node-version-file: .nvmrc
+      - run: node scripts/audit-check.js --level high
 
   # Backup -> wipe -> restore round trip on throwaway servers (scripts/backup-drill.js), with
   # the PostgreSQL 16 of the runner image and the MongoDB Database Tools
