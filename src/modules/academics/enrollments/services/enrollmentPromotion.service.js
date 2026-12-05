@@ -15,14 +15,9 @@ import {
 } from "../repositories/enrollment.queries.js";
 import { enrollmentLifecycleService } from "./enrollmentLifecycle.service.js";
 import { enrollmentLookupService } from "./enrollmentLookup.service.js";
-import {
-  announceLeaving,
-  batchView,
-  promotionTiming,
-  sectionLabel,
-  transferReason
-} from "./enrollmentRules.service.js";
+import { announceLeaving, batchView, promotionTiming, transferReason } from "./enrollmentRules.service.js";
 import { rollNumberService } from "./rollNumber.service.js";
+import { sectionLabel } from "../../shared/utils/section.util.js";
 
 export const enrollmentPromotionService = {
   /* Move a student from their section in one year to a section in the next (a promotion

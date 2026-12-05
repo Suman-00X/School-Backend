@@ -1,6 +1,7 @@
 /* Weighting rules of a scheme (pure): weighted subjects, co-scholastic grades, CGPA, bucket entries
    and the scheme's view */
 import { roundTo } from "../../shared/utils/rounding.util.js";
+import { round2, sumOf } from "../../../../common/utils/number.util.js";
 
 /* Weighted results of an assessment scheme (Term 1 40% + Term 2 60%).
 
@@ -13,9 +14,6 @@ import { roundTo } from "../../shared/utils/rounding.util.js";
    exempt from every item. The weighted subjects (out of 100) then go through the same policy
    engine: pass criteria, grace, best-of-N, compartment, grades, GPA and ranks.
    CGPA is the credit-weighted mean of every exam's subject grade points. */
-
-const sum = values => values.reduce((total, value) => total + value, 0);
-const marks2 = value => Math.round(value * 100) / 100;
 
 /* Per-exam evaluation only needs subject lines: no grace, every subject */
 export const perExamPolicy = policy => ({ ...policy, graceMaxPerSubject: 0, graceMaxTotal: 0, bestOfSubjects: null });
@@ -49,17 +47,17 @@ export const weightedSubject = (subject, entries, policy) => {
       exams
     };
   }
-  const weights = sum(included.map(e => e.weight));
-  const weighted = sum(included.map(e => e.weight * rawPercent(e.line))) / weights;
+  const weights = sumOf(included.map(e => e.weight));
+  const weighted = sumOf(included.map(e => e.weight * rawPercent(e.line))) / weights;
   const withPass = included.filter(e => e.line.passMarks !== null && e.line.passMarks !== undefined);
   const passMarks =
     policy.usePaperPassMarks && withPass.length
-      ? marks2(
-          sum(withPass.map(e => (e.weight * e.line.passMarks * 100) / e.line.maxMarks)) /
-            sum(withPass.map(e => e.weight))
+      ? round2(
+          sumOf(withPass.map(e => (e.weight * e.line.passMarks * 100) / e.line.maxMarks)) /
+            sumOf(withPass.map(e => e.weight))
         )
       : null;
-  return { paper: { ...paper, passMarks, mark: { marksObtained: marks2(weighted), isAbsent: false } }, exams };
+  return { paper: { ...paper, passMarks, mark: { marksObtained: round2(weighted), isAbsent: false } }, exams };
 };
 
 /* Co-scholastic subjects carry the latest exam's grade (grades are not averaged) */
@@ -79,9 +77,9 @@ export const cgpaOf = (policy, perExam) => {
   const lines = perExam
     .flatMap(result => result.subjects)
     .filter(l => l.counted && l.gradePoint !== null && l.gradePoint !== undefined);
-  const credits = sum(lines.map(l => l.credits));
+  const credits = sumOf(lines.map(l => l.credits));
   return credits
-    ? roundTo(sum(lines.map(l => l.credits * l.gradePoint)) / credits, policy.gpaDecimals, policy.roundingMode)
+    ? roundTo(sumOf(lines.map(l => l.credits * l.gradePoint)) / credits, policy.gpaDecimals, policy.roundingMode)
     : null;
 };
 

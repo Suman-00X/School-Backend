@@ -1,7 +1,8 @@
 import { gradingService } from "../../grading/index.js";
 import { roundTo } from "../../shared/utils/rounding.util.js";
-import { exactPercent, marks2, percentOf, sum, usesBands } from "./resultEngineMath.service.js";
+import { exactPercent, percentOf, usesBands } from "./resultEngineMath.service.js";
 import { coScholasticLine, graceFor, isCoScholastic, scholasticLine, withGrace } from "./resultSubjectLines.service.js";
+import { round2, sumOf } from "../../../../common/utils/number.util.js";
 
 /* Pure result computation: a policy + grade scales + one student's papers and marks
    -> subject lines, totals, grade, GPA, grace and result. No database access.
@@ -62,9 +63,9 @@ const totalsOf = (ctx, lines) => {
   const { policy, scale } = ctx;
   const counted = lines.filter(line => line.counted);
   const recorded = counted.filter(line => line.status !== "NOT_RECORDED");
-  const totalMax = marks2(sum(counted.map(line => line.maxMarks)));
-  const totalObtained = marks2(
-    sum(counted.map(line => (policy.graceCountsInTotal ? (line.marksAwarded ?? 0) : (line.marksObtained ?? 0))))
+  const totalMax = round2(sumOf(counted.map(line => line.maxMarks)));
+  const totalObtained = round2(
+    sumOf(counted.map(line => (policy.graceCountsInTotal ? (line.marksAwarded ?? 0) : (line.marksObtained ?? 0))))
   );
   const percentage = recorded.length && totalMax ? percentOf(policy, totalObtained, totalMax) : null;
   const overall = usesBands(policy)
@@ -74,10 +75,10 @@ const totalsOf = (ctx, lines) => {
   let gpa = null;
   if (policy.gradingMode === "GPA") {
     const pointed = counted.filter(line => line.gradePoint !== null && line.gradePoint !== undefined);
-    const credits = sum(pointed.map(line => line.credits));
+    const credits = sumOf(pointed.map(line => line.credits));
     if (credits > 0) {
       gpa = roundTo(
-        sum(pointed.map(line => line.credits * line.gradePoint)) / credits,
+        sumOf(pointed.map(line => line.credits * line.gradePoint)) / credits,
         policy.gpaDecimals,
         policy.roundingMode
       );
@@ -89,7 +90,7 @@ const totalsOf = (ctx, lines) => {
     percentage,
     grade: overall?.grade ?? null,
     gpa,
-    graceTotal: marks2(sum(counted.map(line => line.graceMarks ?? 0)))
+    graceTotal: round2(sumOf(counted.map(line => line.graceMarks ?? 0)))
   };
 };
 

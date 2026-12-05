@@ -1,6 +1,6 @@
 /* Ranking students and the statistics of a set of results (pure) */
 import { roundTo } from "../../shared/utils/rounding.util.js";
-import { sum } from "./resultEngineMath.service.js";
+import { sumOf } from "../../../../common/utils/number.util.js";
 
 /* What students are ranked by: GPA in GPA mode, else percentage */
 export const rankValue = (policy, row) => (policy.gradingMode === "GPA" ? row.gpa : row.percentage);
@@ -26,7 +26,7 @@ export const assignRanks = (policy, rows, field = "rank") => {
   return rows;
 };
 
-const average = values => (values.length ? sum(values) / values.length : null);
+const average = values => (values.length ? sumOf(values) / values.length : null);
 
 /* Pass counts, averages and per-subject figures of a set of students */
 export const statisticsOf = (policy, students) => {

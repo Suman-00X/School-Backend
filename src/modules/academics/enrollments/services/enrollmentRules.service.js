@@ -11,6 +11,7 @@ import { nextRollNumber } from "../../shared/utils/codes.util.js";
 import { studentEnrollments as enrollments } from "../models/enrollment.schema.js";
 import { ENROLLMENT_PERMISSIONS } from "../permissions/enrollment.permissions.js";
 import { enrollmentRepository } from "../repositories/enrollment.repository.js";
+import { sectionLabel } from "../../shared/utils/section.util.js";
 
 /* A student left the school (not a promotion): other modules release what they hold
    (transport seat, hostel bed). Payload: { tenantId, studentId, academicYearId, enrollmentId } */
@@ -23,8 +24,6 @@ export const announceLeaving = (ctx, enrollment) =>
     academicYearId: enrollment.academicYearId,
     enrollmentId: enrollment.id
   });
-
-export const sectionLabel = section => `${section.class?.className}-${section.sectionName}`;
 
 /* 409 when a row of the section already holds the roll number (students who left and removed
    rows keep theirs: the numbers are unique across all of them). Names the section and, unless

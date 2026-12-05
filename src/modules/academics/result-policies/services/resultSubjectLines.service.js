@@ -1,15 +1,8 @@
 /* One subject's line for one student: papers, pass/fail with grace, scholastic and co-scholastic
    subjects (pure, no database access) */
 import { gradingService } from "../../grading/index.js";
-import {
-  exactPercent,
-  marks2,
-  percentOf,
-  sum,
-  treatmentOf,
-  usesBands,
-  wholeMarks
-} from "./resultEngineMath.service.js";
+import { exactPercent, percentOf, treatmentOf, usesBands, wholeMarks } from "./resultEngineMath.service.js";
+import { round2, sumOf } from "../../../../common/utils/number.util.js";
 
 /* One paper of a subject for one student */
 const componentOf = (policy, paper) => {
@@ -46,7 +39,7 @@ const awardedOf = (component, grace) => (component.marksObtained ?? 0) + (grace.
 /* Pass/fail of a marks subject with some grace applied -> { passed, awarded, percentage, band } */
 const judge = (ctx, line, counted, grace) => {
   const { policy, scale } = ctx;
-  const awarded = marks2(sum(counted.map(c => awardedOf(c, grace))) + grace.extra);
+  const awarded = round2(sumOf(counted.map(c => awardedOf(c, grace))) + grace.extra);
   const percentage = percentOf(policy, awarded, line.maxMarks);
   const exact = exactPercent(awarded, line.maxMarks);
   const band = usesBands(policy) ? gradingService.gradeFor(scale, exact) : null;
@@ -57,7 +50,7 @@ const judge = (ctx, line, counted, grace) => {
     if (counted.length > 1 && policy.requireComponentPass) {
       passed &&= withPass.every(c => awardedOf(c, grace) >= c.passMarks);
     } else if (withPass.length) {
-      passed &&= awarded >= sum(withPass.map(c => c.passMarks));
+      passed &&= awarded >= sumOf(withPass.map(c => c.passMarks));
     }
   }
   const minPercent = line.minPercent ?? policy.subjectMinPercent;
@@ -81,10 +74,12 @@ export const graceFor = (ctx, line, counted) => {
       if (need > 0) components[c.paperId] = need;
     }
   }
-  const awardedNow = sum(counted.map(c => awardedOf(c, { components })));
+  const awardedNow = sumOf(counted.map(c => awardedOf(c, { components })));
   const needs = [0];
   if (policy.usePaperPassMarks && !perComponent) {
-    const passTotal = sum(counted.filter(c => c.passMarks !== null && c.passMarks !== undefined).map(c => c.passMarks));
+    const passTotal = sumOf(
+      counted.filter(c => c.passMarks !== null && c.passMarks !== undefined).map(c => c.passMarks)
+    );
     needs.push(passTotal - awardedNow);
   }
   const minPercent = line.minPercent ?? policy.subjectMinPercent;
@@ -93,7 +88,7 @@ export const graceFor = (ctx, line, counted) => {
   if (lowestPassing) needs.push((lowestPassing * line.maxMarks) / 100 - awardedNow);
 
   const grace = { components, extra: wholeMarks(Math.max(...needs)) };
-  const total = () => sum(Object.values(grace.components)) + grace.extra;
+  const total = () => sumOf(Object.values(grace.components)) + grace.extra;
   /* Rounding of percentages can leave it a fraction short: add whole marks until it passes */
   while (!judge(ctx, line, counted, grace).passed && total() <= policy.graceMaxPerSubject) grace.extra += 1;
   if (total() > policy.graceMaxPerSubject || awardedNow + grace.extra > line.maxMarks) return null;
@@ -132,9 +127,9 @@ export const scholasticLine = (ctx, group) => {
     credits: rule?.credits ?? 1,
     isMandatory: rule?.isMandatory ?? false,
     minPercent: rule?.minPercent ?? null,
-    maxMarks: sum(parts.map(c => c.maxMarks ?? 0)),
+    maxMarks: sumOf(parts.map(c => c.maxMarks ?? 0)),
     passMarks: parts.some(c => c.passMarks !== null && c.passMarks !== undefined)
-      ? sum(parts.map(c => c.passMarks ?? 0))
+      ? sumOf(parts.map(c => c.passMarks ?? 0))
       : null,
     marksObtained: null,
     graceMarks: 0,
@@ -171,11 +166,11 @@ export const scholasticLine = (ctx, group) => {
   const absent = counted.filter(c => c.status !== "PRESENT");
   const evaluated = {
     ...line,
-    maxMarks: sum(counted.map(c => c.maxMarks)),
+    maxMarks: sumOf(counted.map(c => c.maxMarks)),
     passMarks: counted.some(c => c.passMarks !== null && c.passMarks !== undefined)
-      ? sum(counted.map(c => c.passMarks ?? 0))
+      ? sumOf(counted.map(c => c.passMarks ?? 0))
       : null,
-    marksObtained: present.length ? marks2(sum(present.map(c => c.marksObtained))) : null,
+    marksObtained: present.length ? round2(sumOf(present.map(c => c.marksObtained))) : null,
     status: present.length ? "PRESENT" : "ABSENT",
     absenceReason: present.length ? undefined : absent[0].absenceReason,
     /* An absence counted as zero fails the subject outright (no grace) */
@@ -219,8 +214,8 @@ export const coScholasticLine = (ctx, group) => {
     const grade = parts.length === 1 ? parts[0].grade : null;
     return { ...line, grade, remark: gradingService.bandForGrade(coScale, grade)?.remark ?? null };
   }
-  const maxMarks = sum(parts.map(c => c.maxMarks ?? 0));
-  const marksObtained = marks2(sum(parts.map(c => c.marksObtained ?? 0)));
+  const maxMarks = sumOf(parts.map(c => c.maxMarks ?? 0));
+  const marksObtained = round2(sumOf(parts.map(c => c.marksObtained ?? 0)));
   const percentage = percentOf(policy, marksObtained, maxMarks);
   const band = gradingService.gradeFor(coScale, percentage);
   const manual = parts.length === 1 ? parts[0].grade : null;

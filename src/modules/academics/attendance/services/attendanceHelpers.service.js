@@ -18,7 +18,6 @@ const CLOSURE_LABELS = {
   OUTSIDE_ACADEMIC_YEAR: "outside the academic year"
 };
 
-export const sectionLabel = section => `${section.class?.className}-${section.sectionName}`;
 export const sectionView = section => ({
   id: section.id,
   sectionName: section.sectionName,
@@ -109,16 +108,6 @@ export const registerLabel = ({ kind, periodNumber, periodName, subjectName }) =
   return { DAY: "Day", FORENOON: "Forenoon", AFTERNOON: "Afternoon" }[kind];
 };
 
-export const groupBy = (rows, keyOf) => {
-  const groups = new Map();
-  for (const row of rows) {
-    const key = keyOf(row);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(row);
-  }
-  return groups;
-};
-
 /* Marks grouped per student and day: Map("studentId|date" -> Map(registerKey -> mark)) */
 export const marksByStudentDay = marks => {
   const byDay = new Map();
@@ -137,3 +126,7 @@ export const rangeOf = async (ctx, academicYear, { from, to }) => {
   const today = await tenantToday(ctx.tenantId);
   return calendarService.workingDays(ctx, academicYear, from ?? academicYear.startDate, minDate(to ?? today, today));
 };
+
+/* Shared helpers this file used to define; attendance.service.js still exports them */
+export { groupBy } from "../../../../common/utils/collection.util.js";
+export { sectionLabel } from "../../shared/utils/section.util.js";
