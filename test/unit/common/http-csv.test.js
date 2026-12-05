@@ -172,11 +172,18 @@ describe("toCsv", () => {
     assert.equal(out, '﻿\'=evil,b,c\r\n"\'=HYPERLINK(""x"")",\'@SUM(A1),\'\tx\r\n');
   });
 
-  it("also prefixes negative numbers and +91 phone numbers (they open as text)", () => {
-    /* Current behaviour: -500 (a refund, an adjustment) exports as '-500 and +91 98765 43210 as
-       '+91 98765 43210: safe, but no longer a number in the spreadsheet */
-    const out = toCsv([{ amount: -500, phone: "+91 98765 43210" }], columns(["amount", "phone"]));
-    assert.equal(out, "﻿amount,phone\r\n'-500,'+91 98765 43210\r\n");
+  it("keeps plain negative numbers as numbers, but still prefixes +91 phone numbers", () => {
+    /* -500 (a refund, an adjustment) stays a number in the spreadsheet; +91 98765 43210 opens as text */
+    const out = toCsv(
+      [{ amount: -500, text: "-12.50", phone: "+91 98765 43210" }],
+      columns(["amount", "text", "phone"])
+    );
+    assert.equal(out, "﻿amount,text,phone\r\n-500,-12.50,'+91 98765 43210\r\n");
+  });
+
+  it("still prefixes a cell that starts with - but is not a plain number", () => {
+    const out = toCsv([{ a: "-1+1", b: "-A1", c: "-5,000", d: "- 5" }], columns(["a", "b", "c", "d"]));
+    assert.equal(out, "﻿a,b,c,d\r\n'-1+1,'-A1,\"'-5,000\",'- 5\r\n");
   });
 
   it("writes null and undefined as empty, keeps 0, and takes computed columns", () => {

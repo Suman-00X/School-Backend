@@ -10,11 +10,15 @@ const cellValue = (row, column) => {
   return value === null || value === undefined ? "" : value;
 };
 
-/* RFC 4180 CSV; formula-like cells are prefixed to prevent spreadsheet injection */
+/* A plain negative number (-500, -12.50): a spreadsheet reads it as a number, not a formula */
+const PLAIN_NEGATIVE = /^-\d+(\.\d+)?$/;
+
+/* RFC 4180 CSV; formula-like cells are prefixed to prevent spreadsheet injection. Plain
+   negative numbers (a refund, an adjustment) stay numbers (AR-INT3-1). */
 export const toCsv = (rows, columns) => {
   const escape = value => {
     let text = String(value);
-    if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+    if (/^[=+\-@\t\r]/.test(text) && !PLAIN_NEGATIVE.test(text)) text = `'${text}`;
     return csvQuote(text);
   };
   const lines = [columns.map(c => escape(c.header)).join(",")];
