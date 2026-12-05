@@ -59,6 +59,7 @@ const PURGERS = {
   auditLog: purgeRepository.auditLog,
   leaversOptionalData: purgeLeavers,
   leaverIdentityDocuments: purgeLeaverIdentityDocuments,
+  consentRecords: purgeRepository.consentRecordsOfLeavers,
   /* By their own retain_until (set from the period when the person was erased) */
   statutoryStudentRecords: tenantId => erasureService.purgeStatutory(tenantId, "ADMISSION_REGISTER"),
   statutoryEmployeeRecords: tenantId => erasureService.purgeStatutory(tenantId, "EMPLOYMENT_RECORD")

@@ -151,7 +151,7 @@ describe("Privacy: retention schedule and purge (AUD-016b)", () => {
     assert.equal(byKey.sessions.days, 90);
     assert.equal(byKey.auditLog.days, 730);
     assert.equal(byKey.idempotencyKeys.configurable, false);
-    assert.equal((await get(`${P}/settings`, { as: h.tokens.principal })).data.retention.length, 11);
+    assert.equal((await get(`${P}/settings`, { as: h.tokens.principal })).data.retention.length, 12);
 
     assert.equal((await request("PATCH", `${P}/settings`, { body: { retention: { auditLog: 30 } } })).status, 400);
     assert.equal((await request("PATCH", `${P}/settings`, { body: { retention: { nope: 30 } } })).status, 400);
@@ -261,18 +261,32 @@ describe("Privacy: retention schedule and purge (AUD-016b)", () => {
       t.leaver.id,
       daysAgo(4 * 365)
     ]);
+    /* Consents (3 years from leaving): the leaver's go, a current student's stay */
+    const stayer = admitted.find(id => id !== t.leaver.id);
+    for (const studentId of [t.leaver.id, t.leaver.id, stayer])
+      await h.pool.query(
+        `INSERT INTO consent_records (tenant_id, student_id, purpose, status, channel, recorded_by)
+         VALUES ($1, $2, 'PHOTO_PUBLICITY', 'GIVEN', 'PAPER_FORM', $3)`,
+        [h.tenant.id, studentId, admin]
+      );
+    const consentsOf = async id =>
+      Number((await sqlRows("SELECT count(*) FROM consent_records WHERE student_id = $1", [id]))[0].count);
+    const stayerConsents = await consentsOf(stayer);
     const ledgerBefore = Number((await sqlRows("SELECT count(*) FROM journal_entries"))[0].count);
 
     assert.equal((await request("POST", `${P}/retention/runs`, { as: h.tokens.principal, body: {} })).status, 403);
     const runs = (await post(`${P}/retention/runs`, {}, {}, 200)).data;
     const removed = Object.fromEntries(runs.map(r => [r.dataClass, r.removed]));
-    assert.equal(runs.length, 10);
+    assert.equal(runs.length, 11);
     assert.ok(
       runs.every(r => !r.error && r.trigger === "MANUAL"),
       JSON.stringify(runs)
     );
     assert.ok(removed.sessions >= 2 && removed.authTokens >= 1 && removed.notifications >= 1, JSON.stringify(removed));
     assert.ok(removed.auditLog >= 1 && removed.helpdeskTickets >= 1 && removed.leaversOptionalData >= 1);
+    assert.ok(removed.consentRecords >= 2, JSON.stringify(removed));
+    assert.equal(await consentsOf(t.leaver.id), 0, "the leaver's consent records went");
+    assert.equal(await consentsOf(stayer), stayerConsents, "a current student's stayed");
 
     assert.equal((await sqlRows("SELECT count(*) FROM auth_sessions WHERE user_agent = 'PRIV-UA/1.0'"))[0].count, "1");
     assert.deepEqual(

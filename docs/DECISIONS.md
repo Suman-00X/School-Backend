@@ -867,3 +867,8 @@ With managed databases, their **automatic backups and point-in-time recovery are
 - `PUT /platform/schools/:id/code { code, confirmCode }` (the current code typed again) or `npm run school:recode -- --code OLD --new NEW`. The registry and the school's own `tenants` row take the new code; the old one is added to `former_codes`.
 - Sign-in by code, links already sent (invitations and password resets name the school by code) and the code lookup accept former codes; a former code is never given to another school (`codeTaken` checks them). The databases keep their names (`school_<old code>`): the registry says where a school's data lives, the code is only its name for people.
 - Platform migration `0005_school_lifecycle` adds the suspension, deletion and former-code columns to `platform_tenants`, and the `platform_school_exports` and `platform_tenant_tombstones` tables. No school migration.
+
+### AR-W2T-9: Consent records have their own retention class (AUD-038)
+- `consentRecords` ("Consent records of students who left"): every consent record (given, refused, withdrawn) of a student with no current enrolment, counted from the last change to their enrolments, as for the other leaver classes. Default 3 years (the evidence of what parents agreed to is needed for complaints and inspections after a child leaves), between 1 and 10 years in the school's privacy settings.
+- Removed by the nightly retention purge (`purgeRepository.consentRecordsOfLeavers`); a current student's records are never touched, and a withdrawal stays the status for as long as the child is enrolled. A deleted school's consent records go with its databases (AR-W2T-7).
+- `retention_purge_runs.data_class` is text, so no school migration.

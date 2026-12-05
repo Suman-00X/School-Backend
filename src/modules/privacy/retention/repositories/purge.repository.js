@@ -136,6 +136,21 @@ export const purgeRepository = {
         LIMIT ${BATCH}`)
     ).rows.map(r => r.id),
 
+  /* Consent records (given, refused, withdrawn) of students with no current enrolment whose
+     enrolments last changed before the cutoff (AUD-038) */
+  consentRecordsOfLeavers: async (tenantId, cutoff) =>
+    affected(
+      await db.execute(sql`
+        DELETE FROM consent_records c
+        WHERE c.tenant_id = ${tenantId} AND c.student_id IN (
+          SELECT st.id FROM students st
+          WHERE st.tenant_id = ${tenantId}
+            AND EXISTS (SELECT 1 FROM student_enrollments e WHERE e.student_id = st.id)
+            AND NOT EXISTS (
+              SELECT 1 FROM student_enrollments e WHERE e.student_id = st.id AND e.is_active AND e.status = 'ACTIVE')
+            AND (SELECT max(e.updated_at) FROM student_enrollments e WHERE e.student_id = st.id) < ${cutoff})`)
+    ),
+
   /* Of these students, the ones with no current enrolment whose enrolments last changed before
      the cutoff */
   leftBefore: async (tenantId, studentIds, cutoff) => {

@@ -67,6 +67,17 @@ export const RETENTION_CLASSES = {
     min: 30,
     max: 15 * YEAR
   },
+  /* AUD-038: the evidence of what parents agreed to is needed while the child is at the school
+     and for a while after (a complaint, an inspection); then it goes. A deleted school's
+     consent records go with its databases. */
+  consentRecords: {
+    label: "Consent records of students who left",
+    description:
+      "Every consent a parent gave, refused or withdrew for a student with no current enrolment (the evidence of what they agreed to), counted from leaving",
+    defaultDays: 3 * YEAR,
+    min: YEAR,
+    max: 10 * YEAR
+  },
   statutoryStudentRecords: {
     label: "Admission register entries of erased students",
     description:
