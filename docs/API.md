@@ -388,6 +388,8 @@ Class and exam timetables can be generated (`/academics/scheduling`, ADMIN and P
 
 The same seed and request give the same timetable; another seed gives an alternative.
 
+**Solving runs off the API's event loop** (AUD-007): the request waits for its draft (still `201` with the run), but the solve itself runs in a worker thread, so every other request keeps being answered. The solver stops at `timeLimitMs` with the best timetable found; one still running `TIMETABLE_SOLVER_GRACE_MS` later is stopped (`503`). If the client disconnects, its solve is cancelled. A school generates one timetable at a time: a second generation while one runs gets `409`. When `TIMETABLE_SOLVER_THREADS` solves are running and `TIMETABLE_SOLVER_QUEUE` more are waiting, a new one is refused at once with `503` ("try again in a minute") instead of waiting.
+
 **Exams:** `POST /academics/scheduling/exam-timetable/runs` with `examId`. Options:
 - `startDate`/`endDate`: default the exam's dates.
 - `sessions`: one to three sittings a day; default 09:30–12:30.
@@ -514,7 +516,11 @@ Everything here is **off until the school opts in** (D-82). While a feature is o
    - `POST /finance/fee-structures` (annual items, the plans it offers and its default plan, its late-fee rule);
    - concessions (percent, or a fixed amount per year; category; fee heads) and concession grants.
 2. **Choose plans:** `POST /finance/plan-assignments { studentId, installmentPlanId }`, or `/plan-assignments/bulk` for a section, a class or a list. Students without one pay by each structure's default. While nothing of the year is paid, a change cancels and re-issues the unpaid invoices; after that it is refused (409).
-3. **Bill:** `POST /finance/invoices/generation { feeStructureId, throughDate? }` issues every student's installments due by `throughDate` (default: the whole year) under their own plan. Idempotent. Each line shows gross, concessions (by name) and net. Granting or revoking a concession recalculates invoices with nothing paid.
+3. **Bill:** `POST /finance/invoices/generation { feeStructureId, sectionId? | studentIds?, throughDate?, issueDate?, notes?, background? }` issues every student's installments due by `throughDate` (default: the whole year) under their own plan. Idempotent. Each line shows gross, concessions (by name) and net. Granting or revoking a concession recalculates invoices with nothing paid.
+   - **Up to 200 students** (and no `background: true`): issued in the request, in one transaction → `201` with `{ runId, created, skipped, throughDate, byPlan, invoices }`.
+   - **More students, or `background: true`** (AUD-021): queued → `202` with the run (`status: QUEUED`, `studentsTotal`) and a `Location` header. A background job issues 200 students per transaction and records progress after each batch. If it stops (an error, a restart), it resumes after its last finished batch. After three failed attempts the run is `FAILED`, with the reason in `error`. Generating again is always safe, because installments already invoiced are skipped.
+   - **Follow a run:** `GET /finance/invoices/generation-runs/:runId` returns `status` (`QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`), `studentsDone` of `studentsTotal`, `progress` (%), `created`, `skipped`, `byPlan` and `error`. `GET /finance/invoices/generation-runs?feeStructureId=&status=` lists runs, newest first. Every generation leaves a run, including small ones issued at once.
+   - A fee structure has one open run at a time: generating while it is `QUEUED` or `RUNNING` gets `409`.
 4. **Late fees:** a daily job applies each structure's rule by days overdue. `POST /finance/invoices/:id/late-fee-waiver { reason }` waives it for one invoice; `DELETE` reinstates it.
 5. **Collect at the counter:** `POST /finance/invoices/:id/payments` records the payment, then `GET /finance/payments/:id/receipt` gives the receipt PDF (lines, concessions, late fee, amount kept as credit).
 6. **Collect online (parent):** the school first saves its own Razorpay keys (ADMIN, `PUT /finance/payment-settings`); without them online endpoints return 422.

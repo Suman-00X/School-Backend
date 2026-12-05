@@ -2083,6 +2083,7 @@ Finance runs school fees from setup to the books. Accountants and administrators
   - `payments[]` (`receiptNumber`, `amount`, `method`, `status`, `paidAt`) and `creditApplications[]`.
   - `notes`, plus `cancelledAt` and `cancelReason` when cancelled.
 - **Generation result:** `created`, `skipped`, `throughDate`, `byPlan[]` (`name`, `invoices`).
+- **Generation run** (a large generation, AUD-021): `status` (`QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`), `studentsDone` of `studentsTotal`, `progress` (%), `created`, `skipped`, `byPlan[]`, `error`.
 
 **Actions**
 | Action | Permission / roles | API |
@@ -2100,7 +2101,9 @@ Finance runs school fees from setup to the books. Accountants and administrators
 |---|---|---|
 | GET | `/finance/invoices?status=&studentId=&feeStructureId=&installmentPlanId=&overdue=&page=&limit=` | Table rows (paginated) |
 | GET | `/finance/invoices/:invoiceId` | Detail page |
-| POST | `/finance/invoices/generation` | `{ feeStructureId, sectionId? \| studentIds[]?, throughDate?, issueDate?, notes }` |
+| POST | `/finance/invoices/generation` | `{ feeStructureId, sectionId? \| studentIds[]?, throughDate?, issueDate?, notes, background? }`: 201 with the result, or 202 with a run (more than 200 students) |
+| GET | `/finance/invoices/generation-runs/:runId` | The run's progress (polled every 2 s while `QUEUED` or `RUNNING`) |
+| GET | `/finance/invoices/generation-runs?feeStructureId=&status=` | Past runs |
 | POST | `/finance/invoices/:invoiceId/cancellation` | `{ reason }` |
 | POST | `/finance/invoices/:invoiceId/late-fee-waiver` | `{ reason }` |
 | DELETE | `/finance/invoices/:invoiceId/late-fee-waiver` | Reinstate |
@@ -2117,7 +2120,8 @@ Finance runs school fees from setup to the books. Accountants and administrators
   2. Scope: the whole structure, one section, or chosen students.
   3. "Bill installments due up to" (`throughDate`; default: the whole year), plus issue date and notes.
   4. Confirm. Then show the result: "N created, M already issued (skipped)" and the count per plan.
-  - Running it again is safe (idempotent). 422 when the section or students are not covered by the structure.
+  - A large generation answers 202 with a run. The dialog then shows a progress bar ("N of M student(s) billed"), polls the run every 2 s, and shows the same result when it is `COMPLETED`. If it is `FAILED`, it shows the error and says that generating again carries on without duplicates. "Close (keeps running)" leaves the run working in the background.
+  - Running it again is safe (idempotent). 422 when the section or students are not covered by the structure. 409 while a run of the same structure is still open.
 - **Detail page:**
   - Header: invoice number, status, student link (to FI-11), due date and balance.
   - Body: a lines table (Fee, Gross, Concession, Net), with concessions named under each line, and a totals block (Gross, Concessions, Late fee, Total, Paid, Balance).
