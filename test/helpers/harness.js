@@ -129,6 +129,7 @@ export const startHarness = async () => {
 };
 
 export const stopHarness = async () => {
+  await (await import("./seeded-school.js")).closeSeededSchool();
   server?.close();
   await h.pool?.end();
   await h.otherPool?.end();

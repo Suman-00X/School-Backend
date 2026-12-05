@@ -77,3 +77,6 @@ await import("./suites/55-fee-billing.suite.js");
 await import("./suites/99-year-end.suite.js");
 /* Every endpoint × every kind of user, on the data the suites above created */
 await import("./suites/30-api-matrix.suite.js");
+/* On a third, fully seeded school (test/helpers/seeded-school.js): access as intended,
+   families and schools kept apart, teachers kept to their own classes (AUD-025) */
+await import("./suites/60-expected-access.suite.js");
