@@ -90,7 +90,7 @@ const gradeOnly = async (entry, paper, load) => {
 };
 
 /* Check one entry against its paper and build the row to save */
-const buildRow = async (ctx, entry, evaluatedBy, load) => {
+export const buildRow = async (ctx, entry, evaluatedBy, load) => {
   const paper = await load.paper(entry.examPaperId);
   if (!paper) throw unprocessable("examPaperId does not refer to an existing exam paper");
 

@@ -48,7 +48,7 @@ const resolvePolicy = async (ctx, scheme, classId) => {
 };
 
 /* One weighted subject for one student -> a synthetic paper (out of 100) and the per-exam breakdown */
-const weightedSubject = (subject, entries, policy) => {
+export const weightedSubject = (subject, entries, policy) => {
   const exams = entries.map(({ exam, weight, line }) => ({
     examId: exam.id,
     examName: exam.examName,
@@ -98,7 +98,7 @@ const latestCoScholastic = (subject, entries) => {
   return { ...paper, mark: { grade: latest.line.grade, gradeIsManual: true, remarks: latest.line.teacherRemarks } };
 };
 
-const cgpaOf = (policy, perExam) => {
+export const cgpaOf = (policy, perExam) => {
   if (policy.gradingMode !== "GPA") return null;
   const lines = perExam
     .flatMap(result => result.subjects)
