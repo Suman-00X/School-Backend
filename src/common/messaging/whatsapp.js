@@ -1,5 +1,6 @@
 import env from "../config/env.config.js";
 import { logger } from "../logging/logger.js";
+import { measured } from "./deliveryMetrics.js";
 import { outbox } from "./outbox.js";
 import { maskPhone } from "./phone.js";
 import { metaWhatsApp } from "./providers/metaWhatsApp.js";
@@ -33,4 +34,5 @@ const send = async message => {
   }
 };
 
-export const whatsapp = { send };
+/* Counted by channel and outcome: school_messages_total */
+export const whatsapp = { send: measured("whatsapp", send) };

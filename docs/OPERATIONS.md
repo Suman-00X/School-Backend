@@ -15,6 +15,9 @@ How to run, deploy, observe, back up and restore the backend. Where it runs and 
 - [The admin console: system admins and school lifecycle](#the-admin-console-system-admins-and-school-lifecycle)
 - [Moving a school in from its old system](#moving-a-school-in-from-its-old-system)
 - [Observability](#observability)
+- [Tracing (OpenTelemetry)](#tracing-opentelemetry)
+- [Alerts and dashboards](#alerts-and-dashboards)
+- [Alert runbooks](#alert-runbooks)
 - [Logs and debugging](#logs-and-debugging)
 - [Access log (API monitoring)](#access-log-api-monitoring)
 - [Log retention and shipping](#log-retention-and-shipping)
@@ -153,8 +156,8 @@ One Dockerfile, three image targets (`docker build --target …`; built by CI, s
 
 | Process | Image target | Command | Health check | Scale |
 |---|---|---|---|---|
-| API | `api` (default) | `node src/server.js` | `GET /health` | Horizontally; stateless when `REDIS_URL` is set |
-| Worker | `worker` | `node src/worker.js` | the heartbeat file `WORKER_HEARTBEAT_FILE` is less than 60 s old | 1+; BullMQ shares the work. Runs schedules (late fees, fee reminders) |
+| API | `api` (default) | `node --import ./src/common/observability/tracing.register.js src/server.js` (`npm start`) | `GET /health` | Horizontally; stateless when `REDIS_URL` is set |
+| Worker | `worker` | `node --import ./src/common/observability/tracing.register.js src/worker.js` (`npm run worker`) | the heartbeat file `WORKER_HEARTBEAT_FILE` is less than 60 s old | 1+; BullMQ shares the work. Runs schedules (late fees, fee reminders) |
 | One-off | `api` | `node scripts/migrate.js` and `node scripts/sync-mongo-indexes.js` (platform and every school), `node scripts/mongo-app-role.js …`, `node scripts/create-school.js …`, `node scripts/rebuild-directory.js` (login directory) | | Run before rolling out a release |
 | Backups | `backup` | `node scripts/backup-scheduler.js` (or `sh scripts/backup.sh` from a scheduler) | age of the last complete backup | One |
 
@@ -321,13 +324,162 @@ Check each import's summary (counts, totals, the admission series) and its rows 
   - `school_jobs_total{job,outcome=completed|retried|failed}` and `school_job_duration_seconds`
   - `school_unexpected_errors_total{source=http|job}`
   - `school_pg_pool_connections{state}` (all pools in the process), `school_tenant_databases_open`, `school_pg_pools_saturated` (schools waiting longer than `PG_POOL_SATURATION_MS` for a connection), memory, uptime, `school_event_loop_delay_p99_seconds`
-  - `school_jobs_queue{state=waiting|delayed|active|failed}` (refreshed every 15 s), `school_outbox_rows{state}`, `school_outbox_relayed_total`, `school_redis_up`, `school_cache_errors_total`, `school_rate_limit_store_errors_total`
+  - `school_jobs_queue{state=waiting|delayed|active|failed}` (refreshed every 15 s), `school_outbox_rows{state}`, `school_outbox_oldest_pending_seconds`, `school_outbox_relayed_total`, `school_redis_up`, `school_cache_errors_total`, `school_rate_limit_store_errors_total`
+  - `school_ready` (1/0): what `GET /ready` would answer, evaluated at every scrape (the API runs its readiness checks, the worker its own), so readiness alerts work even where no balancer calls `/ready`
+  - `school_pg_pool_waiting_by_school{school}` and `school_pg_pool_longest_wait_seconds{school}` (the school's code; only schools with requests waiting for a connection have a series), `school_tenant_pool_evictions_total`
+  - `school_worker_tasks_total{pool,outcome}` and `school_worker_tasks{pool,state}` (the timetable solver's threads)
+  - `school_messages_total{channel=sms|whatsapp|email,outcome=sent|skipped|rejected|failed}` (every message handed to a provider) and `school_messaging_limit_reached_total{channel}` (refused by a school's monthly limit)
+  - `school_pdf_renders_total{outcome=completed|timeout|unavailable|failed}` and `school_pdf_render_duration_seconds` (certificates and report cards)
   - Every job's `school_jobs_total` series and `school_unexpected_errors_total{source}` exist from start-up at 0, so the first failure after a restart is an increase an alert can see (AUD-074). The event-loop p99 is measured since the previous scrape.
 - **Worker metrics:** the worker has no API, so it serves `GET /metrics` (same token), `/health` and `/ready` (its Redis answers, not shutting down) on `WORKER_METRICS_PORT` (9464 in `docker-compose.prod.yml`, internal network only; 0/unset = off). Scrape it as job `school-worker`: `ops/prometheus/prometheus.yml` is an example scrape configuration.
-- **Alerts:** starting rules in `ops/prometheus/alerts.yml`. They cover API and worker down, 5xx rate above 2%, p95 latency, failed jobs, a job backlog, a stuck outbox, Redis down, PostgreSQL pool saturation and a blocked event loop. A test checks that every metric a rule names exists.
+- **Alerts and dashboards:** `ops/prometheus/alerts.yml` (32 rules, each with a severity and a runbook below) and `ops/grafana/school-overview.json`; see [Alerts and dashboards](#alerts-and-dashboards). Tests check that every metric a rule or panel names exists and that every rule has a runbook.
+- **Tracing:** off by default; OpenTelemetry over OTLP when `OTEL_ENABLED=true`, see [Tracing](#tracing-opentelemetry). With it on, every application- and access-log line written inside a request or job carries `trace_id` and `span_id`.
 - **Error tracking:** every unexpected error goes through one function, `reportError`. That covers HTTP 500s and jobs that fail their last attempt. Each is logged and counted. To also send them to Sentry, set `SENTRY_DSN` and `npm install @sentry/node`. Personal data is not sent (`sendDefaultPii: false`, no request bodies).
 
 Note: metrics are kept per process. Prometheus scrapes each API and worker instance; aggregate with `sum by (…)`.
+
+## Tracing (OpenTelemetry)
+
+Off by default: with `OTEL_ENABLED` unset or `false` nothing from OpenTelemetry is loaded and nothing leaves the process (a test checks it). On, the API and the worker send traces over OTLP/HTTP (JSON, port 4318) to a collector (decision AR-CQO-1).
+
+**What is traced:** every API request (the span is named after the route template, `POST /api/v1/communication/announcements/:announcementId/publication`), the Express handler, every PostgreSQL and MongoDB statement and Redis command made inside a request or job, outgoing HTTP calls (SMS, WhatsApp, S3, the payment gateway) made inside one, and every job attempt (`job <name>`, a consumer span). A job queued during a request continues the request's trace: the trace context travels in the job's data (`data._trace`, a W3C `traceparent`), through the school's outbox and BullMQ alike, so a request and the e-mails, SMS and fee work it caused show as one trace across the API and the worker. Probes and scrapes (`/health`, `/ready`, `/metrics`) are not traced; background polling and pool housekeeping outside a request or job make no spans.
+
+**Span attributes:** `service.name` (`school-api` or `school-worker`; `OTEL_SERVICE_NAME` overrides), `service.version` (`APP_VERSION`), `deployment.environment.name` (`APP_ENV`), `http.route`, `request.id` (the `X-Request-Id`), `school.id` (the tenant id; on database spans too), `user.role`, `job.name`, `job.attempt`. **No personal data:** URLs lose their query strings and signed-download tokens, request spans lose the caller's IP address and user agent (the access log keeps them), SQL carries placeholders, never values, MongoDB statements have every value replaced by `?`, headers and bodies are not recorded, and exception messages lose the `params: …` part database errors carry.
+
+**Logs:** with tracing on, `trace_id`, `span_id` and `trace_flags` are on every application-log line written inside a request or job, and on every access-log line. In Grafana, link Loki to Tempo with a derived field on `trace_id`, so you can open the trace from a log line.
+
+**Turning it on**
+
+1. Run a collector, or use a hosted one:
+   - **Grafana Cloud** (free tier): Stack › OpenTelemetry › Configure gives the OTLP endpoint (`https://otlp-gateway-<region>.grafana.net/otlp`) and an instance id and token. Set `OTEL_EXPORTER_OTLP_ENDPOINT` to it and `OTEL_EXPORTER_OTLP_HEADERS=Authorization=Basic <base64 of instanceId:token>`. Choose an India region when your plan offers one (data residency); otherwise note the region in the customer terms.
+   - **Self-hosted:** an OpenTelemetry Collector (`otel/opentelemetry-collector-contrib`) on the internal network with an `otlp` receiver (`http: 0.0.0.0:4318`), the `batch` processor and an exporter to Grafana Tempo or Jaeger; set `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318`. Do not publish port 4318.
+2. On the API and the worker (in `.env.app` for `docker-compose.prod.yml`): `OTEL_ENABLED=true`, `OTEL_EXPORTER_OTLP_ENDPOINT=…` (and `_HEADERS` when the collector needs credentials). Production refuses `OTEL_ENABLED=true` without an endpoint.
+3. Optional: `OTEL_TRACES_SAMPLER_ARG=0.1` keeps 10% of new traces (default 1: all). A caller that sends a sampled `traceparent` is always followed. With hundreds of schools, start at 0.1 to 0.25 and raise it while debugging.
+4. Restart. The start-up log says `Tracing enabled (OpenTelemetry, OTLP/HTTP)` with the collector's host. Exporter problems (collector unreachable, 401) are logged as warnings; requests are never slowed by them (spans are sent in the background in batches; a full buffer drops spans).
+
+The processes must start with the preload `--import ./src/common/observability/tracing.register.js`: the images, `npm start`, `npm run dev` and `npm run worker` do. Started without it (for example `node src/server.js`), a process with `OTEL_ENABLED=true` logs a warning and runs untraced, because the instrumentations must hook express, pg, mongodb and ioredis before they load.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OTEL_ENABLED` | `false` | Turn tracing on |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` (or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`) | | The collector's OTLP/HTTP base URL; required in production when on |
+| `OTEL_EXPORTER_OTLP_HEADERS` | | `key=value,…`, e.g. `Authorization=Basic …` for a hosted collector |
+| `OTEL_EXPORTER_OTLP_TIMEOUT`, `OTEL_EXPORTER_OTLP_COMPRESSION` | 10 s, none | Read by the exporter (`gzip` saves bandwidth to a hosted collector) |
+| `OTEL_SERVICE_NAME` | `school-api` / `school-worker` | Service name on every span |
+| `OTEL_TRACES_SAMPLER_ARG` | `1` | Share of new traces kept (0 to 1) |
+
+## Alerts and dashboards
+
+Everything is in the repository, ready to load: `ops/prometheus/prometheus.yml` (scrape configuration), `ops/prometheus/alerts.yml` (rules) and `ops/grafana/school-overview.json` (dashboard).
+
+**Self-hosted (Prometheus + Alertmanager + Grafana, on the internal network):**
+1. Prometheus: mount `ops/prometheus/` at `/etc/prometheus/`, put `METRICS_TOKEN` in `/etc/prometheus/metrics-token`, list every API instance (`api:3000`) and worker (`worker:9464`, `WORKER_METRICS_PORT`) under its job, and the backup host's node_exporter with the textfile collector reading `BACKUP_METRICS_FILE`. Check the rules with `promtool check rules ops/prometheus/alerts.yml` (CI has no promtool; the test suite checks the structure and the metric names).
+2. Alertmanager: route on the `severity` label. `page` goes to the on-call phone (PagerDuty, Opsgenie, Grafana OnCall, or a phone-call integration) at any hour; `ticket` to a chat channel or e-mail for working hours. Group by `alertname` and `school`; repeat `page` every hour, `ticket` every 12 hours. Each alert carries `runbook_url`: show it in the notification template.
+3. Grafana: add the Prometheus data source, then Dashboards › New › Import › upload `ops/grafana/school-overview.json` and choose the data source. For traces add a Tempo or Jaeger data source fed by the collector above.
+
+**Grafana Cloud (no servers to run):** run Grafana Alloy (or the Grafana Agent) next to the API on the internal network with a `prometheus.scrape` for the same targets and token as `prometheus.yml`, writing to the stack's Prometheus remote-write endpoint; upload the rules with `mimirtool rules load ops/prometheus/alerts.yml` (or paste them under Alerting › Alert rules › Data source-managed); import the dashboard; point `OTEL_EXPORTER_OTLP_ENDPOINT` at the stack's OTLP gateway for traces (Tempo) and ship stdout logs to Loki. Choose an India region when available (data residency).
+
+**Dashboard panels:** instances up and ready, requests per second, 5xx share, p50/p95/p99 latency, the slowest routes and the routes with most 5xx, 429s and unexpected errors; PostgreSQL connections, per-school connection waits, open and saturated schools, pool evictions, Redis and cache errors; job attempts by outcome, failed and retried jobs by name, queue depth, outbox rows and age, slowest jobs, invoice generation; timetable solver tasks, messages by channel and outcome, monthly limits reached, PDF renders and their p95; memory, event-loop delay, uptime (restarts) and readiness per process; time since the last backup.
+
+## Alert runbooks
+
+Each rule in `ops/prometheus/alerts.yml` links here. Start every investigation with the dashboard, then the logs (filter on `level >= warn`, the `tenantId`, or the `trace_id` of a slow request when tracing is on). Severity: **page** means act now; **ticket** means the next working day.
+
+#### SchoolApiDown
+Prometheus cannot scrape an API instance. Check the container (`docker compose ps`, restarts, `docker compose logs --tail 200 api`): a crash at start-up names the setting it refuses (`Refusing to start…`, `Invalid configuration`). If the process runs, check `METRICS_TOKEN` matches Prometheus's token file and the network between them.
+
+#### SchoolWorkerDown
+The worker's probe port does not answer: jobs (notifications, fee runs, schedules) stop and wait in Redis and the outbox. Check the worker container and its log; `WORKER_METRICS_PORT` must be set (9464 in the production compose file). Nothing is lost while it is down; restart it.
+
+#### SchoolApiNotReady
+The API runs but its readiness checks fail: the platform PostgreSQL or MongoDB does not answer, so the balancer stops sending it traffic. `curl -s http://api:3000/ready` shows which (`postgres: false` or `mongo: false`). Check the database host, credentials, connection limits (`too many connections`), and the network. If every instance is not ready, the outage is the database's.
+
+#### SchoolWorkerNotReady
+The worker cannot reach Redis (or is stuck shutting down). `curl -s http://worker:9464/ready`. Check Redis (`SchoolRedisDown` usually fires too) and `REDIS_URL` / its password.
+
+#### SchoolProcessRestarting
+A process restarted more than twice in 30 minutes. Look for `Uncaught exception; exiting` or an out-of-memory kill (`docker inspect` shows `OOMKilled`) before each start. A bad release: roll back to the previous image. Memory: see `SchoolMemoryHigh`.
+
+#### SchoolMemoryHigh
+Resident memory above 1.5 GB for 15 minutes, close to the container limit. Large exports, imports and PDF renders use memory for a while; steady growth over hours is a leak: note the release, take a heap snapshot on a staging copy, and restart the instance to recover.
+
+#### SchoolEventLoopBlocked
+The event loop stalls (p99 above 200 ms): every request on that instance waits. Usually a large synchronous job in the API process (a big spreadsheet parse or export) or CPU starvation (timetable solves on a small instance). Find the slow routes on the dashboard; lower `TIMETABLE_SOLVER_THREADS` on a one-core instance.
+
+#### SchoolApiErrorRate
+More than 2% of requests fail with 5xx. The dashboard's "Routes with most 5xx" names them; the logs have `Unhandled error` lines with the stack, route and tenant. A release: roll back. A database: see the database alerts firing at the same time. One school: look at that school's data or migrations (`SchoolTenantSchemaBehind`).
+
+#### SchoolApiSlow
+p95 latency above 1 s for 15 minutes. Check "Slowest routes", `Slow database query` warnings, the database's CPU and the connection-wait panels. With tracing on, open a slow request's trace to see which statement or call takes the time.
+
+#### SchoolRateLimitSpike
+More than 5% of requests get 429. The access log's `ip`, `route` and `userId` of the 429 lines show who: a client in a retry loop (fix or block it), a credential-stuffing attempt on sign-in (the limits are doing their job; consider blocking the IP at the proxy), or a whole school behind one IP hitting the per-IP limit (check `TRUST_PROXY_HOPS`; raise `RATE_LIMIT_MAX` if it is real traffic).
+
+#### SchoolProcessErrors
+An error outside any request or job: an unhandled promise rejection or a lost database connection. The log line (`Unhandled promise rejection`, `Database connection lost`) carries the stack. One lost connection during a database maintenance is expected; repeated ones are a network or database problem.
+
+#### SchoolDatabasePoolWaiting
+Requests of the named school have waited more than 5 s for one of its database connections. In the school's database, `SELECT pid, now() - xact_start AS age, state, left(query, 120) FROM pg_stat_activity WHERE datname = '<school database>' ORDER BY age DESC` shows a long report or a transaction left open (`idle in transaction`). End it with `SELECT pg_terminate_backend(<pid>)` if it is stuck. If the school is simply busy, raise `TENANT_POOL_MAX` within the connection budget (see Database connections).
+
+#### SchoolDatabaseStalled
+At least one school's requests have waited longer than `PG_POOL_SATURATION_MS` (`GET /ready` lists them under `schools.saturated`). Same steps as `SchoolDatabasePoolWaiting`; the `Database pool saturated` warning names the school.
+
+#### SchoolPostgresPoolSaturated
+Requests on an instance have waited for connections for 5 minutes overall. If many schools wait at once, the instance or the database is undersized: add API instances, or raise the pools within `PG_CONNECTION_CEILING` (use a pooler such as PgBouncer before that).
+
+#### SchoolTenantPoolChurn
+The instance closes idle school pools to stay under `TENANT_MAX_OPEN` and reopens them moments later, paying a new connection (TLS and authentication) each time. Raise `TENANT_MAX_OPEN` if the connection budget allows, or spread schools over more instances.
+
+#### SchoolTenantSchemaBehind
+A school's database is behind the code's migrations, and its requests answer 503. Run `npm run db:migrate -- --status`, then `npm run db:migrate` (see Migrations). Usually a migration that failed for one school during a release.
+
+#### SchoolRedisDown
+Redis is unreachable: jobs wait in the outbox, cache lookups are recomputed, authenticated requests and sign-out answer 503 (revocation checks need Redis). Check the Redis container or service, its memory (`maxmemory`), and `REDIS_URL`. Nothing is lost: the outbox relays the jobs when Redis is back.
+
+#### SchoolJobsFailing
+A job failed its last attempt. The log line `Job <name> failed for good` carries the error, tenant and attempt (and `trace_id`). Fix the cause (an outside service, bad data), then re-trigger the work where the job's module allows it (a notification is resent by publishing again; schedules run again on their next tick).
+
+#### SchoolInvoiceGenerationFailed
+A bulk invoice generation (`finance.generateInvoices`) failed after its retries; the run is `FAILED` with the reason in `invoice_generation_runs.error`. Fix the cause, then the office generates again: installments already invoiced are skipped (see Background jobs: bulk invoice generation). Tell the school's office.
+
+#### SchoolJobsRetrying
+More than 20% of a job's attempts fail and are retried. Usually an outside service (SMTP, SMS provider, payment gateway) is slow or refusing: check `SchoolMessagingFailures` and the `Job <name> failed; will retry` warnings for the error.
+
+#### SchoolJobQueueBacklog
+More than 1,000 jobs have waited for 15 minutes. Workers are down, too few, or one job is slow and holding them: compare "Job attempts by outcome" with "Slowest jobs". Add worker replicas; nothing is lost while they catch up.
+
+#### SchoolOutboxStuck
+Outbox rows older than `OUTBOX_STUCK_SECONDS` have not reached the queue: Redis refuses them, or no worker sweeps. Check `SchoolRedisDown` and `SchoolWorkerDown`, then the warning `Job queue did not take outbox rows` for the error. To look: `SELECT job_name, attempts, last_error, created_at FROM job_outbox WHERE sent_at IS NULL ORDER BY created_at` in the school's database.
+
+#### SchoolOutboxBacklog
+More than 500 rows are waiting to be handed to the queue. Same causes as `SchoolOutboxStuck`, or a burst (a whole-school announcement) that the relay is still working through.
+
+#### SchoolOutboxOldRows
+The oldest outbox row has waited more than 30 minutes: some school's notifications or side effects are late. Same steps as `SchoolOutboxStuck`; the `last_error` column says why.
+
+#### SchoolOutboxRowsDropped
+Rows named a job the code no longer defines and were dropped (`Outbox row names no defined job; dropped` in the log). A release removed or renamed a job while rows for it were queued: keep the old job name defined for one release when renaming.
+
+#### SchoolTimetableSolverRefusing
+Timetable generation was refused (every solver thread busy and the queue full: the user got a 503 "try again in a minute"). Raise `TIMETABLE_SOLVER_THREADS` (one CPU core each) or `TIMETABLE_SOLVER_QUEUE`, or add API instances.
+
+#### SchoolTimetableSolverTimeouts
+Solves time out or fail. A school asked for too much at once (many sections, many attempts): the message tells the user to plan fewer sections. Many schools at once: the instance is CPU-starved.
+
+#### SchoolMessagingFailures
+More than 10% of a channel's messages fail at the provider. `rejected` means the provider refused for good: DLT template not registered or its text differs, number not on WhatsApp, sender not approved. `failed` means retryable: credentials, balance, provider outage. Check the provider's dashboard and the job warnings; see SMS and WhatsApp.
+
+#### SchoolMessagingLimitReached
+A school reached its monthly limit on a channel; its messages on that channel are skipped until next month and its administrators were told in-app. `npm run messaging:usage` shows who; raise the limit with `npm run messaging:limit -- --code <CODE> --channel <SMS|WHATSAPP|EMAIL> --cap <n>` if the school's plan allows it.
+
+#### SchoolPdfRendersFailing
+Certificate and report-card PDFs fail. `unavailable`: Chromium is missing or cannot start (`PDF_BROWSER_PATH`, `PDF_BROWSER_NO_SANDBOX` in containers; `PDF browser failed to start` in the log). `timeout`: renders exceed `PDF_TIMEOUT_MS` (a very large document or a CPU-starved instance). `failed`: see the `Unhandled error` lines of the certificate routes.
+
+#### SchoolBackupStale
+No complete backup for more than 26 hours. Check the backup job's log (`docker compose logs backup`), disk space in `BACKUP_DIR`, the upload command, and the failure webhook. Run one by hand (`npm run backup`) and confirm the metric updates.
+
+#### SchoolBackupMissing
+Prometheus has no backup metric at all: the backup job never wrote `BACKUP_METRICS_FILE`, or node_exporter's textfile collector does not read it. Set both up (see Backups: schedule, off-site copy and monitoring).
 
 ## Logs and debugging
 
@@ -445,7 +597,7 @@ Outages must be noticed by the operator before the schools:
   - every 15 minutes, `node scripts/smoke-test.js https://<host>` with `SMOKE_EMAIL`/`SMOKE_PASSWORD` of a synthetic account in a canary school (sign-in and `/api/v1/me`);
   - TLS certificate expiry (alert 14 days before);
   - the backup heartbeat (`BACKUP_HEARTBEAT_URL`, a dead man's switch: alert when no complete backup arrived for 26 hours).
-- **Inside:** the Prometheus rules in `ops/prometheus/alerts.yml` (API down, 5xx rate, latency, jobs, pool saturation, event loop, schools whose schema is behind, stale backups), routed by Alertmanager to the on-call channel by severity (`page` wakes someone, `ticket` waits for working hours).
+- **Inside:** the Prometheus rules in `ops/prometheus/alerts.yml` (availability and readiness, 5xx rate, latency, 429 spikes, per-school database waits, Redis, jobs and retries, the outbox, the timetable solver, messaging failures and monthly limits, PDF renders, stale backups; each with a runbook in [Alert runbooks](#alert-runbooks)), routed by Alertmanager to the on-call channel by severity (`page` wakes someone, `ticket` waits for working hours).
 - **Status page** on a separate provider and domain (for example `status.<domain>` on Better Stack, Instatus or Atlassian Statuspage, or a static Upptime/cState page on GitHub Pages), so it stays up when the platform is down. Components: web app, API, sign-in, fee payments, notifications (email/SMS). The incident lead posts within 30 minutes of a SEV1/SEV2 and updates at least hourly; scheduled maintenance is announced 48 hours ahead. Schools are told where it is in their onboarding pack.
 
 ## Backups and restore
@@ -657,6 +809,7 @@ A school with its own DLT registration (or its own WhatsApp number) enters it un
 - [ ] The S3 bucket is private. Downloads always go through short-lived signed URLs.
 - [ ] Mock gateway is off (`PAYMENT_PROVIDER` unset or `razorpay` in production). Each school enters its own Razorpay keys and points its webhook at the URL shown in `GET /finance/payment-settings`. `DATA_ENCRYPTION_KEY` is backed up: without it the stored keys cannot be read.
 - [ ] `METRICS_TOKEN` is set, and `/metrics` is reachable only from the monitoring network.
+- [ ] With tracing on: the collector's OTLP port (4318) is not published, `OTEL_EXPORTER_OTLP_HEADERS` (a hosted collector's credentials) is kept as a secret, and the trace store's region and retention are in the customer terms like the logs'.
 - [ ] Backups are encrypted at rest (bucket encryption), and a restore drill is done.
 
 ---

@@ -117,6 +117,8 @@ export const suites = [
   { id: "68-process-lifecycle" },
   /* Every job the API can enqueue has a handler in the worker (AR-CQB-5) */
   { id: "69-job-registry" },
+  /* Tracing (OpenTelemetry, in a child process), alert rules and the dashboard (AR-CQO) */
+  { id: "70-observability" },
   /* keep last: every answer above was checked against its route's response schema (AUD-174) */
   { id: "97-response-contract" }
 ];

@@ -1,9 +1,16 @@
-# Prometheus alerting rules for the school backend (scrape GET /metrics with METRICS_TOKEN on
-# every API instance, job "school-api", and every worker's WORKER_METRICS_PORT, job
-# "school-worker": see prometheus.yml). test/suites/45-http.suite.js checks that every
-# school_* metric named here exists.
+# Prometheus alerting rules for the school backend. Scrape GET /metrics with METRICS_TOKEN on
+# every API instance (job "school-api") and every worker's WORKER_METRICS_PORT (job
+# "school-worker"), and the backup host's node_exporter textfile (job "school-backup"): see
+# prometheus.yml. Metrics are per process, so the rules aggregate with sum/max by (...).
+#
+# Every rule has a severity (page: someone acts now, at any hour; ticket: during working hours)
+# and a runbook_url to its section in docs/OPERATIONS.md (Alert runbooks).
+# Checks: test/suites/45-http.suite.js (every school_* metric named here exists) and
+# test/suites/70-observability.suite.js (every rule has expr, severity, summary and a runbook section
+# that exists). With promtool installed: promtool check rules ops/prometheus/alerts.yml
 groups:
-  - name: school-backend
+  # ---------------------------------------------------------------- availability
+  - name: school-availability
     rules:
       - alert: SchoolApiDown
         expr: up{job="school-api"} == 0
@@ -11,6 +18,7 @@ groups:
         labels: { severity: page }
         annotations:
           summary: "API instance {{ $labels.instance }} is not answering scrapes"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schoolapidown"
 
       - alert: SchoolWorkerDown
         expr: up{job="school-worker"} == 0
@@ -18,71 +26,38 @@ groups:
         labels: { severity: page }
         annotations:
           summary: "Worker {{ $labels.instance }} is not answering scrapes: background jobs (emails, SMS, fees) are not running"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schoolworkerdown"
 
-      - alert: SchoolApiErrorRate
-        expr: |
-          sum(rate(school_http_requests_total{status=~"5.."}[5m]))
-            / sum(rate(school_http_requests_total[5m])) > 0.02
-        for: 10m
+      - alert: SchoolApiNotReady
+        expr: min by (instance) (school_ready{job="school-api"}) == 0
+        for: 3m
         labels: { severity: page }
         annotations:
-          summary: "More than 2% of API requests fail with 5xx"
+          summary: "API instance {{ $labels.instance }} answers but is not ready (platform PostgreSQL or MongoDB unreachable): the balancer sends it no traffic"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schoolapinotready"
 
-      - alert: SchoolApiSlow
-        expr: |
-          histogram_quantile(0.95, sum by (le) (rate(school_http_request_duration_seconds_bucket[5m]))) > 1
-        for: 15m
-        labels: { severity: ticket }
-        annotations:
-          summary: "p95 API latency above 1 s"
-
-      - alert: SchoolJobsFailing
-        expr: sum by (job) (increase(school_jobs_total{outcome="failed"}[30m])) > 0
-        labels: { severity: ticket }
-        annotations:
-          summary: "Job {{ $labels.job }} failed its final attempt (notifications or fees may be affected)"
-
-      - alert: SchoolJobQueueBacklog
-        expr: max(school_jobs_queue{state="waiting"}) > 1000
-        for: 15m
-        labels: { severity: ticket }
-        annotations:
-          summary: "More than 1,000 jobs have waited for 15 minutes: add workers or look for a slow job"
-
-      - alert: SchoolOutboxStuck
-        expr: max(school_outbox_rows{state="stuck"}) > 0
-        for: 10m
-        labels: { severity: page }
-        annotations:
-          summary: "Queued jobs (emails, SMS, event side effects) are not reaching the queue: check Redis and the worker (job_outbox rows with sent_at null)"
-
-      - alert: SchoolRedisDown
-        expr: min(school_redis_up) < 1
-        for: 2m
-        labels: { severity: page }
-        annotations:
-          summary: "Redis is unreachable from {{ $labels.instance }}: jobs wait in the outbox, sign-out and session checks answer 503"
-
-      - alert: SchoolPostgresPoolSaturated
-        expr: school_pg_pool_connections{state="waiting"} > 0
-        for: 5m
-        labels: { severity: ticket }
-        annotations:
-          summary: "Requests are waiting for a PostgreSQL connection; raise PG_POOL_MAX or add capacity"
-
-      - alert: SchoolTenantSchemaBehind
-        expr: max(school_tenant_schemas_behind) > 0
+      - alert: SchoolWorkerNotReady
+        expr: min by (instance) (school_ready{job="school-worker"}) == 0
         for: 5m
         labels: { severity: page }
         annotations:
-          summary: "A school's database is behind the code and its requests get 503: run npm run db:migrate -- --status"
+          summary: "Worker {{ $labels.instance }} is not ready (its Redis does not answer, or it is shutting down): jobs are not taken"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schoolworkernotready"
 
-      - alert: SchoolDatabaseStalled
-        expr: max(school_pg_pools_saturated) > 0
-        for: 1m
-        labels: { severity: page }
+      - alert: SchoolProcessRestarting
+        expr: resets(school_process_uptime_seconds[30m]) > 2
+        labels: { severity: ticket }
         annotations:
-          summary: "A school's requests wait for database connections (GET /ready lists it; see the 'Database pool saturated' log line)"
+          summary: "{{ $labels.job }} {{ $labels.instance }} restarted more than twice in 30 minutes (crash loop or out of memory)"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schoolprocessrestarting"
+
+      - alert: SchoolMemoryHigh
+        expr: school_process_resident_memory_bytes > 1.5e9
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.job }} {{ $labels.instance }} uses more than 1.5 GB of memory (the compose limits are 1.5 to 2 GB)"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schoolmemoryhigh"
 
       - alert: SchoolEventLoopBlocked
         expr: school_event_loop_delay_p99_seconds > 0.2
@@ -90,7 +65,216 @@ groups:
         labels: { severity: ticket }
         annotations:
           summary: "Event loop delay p99 above 200 ms on {{ $labels.instance }}"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schooleventloopblocked"
 
+  # ---------------------------------------------------------------- HTTP API
+  - name: school-http
+    rules:
+      - alert: SchoolApiErrorRate
+        expr: |
+          sum(rate(school_http_requests_total{status=~"5.."}[5m]))
+            / sum(rate(school_http_requests_total[5m])) > 0.02
+          and sum(rate(school_http_requests_total[5m])) > 0.05
+        for: 10m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of API requests fail with 5xx (more than 2% for 10 minutes)"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schoolapierrorrate"
+
+      - alert: SchoolApiSlow
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(school_http_request_duration_seconds_bucket{route!~"/metrics|/health|/ready"}[5m]))) > 1
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: "p95 API latency is {{ $value | humanizeDuration }} (above 1 s for 15 minutes)"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schoolapislow"
+
+      - alert: SchoolRateLimitSpike
+        expr: |
+          sum(rate(school_http_requests_total{status="429"}[5m]))
+            / sum(rate(school_http_requests_total[5m])) > 0.05
+          and sum(increase(school_http_requests_total{status="429"}[5m])) > 50
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: "More than 5% of API requests are refused with 429 (rate limits): a client loops, someone is probing, or a school shares one IP"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schoolratelimitspike"
+
+      - alert: SchoolProcessErrors
+        expr: sum by (job, instance) (increase(school_unexpected_errors_total{source="process"}[15m])) > 0
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.job }} {{ $labels.instance }}: an error outside any request or job (unhandled rejection, lost database connection)"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schoolprocesserrors"
+
+  # ---------------------------------------------------------------- databases and Redis
+  - name: school-data
+    rules:
+      - alert: SchoolDatabasePoolWaiting
+        expr: max by (school) (school_pg_pool_longest_wait_seconds) > 5
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "School {{ $labels.school }}: requests have waited {{ $value | humanizeDuration }} for a database connection (a slow report, a stuck transaction or too small a pool)"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schooldatabasepoolwaiting"
+
+      - alert: SchoolDatabaseStalled
+        expr: max(school_pg_pools_saturated) > 0
+        for: 1m
+        labels: { severity: page }
+        annotations:
+          summary: "A school's requests wait longer than PG_POOL_SATURATION_MS for database connections (GET /ready lists it; see the 'Database pool saturated' log line)"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schooldatabasestalled"
+
+      - alert: SchoolPostgresPoolSaturated
+        expr: school_pg_pool_connections{state="waiting"} > 0
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: "Requests on {{ $labels.instance }} have waited for PostgreSQL connections for 5 minutes; raise TENANT_POOL_MAX / PG_POOL_MAX or add capacity"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schoolpostgrespoolsaturated"
+
+      - alert: SchoolTenantPoolChurn
+        expr: sum by (instance) (rate(school_tenant_pool_evictions_total[10m])) > 0.1
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.instance }} closes and reopens school connection pools constantly (TENANT_MAX_OPEN is too low for the schools in use)"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schooltenantpoolchurn"
+
+      - alert: SchoolTenantSchemaBehind
+        expr: max(school_tenant_schemas_behind) > 0
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "A school's database is behind the code and its requests get 503: run npm run db:migrate -- --status"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schooltenantschemabehind"
+
+      - alert: SchoolRedisDown
+        expr: min by (job, instance) (school_redis_up) < 1
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "Redis is unreachable from {{ $labels.instance }}: jobs wait in the outbox, sign-out and session checks answer 503"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schoolredisdown"
+
+  # ---------------------------------------------------------------- background jobs and the outbox
+  - name: school-jobs
+    rules:
+      - alert: SchoolJobsFailing
+        expr: sum by (job) (increase(school_jobs_total{outcome="failed"}[30m])) > 0
+        labels: { severity: ticket }
+        annotations:
+          summary: "Job {{ $labels.job }} failed its last attempt (retries exhausted): notifications or fees may be affected"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schooljobsfailing"
+
+      - alert: SchoolInvoiceGenerationFailed
+        expr: sum(increase(school_jobs_total{job="finance.generateInvoices",outcome="failed"}[30m])) > 0
+        labels: { severity: page }
+        annotations:
+          summary: "A bulk invoice generation run failed after all its retries: the school's invoices are incomplete until the office generates again"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schoolinvoicegenerationfailed"
+
+      - alert: SchoolJobsRetrying
+        expr: |
+          sum by (job) (rate(school_jobs_total{outcome="retried"}[15m]))
+            / sum by (job) (rate(school_jobs_total{outcome=~"completed|retried|failed"}[15m])) > 0.2
+          and sum by (job) (increase(school_jobs_total{outcome="retried"}[15m])) > 5
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: "More than 20% of {{ $labels.job }} attempts fail and are retried (an outside service or a database is struggling)"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schooljobsretrying"
+
+      - alert: SchoolJobQueueBacklog
+        expr: max(school_jobs_queue{state="waiting"}) > 1000
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: "More than 1,000 jobs have waited for 15 minutes: add workers or look for a slow job"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schooljobqueuebacklog"
+
+      - alert: SchoolOutboxStuck
+        expr: max(school_outbox_rows{state="stuck"}) > 0
+        for: 10m
+        labels: { severity: page }
+        annotations:
+          summary: "Queued jobs (emails, SMS, event side effects) are not reaching the queue: check Redis and the worker (job_outbox rows with sent_at null)"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schooloutboxstuck"
+
+      - alert: SchoolOutboxBacklog
+        expr: max(school_outbox_rows{state="pending"}) > 500
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: "More than 500 outbox rows have not reached the job queue for 15 minutes"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schooloutboxbacklog"
+
+      - alert: SchoolOutboxOldRows
+        expr: max(school_outbox_oldest_pending_seconds) > 1800
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "The oldest outbox row has waited {{ $value | humanizeDuration }} for the job queue (more than 30 minutes)"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schooloutboxoldrows"
+
+      - alert: SchoolOutboxRowsDropped
+        expr: sum(increase(school_outbox_relayed_total{outcome="dropped"}[1h])) > 0
+        labels: { severity: ticket }
+        annotations:
+          summary: "Outbox rows named a job the code no longer defines and were dropped (a release removed or renamed a job)"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schooloutboxrowsdropped"
+
+  # ---------------------------------------------------------------- worker threads (timetable solver)
+  - name: school-worker-threads
+    rules:
+      - alert: SchoolTimetableSolverRefusing
+        expr: sum(increase(school_worker_tasks_total{pool="timetable-solver",outcome="refused"}[15m])) > 3
+        labels: { severity: ticket }
+        annotations:
+          summary: "Timetable generation was refused {{ $value }} times in 15 minutes (every solver thread and queue place busy): raise TIMETABLE_SOLVER_THREADS or add API instances"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schooltimetablesolverrefusing"
+
+      - alert: SchoolTimetableSolverTimeouts
+        expr: sum(increase(school_worker_tasks_total{pool="timetable-solver",outcome=~"timeout|failed"}[1h])) > 3
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $value }} timetable solves timed out or failed in the last hour"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schooltimetablesolvertimeouts"
+
+  # ---------------------------------------------------------------- messaging and documents
+  - name: school-messaging
+    rules:
+      - alert: SchoolMessagingFailures
+        expr: |
+          sum by (channel) (rate(school_messages_total{outcome=~"failed|rejected"}[15m]))
+            / sum by (channel) (rate(school_messages_total{outcome=~"sent|failed|rejected"}[15m])) > 0.1
+          and sum by (channel) (increase(school_messages_total{outcome=~"failed|rejected"}[15m])) > 5
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: "More than 10% of {{ $labels.channel }} messages fail at the provider (credentials, balance, DLT templates or an outage)"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schoolmessagingfailures"
+
+      - alert: SchoolMessagingLimitReached
+        expr: sum by (channel) (increase(school_messaging_limit_reached_total[1h])) > 0
+        labels: { severity: ticket }
+        annotations:
+          summary: "A school reached its monthly {{ $labels.channel }} limit: its {{ $labels.channel }} messages are skipped until next month or until the limit is raised"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schoolmessaginglimitreached"
+
+      - alert: SchoolPdfRendersFailing
+        expr: |
+          sum(increase(school_pdf_renders_total{outcome!="completed"}[15m])) > 2
+          and sum(rate(school_pdf_renders_total{outcome!="completed"}[15m]))
+            / sum(rate(school_pdf_renders_total[15m])) > 0.2
+        labels: { severity: ticket }
+        annotations:
+          summary: "Certificate and report-card PDFs fail to render (Chromium missing or crashing, or renders timing out)"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schoolpdfrendersfailing"
+
+  # ---------------------------------------------------------------- backups
   # From BACKUP_METRICS_FILE (node_exporter textfile collector on the backup host)
   - name: school-backups
     rules:
@@ -100,9 +284,12 @@ groups:
         labels: { severity: page }
         annotations:
           summary: "No complete backup for more than 26 hours (see the backup job's log)"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schoolbackupstale"
+
       - alert: SchoolBackupMissing
         expr: absent(school_backup_last_success_timestamp_seconds)
         for: 1h
         labels: { severity: ticket }
         annotations:
           summary: "No backup metric: the backup job or its textfile collector is not set up"
+          runbook_url: "https://github.com/Suman-00X/School-Backend/blob/main/docs/OPERATIONS.md#schoolbackupmissing"

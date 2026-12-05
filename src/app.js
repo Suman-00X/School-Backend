@@ -9,6 +9,8 @@ import { jobsDriverName } from "./common/jobs/queue.js";
 import { outboxBacklog } from "./common/jobs/outbox.js";
 import { httpMetrics } from "./common/observability/httpMetrics.middleware.js";
 import { renderMetrics } from "./common/observability/metrics.js";
+import { recordReadiness } from "./common/observability/readiness.js";
+import { traceRequest, tracingActive } from "./common/observability/tracing.js";
 import { requestLogger, requestStart } from "./common/logging/requestLogger.middleware.js";
 import { accessLog } from "./common/logging/accessLog.middleware.js";
 import { isDraining, requestsInFlight, trackRequests } from "./common/http/lifecycle.js";
@@ -35,15 +37,19 @@ app.use(trackRequests);
 app.use(accessLog);
 app.use(requestLogger);
 app.use(httpMetrics);
+/* Tracing on: request id, route template and school on the request's span */
+if (tracingActive()) app.use(traceRequest);
 
 /* Prometheus scrape endpoint: before rate limiting, off unless METRICS_TOKEN is set */
 /* Compare digests: equal length always, so any input (including non-ASCII) is safe */
 const sameSecret = (given, expected) =>
   timingSafeEqual(createHash("sha256").update(given).digest(), createHash("sha256").update(expected).digest());
-app.get("/metrics", (req, res, next) => {
+app.get("/metrics", async (req, res, next) => {
   req.routePattern = "/metrics";
   const token = req.get("authorization")?.replace(/^Bearer /, "") ?? "";
   if (!env.metricsToken || !sameSecret(token, env.metricsToken)) return next();
+  /* school_ready: what GET /ready would answer now (alert SchoolApiNotReady) */
+  recordReadiness((await readiness()).ready);
   res.type("text/plain; version=0.0.4").send(renderMetrics());
 });
 
@@ -54,6 +60,23 @@ app.get("/health", (req, res) => {
   req.routePattern = "/health";
   res.json({ success: true, message: "Service is healthy", data: { timestamp: new Date().toISOString() } });
 });
+
+/* The checks behind GET /ready (and school_ready at each scrape) */
+const readiness = async () => {
+  const checks = { postgres: false, mongo: mongoose.connection.readyState === 1 };
+  const [, redis] = await Promise.all([
+    platformDb()
+      .execute(sql`select 1`)
+      .then(() => {
+        checks.postgres = true;
+      })
+      .catch(() => {
+        /* reported as postgres: false */
+      }),
+    cacheHealth()
+  ]);
+  return { ready: checks.postgres && checks.mongo && !isDraining(), checks, redis };
+};
 
 /* Readiness: the platform database and the MongoDB server answer (for load balancers / Kubernetes).
    `schools` reports schools whose requests are waiting for a database connection (saturated
@@ -72,19 +95,7 @@ app.get("/ready", async (req, res) => {
       data: { draining: true, requestsInFlight: requestsInFlight() }
     });
   }
-  const checks = { postgres: false, mongo: mongoose.connection.readyState === 1 };
-  const [, redis] = await Promise.all([
-    platformDb()
-      .execute(sql`select 1`)
-      .then(() => {
-        checks.postgres = true;
-      })
-      .catch(() => {
-        /* reported below */
-      }),
-    cacheHealth()
-  ]);
-  const ready = checks.postgres && checks.mongo;
+  const { ready, checks, redis } = await readiness();
   res.status(ready ? 200 : 503).json({
     success: ready,
     message: ready ? "Service is ready" : "Service is not ready",

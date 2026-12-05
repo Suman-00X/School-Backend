@@ -140,7 +140,7 @@ const open = async record => {
   const mongo = ownMongo
     ? await mongoose.createConnection(mongoUrlFor(record), { autoIndex: !env.isProduction }).asPromise()
     : mongoose.connection.useDb(record.mongoDatabaseName, { useCache: true });
-  return { pool, db, mongo, ownMongo, lastUsed: Date.now(), users: 0 };
+  return { pool, db, mongo, ownMongo, code: record.code, lastUsed: Date.now(), users: 0 };
 };
 
 /* -> the school's connections, counted as in use until release(entry). The count is taken
@@ -326,6 +326,14 @@ export const saturatedSchools = () => {
     }))
     .filter(school => school.longestWaitMs >= limit);
 };
+
+/* Schools with requests waiting for a connection right now, for the per-school gauges
+   (only schools that wait are listed, so the series stay few)
+   -> [{ school (its code), waiting, longestWaitMs }] */
+export const waitingBySchool = () =>
+  [...connections.values()]
+    .filter(open => open.pool.waitingCount > 0)
+    .map(open => ({ school: open.code, waiting: open.pool.waitingCount, longestWaitMs: open.pool.longestWaitMs() }));
 
 /* Pools for the metrics gauges */
 export const poolStats = () => {

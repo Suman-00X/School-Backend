@@ -1,5 +1,5 @@
 import dotenv from "dotenv";
-import { flag, list, nonNegative, num, oneOf, positive, prefixed, problems, str } from "./envReaders.js";
+import { flag, list, nonNegative, num, oneOf, positive, prefixed, problems, ratio, str } from "./envReaders.js";
 import { productionChecks } from "./productionChecks.js";
 
 dotenv.config({ quiet: true });
@@ -345,6 +345,17 @@ const config = {
   /* The worker's probe listener: GET /metrics, /health, /ready (0: off). Internal network only. */
   workerMetricsPort: nonNegative("WORKER_METRICS_PORT", 0),
   sentryDsn: str("SENTRY_DSN"),
+  /* OpenTelemetry tracing (common/observability/tracing.js, AR-CQO-1): off unless
+     OTEL_ENABLED=true, started by the --import preload. The OTLP/HTTP exporter itself reads
+     OTEL_EXPORTER_OTLP_ENDPOINT (or _TRACES_ENDPOINT), _HEADERS, _TIMEOUT and _COMPRESSION. */
+  otel: {
+    enabled: flag("OTEL_ENABLED"),
+    endpoint: str("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT") ?? str("OTEL_EXPORTER_OTLP_ENDPOINT"),
+    /* Default: school-api for src/server.js, school-worker for src/worker.js */
+    serviceName: str("OTEL_SERVICE_NAME"),
+    /* Share of new traces kept (0 to 1); a caller's sampled traceparent is always followed */
+    sampleRatio: ratio("OTEL_TRACES_SAMPLER_ARG", 1)
+  },
   /* GET /metrics needs "Authorization: Bearer <token>"; unset: the endpoint is off */
   metricsToken: str("METRICS_TOKEN")
 };

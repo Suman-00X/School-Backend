@@ -10,7 +10,8 @@ import {
   platformDb,
   poolStats,
   runTransaction,
-  tenantDb
+  tenantDb,
+  waitingBySchool
 } from "../tenancy/context.js";
 
 /* PostgreSQL. `db` is the CURRENT SCHOOL's database: a proxy that resolves, on each use,
@@ -47,6 +48,16 @@ gauge(
   "pg_pools_saturated",
   "Schools whose requests have waited longer than PG_POOL_SATURATION_MS for a database connection",
   () => poolStats().saturated
+);
+
+/* Per school, only while it waits (alert SchoolDatabasePoolWaiting names the school) */
+gauge("pg_pool_waiting_by_school", "Requests waiting for a database connection, per school (schools that wait)", () =>
+  waitingBySchool().map(({ school, waiting }) => ({ labels: { school }, value: waiting }))
+);
+gauge(
+  "pg_pool_longest_wait_seconds",
+  "How long the oldest request still waiting for a connection has waited, per school (schools that wait)",
+  () => waitingBySchool().map(({ school, longestWaitMs }) => ({ labels: { school }, value: longestWaitMs / 1000 }))
 );
 
 export const connectPostgres = async () => {

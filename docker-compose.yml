@@ -92,7 +92,7 @@ services:
     <<: *app
     build: { context: ., target: worker }
     image: school-backend-worker:local
-    command: ["node", "src/worker.js"]
+    command: ["node", "--import", "./src/common/observability/tracing.register.js", "src/worker.js"]
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }

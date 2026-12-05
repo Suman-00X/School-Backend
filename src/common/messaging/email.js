@@ -1,5 +1,6 @@
 import env from "../config/env.config.js";
 import { logger } from "../logging/logger.js";
+import { measured } from "./deliveryMetrics.js";
 import { outbox } from "./outbox.js";
 
 /* Email delivery: SMTP (any provider: SES, SendGrid, Postmark, Gmail…) via
@@ -28,5 +29,5 @@ const getTransport = async () => {
 export const email = {
   /* { to, subject, text, html?, from?, replyTo? } (from: a school's own sender name on the
      platform's address, see communication/messaging) */
-  send: async message => (await getTransport())(message)
+  send: measured("email", async message => (await getTransport())(message))
 };

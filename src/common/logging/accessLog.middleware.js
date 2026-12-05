@@ -1,5 +1,6 @@
 import env from "../config/env.config.js";
 import { newRequestStats, trackRequest } from "../observability/requestStats.js";
+import { traceFields } from "../observability/tracing.js";
 import { accessLogger } from "./accessLog.js";
 
 /* Paths whose last segment is a credential (signed download links) */
@@ -34,6 +35,8 @@ export const accessLog = (req, res, next) => {
 
   const startedAt = process.hrtime.bigint();
   const stats = newRequestStats();
+  /* The request's trace (tracing on), read while its span is active */
+  const trace = traceFields();
   /* From the URL as sent: validation later replaces req.query with defaults */
   const queryKeys = [...new Set(new URLSearchParams(req.originalUrl.split("?")[1] ?? "").keys())];
   let headersAt = null;
@@ -59,6 +62,7 @@ export const accessLog = (req, res, next) => {
     const contentType = res.getHeader("content-type");
     accessLogger.info({
       requestId: req.id,
+      ...trace,
       method: req.method,
       route: req.routePattern ?? null,
       path: pathOf(req.originalUrl),

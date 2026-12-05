@@ -3,10 +3,12 @@ import env, { assertReadyToServe, productionExceptions } from "./common/config/e
 import { logger } from "./common/logging/logger.js";
 import { startInfrastructure, stopInfrastructure } from "./bootstrap.js";
 import { installProcessGuards } from "./common/observability/processGuards.js";
+import { warnIfTracingMissing } from "./common/observability/tracing.js";
 import { applyServerTimeouts } from "./common/http/serverTimeouts.js";
 import { gracefulShutdown } from "./common/http/lifecycle.js";
 
 installProcessGuards("api");
+warnIfTracingMissing(logger);
 
 try {
   assertReadyToServe("API");

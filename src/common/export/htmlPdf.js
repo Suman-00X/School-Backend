@@ -3,6 +3,7 @@ import puppeteer from "puppeteer-core";
 import env from "../config/env.config.js";
 import { serviceUnavailable } from "../http/errors.js";
 import { logger } from "../logging/logger.js";
+import { counter, histogram } from "../observability/metrics.js";
 
 /* HTML -> PDF with a headless Chrome/Chromium (PDF_BROWSER_PATH, else a usual install path).
    The HTML may be written by a school, so every page renders with JavaScript off and no
@@ -90,8 +91,39 @@ const release = () => {
   }
 };
 
+/* Renders by outcome (AR-CQO-3; alert SchoolPdfRendersFailing): completed, timeout (the page
+   or the print took longer than PDF_TIMEOUT_MS), unavailable (no browser, or it would not
+   start), failed (anything else). Certificates and report cards print here. */
+const renders = counter("pdf_renders_total", "HTML-to-PDF renders by outcome", ["outcome"]);
+const renderDuration = histogram(
+  "pdf_render_duration_seconds",
+  "HTML-to-PDF render time, waiting for a slot included",
+  [],
+  [0.25, 0.5, 1, 2, 5, 10, 20, 40]
+);
+for (const outcome of ["completed", "timeout", "unavailable", "failed"]) renders.inc({ outcome }, 0);
+const renderOutcome = error => {
+  if (error?.name === "TimeoutError") return "timeout";
+  if (error?.status === 503) return "unavailable";
+  return "failed";
+};
+
 /* html: a complete document -> PDF Buffer */
 export const htmlToPdf = async html => {
+  const started = process.hrtime.bigint();
+  try {
+    const pdf = await render(html);
+    renders.inc({ outcome: "completed" });
+    return pdf;
+  } catch (error) {
+    renders.inc({ outcome: renderOutcome(error) });
+    throw error;
+  } finally {
+    renderDuration.observe({}, Number(process.hrtime.bigint() - started) / 1e9);
+  }
+};
+
+const render = async html => {
   await acquire();
   let context;
   try {

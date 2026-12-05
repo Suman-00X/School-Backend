@@ -40,6 +40,17 @@ export const prefixed = prefix =>
       .filter(([key, value]) => key.startsWith(prefix) && value?.trim())
       .map(([key, value]) => [key.slice(prefix.length), value.trim()])
   );
+/* A fraction from 0 to 1 */
+export const ratio = (key, fallback) => {
+  const raw = str(key);
+  if (raw === undefined) return fallback;
+  const value = /^(0(\.\d+)?|1(\.0+)?|\.\d+)$/.test(raw) ? Number(raw) : NaN;
+  if (Number.isNaN(value)) {
+    problems.push(`${key} must be a number from 0 to 1 (got "${raw}")`);
+    return fallback;
+  }
+  return value;
+};
 export const flag = key => {
   const value = oneOf(key, ["true", "false"], "false");
   return value === "true";

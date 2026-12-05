@@ -1,5 +1,6 @@
 import env from "../config/env.config.js";
 import { logger } from "../logging/logger.js";
+import { measured } from "./deliveryMetrics.js";
 import { outbox } from "./outbox.js";
 import { maskPhone } from "./phone.js";
 import { httpSms } from "./providers/httpSms.js";
@@ -51,4 +52,5 @@ const send = async message => {
 /* The provider whose delivery reports a webhook carries */
 export const smsProviders = { msg91, http: httpSms };
 
-export const sms = { send };
+/* Counted by channel and outcome: school_messages_total */
+export const sms = { send: measured("sms", send) };
