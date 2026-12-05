@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { before, describe, it } from "node:test";
 import { addDays, todayIn } from "../../src/common/utils/date.util.js";
 import { h, world, request, get, post, patch, del, count, settleJobs, uuid } from "../helpers/harness.js";
+import { moduleManagers } from "../helpers/fixtures.js";
 
 const I = "/api/v1/inventory";
 const today = todayIn("Asia/Kolkata");
@@ -22,6 +23,9 @@ const move = (itemId, body, as = h.tokens.inventoryManager) =>
 const stockOf = async itemId => (await get(`${I}/items/${itemId}`)).data;
 
 describe("inventory: catalogue", () => {
+  /* Its module administrator (made by 09b-module-managers in a full run) */
+  before(() => moduleManagers(["inventoryManager"]));
+
   it("manages categories with case-insensitive unique names", async () => {
     world.stationery = (await post(`${I}/categories`, { name: "Stationery" }, { as: h.tokens.inventoryManager })).data;
     world.lab = (await post(`${I}/categories`, { name: "Lab supplies", description: "Chemicals and glassware" })).data;

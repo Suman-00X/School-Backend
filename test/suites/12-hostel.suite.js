@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { before, describe, it } from "node:test";
 import { addDays, todayIn } from "../../src/common/utils/date.util.js";
 import { h, world, request, get, post, patch, del, uuid, person, settleJobs } from "../helpers/harness.js";
+import { moduleManagers } from "../helpers/fixtures.js";
 
 const HS = "/api/v1/hostel";
 const U = "/api/v1/users";
@@ -77,6 +78,9 @@ const failure = async promise => {
 };
 
 describe("hostel: hostels and rooms", () => {
+  /* Its module administrator (made by 09b-module-managers in a full run) */
+  before(() => moduleManagers(["hostelManager"]));
+
   it("creates hostels whose warden is an employee", async () => {
     const boys = await post(`${HS}/hostels`, {
       name: "Boys Hostel",

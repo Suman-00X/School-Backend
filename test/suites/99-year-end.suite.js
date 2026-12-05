@@ -258,6 +258,8 @@ describe("operations", () => {
       404
     );
 
+    /* A request on a route with a parameter (an earlier suite may have made one already) */
+    await get(`/api/v1/academics/academic-years/${world.y1.id}`);
     const res = await request("GET", "/metrics", { as: null, headers: { authorization: "Bearer test-metrics-token" } });
     assert.equal(res.status, 200);
     const text = res.buffer.toString();

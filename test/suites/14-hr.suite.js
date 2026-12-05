@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { before, describe, it } from "node:test";
 import { addDays, todayIn } from "../../src/common/utils/date.util.js";
 import { h, world, request, get, post, patch, uuid } from "../helpers/harness.js";
+import { moduleManagers } from "../helpers/fixtures.js";
 
 const HR = "/api/v1/hr";
 const ME = `${HR}/me`;
@@ -17,6 +18,9 @@ const mark = (date, records, as = h.tokens.hrManager) =>
 const statuses = responses => responses.map(r => r.status).sort();
 
 describe("hr: staff attendance", () => {
+  /* Its module administrator (made by 09b-module-managers in a full run) */
+  before(() => moduleManagers(["hrManager"]));
+
   it("records a day idempotently per employee and date", async () => {
     const first = await mark("2026-07-06", [
       { userId: teacherId(), status: "PRESENT", checkIn: "08:55", checkOut: "16:30" },
