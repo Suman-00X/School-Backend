@@ -5,7 +5,7 @@ import { revokeUserTokens } from "../../../../common/auth/revocation.js";
 import { forgetAccountState } from "../../../../common/auth/accountState.js";
 import { publish } from "../../../../common/events/events.js";
 import { AppError, ERROR_CODES, conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
-import { indianMobile } from "../../../../common/messaging/phone.js";
+import { indianMobile, phoneDigits } from "../../../../common/messaging/phone.js";
 import { FAMILY_ROLES } from "../../shared/constants/user.constants.js";
 import { users } from "../models/user.schema.js";
 import { userRepository } from "../repositories/user.repository.js";
@@ -17,7 +17,7 @@ export const USER_EMAIL_CHANGED = "users.account.emailChanged";
 /* A phone number compared by its last 10 digits ("+91 98765 43210" = "098765-43210"); null
    when it has fewer */
 export const phoneKey = phone => {
-  const digits = String(phone ?? "").replace(/\D/g, "");
+  const digits = phoneDigits(phone);
   return digits.length >= 10 ? digits.slice(-10) : null;
 };
 

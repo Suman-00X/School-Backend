@@ -9,6 +9,9 @@ export const indianMobile = value => {
   return match ? `+91${match[1]}` : null;
 };
 
+/* Only the digits of a number as typed: "+91 98765-43210" -> "919876543210" */
+export const phoneDigits = value => String(value ?? "").replace(/\D/g, "");
+
 /* "+919876543210" -> "919876543210" (gateways that want no "+") */
 export const withoutPlus = e164 => String(e164).replace(/^\+/, "");
 
