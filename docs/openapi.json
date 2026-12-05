@@ -477,6 +477,312 @@
           "profile"
         ]
       },
+      "Announcement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "audience": {
+            "type": "object",
+            "properties": {
+              "roles": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "ADMIN",
+                    "PRINCIPAL",
+                    "ACCOUNTANT",
+                    "STAFF",
+                    "HR_MANAGER",
+                    "LIBRARIAN",
+                    "TRANSPORT_MANAGER",
+                    "HOSTEL_MANAGER",
+                    "INVENTORY_MANAGER",
+                    "HELPDESK_MANAGER",
+                    "TEACHER",
+                    "STUDENT",
+                    "PARENT"
+                  ]
+                }
+              },
+              "classIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "sectionIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "roles",
+              "classIds",
+              "sectionIds"
+            ]
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "IN_APP",
+                "EMAIL",
+                "SMS",
+                "WHATSAPP"
+              ]
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "SCHEDULED",
+              "PUBLISHED"
+            ]
+          },
+          "publishAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recipientCount": {
+            "type": "integer"
+          },
+          "createdBy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "title",
+          "body",
+          "audience",
+          "channels",
+          "status",
+          "recipientCount",
+          "createdBy",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "AnnouncementDelivery": {
+        "type": "object",
+        "properties": {
+          "recipients": {
+            "type": "integer"
+          },
+          "channels": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "enum": [
+                "IN_APP",
+                "EMAIL",
+                "SMS",
+                "WHATSAPP"
+              ]
+            },
+            "additionalProperties": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "enum": [
+                  "PENDING",
+                  "QUEUED",
+                  "SENT",
+                  "DELIVERED",
+                  "FAILED",
+                  "SKIPPED",
+                  "STANDBY",
+                  "NOT_NEEDED"
+                ]
+              },
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "required": [
+                "PENDING",
+                "QUEUED",
+                "SENT",
+                "DELIVERED",
+                "FAILED",
+                "SKIPPED",
+                "STANDBY",
+                "NOT_NEEDED"
+              ]
+            }
+          }
+        },
+        "required": [
+          "recipients",
+          "channels"
+        ]
+      },
+      "AnnouncementDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "audience": {
+            "type": "object",
+            "properties": {
+              "roles": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "ADMIN",
+                    "PRINCIPAL",
+                    "ACCOUNTANT",
+                    "STAFF",
+                    "HR_MANAGER",
+                    "LIBRARIAN",
+                    "TRANSPORT_MANAGER",
+                    "HOSTEL_MANAGER",
+                    "INVENTORY_MANAGER",
+                    "HELPDESK_MANAGER",
+                    "TEACHER",
+                    "STUDENT",
+                    "PARENT"
+                  ]
+                }
+              },
+              "classIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "sectionIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "roles",
+              "classIds",
+              "sectionIds"
+            ]
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "IN_APP",
+                "EMAIL",
+                "SMS",
+                "WHATSAPP"
+              ]
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "SCHEDULED",
+              "PUBLISHED"
+            ]
+          },
+          "publishAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recipientCount": {
+            "type": "integer"
+          },
+          "createdBy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "delivery": {
+            "$ref": "#/components/schemas/AnnouncementDelivery"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "title",
+          "body",
+          "audience",
+          "channels",
+          "status",
+          "recipientCount",
+          "createdBy",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
       "AttendanceCoverSection": {
         "type": "object",
         "properties": {
@@ -2282,6 +2588,18 @@
           "classOrder",
           "created",
           "classId"
+        ]
+      },
+      "CommunicationMessageSent": {
+        "type": "object",
+        "properties": {
+          "recipients": {
+            "type": "integer",
+            "description": "How many people were notified"
+          }
+        },
+        "required": [
+          "recipients"
         ]
       },
       "Enrollment": {
@@ -8843,6 +9161,108 @@
           "unassigned",
           "registers",
           "freePeriods"
+        ]
+      },
+      "Notification": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ANNOUNCEMENT",
+              "MESSAGE",
+              "ATTENDANCE_ABSENT",
+              "ATTENDANCE_MISSED",
+              "ATTENDANCE_LOW",
+              "RESULTS_PUBLISHED",
+              "ADMIT_CARD_ISSUED",
+              "INVOICE_ISSUED",
+              "PAYMENT_RECEIVED",
+              "REFUND_PROCESSED",
+              "REFUND_REQUESTED",
+              "REFUND_APPROVED",
+              "REFUND_REJECTED",
+              "PAYMENT_REVIEW",
+              "FEE_REMINDER",
+              "IMPORT_COMPLETED",
+              "SUBSTITUTION",
+              "HELPDESK",
+              "MESSAGING_LIMIT"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "data": {
+            "description": "Links for the app: studentId, invoiceId, examId, announcementId, ticketId… Absent when there are none",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "readAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "userId",
+          "type",
+          "title",
+          "body",
+          "readAt",
+          "createdAt"
+        ]
+      },
+      "NotificationsMarkedRead": {
+        "type": "object",
+        "properties": {
+          "updated": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "updated"
+        ]
+      },
+      "NotificationUnreadCount": {
+        "type": "object",
+        "properties": {
+          "unread": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unread"
         ]
       },
       "Parent": {
@@ -45542,7 +45962,29 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Notification"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ListMeta"
+                    }
+                  }
                 }
               }
             }
@@ -45600,7 +46042,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/NotificationUnreadCount"
+                    }
+                  }
                 }
               }
             }
@@ -45653,12 +46111,28 @@
         },
         "parameters": [],
         "responses": {
-          "201": {
+          "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/NotificationsMarkedRead"
+                    }
+                  }
                 }
               }
             }
@@ -45726,7 +46200,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Notification"
+                    }
+                  }
                 }
               }
             }
@@ -56343,7 +56833,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Announcement"
+                    }
+                  }
                 }
               }
             }
@@ -56514,7 +57020,29 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Announcement"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ListMeta"
+                    }
+                  }
                 }
               }
             }
@@ -56573,7 +57101,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AnnouncementDetail"
+                    }
+                  }
                 }
               }
             }
@@ -56629,7 +57173,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Announcement"
+                    }
+                  }
                 }
               }
             }
@@ -56766,7 +57326,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "null"
+                    }
+                  }
                 }
               }
             }
@@ -56819,12 +57395,28 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Announcement"
+                    }
+                  }
                 }
               }
             }
@@ -56888,7 +57480,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/CommunicationMessageSent"
+                    }
+                  }
                 }
               }
             }
