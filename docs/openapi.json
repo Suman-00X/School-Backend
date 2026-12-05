@@ -477,6 +477,221 @@
           "profile"
         ]
       },
+      "CancelledInvoice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "academicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "STRUCTURE",
+              "AD_HOC",
+              "OPENING_BALANCE",
+              "ARREARS"
+            ]
+          },
+          "feeStructureId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "installmentPlanId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "planInstallmentId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "carriedForwardToInvoiceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "issueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "subtotal": {
+            "type": "number"
+          },
+          "discount": {
+            "type": "number"
+          },
+          "lateFee": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "amountPaid": {
+            "type": "number"
+          },
+          "balance": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ISSUED",
+              "PARTIALLY_PAID",
+              "PAID",
+              "CANCELLED",
+              "CARRIED_FORWARD"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cancelledAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cancelReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lateFeeWaivedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lateFeeWaivedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lateFeeWaivedAmount": {
+            "type": "number"
+          },
+          "lateFeeWaiverReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reopenedInvoices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "invoiceNumber",
+          "studentId",
+          "academicYearId",
+          "kind",
+          "feeStructureId",
+          "installmentPlanId",
+          "planInstallmentId",
+          "carriedForwardToInvoiceId",
+          "issueDate",
+          "dueDate",
+          "subtotal",
+          "discount",
+          "lateFee",
+          "total",
+          "amountPaid",
+          "balance",
+          "status",
+          "notes",
+          "cancelledAt",
+          "cancelReason",
+          "lateFeeWaivedAt",
+          "lateFeeWaivedBy",
+          "lateFeeWaivedAmount",
+          "lateFeeWaiverReason"
+        ]
+      },
       "ClassLevel": {
         "type": "object",
         "properties": {
@@ -527,6 +742,1584 @@
           "classOrder",
           "created",
           "classId"
+        ]
+      },
+      "FeeStatement": {
+        "type": "object",
+        "properties": {
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "academicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "installmentPlan": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "installmentCount": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "installmentCount"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "concessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeStatementConcession"
+            }
+          },
+          "totals": {
+            "type": "object",
+            "properties": {
+              "gross": {
+                "type": "number"
+              },
+              "concessions": {
+                "type": "number"
+              },
+              "lateFees": {
+                "type": "number"
+              },
+              "lateFeesWaived": {
+                "type": "number"
+              },
+              "billed": {
+                "type": "number"
+              },
+              "paid": {
+                "type": "number"
+              },
+              "refunded": {
+                "type": "number"
+              },
+              "balance": {
+                "type": "number"
+              },
+              "carriedForward": {
+                "type": "number"
+              },
+              "overdue": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "gross",
+              "concessions",
+              "lateFees",
+              "lateFeesWaived",
+              "billed",
+              "paid",
+              "refunded",
+              "balance",
+              "carriedForward",
+              "overdue"
+            ]
+          },
+          "credit": {
+            "type": "object",
+            "properties": {
+              "balance": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "balance"
+            ]
+          },
+          "invoices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Invoice"
+            }
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentRecord"
+            }
+          },
+          "refunds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentRefundRecord"
+            }
+          },
+          "creditEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudentCreditEntry"
+            }
+          },
+          "pastPayments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PastFeePayment"
+            }
+          }
+        },
+        "required": [
+          "studentId",
+          "academicYearId",
+          "currency",
+          "installmentPlan",
+          "concessions",
+          "totals",
+          "credit",
+          "invoices",
+          "payments",
+          "refunds",
+          "creditEntries",
+          "pastPayments"
+        ]
+      },
+      "FeeStatementConcession": {
+        "type": "object",
+        "properties": {
+          "grantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "concessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "SIBLING",
+              "STAFF_WARD",
+              "MERIT",
+              "SCHOLARSHIP",
+              "FINANCIAL_AID",
+              "OTHER"
+            ]
+          },
+          "concessionType": {
+            "type": "string",
+            "enum": [
+              "PERCENT",
+              "FIXED"
+            ]
+          },
+          "value": {
+            "type": "number"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "amount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "grantId",
+          "concessionId",
+          "name",
+          "category",
+          "concessionType",
+          "value",
+          "reason",
+          "amount"
+        ]
+      },
+      "FinanceActorBrief": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "firstName",
+          "lastName",
+          "role"
+        ]
+      },
+      "FinanceStudentBrief": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "studentCode": {
+            "type": "string"
+          },
+          "admissionNumber": {
+            "type": "string"
+          },
+          "user": {
+            "type": "object",
+            "properties": {
+              "firstName": {
+                "type": "string"
+              },
+              "lastName": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "firstName",
+              "lastName"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "studentCode",
+          "admissionNumber",
+          "user"
+        ]
+      },
+      "Invoice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "academicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "STRUCTURE",
+              "AD_HOC",
+              "OPENING_BALANCE",
+              "ARREARS"
+            ]
+          },
+          "feeStructureId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "installmentPlanId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "planInstallmentId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "carriedForwardToInvoiceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "issueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "subtotal": {
+            "type": "number"
+          },
+          "discount": {
+            "type": "number"
+          },
+          "lateFee": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "amountPaid": {
+            "type": "number"
+          },
+          "balance": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ISSUED",
+              "PARTIALLY_PAID",
+              "PAID",
+              "CANCELLED",
+              "CARRIED_FORWARD"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cancelledAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cancelReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lateFeeWaivedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lateFeeWaivedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lateFeeWaivedAmount": {
+            "type": "number"
+          },
+          "lateFeeWaiverReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLine"
+            }
+          },
+          "installment": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "sequence": {
+                    "type": "integer"
+                  },
+                  "dueDate": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "sharePercent": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "sequence",
+                  "dueDate",
+                  "sharePercent"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "structure": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "student": {
+            "$ref": "#/components/schemas/FinanceStudentBrief"
+          },
+          "isOverdue": {
+            "type": "boolean"
+          },
+          "concessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceConcession"
+            }
+          },
+          "lateFeeWaiver": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "number"
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "waivedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "waivedBy": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "waivedByName": {
+                    "description": "On a single invoice only",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "amount",
+                  "reason",
+                  "waivedAt",
+                  "waivedBy"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "invoiceNumber",
+          "studentId",
+          "academicYearId",
+          "kind",
+          "feeStructureId",
+          "installmentPlanId",
+          "planInstallmentId",
+          "carriedForwardToInvoiceId",
+          "issueDate",
+          "dueDate",
+          "subtotal",
+          "discount",
+          "lateFee",
+          "total",
+          "amountPaid",
+          "balance",
+          "status",
+          "notes",
+          "cancelledAt",
+          "cancelReason",
+          "lateFeeWaivedAt",
+          "lateFeeWaivedBy",
+          "lateFeeWaivedAmount",
+          "lateFeeWaiverReason",
+          "lines",
+          "installment",
+          "plan",
+          "structure",
+          "student",
+          "isOverdue",
+          "concessions",
+          "lateFeeWaiver"
+        ]
+      },
+      "InvoiceCarryForwardResult": {
+        "type": "object",
+        "properties": {
+          "fromAcademicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toAcademicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "students": {
+            "type": "integer"
+          },
+          "invoices": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "number"
+          },
+          "dryRun": {
+            "type": "boolean"
+          },
+          "carried": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "studentId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "studentName": {
+                  "type": "string"
+                },
+                "admissionNumber": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "invoices": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "invoiceNumber": {
+                        "type": "string"
+                      },
+                      "dueDate": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "balance": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "invoiceNumber",
+                      "dueDate",
+                      "balance"
+                    ]
+                  }
+                },
+                "amount": {
+                  "type": "number"
+                },
+                "arrearsInvoice": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "invoiceNumber": {
+                      "type": "string"
+                    },
+                    "dueDate": {
+                      "type": "string",
+                      "format": "date"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "invoiceNumber",
+                    "dueDate"
+                  ]
+                }
+              },
+              "required": [
+                "studentId",
+                "studentName",
+                "admissionNumber",
+                "invoices",
+                "amount"
+              ]
+            }
+          }
+        },
+        "required": [
+          "fromAcademicYearId",
+          "toAcademicYearId",
+          "students",
+          "invoices",
+          "total",
+          "dryRun",
+          "carried"
+        ]
+      },
+      "InvoiceChargeResult": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "integer"
+          },
+          "academicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "invoiceNumber": {
+                  "type": "string"
+                },
+                "studentId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "dueDate": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "total": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "id",
+                "invoiceNumber",
+                "studentId",
+                "dueDate",
+                "total"
+              ]
+            }
+          }
+        },
+        "required": [
+          "created",
+          "academicYearId",
+          "invoices"
+        ]
+      },
+      "InvoiceConcession": {
+        "type": "object",
+        "properties": {
+          "concessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "concessionId",
+          "name",
+          "amount"
+        ]
+      },
+      "InvoiceDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "academicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "STRUCTURE",
+              "AD_HOC",
+              "OPENING_BALANCE",
+              "ARREARS"
+            ]
+          },
+          "feeStructureId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "installmentPlanId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "planInstallmentId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "carriedForwardToInvoiceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "issueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "subtotal": {
+            "type": "number"
+          },
+          "discount": {
+            "type": "number"
+          },
+          "lateFee": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "amountPaid": {
+            "type": "number"
+          },
+          "balance": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ISSUED",
+              "PARTIALLY_PAID",
+              "PAID",
+              "CANCELLED",
+              "CARRIED_FORWARD"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cancelledAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cancelReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lateFeeWaivedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lateFeeWaivedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lateFeeWaivedAmount": {
+            "type": "number"
+          },
+          "lateFeeWaiverReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLine"
+            }
+          },
+          "installment": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "sequence": {
+                    "type": "integer"
+                  },
+                  "dueDate": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "sharePercent": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "sequence",
+                  "dueDate",
+                  "sharePercent"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "structure": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "student": {
+            "$ref": "#/components/schemas/FinanceStudentBrief"
+          },
+          "isOverdue": {
+            "type": "boolean"
+          },
+          "concessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceConcession"
+            }
+          },
+          "lateFeeWaiver": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "number"
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "waivedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "waivedBy": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "waivedByName": {
+                    "description": "On a single invoice only",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "amount",
+                  "reason",
+                  "waivedAt",
+                  "waivedBy"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentRecord"
+            }
+          },
+          "creditApplications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudentCreditEntry"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "invoiceNumber",
+          "studentId",
+          "academicYearId",
+          "kind",
+          "feeStructureId",
+          "installmentPlanId",
+          "planInstallmentId",
+          "carriedForwardToInvoiceId",
+          "issueDate",
+          "dueDate",
+          "subtotal",
+          "discount",
+          "lateFee",
+          "total",
+          "amountPaid",
+          "balance",
+          "status",
+          "notes",
+          "cancelledAt",
+          "cancelReason",
+          "lateFeeWaivedAt",
+          "lateFeeWaivedBy",
+          "lateFeeWaivedAmount",
+          "lateFeeWaiverReason",
+          "lines",
+          "installment",
+          "plan",
+          "structure",
+          "student",
+          "isOverdue",
+          "concessions",
+          "lateFeeWaiver",
+          "payments",
+          "creditApplications"
+        ]
+      },
+      "InvoiceGenerationResult": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "integer"
+          },
+          "throughDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "byPlan": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "installmentPlanId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "invoices": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "installmentPlanId",
+                "name",
+                "invoices"
+              ]
+            }
+          },
+          "invoices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "invoiceNumber": {
+                  "type": "string"
+                },
+                "studentId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "installmentPlanId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "installment": {
+                  "type": "string"
+                },
+                "dueDate": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "total": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "id",
+                "invoiceNumber",
+                "studentId",
+                "installmentPlanId",
+                "installment",
+                "dueDate",
+                "total"
+              ]
+            }
+          }
+        },
+        "required": [
+          "runId",
+          "created",
+          "skipped",
+          "throughDate",
+          "byPlan",
+          "invoices"
+        ]
+      },
+      "InvoiceGenerationRun": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "RUNNING",
+              "COMPLETED",
+              "FAILED"
+            ]
+          },
+          "feeStructureId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "academicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "request": {
+            "type": "object",
+            "properties": {
+              "sectionId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "studentIds": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "throughDate": {
+                "type": "string",
+                "format": "date"
+              },
+              "issueDate": {
+                "type": "string",
+                "format": "date"
+              },
+              "notes": {
+                "type": "string"
+              }
+            }
+          },
+          "throughDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "issueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "studentsTotal": {
+            "type": "integer"
+          },
+          "studentsDone": {
+            "type": "integer"
+          },
+          "progress": {
+            "type": "number"
+          },
+          "created": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "integer"
+          },
+          "byPlan": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "installmentPlanId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "invoices": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "installmentPlanId",
+                    "name",
+                    "invoices"
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finishedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "feeStructureId",
+          "academicYearId",
+          "request",
+          "throughDate",
+          "issueDate",
+          "studentsTotal",
+          "studentsDone",
+          "progress",
+          "created",
+          "skipped",
+          "byPlan",
+          "error",
+          "createdBy",
+          "createdAt",
+          "startedAt",
+          "finishedAt"
+        ]
+      },
+      "InvoiceLine": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "feeHeadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string"
+          },
+          "lineType": {
+            "type": "string",
+            "enum": [
+              "FEE",
+              "OPENING_BALANCE",
+              "PREVIOUS_DUES"
+            ]
+          },
+          "carriedFromInvoiceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount": {
+            "type": "number"
+          },
+          "discount": {
+            "type": "number"
+          },
+          "netAmount": {
+            "type": "number"
+          },
+          "feeHead": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "code"
+            ]
+          },
+          "concessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceConcession"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "invoiceId",
+          "feeHeadId",
+          "description",
+          "lineType",
+          "carriedFromInvoiceId",
+          "amount",
+          "discount",
+          "netAmount",
+          "feeHead",
+          "concessions"
         ]
       },
       "ListMeta": {
@@ -674,6 +2467,1747 @@
           "parentCode"
         ],
         "description": "A parent's profile without the account (what an edit answers)"
+      },
+      "PastFeePayment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "paidOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "receiptNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "paidOn",
+          "amount",
+          "receiptNumber",
+          "method",
+          "description"
+        ]
+      },
+      "Payment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "excessAmount": {
+            "type": "number"
+          },
+          "refundedAmount": {
+            "type": "number"
+          },
+          "balanceAfter": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "CASH",
+              "CHEQUE",
+              "UPI",
+              "CARD",
+              "BANK_TRANSFER",
+              "ONLINE"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "SUCCEEDED",
+              "FAILED",
+              "VOIDED",
+              "EXPIRED"
+            ]
+          },
+          "receiptNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paidAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gatewayProvider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gatewayOrderId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gatewayPaymentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "receivedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviewReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "backdateReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "voidedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "voidedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "voidReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "receivedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "voidedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "invoice": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "invoiceNumber": {
+                "type": "string"
+              },
+              "subtotal": {
+                "type": "number"
+              },
+              "discount": {
+                "type": "number"
+              },
+              "lateFee": {
+                "type": "number"
+              },
+              "total": {
+                "type": "number"
+              },
+              "amountPaid": {
+                "type": "number"
+              },
+              "balance": {
+                "type": "number"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "ISSUED",
+                  "PARTIALLY_PAID",
+                  "PAID",
+                  "CANCELLED",
+                  "CARRIED_FORWARD"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "invoiceNumber",
+              "subtotal",
+              "discount",
+              "lateFee",
+              "total",
+              "amountPaid",
+              "balance",
+              "status"
+            ]
+          },
+          "student": {
+            "$ref": "#/components/schemas/FinanceStudentBrief"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "invoiceId",
+          "studentId",
+          "amount",
+          "excessAmount",
+          "refundedAmount",
+          "balanceAfter",
+          "method",
+          "status",
+          "receiptNumber",
+          "paidAt",
+          "reference",
+          "gatewayProvider",
+          "gatewayOrderId",
+          "gatewayPaymentId",
+          "receivedBy",
+          "notes",
+          "reviewReason",
+          "backdateReason",
+          "voidedBy",
+          "voidedAt",
+          "voidReason",
+          "receivedByName",
+          "voidedByName",
+          "invoice",
+          "student"
+        ]
+      },
+      "PaymentOrder": {
+        "type": "object",
+        "properties": {
+          "paymentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "keyId": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "amountMinor": {
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "invoiceBalance": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "paymentId",
+          "provider",
+          "orderId",
+          "keyId",
+          "amount",
+          "amountMinor",
+          "currency",
+          "invoiceNumber",
+          "invoiceBalance"
+        ]
+      },
+      "PaymentRecord": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "excessAmount": {
+            "type": "number"
+          },
+          "refundedAmount": {
+            "type": "number"
+          },
+          "balanceAfter": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "CASH",
+              "CHEQUE",
+              "UPI",
+              "CARD",
+              "BANK_TRANSFER",
+              "ONLINE"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "SUCCEEDED",
+              "FAILED",
+              "VOIDED",
+              "EXPIRED"
+            ]
+          },
+          "receiptNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paidAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gatewayProvider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gatewayOrderId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gatewayPaymentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "receivedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviewReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "backdateReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "voidedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "voidedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "voidReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "receivedByName": {
+            "description": "Absent on statements",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "voidedByName": {
+            "description": "Absent on statements",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "invoiceId",
+          "studentId",
+          "amount",
+          "excessAmount",
+          "refundedAmount",
+          "balanceAfter",
+          "method",
+          "status",
+          "receiptNumber",
+          "paidAt",
+          "reference",
+          "gatewayProvider",
+          "gatewayOrderId",
+          "gatewayPaymentId",
+          "receivedBy",
+          "notes",
+          "reviewReason",
+          "backdateReason",
+          "voidedBy",
+          "voidedAt",
+          "voidReason"
+        ]
+      },
+      "PaymentRefund": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paymentId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "invoiceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "refundNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "amount": {
+            "type": "number"
+          },
+          "fromInvoice": {
+            "type": "number"
+          },
+          "fromCredit": {
+            "type": "number"
+          },
+          "unallocated": {
+            "type": "number"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "ORIGINAL",
+              "CASH",
+              "CHEQUE",
+              "UPI",
+              "BANK_TRANSFER"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "REQUESTED",
+              "PENDING",
+              "PROCESSED",
+              "FAILED",
+              "REJECTED",
+              "SUBMITTING"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "STAFF",
+              "GATEWAY"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gatewayProvider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gatewayRefundId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gatewayError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approvedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approvedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "autoApproved": {
+            "type": "boolean"
+          },
+          "rejectedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rejectedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rejectionReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "processedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payment": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "receiptNumber": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "CASH",
+                      "CHEQUE",
+                      "UPI",
+                      "CARD",
+                      "BANK_TRANSFER",
+                      "ONLINE"
+                    ]
+                  },
+                  "amount": {
+                    "type": "number"
+                  },
+                  "refundedAmount": {
+                    "type": "number"
+                  },
+                  "paidAt": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "reference": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "receiptNumber",
+                  "method",
+                  "amount",
+                  "refundedAmount",
+                  "paidAt",
+                  "reference"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "invoice": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "invoiceNumber": {
+                    "type": "string"
+                  },
+                  "total": {
+                    "type": "number"
+                  },
+                  "amountPaid": {
+                    "type": "number"
+                  },
+                  "balance": {
+                    "type": "number"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "ISSUED",
+                      "PARTIALLY_PAID",
+                      "PAID",
+                      "CANCELLED",
+                      "CARRIED_FORWARD"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "invoiceNumber",
+                  "total",
+                  "amountPaid",
+                  "balance",
+                  "status"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "student": {
+            "$ref": "#/components/schemas/FinanceStudentBrief"
+          },
+          "requester": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FinanceActorBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approver": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FinanceActorBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rejecter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FinanceActorBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "paymentId",
+          "invoiceId",
+          "studentId",
+          "refundNumber",
+          "amount",
+          "fromInvoice",
+          "fromCredit",
+          "unallocated",
+          "method",
+          "status",
+          "source",
+          "reason",
+          "reference",
+          "gatewayProvider",
+          "gatewayRefundId",
+          "gatewayError",
+          "requestedBy",
+          "approvedBy",
+          "approvedAt",
+          "autoApproved",
+          "rejectedBy",
+          "rejectedAt",
+          "rejectionReason",
+          "processedAt",
+          "failedAt",
+          "payment",
+          "invoice",
+          "student",
+          "requester",
+          "approver",
+          "rejecter"
+        ]
+      },
+      "PaymentRefundRecord": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paymentId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "invoiceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "refundNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "amount": {
+            "type": "number"
+          },
+          "fromInvoice": {
+            "type": "number"
+          },
+          "fromCredit": {
+            "type": "number"
+          },
+          "unallocated": {
+            "type": "number"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "ORIGINAL",
+              "CASH",
+              "CHEQUE",
+              "UPI",
+              "BANK_TRANSFER"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "REQUESTED",
+              "PENDING",
+              "PROCESSED",
+              "FAILED",
+              "REJECTED",
+              "SUBMITTING"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "STAFF",
+              "GATEWAY"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gatewayProvider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gatewayRefundId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gatewayError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approvedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approvedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "autoApproved": {
+            "type": "boolean"
+          },
+          "rejectedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rejectedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rejectionReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "processedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "paymentId",
+          "invoiceId",
+          "studentId",
+          "refundNumber",
+          "amount",
+          "fromInvoice",
+          "fromCredit",
+          "unallocated",
+          "method",
+          "status",
+          "source",
+          "reason",
+          "reference",
+          "gatewayProvider",
+          "gatewayRefundId",
+          "gatewayError",
+          "requestedBy",
+          "approvedBy",
+          "approvedAt",
+          "autoApproved",
+          "rejectedBy",
+          "rejectedAt",
+          "rejectionReason",
+          "processedAt",
+          "failedAt"
+        ]
+      },
+      "PortalFeeStatement": {
+        "type": "object",
+        "properties": {
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "academicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "installmentPlan": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "installmentCount": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "installmentCount"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "concessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeStatementConcession"
+            }
+          },
+          "totals": {
+            "type": "object",
+            "properties": {
+              "gross": {
+                "type": "number"
+              },
+              "concessions": {
+                "type": "number"
+              },
+              "lateFees": {
+                "type": "number"
+              },
+              "lateFeesWaived": {
+                "type": "number"
+              },
+              "billed": {
+                "type": "number"
+              },
+              "paid": {
+                "type": "number"
+              },
+              "refunded": {
+                "type": "number"
+              },
+              "balance": {
+                "type": "number"
+              },
+              "carriedForward": {
+                "type": "number"
+              },
+              "overdue": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "gross",
+              "concessions",
+              "lateFees",
+              "lateFeesWaived",
+              "billed",
+              "paid",
+              "refunded",
+              "balance",
+              "carriedForward",
+              "overdue"
+            ]
+          },
+          "credit": {
+            "type": "object",
+            "properties": {
+              "balance": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "balance"
+            ]
+          },
+          "invoices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Invoice"
+            }
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentRecord"
+            }
+          },
+          "refunds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentRefundRecord"
+            }
+          },
+          "creditEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudentCreditEntry"
+            }
+          },
+          "pastPayments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PastFeePayment"
+            }
+          },
+          "onlinePayments": {
+            "type": "boolean",
+            "description": "The school takes payments online (else at the fee counter)"
+          }
+        },
+        "required": [
+          "studentId",
+          "academicYearId",
+          "currency",
+          "installmentPlan",
+          "concessions",
+          "totals",
+          "credit",
+          "invoices",
+          "payments",
+          "refunds",
+          "creditEntries",
+          "pastPayments",
+          "onlinePayments"
+        ]
+      },
+      "PortalInvoiceDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "academicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "STRUCTURE",
+              "AD_HOC",
+              "OPENING_BALANCE",
+              "ARREARS"
+            ]
+          },
+          "feeStructureId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "installmentPlanId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "planInstallmentId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "carriedForwardToInvoiceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "issueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "subtotal": {
+            "type": "number"
+          },
+          "discount": {
+            "type": "number"
+          },
+          "lateFee": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "amountPaid": {
+            "type": "number"
+          },
+          "balance": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ISSUED",
+              "PARTIALLY_PAID",
+              "PAID",
+              "CANCELLED",
+              "CARRIED_FORWARD"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cancelledAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cancelReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lateFeeWaivedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lateFeeWaivedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lateFeeWaivedAmount": {
+            "type": "number"
+          },
+          "lateFeeWaiverReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLine"
+            }
+          },
+          "installment": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "sequence": {
+                    "type": "integer"
+                  },
+                  "dueDate": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "sharePercent": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "sequence",
+                  "dueDate",
+                  "sharePercent"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "structure": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "student": {
+            "$ref": "#/components/schemas/FinanceStudentBrief"
+          },
+          "isOverdue": {
+            "type": "boolean"
+          },
+          "concessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceConcession"
+            }
+          },
+          "lateFeeWaiver": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "number"
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "waivedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "waivedBy": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "waivedByName": {
+                    "description": "On a single invoice only",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "amount",
+                  "reason",
+                  "waivedAt",
+                  "waivedBy"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentRecord"
+            }
+          },
+          "creditApplications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudentCreditEntry"
+            }
+          },
+          "currency": {
+            "type": "string"
+          },
+          "onlinePayments": {
+            "type": "boolean",
+            "description": "The school takes payments online (else at the fee counter)"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "invoiceNumber",
+          "studentId",
+          "academicYearId",
+          "kind",
+          "feeStructureId",
+          "installmentPlanId",
+          "planInstallmentId",
+          "carriedForwardToInvoiceId",
+          "issueDate",
+          "dueDate",
+          "subtotal",
+          "discount",
+          "lateFee",
+          "total",
+          "amountPaid",
+          "balance",
+          "status",
+          "notes",
+          "cancelledAt",
+          "cancelReason",
+          "lateFeeWaivedAt",
+          "lateFeeWaivedBy",
+          "lateFeeWaivedAmount",
+          "lateFeeWaiverReason",
+          "lines",
+          "installment",
+          "plan",
+          "structure",
+          "student",
+          "isOverdue",
+          "concessions",
+          "lateFeeWaiver",
+          "payments",
+          "creditApplications",
+          "currency",
+          "onlinePayments"
+        ]
       },
       "SchoolClass": {
         "type": "object",
@@ -1323,6 +4857,137 @@
           "user",
           "parents",
           "enrollment"
+        ]
+      },
+      "StudentCreditEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entryType": {
+            "type": "string",
+            "enum": [
+              "OVERPAYMENT",
+              "APPLIED",
+              "REFUNDED",
+              "REFUND_REVERSED"
+            ]
+          },
+          "amount": {
+            "type": "number"
+          },
+          "paymentId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "invoiceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "invoice": {
+            "description": "On statements only",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "invoiceNumber": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "invoiceNumber"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "studentId",
+          "entryType",
+          "amount",
+          "paymentId",
+          "invoiceId",
+          "method",
+          "reference",
+          "notes",
+          "createdBy"
         ]
       },
       "StudentParent": {
@@ -1986,12 +5651,39 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "handled": {
+                          "type": "boolean"
+                        },
+                        "needsReview": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "handled"
+                      ]
+                    }
+                  }
                 }
               }
             }
@@ -29876,7 +33568,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PortalFeeStatement"
+                    }
+                  }
                 }
               }
             }
@@ -29942,7 +33650,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PortalInvoiceDetail"
+                    }
+                  }
                 }
               }
             }
@@ -30008,7 +33732,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PaymentOrder"
+                    }
+                  }
                 }
               }
             }
@@ -30068,12 +33808,28 @@
         },
         "parameters": [],
         "responses": {
-          "201": {
+          "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Payment"
+                    }
+                  }
                 }
               }
             }
@@ -39745,7 +43501,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Payment"
+                    }
+                  }
                 }
               }
             }
@@ -39854,7 +43626,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PaymentOrder"
+                    }
+                  }
                 }
               }
             }
@@ -39990,11 +43778,34 @@
         "parameters": [],
         "responses": {
           "201": {
-            "description": "Success",
+            "description": "Issued in the request (201), or queued as a run (202, the run)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/InvoiceGenerationResult"
+                        },
+                        {
+                          "$ref": "#/components/schemas/InvoiceGenerationRun"
+                        }
+                      ]
+                    }
+                  }
                 }
               }
             }
@@ -40135,7 +43946,29 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InvoiceGenerationRun"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ListMeta"
+                    }
+                  }
                 }
               }
             }
@@ -40194,7 +44027,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/InvoiceGenerationRun"
+                    }
+                  }
                 }
               }
             }
@@ -40241,7 +44090,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/InvoiceChargeResult"
+                    }
+                  }
                 }
               }
             }
@@ -40467,7 +44332,29 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Invoice"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ListMeta"
+                    }
+                  }
                 }
               }
             }
@@ -40510,11 +44397,27 @@
         "parameters": [],
         "responses": {
           "201": {
-            "description": "Success",
+            "description": "Carried forward (201), or a dry run (200)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/InvoiceCarryForwardResult"
+                    }
+                  }
                 }
               }
             }
@@ -40617,7 +44520,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/InvoiceDetail"
+                    }
+                  }
                 }
               }
             }
@@ -40669,12 +44588,28 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/CancelledInvoice"
+                    }
+                  }
                 }
               }
             }
@@ -40746,12 +44681,28 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/InvoiceDetail"
+                    }
+                  }
                 }
               }
             }
@@ -40826,7 +44777,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/InvoiceDetail"
+                    }
+                  }
                 }
               }
             }
@@ -40869,12 +44836,28 @@
         },
         "parameters": [],
         "responses": {
-          "201": {
+          "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Payment"
+                    }
+                  }
                 }
               }
             }
@@ -41074,7 +45057,29 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Payment"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ListMeta"
+                    }
+                  }
                 }
               }
             }
@@ -41133,7 +45138,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Payment"
+                    }
+                  }
                 }
               }
             }
@@ -41249,7 +45270,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PaymentRefund"
+                    }
+                  }
                 }
               }
             }
@@ -41340,12 +45377,28 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Payment"
+                    }
+                  }
                 }
               }
             }
@@ -41512,7 +45565,29 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PaymentRefund"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ListMeta"
+                    }
+                  }
                 }
               }
             }
@@ -41571,7 +45646,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PaymentRefund"
+                    }
+                  }
                 }
               }
             }
@@ -41681,12 +45772,28 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PaymentRefund"
+                    }
+                  }
                 }
               }
             }
@@ -41737,12 +45844,28 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PaymentRefund"
+                    }
+                  }
                 }
               }
             }
@@ -41830,7 +45953,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/FeeStatement"
+                    }
+                  }
                 }
               }
             }
@@ -41946,7 +46085,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PaymentRefund"
+                    }
+                  }
                 }
               }
             }
