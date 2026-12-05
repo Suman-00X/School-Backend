@@ -23,6 +23,9 @@ const refusals = [
   ["SMTP without a URL", { SMTP_URL: undefined }, /EMAIL_DRIVER=smtp requires SMTP_URL/],
   ["memory SMS", { SMS_DRIVER: "memory" }, /SMS_DRIVER=memory sends no SMS/],
   ["the HTTP SMS driver without a URL", { SMS_HTTP_URL: undefined }, /SMS_DRIVER=http requires SMS_HTTP_URL/],
+  ["MSG91 without its auth key", { SMS_DRIVER: "msg91" }, /SMS_DRIVER=msg91 requires MSG91_AUTH_KEY/],
+  ["console WhatsApp", { WHATSAPP_DRIVER: "console" }, /WHATSAPP_DRIVER=console sends no WhatsApp message/],
+  ["WhatsApp without the app secret", { WHATSAPP_DRIVER: "meta" }, /WHATSAPP_DRIVER=meta requires WHATSAPP_APP_SECRET/],
   ["no APP_URL (it would default to localhost)", { APP_URL: undefined }, /APP_URL is required/],
   ["APP_URL on localhost", { APP_URL: "http://localhost:3000" }, /APP_URL points at this machine/],
   ["WEB_APP_URL without https", { WEB_APP_URL: "http://app.school.example" }, /WEB_APP_URL must use https/],
@@ -34,7 +37,7 @@ const refusals = [
     /RATE_LIMIT_MAX must be a whole number of 1 or more \(got "3OO"\)/
   ],
   ["a rate limit of 0", { RATE_LIMIT_USER_MAX: "0" }, /RATE_LIMIT_USER_MAX must be a whole number of 1 or more/],
-  ["an unknown driver", { SMS_DRIVER: "bogus" }, /SMS_DRIVER must be one of http, off, console, memory/],
+  ["an unknown driver", { SMS_DRIVER: "bogus" }, /SMS_DRIVER must be one of msg91, http, off, console, memory/],
   ["a misspelt NODE_ENV", { NODE_ENV: "prodution" }, /NODE_ENV must be one of development, test, production/],
   ["the mock payment gateway", { PAYMENT_PROVIDER: "mock" }, /PAYMENT_PROVIDER=mock is not allowed in production/]
 ];

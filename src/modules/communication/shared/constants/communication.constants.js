@@ -1,6 +1,27 @@
-/* Delivery channels. IN_APP is always stored; EMAIL/SMS are delivered by jobs. */
-export const CHANNELS = ["IN_APP", "EMAIL", "SMS"];
-export const DELIVERY_STATUSES = ["PENDING", "SENT", "FAILED", "SKIPPED"];
+/* Delivery channels. IN_APP is always stored; EMAIL, SMS and WHATSAPP are delivered by jobs. */
+export const CHANNELS = ["IN_APP", "EMAIL", "SMS", "WHATSAPP"];
+/* Outbound channels: what a school's messages are counted and limited by (AUD-033) */
+export const OUTBOUND_CHANNELS = ["EMAIL", "SMS", "WHATSAPP"];
+/* A delivery's state (AUD-033):
+   PENDING     waiting for its job
+   QUEUED      accepted by the SMS/WhatsApp provider, waiting for its delivery report
+   SENT        handed on (email: accepted by the mail server; SMS/WhatsApp: sent to the operator)
+   DELIVERED   the provider reported it delivered (or read)
+   FAILED      refused or undeliverable
+   SKIPPED     not sent, with the reason (no number, no consent, template not registered,
+               monthly limit, channel off or only logged on this server)
+   STANDBY     a later channel of a fallback order, tried if the earlier ones fail
+   NOT_NEEDED  a later channel of a fallback order that an earlier one made unnecessary */
+export const DELIVERY_STATUSES = [
+  "PENDING",
+  "QUEUED",
+  "SENT",
+  "DELIVERED",
+  "FAILED",
+  "SKIPPED",
+  "STANDBY",
+  "NOT_NEEDED"
+];
 
 export const NOTIFICATION_TYPES = [
   "ANNOUNCEMENT",
@@ -27,7 +48,9 @@ export const NOTIFICATION_TYPES = [
   /* Teachers: asked to cover an absent teacher's lesson, or no longer */
   "SUBSTITUTION",
   /* Helpdesk tickets: new ones for handlers, assignments, replies and status changes */
-  "HELPDESK"
+  "HELPDESK",
+  /* Administrators: the school reached its monthly SMS, WhatsApp or email limit */
+  "MESSAGING_LIMIT"
 ];
 
 export const ANNOUNCEMENT_STATUSES = ["DRAFT", "SCHEDULED", "PUBLISHED"];

@@ -1,10 +1,15 @@
 import { created, ok, paginated } from "../../../../common/http/responses.js";
+import { unprocessable } from "../../../../common/http/errors.js";
+import { messages } from "../../shared/templates/messages.js";
 import { recipients } from "../../shared/services/recipients.service.js";
 import { notificationService } from "../services/notification.service.js";
 
 export const notificationController = {
   send: async (req, res) => {
     const { userIds, studentIds, includeParents, title, body, channels } = req.body;
+    /* SMS and WhatsApp carry the registered "new message" template, pointing to the app */
+    const problem = await notificationService.channelProblem(req.context, { type: "MESSAGE", channels });
+    if (problem) throw unprocessable(problem);
     const resolved = [
       ...userIds,
       ...(await recipients.forStudents(req.context, studentIds, { students: true, parents: includeParents }))
@@ -14,6 +19,7 @@ export const notificationController = {
       type: "MESSAGE",
       title,
       body,
+      ...messages.staffMessageTemplate("MESSAGE", title),
       channels,
       data: { sentBy: req.context.userId }
     });

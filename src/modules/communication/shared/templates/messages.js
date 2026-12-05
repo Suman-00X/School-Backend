@@ -4,25 +4,39 @@
 const money = (amount, currency = "INR") =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency }).format(amount);
 
+/* In an SMS or WhatsApp template variable: plain characters ("Rs 1,500"), as a "₹" would make
+   the SMS a Unicode one (fewer characters per part) */
+const plainMoney = (amount, currency = "INR") =>
+  `${currency === "INR" ? "Rs" : currency} ${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format(amount)}`;
+
+/* SMS and WhatsApp send registered templates (communication/shared/constants/messageTemplates.js):
+   `template: { key, variables }`; {school} is filled by the dispatcher */
+const template = (key, variables) => ({ template: { key, variables } });
+
 export const messages = {
-  attendanceAbsent: ({ studentName, date, schoolName }) => ({
+  attendanceAbsent: ({ studentName, date }) => ({
     title: `${studentName} was absent today`,
     body: `${studentName} was marked absent on ${date}. Please contact the school if this is unexpected.`,
-    sms: `${schoolName}: ${studentName} was marked absent on ${date}.`
+    ...template("ATTENDANCE_ABSENT", { student: studentName, date })
   }),
 
   /* Two-session attendance: one alert per session missed */
-  attendanceAbsentSession: ({ studentName, date, session, schoolName }) => ({
+  attendanceAbsentSession: ({ studentName, date, session }) => ({
     title: `${studentName} was absent in the ${session} session`,
     body: `${studentName} was marked absent in the ${session} session on ${date}. Please contact the school if this is unexpected.`,
-    sms: `${schoolName}: ${studentName} was marked absent in the ${session} session on ${date}.`
+    ...template("ATTENDANCE_ABSENT_SESSION", { student: studentName, session, date })
   }),
 
   /* Period-wise attendance: one alert per day, on the first absence */
-  attendanceAbsentPeriods: ({ studentName, date, periods, schoolName }) => ({
+  attendanceAbsentPeriods: ({ studentName, date, periods }) => ({
     title: `${studentName} missed ${periods.length === 1 ? "a class" : `${periods.length} classes`} today`,
     body: `${studentName} was marked absent in ${periods.join(", ")} on ${date}. Please contact the school if this is unexpected.`,
-    sms: `${schoolName}: ${studentName} was marked absent in ${periods.join(", ")} on ${date}.`
+    /* "Period 3 (Maths)" -> "periods 3, 5" (a template variable holds 30 characters) */
+    ...template("ATTENDANCE_ABSENT_PERIODS", {
+      student: studentName,
+      periods: `period${periods.length === 1 ? "" : "s"} ${periods.map(p => /\d+/.exec(p)?.[0] ?? p).join(", ")}`,
+      date
+    })
   }),
 
   /* To a teacher, in the evening: registers of the day they answer for that nobody took */
@@ -32,12 +46,12 @@ export const messages = {
   }),
 
   /* To parents, once when their child's attendance for the year falls under the school's threshold */
-  attendanceLow: ({ studentName, percentage, threshold, recover, schoolName }) => ({
+  attendanceLow: ({ studentName, percentage, threshold, recover }) => ({
     title: `${studentName}'s attendance is below ${threshold}%`,
     body: `${studentName}'s attendance this year is ${percentage}%, below the ${threshold}% the school expects.${
       recover ? ` Attending the next ${recover} without a break brings it back to ${threshold}%.` : ""
     } Please talk to the class teacher if there is a reason for the absences.`,
-    sms: `${schoolName}: ${studentName}'s attendance is ${percentage}%, below the required ${threshold}%. Please contact the school.`
+    ...template("ATTENDANCE_LOW", { student: studentName, percentage, threshold })
   }),
 
   /* To a class teacher (or deputy), once a day at most: their students who fell under the threshold */
@@ -100,7 +114,11 @@ export const messages = {
       (credit > 0
         ? ` ${money(credit, currency)} of it was more than the balance and is kept as credit for later fees.`
         : ""),
-    sms: `Received ${money(amount, currency)} for ${studentName}. Receipt ${receiptNumber}. Thank you.`
+    ...template("PAYMENT_RECEIVED", {
+      amount: plainMoney(amount, currency),
+      student: studentName,
+      receipt: receiptNumber
+    })
   }),
 
   /* To administrators and accountants */
@@ -116,7 +134,13 @@ export const messages = {
     body: overdue
       ? `${money(balance, currency)} for ${studentName} was due on ${dueDate} and is overdue. Late fees may apply.`
       : `${money(balance, currency)} for ${studentName} is due on ${dueDate}.`,
-    sms: `${overdue ? "Overdue" : "Due"}: ${money(balance, currency)} for ${studentName} (${invoiceNumber}), due ${dueDate}.`
+    ...template("FEE_REMINDER", {
+      status: overdue ? "Overdue" : "Due",
+      amount: plainMoney(balance, currency),
+      student: studentName,
+      invoice: invoiceNumber,
+      date: dueDate
+    })
   }),
 
   homeworkAssigned: ({ subjectName, title, dueDate }) => ({
@@ -207,6 +231,18 @@ export const messages = {
     title: `Substitution cancelled: ${periodName} of ${sectionName} on ${date}`,
     body: `You no longer need to take ${periodName} of ${sectionName} on ${date}.`
   }),
+
+  /* A staff message or announcement sent by SMS or WhatsApp: the template points to the app */
+  staffMessageTemplate: (type, title) => template(type, { title }),
+
+  /* To administrators: a channel's monthly limit stopped messages */
+  messagingLimitReached: ({ channel, month, cap }) => {
+    const name = { SMS: "SMS", WHATSAPP: "WhatsApp", EMAIL: "email" }[channel] ?? channel;
+    return {
+      title: `Monthly ${name} limit reached`,
+      body: `The school has sent its ${cap} ${name} message(s) allowed for ${month}. Further ${name} messages this month are not sent (they stay in the app). Ask the platform to raise the limit, or see the usage under Communication › Messaging.`
+    };
+  },
 
   importCompleted: ({ succeeded, failed }) => ({
     title: "Student import finished",

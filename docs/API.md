@@ -29,7 +29,7 @@ Base URL: `/api/v1`. Every endpoint needs `Authorization: Bearer <access token>`
 
 | Step | Request | Notes |
 |---|---|---|
-| Sign in | `POST /auth/login { email, password }` → 201, or 200 "Choose a school to continue" | 201 returns `accessToken` (JWT, 15 min), `refreshToken` (30 days), `user` and `school`. See [Signing in without a school code](#signing-in-without-a-school-code) |
+| Sign in | `POST /auth/login { email, password }` → 201, or 200 "Choose a school to continue" | 201 returns `accessToken` (JWT, 15 min), `refreshToken` (30 days), `user` and `school`. See [Signing in without a school code](#signing-in-without-a-school-code). |
 | Call the API | `Authorization: Bearer <accessToken>` | |
 | Stay signed in | `POST /auth/refresh { refreshToken }` → 200 | Returns a **new** refresh token every time. Store it and discard the old one: re-using an old one ends the session |
 | Sign out | `POST /auth/logout` | This device. `GET /auth/sessions` lists devices; `DELETE /auth/sessions/:id` signs one out |
@@ -282,7 +282,7 @@ Access tokens are short-lived (see Authentication), so this suits trying it out.
 | Portal | `/me` | Student, parent and teacher self-service, and the notification inbox |
 | Administration | `/administration` | School settings and logo, CSV imports, the central audit log, access (permission catalogue, module owners, operator roles, handovers) |
 | Finance | `/finance` | Fee heads, installment plans and per-student assignment, structures, late-fee rules and waivers, concessions, invoices, payments (counter and online, partial), student credit, refunds with administrator approval, receipts and refund receipts, statements, the school's own Razorpay keys, double-entry general ledger |
-| Communication | `/communication` | Notifications (in-app, email, SMS) and announcements to audiences |
+| Communication | `/communication` | Notifications (in-app, email, SMS, WhatsApp) and announcements to audiences; the school's messaging settings, DLT templates and usage |
 | Reports | `/reports` | Dashboards (overview, attendance, fees, academics), exports, and the UDISE+ / APAAR files |
 | Files | `/files` | Student, staff and general documents |
 | Library | `/library` | Policy and circulation rules, catalogue (ISBN) and public catalogue, copies, loans (back-dated, blocks, lost and found), fines (part-payments, partial waivers, credit), holds, stock-taking, reports, reminders |
@@ -601,6 +601,17 @@ Tickets anyone signed in raises (common HR case-management tools): `QUERY`, `REQ
 8. **Closing by itself:** a resolved ticket the raiser did not reopen within 7 days is closed by an hourly job (`AUTO_CLOSED` in the timeline).
 9. **Notices (in-app, type `HELPDESK`, `data { ticketId, ticketNumber, raisedByMe? }`):** a new ticket → the category's handlers (none: the helpdesk managers and admins); an assignment by someone else → the assignee; a handler's public reply or status change → the raiser; the raiser's reply, reopening or withdrawal → the assignee, or the handlers; a transfer → the new category's handlers.
 10. **Reports:** `GET /helpdesk/reports/summary?from=&to=` (`HELPDESK_MANAGER`, ADMIN; default the last 12 months, at most 24): `open` now (by status, unassigned), and for tickets raised in the range `volume`, `satisfaction { average, ratings, distribution }`, `byCategory[]`, `byType[]`, `byPriority[]`, `monthly[] { month, raised, resolved }`. The module's activity log: `GET /helpdesk/activity`.
+
+### Messaging: SMS, WhatsApp and email
+
+How messages leave the platform (AUD-033); the owner's setup (DLT, providers, webhooks, limits) is in OPERATIONS.md, "SMS and WhatsApp".
+
+1. **Templates only.** An SMS or WhatsApp message is always one of the fixed templates (`GET /communication/messaging/templates`: `key`, `channel`, `label`, `usedFor`, `body` to register — `{#var#}` for DLT, `{{1}}` for WhatsApp —, `variables`, `source` `SCHOOL`|`PLATFORM`, `registered`). Alerts carry their own template (absence, low attendance, fee reminder, payment received); a staff message or an announcement sent by SMS/WhatsApp carries "New message" / "New notice" with its title, pointing to the app. A template that is not registered for the sender in use is refused: the staff request with 422 and the reason, an alert's delivery `SKIPPED` with the reason.
+2. **The school's sender** (ADMIN; PRINCIPAL reads): `GET`/`PATCH /communication/messaging/settings { sms: { ownSender, senderId, entityId, schoolName }, whatsapp: { ownNumber, phoneNumberId, accessToken }, email: { fromName, replyTo }, routes }`. The access token is write-only (`accessTokenSet`). `PUT /communication/messaging/templates/:channel/:templateKey` (SMS `{ dltTemplateId, providerTemplateId? }`, WhatsApp `{ whatsappName, whatsappLanguage? }`) registers a template for the school's own sender; `DELETE` clears it.
+3. **Fallback order:** `routes: { ATTENDANCE_ABSENT: ["WHATSAPP", "SMS", "EMAIL"], … }` (types `ATTENDANCE_ABSENT`, `ATTENDANCE_LOW`, `FEE_REMINDER`, `PAYMENT_RECEIVED`, `ANNOUNCEMENT`, `MESSAGE`; `[]` removes one). An alert then goes by the first channel; the next is tried when one is skipped (no consent, no opt-in, no number, not registered, limit), refused, or reported failed. For messages and announcements the order only orders the channels the sender picked.
+4. **WhatsApp** needs the family's opt-in: the consent `MESSAGES_WHATSAPP` given for the child (or, for a message not about one child, for any of the parent's children). A withdrawn `MESSAGES_SMS` / `MESSAGES_EMAIL` / `MESSAGES_WHATSAPP` stops that channel for messages about the child.
+5. **Delivery statuses** (per channel of a notification, and counted in announcement delivery reports): `PENDING`, `QUEUED` (the provider took it), `SENT`, `DELIVERED`, `FAILED` (the provider's reports, through the verified webhooks under `/public/messaging`), `SKIPPED` (with the reason), `STANDBY` (waiting in a fallback order), `NOT_NEEDED` (an earlier channel got through).
+6. **Usage and limits:** `GET /communication/messaging/usage?months=6` → `{ currentMonth, limits: { EMAIL, SMS, WHATSAPP }, months: [{ month, channels }] }`. Limits are set by the platform owner; past one, nothing more goes on that channel that month (`SKIPPED`), and the administrators get one in-app notice (type `MESSAGING_LIMIT`). Sign-in codes are counted but never stopped.
 
 ### Library
 

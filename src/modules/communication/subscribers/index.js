@@ -12,3 +12,4 @@ import "./studentLeaves.subscriber.js";
 import "./inventory.subscriber.js";
 import "./substitutions.subscriber.js";
 import "./helpdesk.subscriber.js";
+import "./messagingLimits.subscriber.js";

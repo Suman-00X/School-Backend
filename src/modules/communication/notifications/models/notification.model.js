@@ -10,8 +10,13 @@ const notificationSchema = new mongoose.Schema(
     type: { type: String, enum: NOTIFICATION_TYPES, required: true },
     title: { type: String, required: true },
     body: { type: String, required: true },
-    /* Short text for SMS (falls back to body) */
+    /* Short text (older notifications; SMS and WhatsApp now send `template`) */
     sms: { type: String },
+    /* The registered template SMS and WhatsApp send (AUD-033): { key, variables } */
+    template: { type: Object },
+    /* The outbound channels are a fallback order (the school's route for this type): each is
+       tried only if the ones before it were not delivered */
+    fallback: { type: Boolean },
     /* Links for the app: { studentId, invoiceId, examId, announcementId… } */
     data: { type: Object, default: {} },
     deliveries: [
@@ -20,7 +25,11 @@ const notificationSchema = new mongoose.Schema(
         channel: { type: String, enum: CHANNELS },
         status: { type: String, enum: DELIVERY_STATUSES, default: "PENDING" },
         error: String,
-        sentAt: Date
+        sentAt: Date,
+        /* The provider's message id and the last status it reported (AUD-033) */
+        provider: String,
+        providerMessageId: String,
+        statusAt: Date
       }
     ],
     readAt: { type: Date, default: null },

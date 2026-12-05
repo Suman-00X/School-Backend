@@ -26,6 +26,7 @@ import privacyModule from "./modules/privacy/index.js";
 import platformModule, { moduleOfPermission } from "./modules/platform/index.js";
 import { authRoutes, publicAuthRoutes, sessionService } from "./modules/auth/index.js";
 import { paymentWebhookRoutes } from "./modules/finance/payments/index.js";
+import { messagingWebhookRoutes } from "./modules/communication/messaging/index.js";
 import { accessGrants, rolePolicyService } from "./modules/administration/access/index.js";
 import { accountService } from "./modules/users/accounts/index.js";
 import { wardenHandover } from "./modules/hostel/hostels/index.js";
@@ -65,6 +66,7 @@ const v1 = createRouter();
 
 /* Public endpoints (no token): verified by other means, e.g. webhook signatures */
 v1.use("/public/payments", paymentWebhookRoutes);
+v1.use("/public/messaging", messagingWebhookRoutes);
 v1.use("/auth", publicAuthRoutes);
 /* The onboarding portal: operator tokens, not school tokens (see modules/platform) */
 v1.use("/platform", platformModule);

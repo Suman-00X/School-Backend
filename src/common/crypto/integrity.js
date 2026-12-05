@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { deriveKey } from "./keys.js";
 
 /* Tamper-evident seals for records that must never change (published report cards…).
@@ -36,3 +36,15 @@ export const sealMatches = (purpose, value, expected) => {
    application's key, the digests cannot be matched against a list of known addresses. */
 export const keyedDigest = (purpose, value) =>
   createHmac("sha256", deriveKey(purpose)).update(String(value)).digest("hex");
+
+/* Constant-time equality of two secrets of any length (webhook tokens and signatures):
+   their SHA-256 digests are compared */
+export const safeEqual = (given, expected) =>
+  timingSafeEqual(
+    createHash("sha256")
+      .update(String(given ?? ""))
+      .digest(),
+    createHash("sha256")
+      .update(String(expected ?? ""))
+      .digest()
+  );

@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { date, index, pgEnum, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
 import { ALL_ROLES } from "../../../../common/auth/roles.js";
@@ -6,6 +7,14 @@ import { GENDERS, USER_STATUSES } from "../../shared/constants/user.constants.js
 export const userRole = pgEnum("user_role", ALL_ROLES);
 export const userStatus = pgEnum("user_status", USER_STATUSES);
 export const gender = pgEnum("gender", GENDERS);
+
+/* "98765 43210", "+91-98765-43210", "09876543210", "919876543210" -> "+919876543210" */
+const PHONE_DIGITS = sql.raw(`regexp_replace(phone, '[[:space:]().-]', '', 'g')`);
+const PHONE_E164 = sql`CASE
+  WHEN ${PHONE_DIGITS} ~ '^[+]91[6-9][0-9]{9}$' THEN ${PHONE_DIGITS}
+  WHEN ${PHONE_DIGITS} ~ '^91[6-9][0-9]{9}$' THEN '+' || ${PHONE_DIGITS}
+  WHEN ${PHONE_DIGITS} ~ '^0?[6-9][0-9]{9}$' THEN '+91' || right(${PHONE_DIGITS}, 10)
+END`;
 
 /* Login identity + personal details, one per person (any role) */
 export const users = pgTable(
@@ -17,6 +26,10 @@ export const users = pgTable(
     lastName: text("last_name").notNull(),
     email: text("email").notNull(),
     phone: text("phone"),
+    /* The phone as an Indian mobile number in E.164 (+91XXXXXXXXXX), or null: what sign-in by
+       mobile number, SMS and WhatsApp use. Computed by the database from phone; the same rule
+       as common/messaging/phone.js indianMobile() */
+    phoneE164: text("phone_e164").generatedAlwaysAs(PHONE_E164),
     passwordHash: text("password_hash"),
     role: userRole("role").notNull(),
     gender: gender("gender"),
@@ -31,6 +44,7 @@ export const users = pgTable(
   },
   t => [
     uniqueIndex("users_tenant_email_uq").on(t.tenantId, t.email),
+    index("users_tenant_phone_e164_idx").on(t.tenantId, t.phoneE164),
     index("users_tenant_role_idx").on(t.tenantId, t.role)
   ]
 );

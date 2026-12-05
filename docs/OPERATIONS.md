@@ -20,6 +20,7 @@ How to run, deploy, observe, back up and restore the backend. Decisions behind t
 - [Uptime checks and status page](#uptime-checks-and-status-page)
 - [Backups and restore](#backups-and-restore)
 - [Academic-year archiving](#academic-year-archiving)
+- [SMS and WhatsApp](#sms-and-whatsapp)
 - [Security checklist](#security-checklist)
 - [Design notes: languages](#design-note-languages-i18n)
 
@@ -557,6 +558,38 @@ On real infrastructure, monthly and after any change to the backup set-up: resto
 - **Restore:** `DELETE …/archival` makes the year editable again, for example to correct a mark.
 - **Collecting is not frozen:** the year's existing invoices stay payable (payments, refunds, cancellations, late fees), but no new invoices are issued for it.
 - **Certificates:** one about an archived year can still be issued (an alumnus' TC years later); an issued certificate, in any year, is never edited or deleted, only cancelled.
+
+## SMS and WhatsApp
+
+Every SMS, WhatsApp message and notification email leaves through one dispatcher (`src/modules/communication/messaging/services/dispatch.service.js`): it picks the sender in force (the school's own or the platform's), refuses a template that is not registered for that sender, fills the fixed text, counts the message against the school's monthly limit and keeps the provider's message id so delivery reports can find it. Statuses: `PENDING`, `QUEUED` (the provider accepted it), `SENT`, `DELIVERED`, `FAILED` (from the provider's reports), `SKIPPED` (not sent on purpose, with the reason: no consent, no number, template not registered, limit reached, channel off or a development driver), `STANDBY` / `NOT_NEEDED` (later channels of a fallback order). A development driver never reports `SENT`.
+
+### What the owner sets up (once, outside the code)
+
+1. **DLT registration (India, TRAI).** Register the platform as a *principal entity* on one operator's DLT portal (Jio, Airtel, Vi, BSNL…; any one is enough, the registration is shared). You get the **principal entity id** (19 digits) → `SMS_DLT_ENTITY_ID`.
+2. **Sender id (header).** Register a 6-letter header for service/transactional messages (e.g. `SCHOOL`, `GVSCHL`) on the same portal → `SMS_SENDER_ID`.
+3. **Content templates.** Register every template of the catalogue *exactly* as `GET /api/v1/communication/messaging/templates` (or Communication › Messaging › Templates) shows it, category *Service Implicit* (alerts to existing customers; OTP may be *Service Implicit* or the operator's OTP category), with `{#var#}` for each variable (30 characters at most each: the API cuts longer values). The keys: `OTP`, `ATTENDANCE_ABSENT`, `ATTENDANCE_ABSENT_SESSION`, `ATTENDANCE_ABSENT_PERIODS`, `ATTENDANCE_LOW`, `FEE_REMINDER`, `PAYMENT_RECEIVED`, `ANNOUNCEMENT`, `MESSAGE`. Each approval gives a **DLT template id** → `SMS_TEMPLATE_<KEY>=<DLT template id>[:<MSG91 template id>]`. A template without an id is never sent: alerts are `SKIPPED` ("not registered") and a staff message or announcement asking for SMS is refused with 422.
+4. **SMS provider.** Default driver `msg91` (MSG91's v5 Flow API):
+   - Create an account, complete its DLT step (entity id + header), and for each DLT template create an MSG91 template (SMS › Templates) with the same text and DLT template id; its variables are `var1`, `var2`… in the catalogue's order. Put the MSG91 template id after the DLT id: `SMS_TEMPLATE_ABSENT=1107…:65f0…`.
+   - `SMS_DRIVER=msg91`, `MSG91_AUTH_KEY=<auth key>`. `MSG91_TEMPLATE_FIELD=flow_id` only for an account on the older flow ids.
+   - Delivery reports: in MSG91's webhook settings, point *SMS delivery reports* at `https://<api host>/api/v1/public/messaging/sms/msg91/reports?token=<MSG91_WEBHOOK_TOKEN>` (or send the token as the `X-Webhook-Token` header). MSG91 does not sign reports, so the long random token is the proof; without it reports are refused (401) and messages stay `QUEUED`.
+   - Another gateway: `SMS_DRIVER=http` with a small adapter of your own (`SMS_HTTP_URL`, `SMS_API_KEY`; contract in `src/common/messaging/providers/httpSms.js`), reports signed `X-Signature: sha256=<HMAC-SHA256(SMS_WEBHOOK_SECRET, raw body)>` to `/api/v1/public/messaging/sms/http/reports`.
+5. **WhatsApp (optional).** WhatsApp Business Cloud API (Meta):
+   - A Meta Business account, **business verification**, a WhatsApp Business app with a phone number (not used in the WhatsApp app), and a **permanent system-user access token** with `whatsapp_business_messaging`. → `WHATSAPP_DRIVER=meta`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET` (App settings › Basic; it verifies the status webhooks, required in production).
+   - Create and get approved a *Utility* template per message type you want on WhatsApp, with the body shown in the templates list (`{{1}}`, `{{2}}`… in order) → `WHATSAPP_TEMPLATE_<KEY>=<template name>[:<language>]` (language default `en`).
+   - Webhook: callback URL `https://<api host>/api/v1/public/messaging/whatsapp/meta`, verify token = `WHATSAPP_WEBHOOK_VERIFY_TOKEN` (any long random string), subscribe to `messages`. Status updates are verified with `X-Hub-Signature-256`.
+   - Families receive WhatsApp only after a parent's **opt-in** (the consent *Messages by WhatsApp* given, at admission, by the office on a paper form, or by the parent in the portal); without it the WhatsApp delivery is `SKIPPED` and the next channel of the fallback order goes.
+6. **Production guard.** The API refuses to start in production with `SMS_DRIVER=console|memory` or `WHATSAPP_DRIVER=console|memory` (unless `ALLOW_DEVELOPMENT_SETTINGS=true`, the dev stack only), `SMS_DRIVER=msg91` without `MSG91_AUTH_KEY`, `SMS_DRIVER=http` without `SMS_HTTP_URL`, and `WHATSAPP_DRIVER=meta` without `WHATSAPP_APP_SECRET`. `SMS_DRIVER=off` / `WHATSAPP_DRIVER=off` are allowed (deliveries recorded as skipped).
+
+### A school's own sender
+
+A school with its own DLT registration (or its own WhatsApp number) enters it under **Communication › Messaging** (ADMIN): its header and entity id, a short school name for the texts (30 characters; default its name), then each template's DLT id (and MSG91 template id) or WhatsApp template name. With its own sender on, only its own registrations count; with it off, the platform's (`SMS_TEMPLATE_*`, `WHATSAPP_TEMPLATE_*`). Its WhatsApp access token is stored encrypted with `DATA_ENCRYPTION_KEY` and never returned. The same page sets the **fallback order** per message type (e.g. absence alerts: WhatsApp, then SMS, then email): the next channel is tried when one is skipped, refused, or reported failed.
+
+### Usage and monthly limits
+
+- Every message handed to a provider is counted per school, channel and month (the school's time zone) in the platform database (`platform_message_usage`); one the provider refuses is not counted.
+- The owner sets limits: `npm run messaging:limit -- --code GVS --channel SMS --cap 5000` (`--cap none` removes it; without `--channel` it shows the school's limits). Past its limit a school sends nothing more on that channel until next month: deliveries are `SKIPPED` with the reason and the school's administrators get one in-app notice that month. Sign-in codes are counted but never stopped.
+- `npm run messaging:usage [-- --month 2026-11]`: every school's counts (and limits) for a month. A school's administrators see theirs under Communication › Messaging › Usage (`GET /api/v1/communication/messaging/usage`).
+- Delivery receipts (provider id → school, message) are kept `MESSAGE_RECEIPT_RETENTION_DAYS` (90) and pruned nightly (`communication.pruneMessageReceipts`, 02:40).
 
 ## Privacy: audit trail, retention and erasure
 

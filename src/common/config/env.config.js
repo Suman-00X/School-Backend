@@ -45,6 +45,13 @@ const oneOf = (key, allowed, fallback) => {
   }
   return value;
 };
+/* Every variable starting with the prefix, as { REST_OF_NAME: value } (template ids) */
+const prefixed = prefix =>
+  Object.fromEntries(
+    Object.entries(process.env)
+      .filter(([key, value]) => key.startsWith(prefix) && value?.trim())
+      .map(([key, value]) => [key.slice(prefix.length), value.trim()])
+  );
 const flag = key => {
   const value = oneOf(key, ["true", "false"], "false");
   return value === "true";
@@ -284,12 +291,53 @@ const config = {
     from: str("EMAIL_FROM", "School <no-reply@example.com>")
   },
 
+  /* SMS (AUD-033): msg91 (MSG91 v5 Flow API) | http (JSON to your own adapter) | off (not used:
+     deliveries are skipped) | console | memory (development, tests; refused in production).
+     The platform's default DLT sender: header (SMS_SENDER_ID) and principal entity id; each
+     school may register its own instead (Communication > Messaging). Template ids of the
+     platform sender: SMS_TEMPLATE_<KEY>=<DLT template id>[:<provider template id>]. */
   sms: {
-    /* http | off (SMS not used: deliveries are skipped) | console | memory (development, tests) */
-    driver: oneOf("SMS_DRIVER", ["http", "off", "console", "memory"], nodeEnv === "production" ? "http" : "console"),
+    driver: oneOf(
+      "SMS_DRIVER",
+      ["msg91", "http", "off", "console", "memory"],
+      nodeEnv === "production" ? "http" : "console"
+    ),
     httpUrl: str("SMS_HTTP_URL"),
     apiKey: str("SMS_API_KEY"),
-    senderId: str("SMS_SENDER_ID", "SCHOOL")
+    senderId: str("SMS_SENDER_ID"),
+    entityId: str("SMS_DLT_ENTITY_ID"),
+    /* Delivery reports of the http driver: HMAC-SHA256 of the body with this secret */
+    webhookSecret: str("SMS_WEBHOOK_SECRET"),
+    msg91: {
+      authKey: str("MSG91_AUTH_KEY"),
+      baseUrl: str("MSG91_BASE_URL", "https://control.msg91.com"),
+      /* The body field naming the MSG91 template: template_id (current API) or flow_id (older flows) */
+      templateField: oneOf("MSG91_TEMPLATE_FIELD", ["template_id", "flow_id"], "template_id"),
+      /* Shared secret MSG91's delivery-report webhook sends (X-Webhook-Token header or ?token=) */
+      webhookToken: str("MSG91_WEBHOOK_TOKEN")
+    },
+    templates: prefixed("SMS_TEMPLATE_")
+  },
+
+  /* WhatsApp Business Cloud API (AUD-033): meta | off | console | memory. The platform's own
+     number (a school may bring its own); templates: WHATSAPP_TEMPLATE_<KEY>=<name>[:<language>] */
+  whatsapp: {
+    driver: oneOf("WHATSAPP_DRIVER", ["meta", "off", "console", "memory"], "off"),
+    graphUrl: str("WHATSAPP_GRAPH_URL", "https://graph.facebook.com"),
+    apiVersion: str("WHATSAPP_API_VERSION", "v21.0"),
+    phoneNumberId: str("WHATSAPP_PHONE_NUMBER_ID"),
+    accessToken: str("WHATSAPP_ACCESS_TOKEN"),
+    /* Status webhooks: the app secret signs them, the verify token answers Meta's check */
+    appSecret: str("WHATSAPP_APP_SECRET"),
+    verifyToken: str("WHATSAPP_WEBHOOK_VERIFY_TOKEN"),
+    templates: prefixed("WHATSAPP_TEMPLATE_")
+  },
+
+  messaging: {
+    /* Every call to an SMS or WhatsApp provider gives up after this */
+    httpTimeoutMs: positive("MESSAGING_HTTP_TIMEOUT_MS", 10_000),
+    /* Provider message ids kept for delivery reports (platform database) */
+    receiptRetentionDays: positive("MESSAGE_RECEIPT_RETENTION_DAYS", 90)
   },
 
   /* Each school brings its own gateway keys (stored encrypted); mock = no real gateway */
@@ -336,7 +384,7 @@ export default config;
    to these. Two explicit exceptions, each logged at every start:
    - ALLOW_LOCAL_STORAGE=true: uploaded files on this host's disk (one server with a backed-up
      volume, e.g. docker-compose.prod.yml without S3);
-   - ALLOW_DEVELOPMENT_SETTINGS=true: console/memory email and SMS, http or localhost URLs and
+   - ALLOW_DEVELOPMENT_SETTINGS=true: console/memory email, SMS and WhatsApp, http or localhost URLs and
      no ALLOWED_ORIGINS, for the development stack (docker-compose.yml) only. */
 const LOCAL_HOST = /^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1?\])$/i;
 const urlProblem = (key, value, { development }) => {
@@ -381,8 +429,15 @@ export const productionProblems = () => {
     add(`EMAIL_DRIVER=${config.email.driver} sends no email: use smtp`);
   }
   if (config.sms.driver === "http" && !config.sms.httpUrl) add("SMS_DRIVER=http requires SMS_HTTP_URL");
+  if (config.sms.driver === "msg91" && !config.sms.msg91.authKey) add("SMS_DRIVER=msg91 requires MSG91_AUTH_KEY");
   if (["console", "memory"].includes(config.sms.driver) && !development) {
-    add(`SMS_DRIVER=${config.sms.driver} sends no SMS: use http, or off if the schools do not use SMS`);
+    add(`SMS_DRIVER=${config.sms.driver} sends no SMS: use msg91 or http, or off if the schools do not use SMS`);
+  }
+  if (config.whatsapp.driver === "meta" && !config.whatsapp.appSecret) {
+    add("WHATSAPP_DRIVER=meta requires WHATSAPP_APP_SECRET (it verifies the delivery-status webhooks)");
+  }
+  if (["console", "memory"].includes(config.whatsapp.driver) && !development) {
+    add(`WHATSAPP_DRIVER=${config.whatsapp.driver} sends no WhatsApp message: use meta, or off`);
   }
   add(urlProblem("APP_URL", config.appUrl, { development }));
   add(urlProblem("WEB_APP_URL", config.webAppUrl, { development }));

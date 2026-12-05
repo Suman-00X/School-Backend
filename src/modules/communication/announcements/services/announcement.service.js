@@ -1,9 +1,10 @@
-import { conflict, notFound } from "../../../../common/http/errors.js";
+import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { enqueue } from "../../../../common/jobs/queue.js";
 import { logger } from "../../../../common/logging/logger.js";
 import { notificationService } from "../../notifications/index.js";
 import { FANOUT_BATCH } from "../../shared/constants/communication.constants.js";
 import { recipients } from "../../shared/services/recipients.service.js";
+import { messages } from "../../shared/templates/messages.js";
 import { announcementRepository } from "../repositories/announcement.repository.js";
 
 export const FANOUT_JOB = "communication.publishAnnouncement";
@@ -31,9 +32,19 @@ const alreadyGoing = (announcement, publishAt) =>
   (isSent(announcement) ||
     (announcement.status === "SCHEDULED" && new Date(announcement.publishAt).getTime() <= Date.now()));
 
+/* SMS and WhatsApp carry a registered template only (AUD-033): an announcement picking either
+   while its template cannot be used is refused (422), not sent and skipped for everyone */
+const assertChannelsUsable = async (ctx, channels) => {
+  if (!channels) return;
+  const problem = await notificationService.channelProblem(ctx, { type: "ANNOUNCEMENT", channels });
+  if (problem) throw unprocessable(problem);
+};
+
 export const announcementService = {
-  create: (ctx, data) =>
-    announcementRepository.create(ctx.tenantId, { ...data, status: "DRAFT", createdBy: ctx.userId }),
+  create: async (ctx, data) => {
+    await assertChannelsUsable(ctx, data.channels);
+    return announcementRepository.create(ctx.tenantId, { ...data, status: "DRAFT", createdBy: ctx.userId });
+  },
 
   list: (ctx, { page, limit, status }) =>
     announcementRepository.list(ctx.tenantId, { page, limit, filter: status ? { status } : {} }),
@@ -50,6 +61,7 @@ export const announcementService = {
 
   update: async (ctx, announcementId, data) => {
     assertEditable(await load(ctx, announcementId));
+    await assertChannelsUsable(ctx, data.channels);
     return announcementRepository.update(ctx.tenantId, announcementId, data);
   },
 
@@ -66,6 +78,7 @@ export const announcementService = {
       const current = await load(ctx, announcementId);
       if (alreadyGoing(current, publishAt)) return current;
       assertEditable(current);
+      await assertChannelsUsable(ctx, current.channels);
 
       const when = publishAt ? new Date(publishAt) : new Date();
       const updated = await announcementRepository.transition(
@@ -114,6 +127,7 @@ export const announcementService = {
         type: "ANNOUNCEMENT",
         title: announcement.title,
         body: announcement.body,
+        ...messages.staffMessageTemplate("ANNOUNCEMENT", announcement.title),
         data: { announcementId },
         channels: announcement.channels,
         once: { key: "announcementId" }

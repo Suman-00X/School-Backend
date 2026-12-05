@@ -22,6 +22,8 @@
     "school:delete": "node scripts/delete-school.js",
     "school:recode": "node scripts/recode-school.js",
     "directory:rebuild": "node scripts/rebuild-directory.js",
+    "messaging:usage": "node scripts/messaging.js usage",
+    "messaging:limit": "node scripts/messaging.js limit",
     "backup": "sh scripts/backup.sh",
     "restore": "sh scripts/restore.sh",
     "test": "node --test --test-reporter=spec --test-timeout=600000 test/e2e.test.js",

@@ -156,6 +156,25 @@ export const consentService = {
     return status !== "REFUSED" && status !== "WITHDRAWN";
   },
 
+  /* For WhatsApp (AUD-033): Meta requires the recipient's opt-in, so a WhatsApp message goes
+     out only where a parent GAVE the consent MESSAGES_WHATSAPP: for the child the message is
+     about, or else (a message to a parent or student in general) for any child of the
+     recipient. */
+  whatsappOptedIn: async (ctx, { studentId, userId }) => {
+    let studentIds = studentId ? [studentId] : [];
+    if (!studentIds.length && userId) {
+      const parent = await parentService.findByUserId(ctx, userId);
+      if (parent) studentIds = (await studentParentService.childrenOf(ctx, parent.id)).map(link => link.studentId);
+      else {
+        const student = await studentService.findByUserId(ctx, userId);
+        if (student) studentIds = [student.id];
+      }
+    }
+    if (!studentIds.length) return false;
+    const map = await statusMap(ctx.tenantId, studentIds);
+    return studentIds.some(id => map.get(id)?.MESSAGES_WHATSAPP?.status === "GIVEN");
+  },
+
   /* Portal: a parent's view of a child's consents */
   forParent: async (ctx, studentId) => {
     const purposes = (await statusMap(ctx.tenantId, [studentId])).get(studentId);

@@ -16,12 +16,17 @@ const getTransport = async () => {
   } else if (env.email.driver === "memory") {
     transport = async message => outbox.email.push({ from: env.email.from, ...message });
   } else {
-    transport = async message => logger.info({ to: message.to, subject: message.subject }, "Email (console driver)");
+    /* { logged: true }: nothing was sent (notification deliveries record SKIPPED, not SENT) */
+    transport = async message => {
+      logger.info({ to: message.to, subject: message.subject }, "Email (console driver)");
+      return { logged: true };
+    };
   }
   return transport;
 };
 
 export const email = {
-  /* { to, subject, text, html? } */
+  /* { to, subject, text, html?, from?, replyTo? } (from: a school's own sender name on the
+     platform's address, see communication/messaging) */
   send: async message => (await getTransport())(message)
 };

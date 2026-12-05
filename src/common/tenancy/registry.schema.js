@@ -12,7 +12,8 @@ import {
 } from "drizzle-orm/pg-core";
 
 /* The PLATFORM database (DATABASE_URL) holds only this: which schools exist, where their
-   data lives, and which schools a sign-in email has an account in. Every school's records
+   data lives, which schools a sign-in email, username or mobile number has an account in,
+   and what each school's messages cost (usage, limits, delivery receipts). Every school's records
    are in the school's own PostgreSQL and MongoDB databases (one per school). */
 export const platformTenantStatus = pgEnum("platform_tenant_status", ["ACTIVE", "SUSPENDED"]);
 
@@ -95,5 +96,65 @@ export const platformAccountDirectory = pgTable(
     /* A school has one account per email (users_tenant_email_uq in the school database) */
     primaryKey({ columns: [t.emailDigest, t.tenantId] }),
     index("platform_account_directory_user_idx").on(t.tenantId, t.userId)
+  ]
+);
+
+/* Messages a school sent per channel and month (AUD-033): counted when a provider accepts
+   one, so the platform can see and recharge each school's cost. month: "YYYY-MM" in the
+   school's time zone. */
+export const platformMessageUsage = pgTable(
+  "platform_message_usage",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => platformTenants.id, { onDelete: "cascade" }),
+    channel: text("channel").notNull(),
+    month: text("month").notNull(),
+    count: integer("count").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  t => [primaryKey({ columns: [t.tenantId, t.channel, t.month] })]
+);
+
+/* A school's monthly limit per channel, set by the platform owner (npm run messaging:limits);
+   no row: no limit. Messages past it are refused and the school's administrators told. */
+export const platformMessagingLimits = pgTable(
+  "platform_messaging_limits",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => platformTenants.id, { onDelete: "cascade" }),
+    channel: text("channel").notNull(),
+    monthlyCap: integer("monthly_cap").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  t => [primaryKey({ columns: [t.tenantId, t.channel] })]
+);
+
+/* A provider's message id -> the school and the record it reports on, so delivery reports
+   (webhooks, which name no school) reach the right notification. No phone number or text is
+   kept here. Removed after MESSAGE_RECEIPT_RETENTION_DAYS. */
+export const platformMessageReceipts = pgTable(
+  "platform_message_receipts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    provider: text("provider").notNull(),
+    providerMessageId: text("provider_message_id").notNull(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => platformTenants.id, { onDelete: "cascade" }),
+    channel: text("channel").notNull(),
+    templateKey: text("template_key"),
+    /* NOTIFICATION (refId: the notification's id) or OTP (sign-in code) */
+    refType: text("ref_type").notNull(),
+    refId: text("ref_id"),
+    status: text("status").notNull(),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  t => [
+    uniqueIndex("platform_message_receipts_provider_uq").on(t.provider, t.providerMessageId),
+    index("platform_message_receipts_created_idx").on(t.createdAt)
   ]
 );

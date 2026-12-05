@@ -112,6 +112,9 @@ export * from "./modules/privacy/erasure/models/erasure.schema.js";
 export * from "./modules/privacy/notices/models/notice.schema.js";
 export * from "./modules/privacy/consents/models/consent.schema.js";
 
+/* communication (sender settings and template registrations; messages themselves are in MongoDB) */
+export * from "./modules/communication/messaging/models/messaging.schema.js";
+
 /* administration */
 export * from "./modules/administration/access/models/operatorRole.schema.js";
 export * from "./modules/administration/access/models/accessAssignment.schema.js";

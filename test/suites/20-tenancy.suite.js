@@ -30,6 +30,9 @@ describe("tenancy: a database per school", () => {
         "platform_account_directory",
         "platform_admins",
         "platform_audit_log",
+        "platform_message_receipts",
+        "platform_message_usage",
+        "platform_messaging_limits",
         "platform_school_exports",
         "platform_tenant_tombstones",
         "platform_tenants"
