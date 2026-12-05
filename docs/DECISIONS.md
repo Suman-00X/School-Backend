@@ -1065,3 +1065,15 @@ With managed databases, their **automatic backups and point-in-time recovery are
 
 ### AR-W3O-7 (AUD-002, AUD-018): `restore.js --relocate`
 - `--relocate` restores every school onto the servers of the current environment, including a school whose registry row names its own servers, and clears those strings in the restored registry. Without it, a full restore of a production backup on a drill or new-region server would follow the registry to the schools' own (live) servers and empty them, or fail to decrypt their strings. It is the mode for drills and region moves; plain restores still follow the registry (a school that moved stays where it is now).
+
+### AR-INT2-1: Integration of the UI-fixes and operations packages (AR-W3U, AR-W3O)
+- Sign-in audit actors (AR-W3U) also cover the mobile-number sign-in: `auth.otp.*` and `auth.login.otp` entries carry the account's `{ name, role }` snapshot like `auth.login` and `auth.login.failed`.
+- `hasPassword` sits beside the parent-phone and username checks the tenant/messaging packages added to the account service; slips (first sign-in) set a password, so such accounts read `hasPassword: true` afterwards.
+- Suite 59-environments runs right after 46-config (it uses its own throwaway database), before the wave-2 platform suites.
+- The merged dependency set is the operations package's (mongoose 9.13.2, multer 2.5.0, nodemailer 10.6.3, patched body-parser, ws, follow-redirects, cross-spawn); the lockfile needed no change and `npm ci` installs it. `scripts/audit-check.js`: no high or critical advisory (10 moderate in the drizzle-kit/esbuild and exceljs chains).
+
+### AR-INT2-2: The API matrix matches public routes exactly
+- `test/helpers/route-manifest.js` listed public routes as prefixes (`/auth/otp-`, `/auth/password-reset`, `/auth/first-sign-in`, platform `/auth/login`). Any later guarded route starting the same way (an admin-only `/auth/first-sign-in-slips`, say) would have been marked public and skipped by the permission matrix. Public routes are now exact paths, plus the whole `/api/v1/public/` segment (provider webhooks that verify their own signatures); the platform's public sign-in steps are exact too (`/platform/auth/login`, `/login/verify`, `/totp/enrolment`). A policy test pins the public list and checks that `POST /auth/sign-in-slips` is guarded by `auth.slips.issue` (administrator, principal, staff), so it runs through every user kind.
+
+### AR-INT2-3: A suspended school's families get no sign-in code
+- Confirmed, no behaviour change: a code request for a number whose only account is in a suspended school answers exactly as for any number (202, anti-enumeration), but the job finds no candidate (the phone directory lists active schools only), so no code is kept and no SMS goes. Suite 50 checks it, with an active-school request as the positive control.
