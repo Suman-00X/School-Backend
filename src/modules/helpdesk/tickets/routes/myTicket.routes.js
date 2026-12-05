@@ -2,9 +2,11 @@ import { createRouter } from "../../../../common/http/router.js";
 import { authorize } from "../../../../common/auth/authorize.middleware.js";
 import { uploadFile } from "../../../../common/http/upload.middleware.js";
 import { validate } from "../../../../common/validation/validate.middleware.js";
+import { responds } from "../../../../common/openapi/responses.js";
 import { ANY_ALLOWED_TYPE } from "../../../files/shared/index.js";
 import { myTicketController as controller } from "../controllers/myTicket.controller.js";
 import { myTicketValidators as rules } from "../validators/ticket.validator.js";
+import { ticketResponses as out } from "../validators/ticket.responses.js";
 
 /* The raiser's own tickets, under one permission (`can`): employees at /api/v1/helpdesk/me,
    students and parents at /api/v1/me/helpdesk (portal/helpdesk) */
@@ -12,17 +14,42 @@ export const myTicketRoutes = (can, { staff = false } = {}) => {
   const router = createRouter();
 
   /* The categories the caller's role may raise in */
-  router.get("/categories", authorize(can), controller.categories);
+  router.get("/categories", authorize(can), responds(out.categories), controller.categories);
   /* Staff: the students a ticket may be about (a teacher's sections; others, anyone enrolled) */
-  if (staff) router.get("/students", authorize(can), validate(rules.students), controller.students);
-  router.get("/tickets", authorize(can), validate(rules.list), controller.list);
-  router.post("/tickets", authorize(can), validate(rules.raise), controller.raise);
-  router.get("/tickets/:ticketId", authorize(can), validate(rules.getById), controller.getById);
-  router.post("/tickets/:ticketId/replies", authorize(can), validate(rules.reply), controller.reply);
+  if (staff)
+    router.get("/students", authorize(can), validate(rules.students), responds(out.students), controller.students);
+  router.get("/tickets", authorize(can), validate(rules.list), responds(out.mine, { page: true }), controller.list);
+  router.post("/tickets", authorize(can), validate(rules.raise), responds(out.myDetail), controller.raise);
+  router.get("/tickets/:ticketId", authorize(can), validate(rules.getById), responds(out.myDetail), controller.getById);
+  router.post(
+    "/tickets/:ticketId/replies",
+    authorize(can),
+    validate(rules.reply),
+    responds(out.myDetail),
+    controller.reply
+  );
   /* Within 7 days of the resolution */
-  router.post("/tickets/:ticketId/reopening", authorize(can), validate(rules.reopen), controller.reopen);
-  router.post("/tickets/:ticketId/rating", authorize(can), validate(rules.rate), controller.rate);
-  router.post("/tickets/:ticketId/withdrawal", authorize(can), validate(rules.withdraw), controller.withdraw);
+  router.post(
+    "/tickets/:ticketId/reopening",
+    authorize(can),
+    validate(rules.reopen),
+    responds(out.myDetail, { status: 200 }),
+    controller.reopen
+  );
+  router.post(
+    "/tickets/:ticketId/rating",
+    authorize(can),
+    validate(rules.rate),
+    responds(out.myDetail, { status: 200 }),
+    controller.rate
+  );
+  router.post(
+    "/tickets/:ticketId/withdrawal",
+    authorize(can),
+    validate(rules.withdraw),
+    responds(out.myDetail, { status: 200 }),
+    controller.withdraw
+  );
   /* One file per upload: on the ticket, or on one of the caller's replies (form field messageId) */
   router.post(
     "/tickets/:ticketId/attachments",
@@ -30,12 +57,14 @@ export const myTicketRoutes = (can, { staff = false } = {}) => {
     validate(rules.attachmentParams),
     uploadFile("file", { allowed: ANY_ALLOWED_TYPE }),
     validate(rules.attachmentBody),
+    responds(out.attachment),
     controller.addAttachment
   );
   router.get(
     "/tickets/:ticketId/attachments/:fileId/download-url",
     authorize(can),
     validate(rules.attachment),
+    responds(out.link),
     controller.attachmentUrl
   );
 

@@ -9,7 +9,7 @@ Base URL: `/api/v1`. Every endpoint needs `Authorization: Bearer <access token>`
 - the admin console (`/api/v1/platform`), which uses a system admin's session cookie and authenticator app instead: see [ONBOARDING.md](ONBOARDING.md)
 
 - **All endpoints** (generated from the code, always current): [ENDPOINTS.md](ENDPOINTS.md). There are 300+, each with its roles.
-- **Request and response schemas:** `GET /api/v1/openapi.json` (OpenAPI 3.1), or interactively at **`/api/docs`**.
+- **Request and response schemas:** `GET /api/v1/openapi.json` (OpenAPI 3.1), also committed as [openapi.json](openapi.json), or interactively at **`/api/docs`**. See [The API contract](#the-api-contract-openapi).
 - This page covers the rules every endpoint follows, plus the main workflows.
 
 ## Contents
@@ -163,6 +163,17 @@ Students and parents need no email (AUD-013): a parent needs an email **or** an 
 | 500 | `INTERNAL_ERROR` | Unexpected failure. No internal details are returned; quote the `requestId` |
 
 Clients should branch on `error.code` and `details[].field`, and display `message`. Messages are in English; localising by code is described in [OPERATIONS.md](OPERATIONS.md#design-note-languages-i18n).
+
+### The API contract (OpenAPI)
+
+One document describes every endpoint, generated from the code so it cannot drift: `docs/openapi.json` (`npm run docs:openapi`; the same document is served at `GET /api/v1/openapi.json`). The web app's TypeScript types are generated from it (School-Frontend `npm run api:types`).
+
+- **Requests:** path, query and body schemas come from each route's zod validators (`validate()`); what a client may send is exactly what the API accepts.
+- **Who may call it:** `x-permission` on each operation gives the permission key and the built-in roles that hold it (a school may also grant it through operator roles, module ownership or its role policy). Public routes have `security: []`; the admin console's routes use the `systemAdminSession` cookie instead of the bearer token.
+- **Responses:** routes that declare their answer (`responds()`, schemas in each submodule's `validators/<name>.responses.js`) document the success envelope with a typed `data` (and `meta` for paginated lists); shared shapes are named under `components/schemas` (`Student`, `Invoice`, …). The other routes document the generic envelope (`components/schemas/Success`, `data` not described yet); `npm run docs:openapi -- --generic` lists them. Errors always use `components/schemas/Error`.
+- **Kept honest:** in the test run every 2xx answer of a route with a response schema is checked against it, and the e2e suite (97) fails on any mismatch and on a stale `docs/openapi.json`; CI also regenerates the file and fails on a difference.
+
+After changing a route's validator or response schema: `npm run docs:openapi`, commit `docs/openapi.json`, then in School-Frontend `npm run api:types` and commit its copy and the generated types.
 
 ---
 

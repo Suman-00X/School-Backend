@@ -11,16 +11,10 @@ process.env.MONGO_URI ||= "mongodb://localhost/docs";
 process.env.JWT_SECRET ||= "docs";
 process.env.LOG_LEVEL = "silent";
 
-const { buildOpenApi } = await import("../src/common/openapi/openapi.js");
+const { buildApiDocument } = await import("../src/apiDocument.js");
 const { ALL_ROLES } = await import("../src/common/auth/roles.js");
-const { default: v1 } = await import("../src/routes.js");
 
-const spec = buildOpenApi(v1, {
-  basePath: "/api/v1",
-  title: "School Management API",
-  version: "1.0.0",
-  publicPaths: ["/api/v1/public"]
-});
+const spec = buildApiDocument();
 
 const rolesOf = operation => {
   const match = /Roles: ([^.]+)\./.exec(operation.description ?? "");

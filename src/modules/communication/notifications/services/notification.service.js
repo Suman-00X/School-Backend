@@ -225,7 +225,14 @@ export const notificationService = {
       userId: ctx.userId
     });
     if (!notification) throw notFound("Notification");
-    return notificationRepository.update(ctx.tenantId, notificationId, { readAt: read ? new Date() : null });
+    /* As in the inbox: not the delivery details (provider errors and ids), the SMS text or template */
+    const {
+      deliveries: _deliveries,
+      sms: _sms,
+      template: _template,
+      ...inboxView
+    } = await notificationRepository.update(ctx.tenantId, notificationId, { readAt: read ? new Date() : null });
+    return inboxView;
   },
 
   markAllRead: async ctx => {

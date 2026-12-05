@@ -5,3 +5,5 @@ package-lock.json
 *.md
 .claude/
 migrations-platform/
+# Generated (npm run docs:openapi); CI compares it byte for byte
+docs/openapi.json
