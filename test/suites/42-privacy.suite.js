@@ -34,7 +34,8 @@ const distinctive = key => ({
     lastName: `Quillfeather${key}`,
     email: `zq${key}@test.school`,
     phone: `+91 90000 1${key.padStart(4, "0")}`,
-    dob: "2016-04-12",
+    /* Six on 1 June 2026: Class 1's usual age (the admission age rule, AR-E1-4) */
+    dob: "2020-04-12",
     address: `${key} Lotus Lane Bengaluru 560001`
   },
   mother: {
@@ -885,10 +886,10 @@ describe("Privacy: typed documents with access and retention per type (AUD-067)"
     const librarian = (await post(`${U}/staff`, { role: "LIBRARIAN", user: person("privdoc-librarian") })).data;
     const as = { as: tokenFor(librarian.userId, "LIBRARIAN") };
     const list = await request("GET", `${F}?ownerType=STUDENT&ownerId=${t.docStudent.id}`, as);
+    /* A librarian reads no student documents at all (AR-C2A-2), identity papers least of all */
     if (list.status === 200) {
       const types = list.body.data.map(f => f.documentType);
       assert.ok(!types.includes("IDENTITY_DOCUMENT"), "not listed for a librarian");
-      assert.ok(types.includes("TRANSFER_CERTIFICATE"));
     } else assert.equal(list.status, 403);
     for (const url of [`${F}/${t.identityDoc.id}`, `${F}/${t.identityDoc.id}/download-url`])
       assert.ok([403, 404].includes((await request("GET", url, as)).status), url);
@@ -897,24 +898,25 @@ describe("Privacy: typed documents with access and retention per type (AUD-067)"
       const seen = await get(`${F}?ownerType=STUDENT&ownerId=${t.docStudent.id}`, { as: token });
       assert.ok(seen.data.some(f => f.id === t.identityDoc.id));
     }
-    /* Documents from before types existed count as restricted until the office types them */
+    /* Documents from before types existed count as restricted until the office types them: HR
+       reads staff documents (AR-C2A-2) but not restricted ones */
+    const hr = { as: h.tokens.hrManager };
     const legacy = await h.model("StoredFile").create({
       tenantId: h.tenant.id,
-      ownerType: "STUDENT",
-      ownerId: t.docStudent.id,
+      ownerType: "STAFF",
+      ownerId: librarian.id,
       category: "DOCUMENT",
       fileName: "old-scan.pdf",
       contentType: "application/pdf",
       size: 10,
       checksum: "x",
-      storageKey: `${h.tenant.id}/student/${t.docStudent.id}/legacy.pdf`,
+      storageKey: `${h.tenant.id}/staff/${librarian.id}/legacy.pdf`,
       uploadedBy: h.admin.id
     });
-    assert.ok([403, 404].includes((await request("GET", `${F}/${legacy.id}`, as)).status));
-    const typed = await patch(`${F}/${legacy.id}`, { documentType: "TRANSFER_CERTIFICATE" });
-    assert.equal(typed.data.documentType, "TRANSFER_CERTIFICATE");
-    const after = await request("GET", `${F}/${legacy.id}`, as);
-    assert.ok([200, 403].includes(after.status), "readable wherever files are");
+    assert.equal((await request("GET", `${F}/${legacy.id}`, hr)).status, 404);
+    const typed = await patch(`${F}/${legacy.id}`, { documentType: "QUALIFICATION" });
+    assert.equal(typed.data.documentType, "QUALIFICATION");
+    assert.equal((await request("GET", `${F}/${legacy.id}`, hr)).status, 200, "readable once typed");
     assert.equal(
       (await request("PATCH", `${F}/${legacy.id}`, { body: { documentType: "ADDRESS_PROOF" } })).status,
       422,

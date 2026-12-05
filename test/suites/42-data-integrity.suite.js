@@ -777,7 +777,9 @@ describe("AUD-056 publishing an announcement once", () => {
     const draft = (
       await post(`${C}/announcements`, { title: "E1 Claim", body: "Claimed once", audience: { roles: ["TEACHER"] } })
     ).data;
-    const publishAt = new Date(Date.now() + 3_600_000).toISOString();
+    /* Within the few seconds a job may run early (AR-A2: a job that runs well before its time
+       is queued again instead of publishing), so the workers below may publish it */
+    const publishAt = new Date(Date.now() + 3_000).toISOString();
     await post(`${C}/announcements/${draft.id}/publication`, { publishAt }, {}, 200);
     const { announcementService } =
       await import("../../src/modules/communication/announcements/services/announcement.service.js");

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { get, request } from "../helpers/harness.js";
+import { get, h, request } from "../helpers/harness.js";
 
 /* ?sort=field[:asc|desc] on the main staff lists (AUD-108): allowlisted fields, empty values
    last, the row id as the final tie-breaker (pages never repeat or skip a row), unknown fields
@@ -12,18 +12,24 @@ const lower = value => (value ?? "").toLowerCase();
 const nameOf = row => lower(`${row.user.firstName} ${row.user.lastName}`);
 const studentNameOf = row => lower(`${row.student.user.firstName} ${row.student.user.lastName}`);
 
+/* Text in the database's own collation (an en_US database puts "émile" among the e's, a C one
+   after "z"): JS decides when it agrees, else the database is asked */
+const textOrdered = async (a, b, dir) => {
+  const cmp = collate(a, b);
+  if (dir === "asc" ? cmp <= 0 : cmp >= 0) return true;
+  const { rows } = await h.pool.query(`SELECT $1::text ${dir === "asc" ? "<=" : ">="} $2::text AS ok`, [a, b]);
+  return rows[0].ok;
+};
+
 /* Asserts rows come in `key` order (ascending, or descending with dir "desc"), empty values last */
-const assertOrdered = (rows, key, dir = "asc", label = "") => {
+const assertOrdered = async (rows, key, dir = "asc", label = "") => {
   assert.ok(rows.length > 1, `${label}: need at least two rows to check an order`);
   for (let i = 1; i < rows.length; i++) {
     const [a, b] = [key(rows[i - 1]), key(rows[i])];
     if (b === null || b === undefined) continue;
     assert.ok(a !== null && a !== undefined, `${label}: an empty value came before a filled one at ${i}`);
-    const cmp = typeof a === "number" ? a - b : collate(a, b);
-    assert.ok(
-      dir === "asc" ? cmp <= 0 : cmp >= 0,
-      `${label}: ${JSON.stringify(a)} before ${JSON.stringify(b)} (${dir})`
-    );
+    const ok = typeof a === "number" ? (dir === "asc" ? a - b <= 0 : a - b >= 0) : await textOrdered(a, b, dir);
+    assert.ok(ok, `${label}: ${JSON.stringify(a)} before ${JSON.stringify(b)} (${dir})`);
   }
 };
 const list = async (path, query) => (await get(`${path}${path.includes("?") ? "&" : "?"}limit=100&${query}`)).data;
@@ -36,39 +42,59 @@ describe("List sorting", () => {
       [`${U}/staff`, ["employeeCode", r => lower(r.employeeCode)]],
       [`${U}/teachers`, ["employeeCode", r => lower(r.employeeCode)]]
     ]) {
-      assertOrdered(await list(path, "sort=name"), nameOf, "asc", `${path} name`);
-      assertOrdered(await list(path, "sort=name:desc"), nameOf, "desc", `${path} name:desc`);
-      assertOrdered(await list(path, `sort=${extra[0]}:desc`), extra[1], "desc", `${path} ${extra[0]}`);
+      await assertOrdered(await list(path, "sort=name"), nameOf, "asc", `${path} name`);
+      await assertOrdered(await list(path, "sort=name:desc"), nameOf, "desc", `${path} name:desc`);
+      await assertOrdered(await list(path, `sort=${extra[0]}:desc`), extra[1], "desc", `${path} ${extra[0]}`);
     }
-    assertOrdered(await list(U, "sort=email"), r => lower(r.email), "asc", "accounts email");
-    assertOrdered(await list(`${U}/teachers`, "sort=joiningDate"), r => r.joiningDate, "asc", "teachers joiningDate");
+    await assertOrdered(await list(U, "sort=email"), r => lower(r.email), "asc", "accounts email");
+    await assertOrdered(
+      await list(`${U}/teachers`, "sort=joiningDate"),
+      r => r.joiningDate,
+      "asc",
+      "teachers joiningDate"
+    );
   });
 
   it("sorts invoices, payments, books and stock items by their columns", async () => {
     const invoices = await list("/api/v1/finance/invoices", "sort=balance:desc");
-    assertOrdered(invoices, r => Number(r.balance), "desc", "invoices balance");
-    assertOrdered(await list("/api/v1/finance/invoices", "sort=dueDate"), r => r.dueDate, "asc", "invoices dueDate");
-    assertOrdered(await list("/api/v1/finance/invoices", "sort=student"), studentNameOf, "asc", "invoices student");
-    assertOrdered(
+    await assertOrdered(invoices, r => Number(r.balance), "desc", "invoices balance");
+    await assertOrdered(
+      await list("/api/v1/finance/invoices", "sort=dueDate"),
+      r => r.dueDate,
+      "asc",
+      "invoices dueDate"
+    );
+    await assertOrdered(
+      await list("/api/v1/finance/invoices", "sort=student"),
+      studentNameOf,
+      "asc",
+      "invoices student"
+    );
+    await assertOrdered(
       await list("/api/v1/finance/payments", "sort=amount"),
       r => Number(r.amount),
       "asc",
       "payments amount"
     );
-    assertOrdered(await list("/api/v1/library/books", "sort=title:desc"), r => lower(r.title), "desc", "books title");
-    assertOrdered(
+    await assertOrdered(
+      await list("/api/v1/library/books", "sort=title:desc"),
+      r => lower(r.title),
+      "desc",
+      "books title"
+    );
+    await assertOrdered(
       await list("/api/v1/library/books", "sort=author"),
       r => lower(r.authors[0] ?? null) || null,
       "asc",
       "books author"
     );
-    assertOrdered(
+    await assertOrdered(
       await list("/api/v1/inventory/items", "sort=stockOnHand:desc"),
       r => Number(r.stockOnHand),
       "desc",
       "items stock"
     );
-    assertOrdered(await list("/api/v1/inventory/items", "sort=sku"), r => lower(r.sku), "asc", "items sku");
+    await assertOrdered(await list("/api/v1/inventory/items", "sort=sku"), r => lower(r.sku), "asc", "items sku");
   });
 
   it("pages through ties without repeating or skipping a row (the id breaks ties)", async () => {

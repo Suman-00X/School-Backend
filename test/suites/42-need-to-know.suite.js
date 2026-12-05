@@ -153,8 +153,19 @@ describe("need-to-know: parents", () => {
 
 describe("need-to-know: documents", () => {
   before(async () => {
-    const student = await upload({ ownerType: "STUDENT", ownerId: world.s1.id, category: "DOCUMENT" });
-    const staff = await upload({ ownerType: "STAFF", ownerId: world.office.id, category: "DOCUMENT" });
+    /* A type that is not restricted (AUD-067), so only the owner type decides who reads them */
+    const student = await upload({
+      ownerType: "STUDENT",
+      ownerId: world.s1.id,
+      category: "DOCUMENT",
+      documentType: "QUALIFICATION"
+    });
+    const staff = await upload({
+      ownerType: "STAFF",
+      ownerId: world.office.id,
+      category: "DOCUMENT",
+      documentType: "QUALIFICATION"
+    });
     const general = await upload({ ownerType: "GENERAL", category: "DOCUMENT" });
     assert.equal(student.status, 201, JSON.stringify(student.body));
     assert.equal(staff.status, 201, JSON.stringify(staff.body));
