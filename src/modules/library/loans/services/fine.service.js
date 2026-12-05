@@ -15,6 +15,7 @@ import {
 import { loanService } from "./loan.service.js";
 import { loanStanding } from "./loanStanding.service.js";
 import { loanView } from "./loanView.service.js";
+import { loanSelfView } from "./loanSelfView.service.js";
 
 /* Fines can be paid or waived at any time, also while the book is out: the late
    fine is first brought up to today, and only what has accrued can be settled. */
@@ -120,7 +121,12 @@ export const fineService = {
   /* The desk's view of a borrower: loans out, overdue, fines, credit, blocks */
   account: (ctx, userId) => loanStanding.account(ctx, userId),
 
-  /* Self-service: your account (a parent: each child's, or the one in borrowerUserId) */
+  /* Self-service: your account (a parent: each child's, or the one in borrowerUserId), in the
+     borrower's view (AR-CQF-1) */
   myAccounts: async (ctx, { borrowerUserId } = {}) =>
-    Promise.all((await borrowers.visibleFilter(ctx, borrowerUserId)).map(userId => loanStanding.account(ctx, userId)))
+    Promise.all(
+      (await borrowers.visibleFilter(ctx, borrowerUserId)).map(async userId =>
+        loanSelfView.account(await loanStanding.account(ctx, userId))
+      )
+    )
 };

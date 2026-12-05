@@ -2938,6 +2938,805 @@
           "section"
         ]
       },
+      "FamilyCreditEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "entryType": {
+            "type": "string",
+            "enum": [
+              "OVERPAYMENT",
+              "APPLIED",
+              "REFUNDED",
+              "REFUND_REVERSED"
+            ]
+          },
+          "amount": {
+            "type": "number"
+          },
+          "paymentId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "invoiceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "invoice": {
+            "description": "On statements only",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "invoiceNumber": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "invoiceNumber"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "entryType",
+          "amount",
+          "paymentId",
+          "invoiceId",
+          "method",
+          "reference"
+        ]
+      },
+      "FamilyInvoice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "academicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "STRUCTURE",
+              "AD_HOC",
+              "OPENING_BALANCE",
+              "ARREARS"
+            ]
+          },
+          "carriedForwardToInvoiceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "issueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "subtotal": {
+            "type": "number"
+          },
+          "discount": {
+            "type": "number"
+          },
+          "lateFee": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "amountPaid": {
+            "type": "number"
+          },
+          "balance": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ISSUED",
+              "PARTIALLY_PAID",
+              "PAID",
+              "CANCELLED",
+              "CARRIED_FORWARD"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cancelledAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cancelReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "lineType": {
+                  "type": "string",
+                  "enum": [
+                    "FEE",
+                    "OPENING_BALANCE",
+                    "PREVIOUS_DUES"
+                  ]
+                },
+                "carriedFromInvoiceId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "amount": {
+                  "type": "number"
+                },
+                "discount": {
+                  "type": "number"
+                },
+                "netAmount": {
+                  "type": "number"
+                },
+                "feeHead": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "code"
+                  ]
+                },
+                "concessions": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InvoiceConcession"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "description",
+                "lineType",
+                "carriedFromInvoiceId",
+                "amount",
+                "discount",
+                "netAmount",
+                "feeHead",
+                "concessions"
+              ]
+            }
+          },
+          "installment": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "sequence": {
+                    "type": "integer"
+                  },
+                  "dueDate": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "sharePercent": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "sequence",
+                  "dueDate",
+                  "sharePercent"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "structure": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "student": {
+            "$ref": "#/components/schemas/FinanceStudentBrief"
+          },
+          "isOverdue": {
+            "type": "boolean"
+          },
+          "concessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceConcession"
+            }
+          },
+          "lateFeeWaiver": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "number"
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "waivedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "amount",
+                  "reason",
+                  "waivedAt"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "invoiceNumber",
+          "studentId",
+          "academicYearId",
+          "kind",
+          "carriedForwardToInvoiceId",
+          "issueDate",
+          "dueDate",
+          "subtotal",
+          "discount",
+          "lateFee",
+          "total",
+          "amountPaid",
+          "balance",
+          "status",
+          "notes",
+          "cancelledAt",
+          "cancelReason",
+          "lines",
+          "installment",
+          "plan",
+          "structure",
+          "student",
+          "isOverdue",
+          "concessions",
+          "lateFeeWaiver"
+        ]
+      },
+      "FamilyPayment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "excessAmount": {
+            "type": "number"
+          },
+          "refundedAmount": {
+            "type": "number"
+          },
+          "balanceAfter": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "CASH",
+              "CHEQUE",
+              "UPI",
+              "CARD",
+              "BANK_TRANSFER",
+              "ONLINE"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "SUCCEEDED",
+              "FAILED",
+              "VOIDED",
+              "EXPIRED"
+            ]
+          },
+          "receiptNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paidAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "statusNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "invoiceId",
+          "studentId",
+          "amount",
+          "excessAmount",
+          "refundedAmount",
+          "balanceAfter",
+          "method",
+          "status",
+          "receiptNumber",
+          "paidAt",
+          "reference",
+          "statusNote"
+        ]
+      },
+      "FamilyPaymentConfirmation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "excessAmount": {
+            "type": "number"
+          },
+          "refundedAmount": {
+            "type": "number"
+          },
+          "balanceAfter": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "CASH",
+              "CHEQUE",
+              "UPI",
+              "CARD",
+              "BANK_TRANSFER",
+              "ONLINE"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "SUCCEEDED",
+              "FAILED",
+              "VOIDED",
+              "EXPIRED"
+            ]
+          },
+          "receiptNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paidAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "statusNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "invoice": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "invoiceNumber": {
+                "type": "string"
+              },
+              "total": {
+                "type": "number"
+              },
+              "amountPaid": {
+                "type": "number"
+              },
+              "balance": {
+                "type": "number"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "ISSUED",
+                  "PARTIALLY_PAID",
+                  "PAID",
+                  "CANCELLED",
+                  "CARRIED_FORWARD"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "invoiceNumber",
+              "total",
+              "amountPaid",
+              "balance",
+              "status"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "invoiceId",
+          "studentId",
+          "amount",
+          "excessAmount",
+          "refundedAmount",
+          "balanceAfter",
+          "method",
+          "status",
+          "receiptNumber",
+          "paidAt",
+          "reference",
+          "statusNote",
+          "invoice"
+        ]
+      },
+      "FamilyRefund": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paymentId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "invoiceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "refundNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "amount": {
+            "type": "number"
+          },
+          "fromInvoice": {
+            "type": "number"
+          },
+          "fromCredit": {
+            "type": "number"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "ORIGINAL",
+              "CASH",
+              "CHEQUE",
+              "UPI",
+              "BANK_TRANSFER"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "REQUESTED",
+              "PENDING",
+              "PROCESSED",
+              "FAILED",
+              "REJECTED",
+              "SUBMITTING"
+            ]
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "processedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "statusNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "paymentId",
+          "invoiceId",
+          "studentId",
+          "refundNumber",
+          "amount",
+          "fromInvoice",
+          "fromCredit",
+          "method",
+          "status",
+          "reference",
+          "processedAt",
+          "failedAt",
+          "statusNote"
+        ]
+      },
       "FeeStatement": {
         "type": "object",
         "properties": {
@@ -9163,6 +9962,825 @@
           "freePeriods"
         ]
       },
+      "MyLibraryAccount": {
+        "type": "object",
+        "properties": {
+          "borrower": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "role",
+              "status"
+            ]
+          },
+          "openLoans": {
+            "type": "integer"
+          },
+          "overdueLoans": {
+            "type": "integer"
+          },
+          "finesOutstanding": {
+            "type": "number"
+          },
+          "credit": {
+            "type": "number"
+          },
+          "canBorrow": {
+            "type": "boolean"
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryBorrowerBlock"
+            }
+          },
+          "loansWithFines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "loanId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "accessionNumber": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "ISSUED",
+                    "RETURNED",
+                    "LOST"
+                  ]
+                },
+                "dueDate": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "lateFine": {
+                  "type": "number"
+                },
+                "lostCharge": {
+                  "type": "number"
+                },
+                "damageCharge": {
+                  "type": "number"
+                },
+                "finePaid": {
+                  "type": "number"
+                },
+                "fineWaived": {
+                  "type": "number"
+                },
+                "fineOutstanding": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "loanId",
+                "title",
+                "accessionNumber",
+                "status",
+                "dueDate",
+                "lateFine",
+                "lostCharge",
+                "damageCharge",
+                "finePaid",
+                "fineWaived",
+                "fineOutstanding"
+              ]
+            }
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "loanId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "amount": {
+                  "type": "number"
+                },
+                "method": {
+                  "type": "string",
+                  "enum": [
+                    "CASH",
+                    "UPI",
+                    "CARD",
+                    "LIBRARY_CREDIT"
+                  ]
+                },
+                "receiptNumber": {
+                  "type": "string"
+                },
+                "paidAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "loanId",
+                "amount",
+                "method",
+                "receiptNumber",
+                "paidAt",
+                "title"
+              ]
+            }
+          },
+          "credits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "amount": {
+                  "type": "number"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "loanId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "paymentId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "createdAt",
+                "amount",
+                "reason",
+                "loanId",
+                "paymentId"
+              ]
+            }
+          }
+        },
+        "required": [
+          "borrower",
+          "openLoans",
+          "overdueLoans",
+          "finesOutstanding",
+          "credit",
+          "canBorrow",
+          "blocks",
+          "loansWithFines",
+          "payments",
+          "credits"
+        ]
+      },
+      "MyLibraryLoan": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "copyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bookId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "borrowerUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemType": {
+            "type": "string",
+            "enum": [
+              "BOOK",
+              "REFERENCE",
+              "PERIODICAL",
+              "MEDIA"
+            ]
+          },
+          "loanDays": {
+            "type": "integer"
+          },
+          "maxRenewals": {
+            "type": "integer"
+          },
+          "finePerDay": {
+            "type": "number"
+          },
+          "fineGraceDays": {
+            "type": "integer"
+          },
+          "fineCap": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "issuedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "returnedOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lostOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "foundOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ISSUED",
+              "RETURNED",
+              "LOST"
+            ]
+          },
+          "returnCondition": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "OK",
+                  "DAMAGED",
+                  "LOST"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "renewalCount": {
+            "type": "integer"
+          },
+          "lateFine": {
+            "type": "number"
+          },
+          "lostCharge": {
+            "type": "number"
+          },
+          "damageCharge": {
+            "type": "number"
+          },
+          "lostChargeReversed": {
+            "type": "number"
+          },
+          "finePaid": {
+            "type": "number"
+          },
+          "fineWaived": {
+            "type": "number"
+          },
+          "fineCredited": {
+            "type": "number"
+          },
+          "fineOutstanding": {
+            "type": "number"
+          },
+          "copy": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "accessionNumber": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "accessionNumber"
+            ]
+          },
+          "book": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string"
+              },
+              "authors": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "isbn": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "authors",
+              "isbn"
+            ]
+          },
+          "borrower": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "firstName": {
+                "type": "string"
+              },
+              "lastName": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "firstName",
+              "lastName",
+              "name"
+            ]
+          },
+          "fineTotal": {
+            "type": "number"
+          },
+          "fineIsFinal": {
+            "type": "boolean"
+          },
+          "isOverdue": {
+            "type": "boolean"
+          },
+          "daysOverdue": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "copyId",
+          "bookId",
+          "borrowerUserId",
+          "itemType",
+          "loanDays",
+          "maxRenewals",
+          "finePerDay",
+          "fineGraceDays",
+          "fineCap",
+          "issuedOn",
+          "dueDate",
+          "returnedOn",
+          "lostOn",
+          "foundOn",
+          "status",
+          "returnCondition",
+          "renewalCount",
+          "lateFine",
+          "lostCharge",
+          "damageCharge",
+          "lostChargeReversed",
+          "finePaid",
+          "fineWaived",
+          "fineCredited",
+          "fineOutstanding",
+          "copy",
+          "book",
+          "borrower",
+          "fineTotal",
+          "fineIsFinal",
+          "isOverdue",
+          "daysOverdue"
+        ]
+      },
+      "MyLibraryLoanDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "copyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bookId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "borrowerUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemType": {
+            "type": "string",
+            "enum": [
+              "BOOK",
+              "REFERENCE",
+              "PERIODICAL",
+              "MEDIA"
+            ]
+          },
+          "loanDays": {
+            "type": "integer"
+          },
+          "maxRenewals": {
+            "type": "integer"
+          },
+          "finePerDay": {
+            "type": "number"
+          },
+          "fineGraceDays": {
+            "type": "integer"
+          },
+          "fineCap": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "issuedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "returnedOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lostOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "foundOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ISSUED",
+              "RETURNED",
+              "LOST"
+            ]
+          },
+          "returnCondition": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "OK",
+                  "DAMAGED",
+                  "LOST"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "renewalCount": {
+            "type": "integer"
+          },
+          "lateFine": {
+            "type": "number"
+          },
+          "lostCharge": {
+            "type": "number"
+          },
+          "damageCharge": {
+            "type": "number"
+          },
+          "lostChargeReversed": {
+            "type": "number"
+          },
+          "finePaid": {
+            "type": "number"
+          },
+          "fineWaived": {
+            "type": "number"
+          },
+          "fineCredited": {
+            "type": "number"
+          },
+          "fineOutstanding": {
+            "type": "number"
+          },
+          "copy": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "accessionNumber": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "accessionNumber"
+            ]
+          },
+          "book": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string"
+              },
+              "authors": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "isbn": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "authors",
+              "isbn"
+            ]
+          },
+          "borrower": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "firstName": {
+                "type": "string"
+              },
+              "lastName": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "firstName",
+              "lastName",
+              "name"
+            ]
+          },
+          "fineTotal": {
+            "type": "number"
+          },
+          "fineIsFinal": {
+            "type": "boolean"
+          },
+          "isOverdue": {
+            "type": "boolean"
+          },
+          "daysOverdue": {
+            "type": "integer"
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "amount": {
+                  "type": "number"
+                },
+                "method": {
+                  "type": "string",
+                  "enum": [
+                    "CASH",
+                    "UPI",
+                    "CARD",
+                    "LIBRARY_CREDIT"
+                  ]
+                },
+                "receiptNumber": {
+                  "type": "string"
+                },
+                "paidAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "reference": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "amount",
+                "method",
+                "receiptNumber",
+                "paidAt",
+                "reference"
+              ]
+            }
+          },
+          "waivers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "amount": {
+                  "type": "number"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "waivedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "id",
+                "amount",
+                "reason",
+                "waivedAt"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "copyId",
+          "bookId",
+          "borrowerUserId",
+          "itemType",
+          "loanDays",
+          "maxRenewals",
+          "finePerDay",
+          "fineGraceDays",
+          "fineCap",
+          "issuedOn",
+          "dueDate",
+          "returnedOn",
+          "lostOn",
+          "foundOn",
+          "status",
+          "returnCondition",
+          "renewalCount",
+          "lateFine",
+          "lostCharge",
+          "damageCharge",
+          "lostChargeReversed",
+          "finePaid",
+          "fineWaived",
+          "fineCredited",
+          "fineOutstanding",
+          "copy",
+          "book",
+          "borrower",
+          "fineTotal",
+          "fineIsFinal",
+          "isOverdue",
+          "daysOverdue",
+          "payments",
+          "waivers"
+        ]
+      },
       "Notification": {
         "type": "object",
         "properties": {
@@ -10692,25 +12310,25 @@
           "invoices": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Invoice"
+              "$ref": "#/components/schemas/FamilyInvoice"
             }
           },
           "payments": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PaymentRecord"
+              "$ref": "#/components/schemas/FamilyPayment"
             }
           },
           "refunds": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PaymentRefundRecord"
+              "$ref": "#/components/schemas/FamilyRefund"
             }
           },
           "creditEntries": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/StudentCreditEntry"
+              "$ref": "#/components/schemas/FamilyCreditEntry"
             }
           },
           "pastPayments": {
@@ -10747,18 +12365,7 @@
             "type": "string",
             "format": "uuid"
           },
-          "tenantId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "isActive": {
-            "type": "boolean"
-          },
           "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "updatedAt": {
             "type": "string",
             "format": "date-time"
           },
@@ -10780,39 +12387,6 @@
               "AD_HOC",
               "OPENING_BALANCE",
               "ARREARS"
-            ]
-          },
-          "feeStructureId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "installmentPlanId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "planInstallmentId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
             ]
           },
           "carriedForwardToInvoiceId": {
@@ -10885,41 +12459,84 @@
               "null"
             ]
           },
-          "lateFeeWaivedAt": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "lateFeeWaivedBy": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "lateFeeWaivedAmount": {
-            "type": "number"
-          },
-          "lateFeeWaiverReason": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "lines": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/InvoiceLine"
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "lineType": {
+                  "type": "string",
+                  "enum": [
+                    "FEE",
+                    "OPENING_BALANCE",
+                    "PREVIOUS_DUES"
+                  ]
+                },
+                "carriedFromInvoiceId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "amount": {
+                  "type": "number"
+                },
+                "discount": {
+                  "type": "number"
+                },
+                "netAmount": {
+                  "type": "number"
+                },
+                "feeHead": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "code"
+                  ]
+                },
+                "concessions": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InvoiceConcession"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "description",
+                "lineType",
+                "carriedFromInvoiceId",
+                "amount",
+                "discount",
+                "netAmount",
+                "feeHead",
+                "concessions"
+              ]
             }
           },
           "installment": {
@@ -11033,31 +12650,12 @@
                   "waivedAt": {
                     "type": "string",
                     "format": "date-time"
-                  },
-                  "waivedBy": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "format": "uuid"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "waivedByName": {
-                    "description": "On a single invoice only",
-                    "type": [
-                      "string",
-                      "null"
-                    ]
                   }
                 },
                 "required": [
                   "amount",
                   "reason",
-                  "waivedAt",
-                  "waivedBy"
+                  "waivedAt"
                 ]
               },
               {
@@ -11068,13 +12666,13 @@
           "payments": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PaymentRecord"
+              "$ref": "#/components/schemas/FamilyPayment"
             }
           },
           "creditApplications": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/StudentCreditEntry"
+              "$ref": "#/components/schemas/FamilyCreditEntry"
             }
           },
           "currency": {
@@ -11087,17 +12685,11 @@
         },
         "required": [
           "id",
-          "tenantId",
-          "isActive",
           "createdAt",
-          "updatedAt",
           "invoiceNumber",
           "studentId",
           "academicYearId",
           "kind",
-          "feeStructureId",
-          "installmentPlanId",
-          "planInstallmentId",
           "carriedForwardToInvoiceId",
           "issueDate",
           "dueDate",
@@ -11111,10 +12703,6 @@
           "notes",
           "cancelledAt",
           "cancelReason",
-          "lateFeeWaivedAt",
-          "lateFeeWaivedBy",
-          "lateFeeWaivedAmount",
-          "lateFeeWaiverReason",
           "lines",
           "installment",
           "plan",
@@ -42572,7 +44160,7 @@
                       "type": "string"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/Payment"
+                      "$ref": "#/components/schemas/FamilyPaymentConfirmation"
                     }
                   }
                 }
@@ -67958,7 +69546,7 @@
                     "data": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/LibraryLoan"
+                        "$ref": "#/components/schemas/MyLibraryLoan"
                       }
                     },
                     "meta": {
@@ -68046,7 +69634,7 @@
                       "type": "string"
                     },
                     "data": {
-                      "$ref": "#/components/schemas/LibraryLoanDetail"
+                      "$ref": "#/components/schemas/MyLibraryLoanDetail"
                     }
                   }
                 }
@@ -68408,7 +69996,7 @@
                     "data": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/LibraryAccount"
+                        "$ref": "#/components/schemas/MyLibraryAccount"
                       }
                     }
                   }

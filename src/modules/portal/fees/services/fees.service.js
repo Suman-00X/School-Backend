@@ -1,7 +1,8 @@
 import { notFound } from "../../../../common/http/errors.js";
 import { getTenant } from "../../../../common/tenancy/tenant.service.js";
-import { invoiceService } from "../../../finance/invoices/index.js";
+import { invoiceFamilyView, invoiceService } from "../../../finance/invoices/index.js";
 import {
+  paymentFamilyView,
   paymentService,
   receiptService,
   refundReceiptService,
@@ -21,6 +22,8 @@ const ownInvoice = async (ctx, studentId, invoiceId) => {
   return invoice;
 };
 
+/* Every answer is the family view of the finance records (AR-CQF-1): no staff identities,
+   notes, reasons or gateway ids */
 export const feesService = {
   /* onlinePayments: the school takes payments online (else the family pays at the fee counter) */
   statement: async (ctx, studentId, query) => {
@@ -30,13 +33,15 @@ export const feesService = {
       paymentSettingsService.onlinePaymentsAvailable(ctx)
     ]);
     return {
-      ...statement,
-      refunds: statement.refunds.filter(r => FAMILY_REFUND_STATUSES.includes(r.status)),
+      ...invoiceFamilyView.statement({
+        ...statement,
+        refunds: statement.refunds.filter(r => FAMILY_REFUND_STATUSES.includes(r.status))
+      }),
       onlinePayments
     };
   },
 
-  /* With the school's currency, as on the statement */
+  /* With the school's currency, as on the statement (the family view: AR-CQF-1) */
   invoice: async (ctx, studentId, invoiceId) => {
     await ownInvoice(ctx, studentId, invoiceId);
     const [invoice, school, onlinePayments] = await Promise.all([
@@ -44,7 +49,7 @@ export const feesService = {
       getTenant(ctx.tenantId),
       paymentSettingsService.onlinePaymentsAvailable(ctx)
     ]);
-    return { ...invoice, currency: school?.currency ?? "INR", onlinePayments };
+    return { ...invoiceFamilyView.detail(invoice), currency: school?.currency ?? "INR", onlinePayments };
   },
 
   startPayment: async (ctx, studentId, invoiceId, { amount } = {}, options = {}) => {
@@ -58,7 +63,7 @@ export const feesService = {
     const order = await paymentService.findOnlineOrder(ctx, body.orderId);
     if (!order) throw notFound("Payment order");
     await studentAccess.assert(ctx, order.studentId);
-    return paymentService.confirmOnline(ctx, body);
+    return paymentFamilyView.paymentWithInvoice(await paymentService.confirmOnline(ctx, body));
   },
 
   receipt: async (ctx, paymentId) => {
