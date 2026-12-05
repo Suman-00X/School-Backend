@@ -1,23 +1,16 @@
 import { and, eq, ilike, inArray, or, sql } from "drizzle-orm";
-import { ROLES } from "../../../../common/auth/roles.js";
 import { createCrudService } from "../../../../common/crud/crudService.js";
-import { db, transaction } from "../../../../common/database/postgres.js";
-import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
-import { accountService } from "../../accounts/index.js";
-import { parentService } from "../../parents/index.js";
-import { sectionService } from "../../../academics/sections/index.js";
-import { admissionNumbers, enrollmentService } from "../../../academics/enrollments/index.js";
+import { db } from "../../../../common/database/postgres.js";
+import { conflict, notFound } from "../../../../common/http/errors.js";
 import { studentEnrollments } from "../../../academics/enrollments/models/index.js";
 import { sections } from "../../../academics/sections/models/index.js";
 import { classes } from "../../../academics/classes/models/index.js";
 import { teachingScope } from "../../../academics/teacher-assignments/index.js";
 import { users } from "../../accounts/models/user.schema.js";
-import { USER_SUMMARY_COLUMNS, toUserSummary } from "../../shared/constants/user.constants.js";
-import { nextAdmissionNumber, nextStudentCode } from "../../shared/utils/codes.util.js";
+import { USER_SUMMARY_COLUMNS } from "../../shared/constants/user.constants.js";
 import { identifierDigest, openStudent } from "../../shared/utils/sensitiveFields.util.js";
 import { students } from "../models/student.schema.js";
 import { studentRepository } from "../repositories/student.repository.js";
-import { studentParentRepository } from "../repositories/studentParent.repository.js";
 import { studentFields } from "./studentFields.service.js";
 import { personNameSort } from "../../shared/utils/sort.util.js";
 import { viewConflict } from "../../shared/utils/fields.util.js";
@@ -37,32 +30,6 @@ const base = createCrudService(studentRepository, {
   with: { user: { columns: USER_SUMMARY_COLUMNS } },
   sorts: STUDENT_SORTS
 });
-
-/* The next admission number by the school's rule (enrollment policy): the admitting year's
-   series (ADM26-0001), or the school's one continuous series (AUD-031). A number already
-   held (imported, from before numbers were generated, soft-deleted students included) is
-   skipped. */
-const newAdmissionNumber = async (ctx, yearYY, dbc) => {
-  for (;;) {
-    const candidate =
-      (await admissionNumbers.nextInSeries(ctx, { dbc })) ?? (await nextAdmissionNumber(ctx.tenantId, yearYY, { dbc }));
-    const [held] = await dbc
-      .select({ id: students.id })
-      .from(students)
-      .where(and(eq(students.tenantId, ctx.tenantId), eq(students.admissionNumber, candidate)))
-      .limit(1);
-    if (!held) return candidate;
-  }
-};
-
-/* Students (soft-deleted ones too: the unique index covers them) holding any of these numbers */
-const admissionNumbersHeld = (ctx, numbers, dbc = db) =>
-  numbers.length
-    ? dbc
-        .select({ id: students.id, userId: students.userId, admissionNumber: students.admissionNumber })
-        .from(students)
-        .where(and(eq(students.tenantId, ctx.tenantId), inArray(students.admissionNumber, numbers)))
-    : [];
 
 /* PEN and APAAR id are unique in a school; stored encrypted, so compared by digest */
 const assertIdsFree = async (ctx, { pen, apaarId } = {}, exceptId) => {
@@ -159,13 +126,6 @@ const findInScope = async (ctx, studentId) => {
   return student;
 };
 
-/* Steps other modules add to an admission, run inside its transaction (privacy: the consents
-   on the form). A step that throws rolls the admission back. */
-const admissionSteps = [];
-export const addAdmissionStep = step => {
-  admissionSteps.push(step);
-};
-
 /* Reads answer with the fields the caller may see (studentFields, AR-C2A-1) */
 export const studentService = {
   list: async (ctx, { search, ...query }) => {
@@ -200,76 +160,8 @@ export const studentService = {
     return view(await viewConflict(base.update(ctx, studentId, data, options), view));
   },
 
-  /* Admission: student account + profile, parents (new or existing) and
-     their links, and the enrollment in a section, all in one transaction.
-     The admission number (ADM26-0001, the admitting year's start year) and the student
-     code are generated; the roll number is the next one in the section unless
-     enrollment.rollNumber gives one. Only an import moving a school's records in may keep
-     the student's old admission number (options.admissionNumber, AUD-031): forms never can. */
-  admit: async (
-    ctx,
-    { user, profile, parents, enrollment, consents },
-    { source = "FORM", admissionNumber: kept } = {}
-  ) => {
-    const placement = await sectionService.getPlacement(ctx, enrollment.academicYearId, enrollment.sectionId);
-    await enrollmentService.assertAgeFits(ctx, { dob: user.dob, placement, field: "user.dob" });
-
-    for (const [index, parent] of parents.entries()) {
-      if (parent.parentId && !(await parentService.exists(ctx, parent.parentId))) {
-        throw unprocessable(`parents[${index}].parentId does not refer to an existing parent`);
-      }
-    }
-
-    await assertIdsFree(ctx, profile);
-
-    return transaction(async tx => {
-      const account = await accountService.createAccount(ctx, user, ROLES.STUDENT, { dbc: tx });
-      const studentCode = await nextStudentCode(ctx.tenantId, placement, { dbc: tx });
-      if (kept && (await admissionNumbersHeld(ctx, [kept], tx)).length) {
-        throw conflict(`Admission number ${kept} is already held by another student`);
-      }
-      const admissionNumber = kept ?? (await newAdmissionNumber(ctx, placement.yearYY, tx));
-      const student = await studentRepository.create(
-        ctx.tenantId,
-        { ...profile, userId: account.id, studentCode, admissionNumber },
-        { dbc: tx }
-      );
-
-      const parentLinks = [];
-      for (const parent of parents) {
-        const parentId = parent.parentId ?? (await parentService.create(ctx, parent, { dbc: tx })).id;
-        parentLinks.push(
-          await studentParentRepository.create(
-            ctx.tenantId,
-            { studentId: student.id, parentId, relation: parent.relation, isPrimaryContact: parent.isPrimaryContact },
-            { dbc: tx }
-          )
-        );
-      }
-
-      const studentEnrollment = await enrollmentService.enroll(
-        ctx,
-        {
-          studentId: student.id,
-          sectionId: enrollment.sectionId,
-          rollNumber: enrollment.rollNumber,
-          admissionType: enrollment.admissionType,
-          capacityOverrideReason: enrollment.capacityOverrideReason
-        },
-        { dbc: tx, placement }
-      );
-
-      for (const step of admissionSteps) {
-        await step(
-          ctx,
-          { studentId: student.id, parentIds: parentLinks.map(link => link.parentId), consents, source },
-          { dbc: tx }
-        );
-      }
-
-      return { ...student, user: toUserSummary(account), parents: parentLinks, enrollment: studentEnrollment };
-    });
-  },
+  /* For admissions (users/admissions): 409 when another student holds the PEN or APAAR id */
+  assertIdsFree,
 
   /* For other modules: a row read with raw SQL -> plain PEN, APAAR id, category, religion */
   openSensitive: openStudent,

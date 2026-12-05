@@ -8,6 +8,7 @@ import { admissionNumbers } from "../../../academics/enrollments/index.js";
 import { sectionService } from "../../../academics/sections/index.js";
 import { accountService, phoneKey } from "../../../users/accounts/index.js";
 import { parentService } from "../../../users/parents/index.js";
+import { admissionService } from "../../../users/admissions/index.js";
 import { studentService } from "../../../users/students/index.js";
 import { GENDERS, PARENT_RELATIONS } from "../../../users/shared/index.js";
 import { flag, sameName } from "./shared.js";
@@ -377,7 +378,7 @@ export const studentsImport = {
 
   apply: async (ctx, row, plan, context, options) => {
     const parentId = parent => parent.parentId ?? (parent.pending ? context.fileParents.get(parent.pending) : null);
-    const student = await studentService.admit(
+    const student = await admissionService.admit(
       ctx,
       {
         user: {
