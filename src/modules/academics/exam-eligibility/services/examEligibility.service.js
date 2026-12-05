@@ -3,7 +3,7 @@ import { notFound, unprocessable } from "../../../../common/http/errors.js";
 import { toMinor } from "../../../../common/money/money.js";
 import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { addDays } from "../../../../common/utils/date.util.js";
-import { invoiceService } from "../../../finance/invoices/index.js";
+import { overdueByStudent } from "../../../finance/shared/index.js";
 import { academicYearService } from "../../academic-years/index.js";
 import { attendanceService } from "../../attendance/index.js";
 import { enrollmentService } from "../../enrollments/index.js";
@@ -109,7 +109,7 @@ export const examEligibilityService = {
       to: dates.attendanceThrough
     });
     const perSection = ordered.map(section => ({ section, students: attendance.get(section.id) ?? [] }));
-    const overdueOf = await invoiceService.overdueByStudent(
+    const overdueOf = await overdueByStudent(
       ctx,
       perSection.flatMap(({ students }) => students.map(student => student.studentId)),
       { asOf: dates.duesAsOf }

@@ -1,4 +1,4 @@
-import { staffAttendanceService } from "../../../hr/staff-attendance/index.js";
+import { staffMarksInRange } from "../../../hr/shared/index.js";
 import { teacherService } from "../../../users/teachers/index.js";
 import { AWAY_STATUSES } from "../../shared/constants/academic.constants.js";
 
@@ -24,10 +24,7 @@ export const absenceService = {
   /* The teachers with active accounts, and their away marks in [from, to]
      -> { teachers: Map(teacherId -> teacher with user), markOf(teacherId, date) -> mark | null } */
   inRange: async (ctx, from, to) => {
-    const [teachers, marks] = await Promise.all([
-      teacherService.findAllActive(ctx),
-      staffAttendanceService.inRange(ctx, from, to)
-    ]);
+    const [teachers, marks] = await Promise.all([teacherService.findAllActive(ctx), staffMarksInRange(ctx, from, to)]);
     const byUser = new Map(teachers.map(teacher => [teacher.userId, teacher]));
     const away = new Map();
     for (const mark of marks) {
