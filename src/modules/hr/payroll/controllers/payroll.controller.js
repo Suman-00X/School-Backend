@@ -2,7 +2,7 @@ import { createCrudController } from "../../../../common/crud/crudController.js"
 import { sendFile } from "../../../../common/export/exporters.js";
 import { created, done, ok, paginated } from "../../../../common/http/responses.js";
 import { getTenant } from "../../../../common/tenancy/tenant.service.js";
-import { formatMoney } from "../../shared/utils/money.util.js";
+import { formatMoney } from "../../../../common/utils/format.util.js";
 import { employeeSalaryService } from "../services/employeeSalary.service.js";
 import { payrollRunService } from "../services/payrollRun.service.js";
 import { payslipService } from "../services/payslip.service.js";

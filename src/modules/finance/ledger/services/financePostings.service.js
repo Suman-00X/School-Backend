@@ -4,6 +4,7 @@ import { JOURNAL_SOURCES, METHOD_ACCOUNT_KEYS } from "../../shared/constants/fin
 import { dateIn } from "../../shared/utils/date.util.js";
 import { ledgerAccountService as chart } from "./account.service.js";
 import { ledgerService } from "./ledger.service.js";
+import { amountText } from "../../../../common/utils/format.util.js";
 
 /* What the fee module posts to the general ledger, always inside the transaction of the
    business change, so the books and the records cannot disagree:
@@ -27,7 +28,6 @@ import { ledgerService } from "./ledger.service.js";
 
 const { INVOICE, PAYMENT, REFUND, SETTLEMENT, STUDENT_CREDIT } = JOURNAL_SOURCES;
 
-const money = minor => fromMinor(minor).toFixed(2);
 const methodAccount = method => ({ key: METHOD_ACCOUNT_KEYS[method] ?? "BANK" });
 
 /* Events that happen once in an invoice's life; the others are numbered (late-fee:3) */
@@ -201,7 +201,7 @@ export const financePostings = {
         date: dateIn(tenant?.timezone ?? "UTC", payment.paidAt ?? new Date()),
         narration:
           `Payment ${payment.receiptNumber} received for ${invoice.invoiceNumber} (${payment.method})` +
-          (excessMinor > 0 ? `, ${money(excessMinor)} kept as credit` : ""),
+          (excessMinor > 0 ? `, ${amountText(fromMinor(excessMinor))} kept as credit` : ""),
         sourceType: PAYMENT,
         sourceId: payment.id,
         event: "received",
@@ -306,7 +306,9 @@ export const financePostings = {
         narration:
           `Payment gateway settlement ${settlement.settlementId}` +
           (settlement.utr ? ` (UTR ${settlement.utr})` : "") +
-          (feesMinor > 0 ? `, fees ${money(feesMinor)} incl. tax ${Number(settlement.tax).toFixed(2)}` : ""),
+          (feesMinor > 0
+            ? `, fees ${amountText(fromMinor(feesMinor))} incl. tax ${Number(settlement.tax).toFixed(2)}`
+            : ""),
         sourceType: SETTLEMENT,
         sourceId: settlement.id,
         event: "settled",

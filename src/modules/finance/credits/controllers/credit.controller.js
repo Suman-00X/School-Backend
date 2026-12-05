@@ -1,7 +1,6 @@
 import { ok } from "../../../../common/http/responses.js";
 import { creditService } from "../services/credit.service.js";
-
-const amount = value => Number(value).toFixed(2);
+import { amountText } from "../../../../common/utils/format.util.js";
 
 export const creditController = {
   forStudent: async (req, res) =>
@@ -12,7 +11,7 @@ export const creditController = {
     return ok(
       res,
       result,
-      `Credit of ${amount(result.applied)} applied to ${result.invoice.invoiceNumber}. Remaining credit ${amount(result.remainingCredit)}`
+      `Credit of ${amountText(result.applied)} applied to ${result.invoice.invoiceNumber}. Remaining credit ${amountText(result.remainingCredit)}`
     );
   }
 };

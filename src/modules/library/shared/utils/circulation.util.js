@@ -59,6 +59,3 @@ export const outstandingOf = loan =>
       toMinor(loan.fineWaived) +
       toMinor(loan.fineCredited)
   );
-
-/* 12 -> "12.00" for messages */
-export const formatAmount = amount => Number(amount ?? 0).toFixed(2);

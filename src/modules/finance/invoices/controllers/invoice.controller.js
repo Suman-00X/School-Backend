@@ -4,8 +4,7 @@ import { carryForwardService } from "../services/carryForward.service.js";
 import { invoiceService } from "../services/invoice.service.js";
 import { invoiceIssuingService } from "../services/invoiceIssuing.service.js";
 import { lateFeeService } from "../services/lateFee.service.js";
-
-const amount = value => Number(value).toFixed(2);
+import { amountText } from "../../../../common/utils/format.util.js";
 
 export const invoiceController = {
   /* 201 with the invoices when issued in the request; 202 with the run when queued (large
@@ -55,7 +54,7 @@ export const invoiceController = {
   /* Year end: unpaid balances into a later year */
   carryForward: async (req, res) => {
     const result = await carryForwardService.carry(req.context, req.body);
-    const what = `${result.invoices} invoice(s) of ${result.students} student(s), ${amount(result.total)} in all`;
+    const what = `${result.invoices} invoice(s) of ${result.students} student(s), ${amountText(result.total)} in all`;
     return result.dryRun
       ? ok(res, result, `Dry run: ${what} would be carried forward`)
       : created(res, result, `Carried forward ${what}`);
@@ -78,13 +77,13 @@ export const invoiceController = {
     return ok(
       res,
       invoice,
-      `Late fee of ${amount(waivedAmount)} waived on ${invoice.invoiceNumber}; no late fee will be charged on it`
+      `Late fee of ${amountText(waivedAmount)} waived on ${invoice.invoiceNumber}; no late fee will be charged on it`
     );
   },
 
   reinstateLateFee: async (req, res) => {
     const invoice = await lateFeeService.reinstate(req.context, req.params.invoiceId);
-    return ok(res, invoice, `Late fee reinstated on ${invoice.invoiceNumber} (now ${amount(invoice.lateFee)})`);
+    return ok(res, invoice, `Late fee reinstated on ${invoice.invoiceNumber} (now ${amountText(invoice.lateFee)})`);
   },
 
   statement: async (req, res) =>

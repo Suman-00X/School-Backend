@@ -1,4 +1,4 @@
-import { formatAmount } from "./circulation.util.js";
+import { amountText } from "../../../../common/utils/format.util.js";
 
 /* Library messages (in-app and email). `key` makes each one go out once. */
 
@@ -17,8 +17,8 @@ export const fineChargedNotice = ({ loan, title, accessionNumber, charged, outst
   userIds,
   title: `Library fine: ${title}`,
   body:
-    `A library charge of ${formatAmount(charged)} was recorded for ${title} (${accessionNumber}): ${reason.toLowerCase()}. ` +
-    `Outstanding: ${formatAmount(outstanding)}.`,
+    `A library charge of ${amountText(charged)} was recorded for ${title} (${accessionNumber}): ${reason.toLowerCase()}. ` +
+    `Outstanding: ${amountText(outstanding)}.`,
   data: { kind: "LIBRARY_FINE_CHARGED", loanId: loan.id, bookId: loan.bookId }
 });
 
@@ -38,6 +38,6 @@ export const overdueNotice = ({ loan, title, accessionNumber, days, fine, borrow
   title: `Library book overdue: ${title}`,
   body:
     `${title} (${accessionNumber}), borrowed by ${borrowerName}, was due on ${loan.dueDate} and is ${days} day(s) overdue. ` +
-    `Please return it to the library.${fine > 0 ? ` Fine so far: ${formatAmount(fine)}.` : ""}`,
+    `Please return it to the library.${fine > 0 ? ` Fine so far: ${amountText(fine)}.` : ""}`,
   data: { kind: "LIBRARY_OVERDUE", loanId: loan.id, bookId: loan.bookId, copyId: loan.copyId, daysOverdue: days }
 });

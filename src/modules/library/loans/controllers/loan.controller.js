@@ -1,12 +1,12 @@
 import { created, ok, paginated } from "../../../../common/http/responses.js";
-import { formatAmount } from "../../shared/utils/circulation.util.js";
 import { borrowers } from "../../shared/services/borrowers.service.js";
 import { fineService } from "../services/fine.service.js";
 import { loanService } from "../services/loan.service.js";
+import { amountText } from "../../../../common/utils/format.util.js";
 
 const book = loan => `${loan.book.title} (${loan.copy.accessionNumber})`;
 
-const fineNote = loan => (loan.fineOutstanding > 0 ? `Fine due: ${formatAmount(loan.fineOutstanding)}` : "No fine due");
+const fineNote = loan => (loan.fineOutstanding > 0 ? `Fine due: ${amountText(loan.fineOutstanding)}` : "No fine due");
 
 const issueMessage = loan =>
   `${book(loan)} issued to ${loan.borrower.name}. Due ${loan.dueDate}` +
@@ -16,8 +16,8 @@ const issueMessage = loan =>
 const returnMessage = loan => {
   if (loan.status === "LOST") {
     return (
-      `${book(loan)} recorded as lost. Fine due: ${formatAmount(loan.fineOutstanding)} ` +
-      `(late ${formatAmount(loan.lateFine)} + replacement ${formatAmount(loan.lostCharge)})`
+      `${book(loan)} recorded as lost. Fine due: ${amountText(loan.fineOutstanding)} ` +
+      `(late ${amountText(loan.lateFine)} + replacement ${amountText(loan.lostCharge)})`
     );
   }
   const damaged = loan.returnCondition === "DAMAGED" ? " damaged" : "";
@@ -27,8 +27,8 @@ const returnMessage = loan => {
 const foundMessage = loan => {
   const { reversed, credited, daysLost, refundDays } = loan.found;
   if (reversed > 0) {
-    const credit = credited > 0 ? `; ${formatAmount(credited)} already paid is now library credit` : "";
-    return `${book(loan)} found. Replacement charge of ${formatAmount(reversed)} reversed${credit}. ${fineNote(loan)}`;
+    const credit = credited > 0 ? `; ${amountText(credited)} already paid is now library credit` : "";
+    return `${book(loan)} found. Replacement charge of ${amountText(reversed)} reversed${credit}. ${fineNote(loan)}`;
   }
   return (
     `${book(loan)} found and back in circulation. It was lost ${daysLost} day(s) ago, more than the ` +
@@ -76,8 +76,8 @@ export const loanController = {
     return created(
       res,
       payment,
-      `Fine payment of ${formatAmount(payment.amount)} received. Receipt ${payment.receiptNumber}. ` +
-        `Outstanding ${formatAmount(payment.loan.fineOutstanding)}`
+      `Fine payment of ${amountText(payment.amount)} received. Receipt ${payment.receiptNumber}. ` +
+        `Outstanding ${amountText(payment.loan.fineOutstanding)}`
     );
   },
 
@@ -86,8 +86,8 @@ export const loanController = {
     return created(
       res,
       waiver,
-      `Fine of ${formatAmount(waiver.amount)} waived for ${waiver.loan.book.title}. ` +
-        `Outstanding ${formatAmount(waiver.loan.fineOutstanding)}`
+      `Fine of ${amountText(waiver.amount)} waived for ${waiver.loan.book.title}. ` +
+        `Outstanding ${amountText(waiver.loan.fineOutstanding)}`
     );
   },
 

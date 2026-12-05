@@ -4,7 +4,7 @@ import { fromMinor, toMinor } from "../../../../common/money/money.js";
 import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { borrowers } from "../../shared/services/borrowers.service.js";
 import { nextFineReceiptNumber } from "../../shared/utils/codes.util.js";
-import { formatAmount, outstandingOf } from "../../shared/utils/circulation.util.js";
+import { outstandingOf } from "../../shared/utils/circulation.util.js";
 import { lockBorrower } from "../../shared/utils/locks.util.js";
 import {
   creditRepository,
@@ -15,6 +15,7 @@ import {
 import { loanService } from "./loan.service.js";
 import { loanStanding } from "./loanStanding.service.js";
 import { loanView } from "./loanView.service.js";
+import { amountText } from "../../../../common/utils/format.util.js";
 
 /* Fines can be paid or waived at any time, also while the book is out: the late
    fine is first brought up to today, and only what has accrued can be settled. */
@@ -44,13 +45,13 @@ export const fineService = {
     const paymentId = await transaction(async tx => {
       const { loan, outstanding } = await lockForSettlement(ctx, loanId, tx);
       if (toMinor(amount) > toMinor(outstanding)) {
-        throw unprocessable(`The amount exceeds the outstanding fine of ${formatAmount(outstanding)}`);
+        throw unprocessable(`The amount exceeds the outstanding fine of ${amountText(outstanding)}`);
       }
       if (method === "LIBRARY_CREDIT") {
         const credit = await creditRepository.balanceOf(ctx.tenantId, loan.borrowerUserId, { dbc: tx });
         if (toMinor(amount) > toMinor(credit)) {
           throw unprocessable(
-            `The borrower has ${formatAmount(credit)} in library credit, less than ${formatAmount(amount)}`
+            `The borrower has ${amountText(credit)} in library credit, less than ${amountText(amount)}`
           );
         }
       }
@@ -98,7 +99,7 @@ export const fineService = {
       const { loan, outstanding } = await lockForSettlement(ctx, loanId, tx);
       const waived = amount ?? outstanding;
       if (toMinor(waived) > toMinor(outstanding)) {
-        throw unprocessable(`The amount exceeds the outstanding fine of ${formatAmount(outstanding)}`);
+        throw unprocessable(`The amount exceeds the outstanding fine of ${amountText(outstanding)}`);
       }
       const waiver = await fineWaiverRepository.create(
         ctx.tenantId,
