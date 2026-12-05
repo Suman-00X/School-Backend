@@ -4,9 +4,6 @@ import env from "../../../../common/config/env.config.js";
 const link = (path, token, schoolCode) =>
   `${env.webAppUrl.replace(/\/$/, "")}/${path}?token=${encodeURIComponent(token)}&school=${encodeURIComponent(schoolCode)}`;
 
-/* The set-password link of an invitation (for an operator to pass on by hand) */
-export const invitationLink = (token, schoolCode) => link("set-password", token, schoolCode);
-
 export const authEmails = {
   invite: ({ user, school, token, hours }) => ({
     to: user.email,
@@ -49,4 +46,10 @@ export const authEmails = {
       "If you did not ask the school for this, contact the school office right away."
     ].join("\n")
   })
+};
+
+/* The same links by SMS (short: one or two messages) */
+export const authTexts = {
+  invite: ({ school, token, hours }) =>
+    `${school.name}: set your password to sign in (link works once, ${Math.round(hours / 24)} days): ${link("set-password", token, school.code)}`
 };

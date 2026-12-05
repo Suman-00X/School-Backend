@@ -10,8 +10,9 @@
    the shell history and the process list). Run it again for an existing email to set a new
    password (this also signs that admin out everywhere and re-enables a disabled admin).
    Every system admin sets up an authenticator app (TOTP) at the first sign-in; --reset-2fa
-   makes them set up a new one. Runs the platform migrations first (safe to repeat). */
+   makes them set up a new one. Every change is written to the platform audit trail. Runs the platform migrations first (safe to repeat). */
 import { randomBytes } from "node:crypto";
+import os from "node:os";
 import { parseArgs } from "node:util";
 
 const { values: args } = parseArgs({
@@ -37,8 +38,13 @@ if (given !== undefined && (given.length < 12 || given.length > 128)) {
 
 const { initPostgres, closePostgres } = await import("../src/common/database/postgres.js");
 const { migratePlatformDatabase } = await import("../src/common/tenancy/provisioning.js");
-const { systemAdminService } = await import("../src/modules/platform/index.js");
+const { systemAdminService, platformAudit } = await import("../src/modules/platform/index.js");
 const schema = await import("../src/database.schema.js");
+
+/* The operator running the script, as the audit trail names it */
+const actor = { cli: `${os.userInfo().username}@${os.hostname()}` };
+const audit = (action, admin) =>
+  platformAudit.record({ actor, action, details: { systemAdminId: admin.id, email: admin.email } });
 
 initPostgres(schema);
 try {
@@ -48,6 +54,7 @@ try {
       ? await systemAdminService.disable(email)
       : await systemAdminService.resetTwoFactor(email);
     if (!admin) fail(`No system admin with email ${email}`);
+    await audit(args.disable ? "system-admin.disable" : "system-admin.reset-2fa", admin);
     console.log(
       args.disable
         ? `System admin ${admin.name} <${admin.email}> disabled; every session ended`
@@ -57,10 +64,12 @@ try {
     const password = given ?? randomBytes(18).toString("base64url");
     const existing = await systemAdminService.setPassword(email, password);
     if (existing) {
+      await audit("system-admin.password", existing);
       console.log(`Password set for system admin ${existing.name} <${existing.email}>`);
     } else {
       if (!args.name?.trim()) fail("--name is required for a new system admin");
       const admin = await systemAdminService.create({ name: args.name.trim(), email, password });
+      await audit("system-admin.create", admin);
       console.log(`System admin created: ${admin.name} <${admin.email}>, id ${admin.id}`);
     }
     if (given === undefined) console.log(`Password (shown once): ${password}`);

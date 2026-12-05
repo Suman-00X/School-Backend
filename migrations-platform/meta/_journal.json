@@ -29,6 +29,13 @@
       "when": 1796465962203,
       "tag": "0003_system_admin_totp",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796466354220,
+      "tag": "0004_platform_audit_log",
+      "breakpoints": true
     }
   ]
 }

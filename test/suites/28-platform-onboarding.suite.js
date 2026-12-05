@@ -192,11 +192,18 @@ describe("platform: the admin console onboards schools with modules", () => {
     assert.equal(school.admins[0].email, "principal@gvs.school");
     assert.equal(school.admins[0].invitationPending, true);
 
-    /* Emailed, and returned for the system admin to pass on */
-    assert.equal(invitation.emailed, true);
-    assert.match(invitation.link, /\/set-password\?token=.+&school=GVS$/);
-    assert.ok(lastEmailTo("principal@gvs.school").text.includes(invitation.link));
-    state.inviteToken = decodeURIComponent(/token=([^&]+)/.exec(invitation.link)[1]);
+    /* Sent to the administrator's own email and phone; the system admin never sees the link */
+    assert.deepEqual(invitation.sentTo, { email: true, sms: true });
+    assert.equal(invitation.sent, true);
+    assert.ok(!("link" in invitation));
+    assert.ok(!JSON.stringify(data).includes("set-password"), "no set-password link in the answer");
+    const emailed = lastEmailTo("principal@gvs.school").text;
+    const link = /(http\S+\/set-password\?token=\S+&school=GVS)/.exec(emailed)[1];
+    assert.ok(
+      h.modules.outbox.sms.some(m => m.text.includes(link)),
+      "and by SMS to the admin's phone"
+    );
+    state.inviteToken = decodeURIComponent(/token=([^&]+)/.exec(link)[1]);
 
     const { rows } = await h.platformPool.query(
       "SELECT enabled_modules, student_count FROM platform_tenants WHERE code = 'GVS'"

@@ -6,6 +6,7 @@ import { getTenant } from "../../../../common/tenancy/tenant.service.js";
 import { credentialService } from "../../../auth/credentials/index.js";
 import { accountService } from "../../../users/accounts/index.js";
 import { studentService } from "../../../users/students/index.js";
+import { platformAudit } from "../../audit/index.js";
 import { SCHOOL_MODULES, normaliseModules } from "../../shared/constants/schoolModules.constants.js";
 import { schoolRepository } from "../repositories/school.repository.js";
 
@@ -93,8 +94,9 @@ export const schoolService = {
   get: async schoolId => detailView(await findOrFail(schoolId)),
 
   /* A new school: its own databases with its profile, the chosen modules, and its first
-     administrator, who is emailed a link to set a password (also returned, to pass on) */
-  onboard: async (systemAdmin, { school, admin, modules }) => {
+     administrator, who is sent a link to set a password (by email, and SMS when a phone is
+     given). The link is never returned: the system admin sees only where it was sent. */
+  onboard: async (systemAdmin, { school, admin, modules }, client = {}) => {
     if (await schoolRepository.codeTaken(school.code)) {
       throw conflict(`A school with code ${school.code} already exists`);
     }
@@ -128,24 +130,52 @@ export const schoolService = {
         },
         "ADMIN"
       );
-      return { userId: account.id, ...(await credentialService.inviteWithLink(ctx, account.id)) };
+      return { userId: account.id, ...(await credentialService.sendInvitation(ctx, account.id)) };
     });
 
     logger.info({ systemAdminId: systemAdmin.id, tenant: record.code, modules: enabledModules }, "School onboarded");
+    const target = { id: record.id, code: record.code };
+    await platformAudit.record({
+      actor: systemAdmin,
+      client,
+      action: "school.create",
+      school: target,
+      details: {
+        modules: enabledModules,
+        studentCount: school.studentCount,
+        adminUserId: invitation.userId,
+        invitationSentTo: invitation.sentTo
+      }
+    });
+    await platformAudit.recordInSchool({
+      actor: systemAdmin,
+      client,
+      action: "school.create",
+      school: target,
+      entityId: invitation.userId,
+      summary: "School set up on the platform; first administrator invited"
+    });
     return { school: await detailView(await findOrFail(record.id)), invitation };
   },
 
   /* The number of students the school is charged for */
-  update: async (systemAdmin, schoolId, { studentCount }) => {
-    await findOrFail(schoolId);
+  update: async (systemAdmin, schoolId, { studentCount }, client = {}) => {
+    const current = await findOrFail(schoolId);
     const row = await schoolRepository.update(schoolId, { studentCount });
     logger.info({ systemAdminId: systemAdmin.id, tenantId: schoolId, studentCount }, "School student count changed");
+    await platformAudit.record({
+      actor: systemAdmin,
+      client,
+      action: "school.update",
+      school: current,
+      details: { studentCount: { from: current.studentCount ?? null, to: studentCount } }
+    });
     return detailView(row);
   },
 
   /* Switch modules on or off. Records of a module switched off are kept. */
-  setModules: async (systemAdmin, schoolId, { modules }) => {
-    await findOrFail(schoolId);
+  setModules: async (systemAdmin, schoolId, { modules }, client = {}) => {
+    const current = await findOrFail(schoolId);
     const enabledModules = normaliseModules(modules);
     const row = await schoolRepository.update(schoolId, { enabledModules });
     await refreshTenantRecord(schoolId);
@@ -153,31 +183,61 @@ export const schoolService = {
       { systemAdminId: systemAdmin.id, tenantId: schoolId, modules: enabledModules },
       "School modules changed"
     );
+    await platformAudit.record({
+      actor: systemAdmin,
+      client,
+      action: "school.modules",
+      school: current,
+      details: { from: current.enabledModules ?? "ALL", to: enabledModules }
+    });
     return detailView(row);
   },
 
   /* Suspend (nobody in the school can sign in or use the API) or reactivate */
-  setStatus: async (systemAdmin, schoolId, { status }) => {
+  setStatus: async (systemAdmin, schoolId, { status }, client = {}) => {
     const current = await findOrFail(schoolId);
     if (current.status === status) return detailView(current);
     const row = await schoolRepository.update(schoolId, { status });
     if (status === "SUSPENDED") await forgetTenantRecord(schoolId);
     else await refreshTenantRecord(schoolId);
     logger.info({ systemAdminId: systemAdmin.id, tenantId: schoolId, status }, "School status changed");
+    await platformAudit.record({
+      actor: systemAdmin,
+      client,
+      action: status === "SUSPENDED" ? "school.suspend" : "school.resume",
+      school: current
+    });
     return detailView(row);
   },
 
-  /* A new set-password link for an administrator who has not set one yet */
-  inviteAdmin: async (systemAdmin, schoolId, userId) => {
+  /* A new set-password link for an administrator who has not set one yet, sent to their own
+     email and phone; the system admin is told only that it was sent */
+  inviteAdmin: async (systemAdmin, schoolId, userId, client = {}) => {
     const row = await findOrFail(schoolId);
     if (row.status !== "ACTIVE") throw unprocessable("The school is suspended. Reactivate it first.");
-    return runInTenant(schoolId, async () => {
+    const invitation = await runInTenant(schoolId, async () => {
       const ctx = asSchool(schoolId);
       const [user] = await accountService.findManyByIds(ctx, [userId]);
       if (!user || user.role !== "ADMIN") throw notFound("Administrator");
-      const invitation = await credentialService.inviteWithLink(ctx, user.id);
-      logger.info({ systemAdminId: systemAdmin.id, tenantId: schoolId, userId }, "Administrator invited again");
-      return { userId, ...invitation };
+      return { userId, ...(await credentialService.sendInvitation(ctx, user.id)) };
     });
+    logger.info({ systemAdminId: systemAdmin.id, tenantId: schoolId, userId }, "Administrator invited again");
+    await platformAudit.record({
+      actor: systemAdmin,
+      client,
+      action: "school.admin.invite",
+      outcome: invitation.sent ? "SUCCESS" : "FAILURE",
+      school: row,
+      details: { adminUserId: userId, sentTo: invitation.sentTo }
+    });
+    await platformAudit.recordInSchool({
+      actor: systemAdmin,
+      client,
+      action: "school.admin.invite",
+      school: row,
+      entityId: userId,
+      summary: "Administrator invited again by the platform (link sent to their own email/phone)"
+    });
+    return invitation;
   }
 };

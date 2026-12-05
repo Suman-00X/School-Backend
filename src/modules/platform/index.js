@@ -1,4 +1,5 @@
 import { createRouter } from "../../common/http/router.js";
+import { platformAuditRoutes } from "./audit/index.js";
 import { catalogueRoutes } from "./catalogue/index.js";
 import { schoolRoutes } from "./schools/index.js";
 import { authenticateSystemAdmin } from "./shared/middlewares/authenticateSystemAdmin.middleware.js";
@@ -18,9 +19,11 @@ router.use("/auth", systemAdminRoutes);
 
 router.use("/modules", authenticateSystemAdmin, catalogueRoutes);
 router.use("/schools", authenticateSystemAdmin, schoolRoutes);
+router.use("/audit-log", authenticateSystemAdmin, platformAuditRoutes);
 
 export default router;
 
 /* For the application (routes.js): which switchable module a permission belongs to */
 export { moduleOfPermission } from "./shared/constants/schoolModules.constants.js";
 export { systemAdminService } from "./system-admins/index.js";
+export { platformAudit } from "./audit/index.js";

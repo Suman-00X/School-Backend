@@ -6,12 +6,13 @@ import { transaction } from "../../../../common/database/postgres.js";
 import { forbidden, unprocessable } from "../../../../common/http/errors.js";
 import { logger } from "../../../../common/logging/logger.js";
 import { email } from "../../../../common/messaging/email.js";
+import { sms } from "../../../../common/messaging/sms.js";
 import { runInTenant } from "../../../../common/tenancy/context.js";
 import { findTenantByCode, getTenant } from "../../../../common/tenancy/tenant.service.js";
 import { accountService } from "../../../users/accounts/index.js";
 import { sessionService } from "../../sessions/index.js";
 import { TOKEN_TTL_HOURS } from "../../shared/constants/auth.constants.js";
-import { authEmails, invitationLink } from "../../shared/utils/authEmails.util.js";
+import { authEmails, authTexts } from "../../shared/utils/authEmails.util.js";
 import { signInThrottle } from "../../shared/utils/signInThrottle.util.js";
 import { authTokenRepository } from "../repositories/authToken.repository.js";
 
@@ -113,25 +114,37 @@ export const credentialService = {
     return { invited, skipped };
   },
 
-  /* For other modules (onboarding a school): invite one account that has no password yet and
-     return the link as well, so it can be passed on when the email does not arrive.
-     -> { link, expiresAt, emailed } */
-  inviteWithLink: async (ctx, userId) => {
+  /* For other modules (the admin console): invite one account that has no password yet. The
+     link goes only to the account's own email and phone (SMS); the caller is told where it was
+     sent, never the link, so whoever asked for it cannot use it (AUD-037).
+     -> { expiresAt, sentTo: { email, sms }, sent } */
+  sendInvitation: async (ctx, userId) => {
     const [user] = await accountService.findManyByIds(ctx, [userId]);
     if (!user || user.status !== "ACTIVE") throw unprocessable("The account is not active");
     if (user.passwordChangedAt) throw unprocessable("The account already has a password; use password reset");
     const school = await getTenant(ctx.tenantId);
     const token = await issueToken(ctx, user.id, "INVITE", ctx.userId ?? null);
     const expiresAt = new Date(Date.now() + TOKEN_TTL_HOURS.INVITE * 3_600_000);
-    let emailed = true;
-    try {
-      await email.send(authEmails.invite({ user, school, token, hours: TOKEN_TTL_HOURS.INVITE }));
-    } catch (error) {
-      /* The link still works: the operator passes it on */
-      emailed = false;
-      logger.error({ err: error, tenantId: ctx.tenantId, userId: user.id }, "Invitation email failed");
-    }
-    return { link: invitationLink(token, school.code), expiresAt, emailed };
+    const deliver = async (channel, send) => {
+      try {
+        await send();
+        return true;
+      } catch (error) {
+        logger.error({ err: error, tenantId: ctx.tenantId, userId: user.id, channel }, "Invitation not delivered");
+        return false;
+      }
+    };
+    const sentTo = {
+      email: await deliver("email", () =>
+        email.send(authEmails.invite({ user, school, token, hours: TOKEN_TTL_HOURS.INVITE }))
+      ),
+      sms: user.phone
+        ? await deliver("sms", () =>
+            sms.send({ to: user.phone, text: authTexts.invite({ school, token, hours: TOKEN_TTL_HOURS.INVITE }) })
+          )
+        : false
+    };
+    return { expiresAt, sentTo, sent: sentTo.email || sentTo.sms };
   },
 
   /* Job body for a reset request. The HTTP request only queues it, so the answer and its
