@@ -11,18 +11,28 @@ import { logger } from "../logging/logger.js";
 
 let draining = false;
 let inFlight = 0;
+/* Responses not finished yet, and the server once it is closing */
+const open = new Set();
+let closing = null;
 
 export const isDraining = () => draining;
 export const requestsInFlight = () => inFlight;
 
-/* Counts requests in flight; while draining, asks clients to close their connection */
+/* Counts requests in flight; while draining, asks clients to close their connection. A
+   request that began before draining is answered with Connection: close too (if its headers
+   are not sent yet), and once the server is closing its connection is closed as soon as it
+   is idle: a load balancer's keep-alive connection would otherwise hold close() open until
+   HTTP_KEEP_ALIVE_TIMEOUT_MS (65 s), past SHUTDOWN_TIMEOUT_MS (AR-W3T-2). */
 export const trackRequests = (req, res, next) => {
   inFlight += 1;
+  open.add(res);
   let counted = true;
   const done = () => {
     if (!counted) return;
     counted = false;
     inFlight -= 1;
+    open.delete(res);
+    if (closing) setImmediate(() => closing?.closeIdleConnections?.());
   };
   res.once("finish", done);
   res.once("close", done);
@@ -46,6 +56,7 @@ export const gracefulShutdown = ({
     if (started) return;
     started = true;
     draining = true;
+    for (const res of open) if (!res.headersSent) res.setHeader("Connection", "close");
     const deadline = Date.now() + timeoutMs;
     log.info({ signal, requestsInFlight: inFlight, timeoutMs }, "Draining: readiness now answers 503");
     const forced = setTimeout(() => {
@@ -60,6 +71,7 @@ export const gracefulShutdown = ({
       /* Let the balancer see the 503 before connections are refused */
       await sleep(Math.min(readinessDelayMs, timeoutMs));
       await new Promise(resolve => {
+        closing = server;
         server.close(() => resolve());
         /* Idle keep-alive connections would otherwise hold close() open */
         server.closeIdleConnections?.();
@@ -80,4 +92,5 @@ export const gracefulShutdown = ({
 /* Tests */
 export const resetLifecycleForTests = () => {
   draining = false;
+  closing = null;
 };
