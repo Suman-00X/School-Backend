@@ -100,7 +100,7 @@ Pages are numbered by area. Each row links to the page.
 |  | SH-06 | [Notification inbox](#sh-06--notification-inbox) | Self-service |
 |  | SH-07 | [My account](#sh-07--my-account) | Self-service |
 | Administration | AD-01 | [School settings and logo](#ad-01--school-settings-and-logo) | Setup |
-|  | AD-02 | [CSV imports (students)](#ad-02--csv-imports-students) | Setup |
+|  | AD-02 | [Imports (moving a school in)](#ad-02--imports-moving-a-school-in) | Setup |
 |  | AD-03 | [Audit log](#ad-03--audit-log) | Operations |
 |  | AD-04 | [Operator roles](#ad-04--operator-roles) | Setup |
 |  | AD-05 | [Access assignments and handovers](#ad-05--access-assignments-and-handovers) | Operations |
@@ -179,6 +179,7 @@ Pages are numbered by area. Each row links to the page.
 |  | TR-02 | [Routes and stops](#tr-02--routes-and-stops) | Setup |
 |  | TR-03 | [Seat assignments](#tr-03--seat-assignments) | Operations |
 |  | TR-04 | [Rosters](#tr-04--rosters) | Operations |
+|  | TR-05 | [Fee slabs](#tr-05--fee-slabs) | Setup |
 | Hostel | HO-01 | [Hostels and rooms](#ho-01--hostels-and-rooms) | Setup |
 |  | HO-02 | [Bed allocations](#ho-02--bed-allocations) | Operations |
 |  | HO-03 | [Resources](#ho-03--resources) | Setup |
@@ -434,7 +435,7 @@ These pages are used by every role: signing in, setting and resetting a password
 - Grid of cards, 3 columns on desktop, 1 on phone. Order by role:
   - **ADMIN, PRINCIPAL:** KPI row from the overview (students, teachers, attendance today %, fee collection rate %, net collected this year), then cards: low attendance (top 5), missing registers today (count + "Open"), refunds waiting (ADMIN), leave to decide, upcoming exam papers (14 days), imports running (ADMIN).
   - **ACCOUNTANT:** fee KPIs from the overview and fees dashboard (billed, collected, outstanding, collection rate), top defaulters, my refund requests.
-  - **STAFF:** imports running, quick links (Admit a student PE-03, Import students AD-02, Students PE-01).
+  - **STAFF:** imports running, quick links (Admit a student PE-03, Import from a file AD-02, Students PE-01).
   - **TEACHER:** today's classes (from `me/teaching/timetable`, each opens the register), cover today, missing registers I answer for, my sections.
   - **Module owners (LIBRARIAN, INVENTORY_MANAGER, HR_MANAGER, HOSTEL_MANAGER, TRANSPORT_MANAGER):** their module's headline card (overdue loans, low stock, pending leave, link to hostel occupancy or transport vehicles) plus quick links.
   - **Every employee:** my leave balance, my library loans, calendar (next 14 days).
@@ -553,45 +554,34 @@ Administration is where the school is set up and watched over: the school profil
 
 ---
 
-### AD-02 · CSV imports (students)
-**Route:** `/administration/imports` (list), `/administration/imports/:importId` (mapping, progress, result) · **Type:** Setup · **Who:** ADMIN, STAFF (`administration.imports.read`, `administration.imports.create`)
+### AD-02 · Imports (moving a school in)
+**Route:** `/administration/imports` (list), `/administration/imports/:importId` (mapping, dry run, progress, result) · **Type:** Setup · **Who:** whoever may run some kind (`administration.imports.read`, `administration.imports.run`): students `administration.imports.create` (ADMIN, STAFF), teachers and staff `…staff` (ADMIN), opening balances and past payments `…finance` (ADMIN, ACCOUNTANT), library books `…library` (ADMIN, LIBRARIAN), stock `…inventory` (ADMIN, INVENTORY_MANAGER)
 
 **Data shown**
-- List: `fileName`, `type` (`STUDENTS`), `status` (`MAPPING`, `QUEUED`, `PROCESSING`, `COMPLETED`, `FAILED`, `CANCELLED`), `totalRows`, `processedRows`, `succeeded`, `failed`, `createdAt`, `startedAt`, `finishedAt`
-- Mapping (status `MAPPING`): `fields[] { field, label, required, column }`, `columns[] { header, mapped, samples[] }`, `missingRequired[]`, `preview[] { row, ok, message }` (first 20 rows), `options.academicYearId`. There is no admission-number field: every imported student gets a generated one (`ADM26-0001`), so a sheet's "Admission No" column stays unmapped and is listed under "Ignored columns". Build the field list from `fields[]`, never from a fixed list
-- Progress and result: `processedRows` / `totalRows`, `succeeded`, `failed`, `rowErrors[] { row, message }` (up to 1000), `failureReason`
+- Kinds: `GET /administration/imports/types` → `[{ type, slug, label, description, options[] { option, label }, fields[] { field, label, required, hint } }]`, only the kinds the caller may run.
+- List: `fileName`, `type`, `label`, `status` (`MAPPING`, `QUEUED`, `PROCESSING`, `COMPLETED`, `FAILED`, `CANCELLED`), `totalRows`, `succeeded`, `skipped`, `failed`, `createdAt`, `finishedAt`.
+- Mapping (status `MAPPING`): `fields[] { field, label, required, column }`, `columns[] { header, mapped, samples[] }`, `missingRequired[]`, `preview[] { row, ok, skip?, message }` (first 20 rows; `skip`: already in the school), `options`, `dryRun { checkedAt, totalRows, wouldCreate, wouldSkip, failed, rowErrors[] }` once run (cleared when the mapping changes). Build the field list from `fields[]`, never from a fixed list.
+- Progress and result: `processedRows` / `totalRows`, `succeeded`, `skipped`, `failed`, `rowErrors[] { row, message }` (up to 1000), `failureReason`, `summary` (by kind: `admissionNumbers`, `accountsByRole`, `openingBalances`, `pastPayments`, `library`, `openingStock`), `accountsCreated`, `invitationsSentAt`.
 
 **Actions**
 | Action | Permission / roles | API |
 |---|---|---|
-| Download the CSV template | `administration.imports.create` | `GET /administration/imports/students/template` |
-| Upload a file | `administration.imports.create` | `POST /administration/imports/students?academicYearId=` (multipart `file`, optional `mapping` JSON) |
-| Change the column for a field (or unmap) | `administration.imports.create` | `PATCH /administration/imports/:importId` `{ mapping: { field: "Column" | null } }` (a field not in `fields[]`, e.g. `admissionNumber`, is refused with 400) |
-| Start the import | `administration.imports.create` | `POST /administration/imports/:importId/start` |
-| Cancel (before start) | `administration.imports.create` | `DELETE /administration/imports/:importId` |
-
-**APIs**
-| Method | Path | Used for |
-|---|---|---|
-| GET | `/administration/imports?status=&page=&limit=` | List (paginated) |
-| GET | `/administration/imports/students/template` | CSV template download |
-| POST | `/administration/imports/students?academicYearId=` | Upload → 201, status `MAPPING`, with the mapping view |
-| GET | `/administration/imports/:importId` | Mapping view (while `MAPPING`), else progress and row errors |
-| PATCH | `/administration/imports/:importId` | Correct the mapping; returns the refreshed view and preview |
-| POST | `/administration/imports/:importId/start` | Queue the import → 202 |
-| DELETE | `/administration/imports/:importId` | Cancel a `MAPPING` import |
-| GET | `/academics/academic-years` | Year picker on upload (default: current year) |
+| Download a kind's CSV template (its example row imports as it is) | the kind's permission | `GET /administration/imports/<slug>/template` |
+| Upload a file | the kind's permission | `POST /administration/imports/<slug>` (multipart `file`; options in the query: `academicYearId`, `keepAdmissionNumbers`, `continueSeries`, `asOfDate`, `dueDate`) |
+| Change the column for a field (or unmap) | `administration.imports.run` | `PATCH /administration/imports/:importId` `{ mapping: { field: "Column" | null } }` |
+| Dry run (every row, nothing saved) | `administration.imports.run` | `POST /administration/imports/:importId/dry-run` |
+| Start the import | `administration.imports.run` | `POST /administration/imports/:importId/start` → 202 |
+| Send the staff accounts' invitations | `administration.imports.run` | `POST /administration/imports/:importId/invitations` → `{ invited, skipped }` |
+| Cancel (before start) or delete a finished import | `administration.imports.run` | `DELETE /administration/imports/:importId` |
 
 **Layout**
-- **List page:** header buttons "Download template" and "Import students". Table columns: file, status badge, rows (succeeded / failed / total), started by date, finished. Filter: status → `status`. Row click opens the import.
-- **Upload dialog:** year select (default current; sent as `academicYearId`), file drop zone (CSV, up to 5 MB, up to 5000 rows). On 201 go to the import page. 422 "No academic year to admit students into…": link to Academics years setup.
-- **Import page, step "Match columns" (`MAPPING`):** two-column grid. Left: each field with label and a "required" tag; right: a select of the sheet's columns (with up to 3 sample values shown under the select) or "Not in file". Changing a select calls PATCH and redraws the preview. Columns not used are listed below as "Ignored columns". A banner lists `missingRequired`.
-- **Dry-run preview:** table of the first 20 rows: row number, OK tick or the `message` (e.g. "No section Class 1-A in the academic year"). Note: "This checks the first 20 rows only. Rows with problems are skipped during the import and listed afterwards."
-- Buttons: "Start import" (disabled while `missingRequired` is not empty; 422 lists the fields) and "Cancel import" (confirm, then back to list).
-- **Step "Importing" (`QUEUED`/`PROCESSING`):** progress bar `processedRows / totalRows`, counts, "You can leave this page; we will notify you" (the importer gets an `IMPORT_COMPLETED` notification). Poll `GET /administration/imports/:importId` every 3 s while queued or processing.
-- **Step "Done" (`COMPLETED`/`FAILED`):** summary cards (imported, failed), `failureReason` for FAILED, row errors table (row, message) with client-side CSV download of the errors, and "Open students" (PE-01).
-- 409 "This import has already been started or cancelled" / "…its mapping can no longer change": reload the page.
-- Matching rules worth a help tooltip: a parent email that already belongs to a parent links that parent (sibling); an email of a non-parent account fails that row.
+- **List page:** "Import from a file" button. Table: file and kind, status badge, rows (imported · already in · failed · total), uploaded, finished. Filters: status, kind (when the person may run more than one).
+- **Upload dialog:** "What to import" (custom Select of the kinds; chosen for them when there is one) with the kind's description, a Template button, then only that kind's options: the year (students: "Admit into"; opening balances: "Bill in"), "Balances as of" / "Due on" dates (or "Stock counted on"), "Keep the admission numbers from the old system" with "New admissions continue after the highest kept number". File drop zone (CSV, up to 5 MB, 5000 rows). On 201 go to the import page; 422 about the academic year links to the years setup.
+- **Step "Match columns":** each field with its label, a required tag and a select of the sheet's columns (up to 3 samples under it) or "Not in file"; every column of the file as a tag (used or ignored). Students: how parents are matched (email of a parent, else the same 10-digit phone); staff: accounts are created without invitations.
+- **Preview:** the first 20 rows: OK, skipped (already in the school) or the problem. **Dry run** card once run: would import / already in / need attention, and the rows that need attention.
+- Buttons: Cancel import, Dry run, Start import (the last two disabled while required fields are unmapped).
+- **Step "Importing":** progress bar, counts (imported, already in, failed), "we will notify you" (`IMPORT_COMPLETED`). Poll every 3 s.
+- **Step "Done":** "N students admitted / accounts created / opening balances billed as previous dues…; M already in and skipped; K failed", KPI cards, a Summary card by kind, the Invitations card for staff imports (send, or send again), row errors with a CSV download, and a link to what was imported (students, staff, invoices, library, stock items).
 
 ---
 
@@ -991,6 +981,7 @@ People covers the school's records of students, parents, teachers and staff (the
 
 **Notes / Gap:**
 - **Gap:** no search or filters on `GET /users/teachers` (name, subject, employment type).
+- `department` and `designation` (AUD-031, filled by the staff import) are on the profile, the new-teacher form, the edit drawer and a Department column.
 
 ---
 
@@ -1543,6 +1534,7 @@ The academic side of the school: years, classes, sections, subjects, who teaches
 
 **Notes / Gap:**
 - **Gap:** no year-end overview of students still active in the old year across all sections. Archiving (AC-01) only reports a count. Admins must check section by section.
+- **Admission numbers (AUD-031):** an "Admission numbers" card on Academics › Roll numbers: RadioGroup per year / one series; for one series, prefix, digits and next number with an example ("The next admission gets 2019/0462"). `PATCH /academics/enrollments/policy { admissionNumbers: { series, prefix?, width?, next? } }` (`managePolicy`); `next` is sent only when changed.
 
 ---
 
@@ -1957,6 +1949,7 @@ Finance runs school fees from setup to the books. Accountants and administrators
 - Once invoices exist, items are frozen. Show them read-only with the message "Invoices have been issued from this structure; its items can no longer change" (409). Plans can still be added, but a plan that already has invoices cannot be removed (409, which names the plan).
 - Remove: 409 when the structure has invoices ("cancel them before removing it"). Ask for confirmation before removing.
 - 422 when `defaultInstallmentPlanId` is not among the offered plans, or when a structure with `chargesLateFee: false` also has a rule.
+- **Kinds (AUD-032):** the create page asks for the kind first (RadioGroup: class fees, transport, hostel; it cannot change later). Transport and hostel structures have no items, only `feeHeadId` (a fee-head Select) and their plans; the list shows "Stop/Room fee, by month" for their null `totalAmount`. `GET /finance/fee-structures?kind=`. Generating one (FI-07) offers "Everyone with a bus seat/hostel bed"; 422 names how many chosen students have no assignment.
 
 ---
 
@@ -2090,6 +2083,7 @@ Finance runs school fees from setup to the books. Accountants and administrators
 
 **Notes**
 - Receipt, invoice and refund numbering is fixed by the server (`INV26-000001`, `RCPT26-000001`, `RFND26-000001`, per academic-year start). Journal entries are numbered `JE-000001`. No setting exists for numbering, so the page shows none.
+- **Part months (AUD-032):** a "Part months" card with a RadioGroup saved on choice: `PATCH /finance/settings { prorataRule: FULL_MONTH | HALF_MONTH | DAILY | NO_CHARGE }`, for transport and hostel months used in part.
 
 ---
 
@@ -2162,6 +2156,7 @@ Finance runs school fees from setup to the books. Accountants and administrators
 
 **Notes / Gap**
 - **Gap:** the invoice list has no filter by class or section, no search by invoice number or student name, and no date range.
+- **Charges, kinds and carry-forward (AUD-032):** "Charge students" opens a dialog (students MultiSelect with server search, fee-head lines with amounts, due date, notes) → `POST /finance/invoices` with an `Idempotency-Key`. "Carry dues forward" opens a dialog (from year, to year, due date) that first sends `POST /finance/invoices/carry-forward { …, dryRun: true }` and lists the students and amounts, then commits. A Kind filter (`?kind=STRUCTURE|AD_HOC|OPENING_BALANCE|ARREARS`); invoices without a structure show their kind ("Charges", "Opening balance", "Previous dues") in the structure column; status `CARRIED_FORWARD` ("Carried forward"). The detail page shows the kind, "Carried forward to" (link), and each previous-dues line links its `carriedFromInvoiceId`. Cancel is hidden for a carried invoice (409); cancelling a previous-dues invoice reopens the originals (`reopenedInvoices`, named in the message).
 
 ---
 
@@ -2344,6 +2339,7 @@ Finance runs school fees from setup to the books. Accountants and administrators
 - Errors to show: 422 "The student has no credit to pay back"; 409 "All of the student's credit … is already waiting for approval".
 - Users with `read` see every tab with no action buttons.
 - Entry points: from FI-07, FI-08, FI-09 and FI-10 (student links), and from the student profile in Users.
+- **AUD-031/032:** a Charge button (FI-07's dialog for this student), the statement's `totals.carriedForward` under the balance, each invoice's kind, and a "Before the move" tab listing `pastPayments` (date, old receipt number, method, amount; read only, never in the balance).
 
 ---
 
@@ -2979,6 +2975,7 @@ Every child-scoped endpoint returns 404 for a child the caller is not linked to,
 **Notes / Gap:**
 - **Gap:** one payment covers one invoice. There is no combined checkout across several invoices or across siblings: a parent with two children pays each invoice separately.
 - **Gap:** past years' statements need `academicYearId`, which families cannot list (see PO-05).
+- **AUD-031/032:** previous dues and opening balances are invoices like any other, named by kind ("Previous dues", "Opening balance", "Charges"); a carried invoice shows "Moved to next year" without a balance; `totals.carriedForward` is shown under the balance; a "Paid before the school's new system" card lists `pastPayments`.
 
 ---
 
@@ -3631,7 +3628,7 @@ The transport module runs school buses: vehicles and their compliance dates, rou
 **Data shown**
 - List: `code`, `name`, `vehicle.registrationNumber`, `vehicle.capacity`, stop count, `occupancy.assigned`, `occupancy.available`, `occupancy.yearName`
 - Detail header: `name`, `code`, `description`, `vehicle`, `occupancy` (`capacity`, `assigned`, `available`)
-- Stops: `sequence`, `name`, `landmark`, `pickupTime`, `dropTime`, `monthlyFee`, `assignedCount`
+- Stops: `sequence`, `name`, `landmark`, `pickupTime`, `dropTime`, `monthlyFee`, `feeSlabId`, `feeSlab { name, monthlyFee }`, `effectiveMonthlyFee` (the slab's fee when on one), `assignedCount`
 
 **Actions**
 | Action | Permission / roles | API |
@@ -3656,13 +3653,13 @@ The transport module runs school buses: vehicles and their compliance dates, rou
 **Layout**
 - List: table with columns Code, Name, Vehicle, Seats used (`assigned` / `capacity`, as a small bar), Stops. Filter: vehicle (`vehicleId`). A route without a vehicle shows "No vehicle: cannot take students".
 - Detail page: header with the occupancy bar and Edit / Remove buttons. Tabs: Stops, Students (assignments on this route).
-- Stops editor: an ordered list with drag-to-reorder and columns Name, Pickup, Drop, Landmark, Monthly fee, Students. Saving sends the full list. Existing stops keep their `id`, so their assignments stay. New rows have no `id`. Leave `sequence` out to number stops in the order shown. Rows with students cannot be deleted in the editor; the backend also refuses with 409 "Students still use stop(s) …".
+- Stops editor: an ordered list with drag-to-reorder and columns Name, Pickup, Drop, Landmark, Fee slab ("Own fee" or a slab from TR-05; on a slab the fee field shows the slab's fee, read only), Monthly fee, Students. Saving sends the full list. Existing stops keep their `id`, so their assignments stay. New rows have no `id`. Leave `sequence` out to number stops in the order shown. Rows with students cannot be deleted in the editor; the backend also refuses with 409 "Students still use stop(s) …".
 - Validation: no repeated stop names or sequences, at least one stop, times as `HH:MM`.
 - Errors: 409 duplicate name or code; 409 vehicle already serves another route; 422 retired vehicle; 422 vehicle has fewer seats than the students assigned; 409 removing a route with active assignments.
 - Users without `transport.routes.manage` see the stops read-only.
 
-**Notes / Gap:**
-- Stop `monthlyFee` is stored but creates no invoices (D-53).
+**Notes:**
+- A stop's fee in force is billed by transport fee structures (FI-03, AUD-032), month by month, from the student's assignment.
 
 ---
 
@@ -3736,6 +3733,14 @@ The transport module runs school buses: vehicles and their compliance dates, rou
 **Notes / Gap:**
 - Rosters show the primary parent's phone to everyone who holds `transport.roster.read` (D-51 is still open).
 - **Gap:** no server-side PDF roster. Printing relies on the browser.
+
+---
+
+### TR-05 · Fee slabs
+**Route:** `/transport/fee-slabs` · **Type:** Setup · **Who:** `transport.feeSlabs.read`; add, edit and remove `transport.feeSlabs.manage` (AUD-032)
+
+- Table: name, monthly fee, stops on the slab, description; Edit and Remove per row (Remove disabled while stops use it; the API refuses with 409). Dialog: name, monthly fee, description.
+- APIs: `GET/POST /transport/fee-slabs`, `PATCH/DELETE /transport/fee-slabs/:feeSlabId`. A new fee changes the fee in force of every stop on the slab.
 
 ---
 

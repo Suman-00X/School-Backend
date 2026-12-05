@@ -13,6 +13,7 @@ How to run, deploy, observe, back up and restore the backend. Decisions behind t
 - [Migrations](#migrations)
 - [Onboarding a school](#onboarding-a-school)
 - [The admin console: system admins and school lifecycle](#the-admin-console-system-admins-and-school-lifecycle)
+- [Moving a school in from its old system](#moving-a-school-in-from-its-old-system)
 - [Observability](#observability)
 - [Logs and debugging](#logs-and-debugging)
 - [Access log (API monitoring)](#access-log-api-monitoring)
@@ -305,6 +306,22 @@ Schools can also be onboarded, suspended, exported, deleted and re-coded by syst
 - **Exports** are written to the file storage under `platform-exports/<id>.tar.gz` (S3: with the bucket's server-side encryption, `S3_SSE`), downloaded only through signed links of `PLATFORM_EXPORT_LINK_MINUTES` (10), and removed daily after `PLATFORM_EXPORT_RETENTION_DAYS` (7). A large school's export is built in the worker's temporary directory first: give the worker disk for one school's files plus its tables.
 - **Deletion** is due `PLATFORM_DELETION_GRACE_DAYS` (14) after it is confirmed; the hourly job `platform.schools.deleteDue` (worker) carries it out, or `npm run school:delete -- --run-due`. On the shared server the school's database is dropped with `DROP DATABASE … WITH (FORCE)` (PostgreSQL 13 or later), so the role in `POSTGRES_ADMIN_URL` must be able to drop it. A school on its own database server (`--database-url`) keeps the database: its `public` and `drizzle` schemas are emptied, and the database itself is the owner's to remove. MongoDB databases are dropped either way. Backups still hold the school until they age out (`BACKUP_KEEP_DAYS` and the off-site lifecycle rule).
 - **Suspended schools' jobs** are re-queued every 6 hours and dropped after 60 days (`jobs_total{outcome="paused"|"dropped"}`).
+
+## Moving a school in from its old system
+
+A school that already runs (AUD-031) brings its records in through Administration › Imports (`/administration/imports`, [API](API.md#imports-moving-a-school-in)); there is no operator script. Every kind has a template whose example row imports as it is, a dry run that checks every row and saves nothing, and a commit that skips rows already in the school, so a file can be fixed and uploaded again. Suggested order for the school's admin:
+
+1. **Set up the year:** academic years, classes, sections (and subjects). Students are enrolled into sections of the chosen year.
+2. **Teachers and staff** (`staff`, ADMIN): accounts are created with no invitations; send them from the finished import (`POST …/:importId/invitations`) when the school is ready to go live.
+3. **Students** (`students`): tick "Keep the admission numbers from the old system" (`keepAdmissionNumbers=true`); the school's rule then becomes one series after the highest kept number (check it on Academics › Roll numbers). Parents are found by email, else by the last 10 digits of the phone; roll numbers come from the file or the next free one.
+4. **Opening fee balances** (`fee-balances`, ADMIN, ACCOUNTANT): one previous-dues invoice per student in the chosen year, posted Dr receivables / Cr 3000 opening balance equity on the date of the balances (`asOfDate`). Run it once per year; a different amount for the same student is refused until the old one is cancelled.
+5. **Past payments** (`past-payments`, optional): kept for reference on the statement and the family's fee page; never in the balance or the ledger.
+6. **Library books and copies** (`library-books`): the old accession number becomes the copy's barcode; one catalogue entry per ISBN (else title and first author).
+7. **Stock** (`inventory-stock`): items with their opening quantity and value as one dated receipt (`OPENING-STOCK`).
+
+Check each import's summary (counts, totals, the admission series) and its rows with problems before moving on. These need migrations 0075 (admission-number series, teacher department and designation), 0076 (invoice kinds: ad hoc charges, opening balances, carried dues), 0077 (past payments) and 0078 (transport and hostel billing) applied (`npm run db:migrate`).
+
+**Year end (AUD-032):** after the new year's invoices are set up, finance carries unpaid balances forward (Finance › Invoices › "Carry dues forward", dry run first): one previous-dues invoice per student in the new year, linked to the old invoices, which become `CARRIED_FORWARD`. It can be done before or after archiving the old year: archived invoices stay payable, and only the target year must be open. Cancelling a previous-dues invoice undoes the carry for that student.
 
 ## Observability
 
