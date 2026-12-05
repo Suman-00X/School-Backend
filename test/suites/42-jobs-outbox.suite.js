@@ -343,12 +343,19 @@ describe("jobs: daily schedules run at each school's local time (AUD-089)", () =
       assert.deepEqual(enqueued, [{ schedule: "test.local.evening", tenantId: h.otherTenant.id, date: "2026-12-01" }]);
 
       await settleJobs();
+      /* Each school's job ran once for its own day (with Redis, BullMQ may run the two in either order) */
+      const key = ([tenantId, date]) => `${tenantId}:${date}`;
       assert.deepEqual(
-        ran.filter(r => [h.tenant.id, h.otherTenant.id].includes(r.tenantId)).map(r => [r.tenantId, r.localDate]),
+        ran
+          .filter(r => [h.tenant.id, h.otherTenant.id].includes(r.tenantId))
+          .map(r => key([r.tenantId, r.localDate]))
+          .sort(),
         [
           [h.tenant.id, "2026-12-01"],
           [h.otherTenant.id, "2026-12-01"]
         ]
+          .map(key)
+          .sort()
       );
     } finally {
       await h.otherPool.query(`UPDATE tenants SET timezone = 'Asia/Kolkata'`);
