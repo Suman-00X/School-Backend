@@ -325,9 +325,65 @@ export const EXPECTED_ACCESS = [
     group: "imports: bulk student imports",
     allowed: ["ADMIN", "STAFF"],
     why: "Admissions in bulk belong to the front office",
+    requests: [["POST", "/administration/imports/students"]]
+  },
+  {
+    group: "imports: the list of imports, and mapping, checking and starting one",
+    allowed: ["ADMIN", "STAFF", "ACCOUNTANT", "LIBRARIAN", "INVENTORY_MANAGER"],
+    why: "Moving in from another system (AR-W2D-1): each office imports its own records and sees only the kinds it may import",
     requests: [
       ["GET", "/administration/imports"],
-      ["POST", "/administration/imports/students"]
+      ["GET", "/administration/imports/types"],
+      ["PATCH", "/administration/imports/{missing}"],
+      ["POST", "/administration/imports/{missing}/start"]
+    ]
+  },
+  {
+    group: "imports: teachers and staff",
+    allowed: ["ADMIN"],
+    why: "Employee accounts are the administrator's (AR-W2D-1)",
+    requests: [["POST", "/administration/imports/staff"]]
+  },
+  {
+    group: "imports: opening fee balances and past payments",
+    allowed: ["ADMIN", "ACCOUNTANT"],
+    why: "Money brought over from the old system is the accountant's (AR-W2D-1)",
+    requests: [
+      ["POST", "/administration/imports/fee-balances"],
+      ["POST", "/administration/imports/past-payments"]
+    ]
+  },
+  {
+    group: "imports: library books",
+    allowed: ["ADMIN", "LIBRARIAN"],
+    why: "The catalogue is the librarian's (AR-W2D-1)",
+    requests: [["POST", "/administration/imports/library-books"]]
+  },
+  {
+    group: "imports: opening stock",
+    allowed: ["ADMIN", "INVENTORY_MANAGER"],
+    why: "Stock is the inventory manager's (AR-W2D-1)",
+    requests: [["POST", "/administration/imports/inventory-stock"]]
+  },
+  {
+    group: "sign-in slips: issue a first sign-in slip",
+    allowed: ["ADMIN", "PRINCIPAL", "STAFF"],
+    why: "The school office hands families their first sign-in on paper; a slip opens an account, so nobody else may print one",
+    requests: [["POST", "/auth/sign-in-slips"]]
+  },
+  {
+    group: "messaging: the school's SMS, WhatsApp and email senders and templates",
+    allowed: ["ADMIN"],
+    why: "Sender ids, DLT templates and access tokens are technical setup (AUD-033)",
+    requests: [["PATCH", "/communication/messaging/settings"]]
+  },
+  {
+    group: "messaging: read the senders, templates and monthly usage",
+    allowed: ["ADMIN", "PRINCIPAL"],
+    why: "Management sees what the school's messages cost and how they are sent (AUD-033)",
+    requests: [
+      ["GET", "/communication/messaging/settings"],
+      ["GET", "/communication/messaging/usage"]
     ]
   },
   {
