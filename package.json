@@ -26,6 +26,7 @@
     "messaging:limit": "node scripts/messaging.js limit",
     "backup": "sh scripts/backup.sh",
     "restore": "sh scripts/restore.sh",
+    "backup:drill": "node scripts/backup-drill.js --demo",
     "db:environment": "node scripts/db-environment.js",
     "test": "node --test --test-reporter=spec --test-timeout=600000 test/e2e.test.js",
     "worker": "node src/worker.js",
