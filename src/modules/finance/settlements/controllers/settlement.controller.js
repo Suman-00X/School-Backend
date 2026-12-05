@@ -1,5 +1,6 @@
 import { ok, paginated } from "../../../../common/http/responses.js";
 import { settlementService } from "../services/settlement.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 export const settlementController = {
   list: async (req, res) =>
@@ -11,7 +12,7 @@ export const settlementController = {
       res,
       result,
       result.imported
-        ? `${result.imported} settlement${result.imported === 1 ? "" : "s"} imported and posted to the ledger`
+        ? `${plural(result.imported, "settlement")} imported and posted to the ledger`
         : result.found
           ? "No new settlements: every payout in this period is already imported"
           : "No settlements were paid out in this period"

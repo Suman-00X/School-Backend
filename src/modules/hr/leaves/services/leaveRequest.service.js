@@ -13,13 +13,14 @@ import { leaveRequests } from "../models/leave.schema.js";
 import { LEAVE_REQUEST_PERMISSIONS } from "../permissions/leave.permissions.js";
 import { leaveRequestRepository } from "../repositories/leave.repository.js";
 import { leaveTypeService } from "./leaveType.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 const withDetails = {
   leaveType: { columns: { id: true, name: true, code: true, isPaid: true } },
   user: { columns: { id: true, firstName: true, lastName: true, role: true } }
 };
 
-const dayWord = days => `${days} day${days === 1 ? "" : "s"}`;
+const dayWord = days => plural(days, "day");
 
 /* Working days a request takes (weekly offs and holidays excluded inside an
    academic year; calendar days outside one) -> { dates, days } */

@@ -8,6 +8,7 @@ import { EMPLOYEES } from "../../shared/constants/helpdesk.permissions.js";
 import { raiserService } from "../../shared/services/raiser.service.js";
 import { helpdeskCategories as categories, helpdeskCategoryHandlers as handlers } from "../models/category.schema.js";
 import { categoryHandlerRepository, categoryRepository } from "../repositories/category.repository.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 const PERSON = { columns: { id: true, firstName: true, lastName: true, role: true, isActive: true } };
 const WITH = { handlers: { where: (h, { eq: equals }) => equals(h.isActive, true), with: { user: PERSON } } };
@@ -146,7 +147,7 @@ export const categoryService = {
     const tickets = await categoryRepository.countTickets(ctx.tenantId, categoryId);
     if (tickets) {
       throw conflict(
-        `${category.name} has ${tickets} ticket${tickets === 1 ? "" : "s"}, so it can't be removed. Disable it instead: it then takes no new tickets.`
+        `${category.name} has ${plural(tickets, "ticket")}, so it can't be removed. Disable it instead: it then takes no new tickets.`
       );
     }
     await transaction(async tx => {

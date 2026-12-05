@@ -7,6 +7,7 @@ import { feeStructureService } from "../../fee-structures/index.js";
 import { invoiceService } from "../../invoices/index.js";
 import { installmentPlans, planInstallments, studentInstallmentPlans } from "../models/installmentPlan.schema.js";
 import { installmentPlanRepository, planAssignmentRepository } from "../repositories/installmentPlan.repository.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 const withInstallments = { installments: { orderBy: [asc(planInstallments.sequence)] } };
 
@@ -22,8 +23,7 @@ const withUsage = async (ctx, plans) => {
 };
 
 /* "Quarterly plan (4 installments)" */
-export const describePlan = plan =>
-  `${plan.name} plan (${plan.installments.length} installment${plan.installments.length === 1 ? "" : "s"})`;
+export const describePlan = plan => `${plan.name} plan (${plural(plan.installments.length, "installment")})`;
 
 /* Shares add up to exactly 100%, and due dates fall inside the year in order */
 const checkInstallments = (installments, academicYear) => {

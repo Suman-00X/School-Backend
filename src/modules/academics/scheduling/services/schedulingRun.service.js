@@ -14,6 +14,7 @@ import { changedParts } from "../utils/fingerprint.util.js";
 import { classTimetablePlanner } from "./classTimetablePlanner.service.js";
 import { examTimetablePlanner } from "./examTimetablePlanner.service.js";
 import { solverRunner } from "./solverRunner.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 /* Scheduling runs: generate a draft, look at it, then apply or discard it.
    Generating never changes the timetable or the exam; applying does, once, and only while
@@ -251,7 +252,7 @@ export const schedulingRunService = {
       const missing = score.requiredPeriods - score.placedPeriods;
       if (missing > 0 && !allowIncomplete) {
         throw unprocessable(
-          `This draft leaves ${missing} period${missing === 1 ? "" : "s"} unplaced. Apply it with allowIncomplete to add them by hand, or change the rules and generate again.`
+          `This draft leaves ${plural(missing, "period")} unplaced. Apply it with allowIncomplete to add them by hand, or change the rules and generate again.`
         );
       }
       const { applied, added, cancelled } = await transaction(async dbc => {

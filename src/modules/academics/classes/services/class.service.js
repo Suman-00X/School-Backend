@@ -11,6 +11,7 @@ import { classCodeSlots } from "../../subject-codes/models/classCodeSlot.schema.
 import { classes } from "../models/class.schema.js";
 import { classRepository } from "../repositories/class.repository.js";
 import { levelInfo } from "../utils/classLevel.util.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 const base = createCrudService(classRepository, { entity: "Class" });
 
@@ -59,7 +60,7 @@ export const classService = {
       const used = existing.level ? await sectionCount(ctx, classId) : 0;
       if (used) {
         throw conflict(
-          `${existing.className} has ${used} section${used === 1 ? "" : "s"}, so it cannot become ${className}. Create ${className} as a new class instead.`
+          `${existing.className} has ${plural(used, "section")}, so it cannot become ${className}. Create ${className} as a new class instead.`
         );
       }
       Object.assign(changes, fromLevel(level));

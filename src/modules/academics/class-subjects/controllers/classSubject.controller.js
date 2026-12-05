@@ -1,7 +1,8 @@
 import { created, done, ok, paginated } from "../../../../common/http/responses.js";
 import { classSubjectService } from "../services/classSubject.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
-const sectionsNote = n => (n ? ` and ${n} section${n === 1 ? "" : "s"}` : "");
+const sectionsNote = n => (n ? ` and ${plural(n, "section")}` : "");
 
 export const classSubjectController = {
   create: async (req, res) => {
@@ -14,9 +15,7 @@ export const classSubjectController = {
 
   update: async (req, res) => {
     const row = await classSubjectService.update(req.context, req.params.classSubjectId, req.body);
-    const added = row.sectionsAdded
-      ? `; added to ${row.sectionsAdded} more section${row.sectionsAdded === 1 ? "" : "s"}`
-      : "";
+    const added = row.sectionsAdded ? `; added to ${plural(row.sectionsAdded, "more section")}` : "";
     return ok(res, row, `${row.subject.subjectName} in ${row.className} updated${added}`);
   },
 

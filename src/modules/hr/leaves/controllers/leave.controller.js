@@ -2,10 +2,11 @@ import { createCrudController } from "../../../../common/crud/crudController.js"
 import { created, ok, paginated } from "../../../../common/http/responses.js";
 import { leaveRequestService } from "../services/leaveRequest.service.js";
 import { leaveTypeService } from "../services/leaveType.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 const span = request =>
   request.fromDate === request.toDate ? request.fromDate : `${request.fromDate} to ${request.toDate}`;
-const dayWord = days => `${days} day${days === 1 ? "" : "s"}`;
+const dayWord = days => plural(days, "day");
 const describe = request => `${request.leaveType?.name ?? "Leave"}, ${span(request)} (${dayWord(request.days)})`;
 
 export const leaveTypeController = createCrudController(leaveTypeService, {

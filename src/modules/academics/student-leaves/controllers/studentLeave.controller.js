@@ -1,7 +1,8 @@
 import { ok, paginated } from "../../../../common/http/responses.js";
 import { studentLeaveService } from "../services/studentLeave.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
-const excusedText = n => (n ? `; ${n} absence mark${n === 1 ? "" : "s"} changed to excused` : "");
+const excusedText = n => (n ? `; ${plural(n, "absence mark")} changed to excused` : "");
 
 export const studentLeaveController = {
   list: async (req, res) =>
