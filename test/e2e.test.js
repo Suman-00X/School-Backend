@@ -80,3 +80,4 @@ await import("./suites/30-api-matrix.suite.js");
 /* On a third, fully seeded school (test/helpers/seeded-school.js): access as intended,
    families and schools kept apart, teachers kept to their own classes (AUD-025) */
 await import("./suites/60-expected-access.suite.js");
+await import("./suites/61-cross-family.suite.js");
