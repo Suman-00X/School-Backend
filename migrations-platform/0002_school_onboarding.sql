@@ -1,3 +1,4 @@
+SET LOCAL lock_timeout = '5s';--> statement-breakpoint
 CREATE TYPE "public"."platform_admin_status" AS ENUM('ACTIVE', 'DISABLED');--> statement-breakpoint
 CREATE TABLE "platform_admins" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
