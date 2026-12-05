@@ -9,11 +9,10 @@ import { sectionService } from "../../sections/index.js";
 import { PAPER_COMPONENTS } from "../../shared/constants/academic.constants.js";
 import { teachingScope } from "../../teacher-assignments/index.js";
 import { groupBy } from "../../../../common/utils/collection.util.js";
+import { sectionLabel } from "../../shared/utils/section.util.js";
 
 /* Result sheets and report cards, computed live from marks under the result policy
    that applies (result-policies). Published versions are frozen as report snapshots. */
-
-const sectionLabel = section => `${section.class?.className}-${section.sectionName}`;
 
 /* Papers grouped by subject: subjects in display-code order, components THEORY, PRACTICAL… */
 export const subjectGroups = papers => {

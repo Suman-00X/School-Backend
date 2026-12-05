@@ -12,6 +12,7 @@ import { enrollmentRepository } from "../repositories/enrollment.repository.js";
 import { admissionNumbers } from "./admissionNumber.service.js";
 import { enrollmentPolicyRepository } from "../repositories/enrollmentPolicy.repository.js";
 import { fullNameWithMiddle } from "../../../../common/utils/format.util.js";
+import { sectionLabel } from "../../shared/utils/section.util.js";
 
 /* Roll numbers: the order of a section, by the school's rule (enrollment policy).
    - ALPHABETICAL: first, middle, then last name (case and accents ignored), then admission number
@@ -58,8 +59,6 @@ const placementOf = (academicYear, section) => ({
   classSequence: classCodeLabel(section.class),
   sectionName: section.sectionName
 });
-
-const sectionLabel = section => `${section.class?.className}-${section.sectionName}`;
 
 /* The sections of the year a request names: one section, a class's, or all */
 const targetSections = async (ctx, academicYear, { sectionId, classId }) => {

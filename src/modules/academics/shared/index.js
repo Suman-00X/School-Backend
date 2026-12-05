@@ -5,3 +5,4 @@ export {
   CALENDAR_EVENT_TYPES,
   CLASS_LEVELS
 } from "./constants/academic.constants.js";
+export { sectionLabel } from "./utils/section.util.js";
