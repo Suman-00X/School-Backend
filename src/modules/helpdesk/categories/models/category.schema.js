@@ -1,7 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import { boolean, check, index, integer, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
 
 /* What a ticket is about (Fees & payments, Transport…): who may raise in it and whether they
    may stay anonymous. A disabled category takes no new tickets but keeps its old ones. */

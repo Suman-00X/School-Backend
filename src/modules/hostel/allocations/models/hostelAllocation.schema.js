@@ -1,8 +1,8 @@
 import { relations, sql } from "drizzle-orm";
 import { check, date, index, integer, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
-import { students } from "../../../users/students/models/student.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
+import { students } from "../../../users/students/models/index.js";
 import { hostels } from "../../hostels/models/hostel.schema.js";
 import { hostelRooms } from "../../rooms/models/hostelRoom.schema.js";
 import { ALLOCATION_SOURCES, BOOKING_STATUSES, END_REASONS } from "../../shared/constants/hostel.constants.js";

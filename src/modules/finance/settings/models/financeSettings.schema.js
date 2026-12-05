@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { check, integer, pgEnum, pgTable, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
 import { PRORATA_RULES } from "../../shared/constants/finance.constants.js";
 import { money } from "../../shared/models/money.columns.js";
 

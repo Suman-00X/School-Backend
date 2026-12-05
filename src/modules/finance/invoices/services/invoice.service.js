@@ -15,7 +15,7 @@ import { withUserName } from "../../shared/utils/userNames.util.js";
 import { invoices } from "../models/invoice.schema.js";
 import { invoiceRepository } from "../repositories/invoice.repository.js";
 import { lowerOf, sortOrder } from "../../../../common/database/sorting.js";
-import { studentNameSort } from "../../../users/shared/utils/sort.util.js";
+import { studentNameSort } from "../../../users/shared/index.js";
 import { postInvoice } from "./invoicePosting.service.js";
 
 export const INVOICES_ISSUED = "finance.invoices.issued";

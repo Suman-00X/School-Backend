@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { boolean, jsonb, pgEnum, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
 import { TEMPLATE_CHANNELS } from "../../shared/constants/messageTemplates.js";
 
 export const messageTemplateChannel = pgEnum("message_template_channel", TEMPLATE_CHANNELS);

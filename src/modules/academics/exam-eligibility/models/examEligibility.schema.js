@@ -1,8 +1,8 @@
 import { relations, sql } from "drizzle-orm";
 import { boolean, check, index, integer, numeric, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
-import { students } from "../../../users/students/models/student.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
+import { students } from "../../../users/students/models/index.js";
 import { exams } from "../../exams/models/exam.schema.js";
 
 /* One per school (created with defaults on first read): who may sit an exam. A student

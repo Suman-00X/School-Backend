@@ -2,7 +2,7 @@ import { decryptField } from "../../../../common/crypto/fieldEncryption.js";
 import { notFound, unprocessable } from "../../../../common/http/errors.js";
 import { getTenant, tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { addDays } from "../../../../common/utils/date.util.js";
-import { StoredFile } from "../../../files/documents/models/storedFile.model.js";
+import { StoredFile } from "../../../files/documents/models/index.js";
 import { categoryService } from "../../../helpdesk/categories/index.js";
 import { ticketService } from "../../../helpdesk/tickets/index.js";
 import { studentService } from "../../../users/students/index.js";

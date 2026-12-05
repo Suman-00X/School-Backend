@@ -4,7 +4,7 @@ import { attendanceService } from "../../../academics/attendance/index.js";
 import { nepPolicyService } from "../../../academics/nep-policy/index.js";
 import { reportCardService, reportSnapshotService } from "../../../academics/report-cards/index.js";
 import { sectionService } from "../../../academics/sections/index.js";
-import { CLASS_LEVELS } from "../../../academics/shared/constants/academic.constants.js";
+import { CLASS_LEVELS } from "../../../academics/shared/index.js";
 import { teachingScope } from "../../../academics/teacher-assignments/index.js";
 import {
   APAAR_GENDER,

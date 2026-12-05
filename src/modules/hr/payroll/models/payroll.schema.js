@@ -13,7 +13,7 @@ import {
   uuid
 } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
 import {
   PAYROLL_RUN_STATUSES,
   SALARY_CALCULATIONS,

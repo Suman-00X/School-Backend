@@ -5,7 +5,7 @@ import { birthDate, date, email, optionalText, phone, text } from "../../../../c
 import { accountService } from "../../../users/accounts/index.js";
 import { staffService } from "../../../users/staff/index.js";
 import { teacherService } from "../../../users/teachers/index.js";
-import { EMPLOYMENT_TYPES, GENDERS } from "../../../users/shared/constants/user.constants.js";
+import { EMPLOYMENT_TYPES, GENDERS } from "../../../users/shared/index.js";
 import { sameName } from "./shared.js";
 
 /* Teachers and staff with their role, department, joining date and contact (AUD-031).

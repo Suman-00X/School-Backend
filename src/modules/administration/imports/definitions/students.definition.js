@@ -9,7 +9,7 @@ import { sectionService } from "../../../academics/sections/index.js";
 import { accountService, phoneKey } from "../../../users/accounts/index.js";
 import { parentService } from "../../../users/parents/index.js";
 import { studentService } from "../../../users/students/index.js";
-import { GENDERS, PARENT_RELATIONS } from "../../../users/shared/constants/user.constants.js";
+import { GENDERS, PARENT_RELATIONS } from "../../../users/shared/index.js";
 import { flag, sameName } from "./shared.js";
 
 /* Students with their parents and sections (AUD-031). The admission number is generated

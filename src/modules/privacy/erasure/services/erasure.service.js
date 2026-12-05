@@ -7,7 +7,7 @@ import { conflict, notFound, unprocessable } from "../../../../common/http/error
 import { logger } from "../../../../common/logging/logger.js";
 import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { addDays } from "../../../../common/utils/date.util.js";
-import { Notification } from "../../../communication/notifications/models/notification.model.js";
+import { Notification } from "../../../communication/notifications/models/index.js";
 import { accountDirectory } from "../../../users/accounts/index.js";
 import { privacySettingsService } from "../../settings/index.js";
 import { ERASED_FIRST_NAME, ERASED_TEXT, STATUTORY_RETENTION } from "../../shared/constants/privacy.constants.js";

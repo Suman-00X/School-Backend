@@ -3,7 +3,7 @@ import { authorize } from "../../../../common/auth/authorize.middleware.js";
 import { uploadFile } from "../../../../common/http/upload.middleware.js";
 import { validate } from "../../../../common/validation/validate.middleware.js";
 import { resolveAcademicYear as inYear } from "../../../academics/academic-years/index.js";
-import { ANY_ALLOWED_TYPE } from "../../../files/shared/constants/file.constants.js";
+import { ANY_ALLOWED_TYPE } from "../../../files/shared/index.js";
 import { currentYearOnly } from "../../shared/middlewares/currentYearOnly.middleware.js";
 import { portalHomeworkController as controller } from "../controllers/homework.controller.js";
 import { PORTAL_HOMEWORK_PERMISSIONS as can } from "../permissions/homework.permissions.js";

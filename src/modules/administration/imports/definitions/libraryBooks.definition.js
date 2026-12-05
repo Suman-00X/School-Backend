@@ -4,8 +4,8 @@ import { z } from "../../../../common/validation/zod.js";
 import { date, optionalText, text } from "../../../../common/validation/schemas.js";
 import { bookService } from "../../../library/books/index.js";
 import { copyService } from "../../../library/copies/index.js";
-import { ITEM_TYPES } from "../../../library/shared/constants/library.constants.js";
-import { isbn } from "../../../library/shared/utils/schemas.util.js";
+import { ITEM_TYPES } from "../../../library/shared/index.js";
+import { isbn } from "../../../library/shared/index.js";
 import { amount } from "./shared.js";
 
 /* The library's books and copies (AUD-031): one row per physical copy. The copy's old

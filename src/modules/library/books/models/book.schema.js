@@ -1,7 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import { check, index, integer, pgEnum, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
-import { subjects } from "../../../academics/subjects/models/subject.schema.js";
+import { subjects } from "../../../academics/subjects/models/index.js";
 import { ITEM_TYPES } from "../../shared/constants/library.constants.js";
 
 export const libraryItemType = pgEnum("library_item_type", ITEM_TYPES);

@@ -2,9 +2,9 @@ import { sql } from "drizzle-orm";
 import AuditLog from "../../../../common/audit/auditLog.model.js";
 import { db } from "../../../../common/database/postgres.js";
 import { storage } from "../../../../common/storage/storage.js";
-import { Notification } from "../../../communication/notifications/models/notification.model.js";
-import { ImportJob } from "../../../administration/imports/models/importJob.model.js";
-import { StoredFile } from "../../../files/documents/models/storedFile.model.js";
+import { Notification } from "../../../communication/notifications/models/index.js";
+import { ImportJob } from "../../../administration/imports/models/index.js";
+import { StoredFile } from "../../../files/documents/models/index.js";
 import { affected, lifecycleTransaction } from "../../shared/utils/lifecycle.util.js";
 
 /* What each data class's purge removes (privacy.constants RETENTION_CLASSES), in the current

@@ -1,8 +1,8 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { createRepository } from "../../../../common/database/repository.js";
 import { db } from "../../../../common/database/postgres.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
-import { students } from "../../../users/students/models/student.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
+import { students } from "../../../users/students/models/index.js";
 import { holisticProgressRecords } from "../models/holisticProgress.schema.js";
 
 const base = createRepository({ table: holisticProgressRecords, queryKey: "holisticProgressRecords" });

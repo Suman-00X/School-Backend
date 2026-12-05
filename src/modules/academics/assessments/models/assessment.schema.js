@@ -1,8 +1,8 @@
 import { relations, sql } from "drizzle-orm";
 import { boolean, check, date, index, numeric, pgEnum, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
-import { students } from "../../../users/students/models/student.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
+import { students } from "../../../users/students/models/index.js";
 import { academicYears } from "../../academic-years/models/academicYear.schema.js";
 import { assessmentSchemeBuckets } from "../../assessment-schemes/models/assessmentScheme.schema.js";
 import { homeworkAssignments } from "../../homework/models/homework.schema.js";

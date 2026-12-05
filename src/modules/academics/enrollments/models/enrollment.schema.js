@@ -1,7 +1,7 @@
 import { relations } from "drizzle-orm";
 import { boolean, index, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
-import { students } from "../../../users/students/models/student.schema.js";
+import { students } from "../../../users/students/models/index.js";
 import { academicYears } from "../../academic-years/models/academicYear.schema.js";
 import { sections } from "../../sections/models/section.schema.js";
 import { ADMISSION_TYPES, ENROLLMENT_STATUSES } from "../../shared/constants/academic.constants.js";

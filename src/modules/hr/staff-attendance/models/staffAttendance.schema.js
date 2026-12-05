@@ -1,7 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import { check, date, index, pgEnum, pgTable, text, time, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
 import { leaveRequests } from "../../leaves/models/leave.schema.js";
 import { STAFF_ATTENDANCE_STATUSES } from "../../shared/constants/hr.constants.js";
 

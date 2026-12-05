@@ -1,6 +1,6 @@
 import { z } from "../../../../common/validation/zod.js";
 import { date, id, idParams, listQuery, optionalText } from "../../../../common/validation/schemas.js";
-import { GENDERS } from "../../../users/shared/constants/user.constants.js";
+import { GENDERS } from "../../../users/shared/index.js";
 import { BOOKING_PHASES, MAX_ROOM_CAPACITY } from "../../shared/constants/hostel.constants.js";
 
 /* Omit to take the lowest bed free for the whole stay. Whether it exists is checked against the room's capacity. */

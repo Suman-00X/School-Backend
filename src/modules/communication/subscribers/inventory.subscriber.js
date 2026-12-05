@@ -1,7 +1,7 @@
 import { subscribe } from "../../../common/events/events.js";
 import { claimOnce } from "../../../common/jobs/claims.js";
 import { itemService } from "../../inventory/items/index.js";
-import { INVENTORY_EVENTS } from "../../inventory/shared/constants/inventory.constants.js";
+import { INVENTORY_EVENTS } from "../../inventory/shared/index.js";
 import { notificationService } from "../notifications/index.js";
 import { recipients } from "../shared/services/recipients.service.js";
 import { messages } from "../shared/templates/messages.js";

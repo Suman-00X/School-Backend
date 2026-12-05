@@ -4,7 +4,7 @@ import { z } from "../../../../common/validation/zod.js";
 import { date, optionalText, text } from "../../../../common/validation/schemas.js";
 import { categoryService } from "../../../inventory/categories/index.js";
 import { itemService } from "../../../inventory/items/index.js";
-import { COUNTABLE_UNITS, UNITS } from "../../../inventory/shared/constants/inventory.constants.js";
+import { COUNTABLE_UNITS, UNITS } from "../../../inventory/shared/index.js";
 import { stockService } from "../../../inventory/stock/index.js";
 import { amount } from "./shared.js";
 

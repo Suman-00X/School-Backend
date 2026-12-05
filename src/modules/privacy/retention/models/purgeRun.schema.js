@@ -1,6 +1,6 @@
 import { index, integer, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
 import { PURGE_TRIGGERS } from "../../shared/constants/privacy.constants.js";
 
 export const purgeTrigger = pgEnum("purge_trigger", PURGE_TRIGGERS);

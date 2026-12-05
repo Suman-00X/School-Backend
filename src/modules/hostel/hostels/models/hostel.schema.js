@@ -1,7 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import { pgEnum, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
 import { RESIDENT_GENDERS } from "../../shared/constants/hostel.constants.js";
 
 export const hostelResidentGender = pgEnum("hostel_resident_gender", RESIDENT_GENDERS);

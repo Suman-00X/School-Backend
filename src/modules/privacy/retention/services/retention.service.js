@@ -5,7 +5,7 @@ import { safeErrorMessage } from "../../../../common/http/errorHandler.middlewar
 import { privacySettingsService } from "../../settings/index.js";
 import { erasureService } from "../../erasure/index.js";
 import { CONFIGURABLE_RETENTION_KEYS } from "../../shared/constants/privacy.constants.js";
-import { documentTypesKeptFor } from "../../../files/shared/constants/file.constants.js";
+import { documentTypesKeptFor } from "../../../files/shared/index.js";
 import { retentionPurgeRuns } from "../models/purgeRun.schema.js";
 import { purgeRepository, removeFilesOf } from "../repositories/purge.repository.js";
 import { purgeRunRepository } from "../repositories/purgeRun.repository.js";

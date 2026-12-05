@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { check, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
-import { userRole, users } from "../../../users/accounts/models/user.schema.js";
+import { userRole, users } from "../../../users/accounts/models/index.js";
 
 /* A school's changes to one built-in role (AR-C2A-4): permission keys taken from the role and
    keys added to it from the allowlist. One row per role; no row = the built-in defaults.

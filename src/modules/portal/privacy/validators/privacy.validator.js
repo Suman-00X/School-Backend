@@ -1,9 +1,6 @@
 import { z } from "../../../../common/validation/zod.js";
 import { id, idParams, text } from "../../../../common/validation/schemas.js";
-import {
-  PARENT_CHANGEABLE_PURPOSES,
-  PRIVACY_REQUEST_TYPES
-} from "../../../privacy/shared/constants/privacy.constants.js";
+import { PARENT_CHANGEABLE_PURPOSES, PRIVACY_REQUEST_TYPES } from "../../../privacy/shared/index.js";
 
 /* No format: the API's JSON; json or html: a file to save */
 const format = z.object({ format: z.enum(["json", "html"]).optional() });

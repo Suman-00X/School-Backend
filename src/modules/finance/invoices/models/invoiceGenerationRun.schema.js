@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
 import { date, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
-import { academicYears } from "../../../academics/academic-years/models/academicYear.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
+import { academicYears } from "../../../academics/academic-years/models/index.js";
 import { feeStructures } from "../../fee-structures/models/feeStructure.schema.js";
 import { INVOICE_RUN_STATUSES } from "../../shared/constants/finance.constants.js";
 

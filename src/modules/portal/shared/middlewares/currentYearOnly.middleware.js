@@ -1,7 +1,7 @@
 import { z } from "../../../../common/validation/zod.js";
 import { badRequest, conflict, unprocessable } from "../../../../common/http/errors.js";
 import { academicYearService } from "../../../academics/academic-years/index.js";
-import { ACADEMIC_YEAR_HEADER } from "../../../academics/shared/constants/academic.constants.js";
+import { ACADEMIC_YEAR_HEADER } from "../../../academics/shared/index.js";
 
 const uuid = z.uuid();
 

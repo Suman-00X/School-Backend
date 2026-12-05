@@ -1,6 +1,6 @@
 import { pgEnum, pgTable, text, timestamp, uniqueIndex, uuid, index } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
 import { TOKEN_PURPOSES } from "../../shared/constants/auth.constants.js";
 
 export const authTokenPurpose = pgEnum("auth_token_purpose", TOKEN_PURPOSES);

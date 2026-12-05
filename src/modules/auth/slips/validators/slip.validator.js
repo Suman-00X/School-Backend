@@ -1,5 +1,5 @@
 import { z } from "../../../../common/validation/zod.js";
-import { username } from "../../../users/shared/validators/person.validator.js";
+import { username } from "../../../users/shared/index.js";
 import { password } from "../../shared/validators/password.validator.js";
 
 export const slipValidators = {
