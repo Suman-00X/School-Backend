@@ -391,6 +391,7 @@ describe("finance: payments", () => {
       paid: 5400,
       refunded: 0,
       balance: 0,
+      carriedForward: 0,
       overdue: 0
     });
     assert.deepEqual(

@@ -1,5 +1,6 @@
 import { accepted, created, ok, paginated } from "../../../../common/http/responses.js";
 import { adHocInvoiceService } from "../services/adHocInvoice.service.js";
+import { carryForwardService } from "../services/carryForward.service.js";
 import { invoiceService } from "../services/invoice.service.js";
 import { invoiceIssuingService } from "../services/invoiceIssuing.service.js";
 import { lateFeeService } from "../services/lateFee.service.js";
@@ -51,14 +52,26 @@ export const invoiceController = {
     return created(res, result, `${result.created} invoice(s) issued`);
   },
 
+  /* Year end: unpaid balances into a later year */
+  carryForward: async (req, res) => {
+    const result = await carryForwardService.carry(req.context, req.body);
+    const what = `${result.invoices} invoice(s) of ${result.students} student(s), ${amount(result.total)} in all`;
+    return result.dryRun
+      ? ok(res, result, `Dry run: ${what} would be carried forward`)
+      : created(res, result, `Carried forward ${what}`);
+  },
+
   list: async (req, res) =>
     paginated(res, await invoiceService.list(req.context, req.query), "Invoices retrieved successfully"),
 
   getById: async (req, res) =>
     ok(res, await invoiceService.getById(req.context, req.params.invoiceId), "Invoice retrieved successfully"),
 
-  cancel: async (req, res) =>
-    ok(res, await invoiceService.cancel(req.context, req.params.invoiceId, req.body), "Invoice cancelled successfully"),
+  cancel: async (req, res) => {
+    const invoice = await invoiceService.cancel(req.context, req.params.invoiceId, req.body);
+    const reopened = invoice.reopenedInvoices?.length ? `; ${invoice.reopenedInvoices.join(", ")} open again` : "";
+    return ok(res, invoice, `Invoice cancelled successfully${reopened}`);
+  },
 
   waiveLateFee: async (req, res) => {
     const { invoice, waivedAmount } = await lateFeeService.waive(req.context, req.params.invoiceId, req.body);

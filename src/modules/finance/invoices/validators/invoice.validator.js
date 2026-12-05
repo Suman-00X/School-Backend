@@ -56,6 +56,25 @@ export const invoiceValidators = {
       notes: optionalText(500)
     })
   },
+  /* Arrears carried into a later year (AUD-032) */
+  carryForward: {
+    body: z.object({
+      fromAcademicYearId: id(),
+      /* Default: the current year */
+      toAcademicYearId: id().optional(),
+      issueDate: date().optional(),
+      /* Required unless dryRun */
+      dueDate: date().optional(),
+      /* Default: every student with dues in fromAcademicYearId */
+      studentIds: z
+        .array(id())
+        .min(1)
+        .max(5000)
+        .refine(list => new Set(list).size === list.length, "must not repeat a student")
+        .optional(),
+      dryRun: z.boolean().default(false)
+    })
+  },
   list: {
     query: listQuery(
       {

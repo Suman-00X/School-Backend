@@ -146,6 +146,7 @@ describe("fee billing: transport and hostel from assignments and allocations (AU
     t.b1 = await admit(1);
     t.b2 = await admit(2);
     t.b3 = await admit(3);
+    world.rider2 = t.b2;
 
     t.slab = (await post(`${T}/fee-slabs`, { name: "Up to 5 km", monthlyFee: 1000 })).data;
     await post(`${T}/fee-slabs`, { name: "Up to 5 km", monthlyFee: 5 }, {}, 409);
@@ -449,5 +450,117 @@ describe("fee billing: opening balances and past payments brought in (AUD-031)",
     const again = await run("past-payments", csv);
     assert.deepEqual([again.succeeded, again.skipped], [0, 2]);
     assert.equal(await scalar("SELECT count(*) AS value FROM journal_entries"), before, "never posted");
+  });
+});
+
+describe("fee billing: arrears carried into the next year (AUD-032)", () => {
+  const t = {};
+  const carry = (body, status = 201) =>
+    post(
+      `${F}/invoices/carry-forward`,
+      { fromAcademicYearId: world.y1.id, toAcademicYearId: world.y2.id, ...body },
+      {},
+      status
+    );
+  const statusOf = async id => (await h.pool.query("SELECT status FROM invoices WHERE id = $1", [id])).rows[0].status;
+
+  it("dry-runs, then moves each student's unpaid balances into one previous-dues invoice of the new year", async () => {
+    const rider = world.rider2;
+    const open = (await get(`${F}/students/${rider.id}/statement?academicYearId=${world.y1.id}`)).data.invoices;
+    t.old = open.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    await post(`${F}/invoices/${t.old[0].id}/payments`, { amount: 1000, method: "CASH" }, { as: h.tokens.accountant });
+
+    const dry = await post(
+      `${F}/invoices/carry-forward`,
+      { fromAcademicYearId: world.y1.id, toAcademicYearId: world.y2.id, studentIds: [rider.id], dryRun: true },
+      {},
+      200
+    );
+    assert.equal(dry.message, "Dry run: 2 invoice(s) of 1 student(s), 11774.19 in all would be carried forward");
+    assert.equal(await statusOf(t.old[0].id), "PARTIALLY_PAID");
+
+    const backwards = await request("POST", `${F}/invoices/carry-forward`, {
+      body: { fromAcademicYearId: world.y2.id, toAcademicYearId: world.y1.id, dueDate: "2027-06-30" }
+    });
+    assert.equal(backwards.status, 422);
+    assert.equal(backwards.body.message, "Dues are carried into a later year: 2026-27 does not come after 2027-28");
+    await post(
+      `${F}/invoices/carry-forward`,
+      { fromAcademicYearId: world.y1.id, toAcademicYearId: world.y2.id, dueDate: "2027-06-30" },
+      { as: h.tokens.office },
+      403
+    );
+
+    const done = await carry({ studentIds: [rider.id], dueDate: "2027-06-30" });
+    assert.equal(done.message, "Carried forward 2 invoice(s) of 1 student(s), 11774.19 in all");
+    t.arrears = done.data.carried[0].arrearsInvoice;
+    const arrears = (await get(`${F}/invoices/${t.arrears.id}`)).data;
+    assert.deepEqual(
+      [arrears.kind, arrears.academicYearId, arrears.total, arrears.dueDate],
+      ["ARREARS", world.y2.id, 11774.19, "2027-06-30"]
+    );
+    assert.deepEqual(
+      arrears.lines.map(l => [l.lineType, l.carriedFromInvoiceId, l.amount]),
+      [
+        ["PREVIOUS_DUES", t.old[0].id, 2774.19],
+        ["PREVIOUS_DUES", t.old[1].id, 9000]
+      ]
+    );
+    assert.match(arrears.lines[0].description, /^Previous dues: INV\d{2}-\d+ \(2026-27, due 2026-06-10\)$/);
+    for (const old of t.old) {
+      const row = (await get(`${F}/invoices/${old.id}`)).data;
+      assert.deepEqual([row.status, row.carriedForwardToInvoiceId], ["CARRIED_FORWARD", t.arrears.id]);
+    }
+
+    /* The receivable moved, none was added: one entry on the books, Dr and Cr the same student */
+    const entry = (
+      await h.pool.query(
+        `SELECT e.narration, count(l.id)::int AS lines, sum(l.debit)::float AS debit FROM journal_entries e
+           JOIN journal_lines l ON l.entry_id = e.id WHERE e.source_id = $1 AND e.event = 'carried-forward'
+          GROUP BY e.id`,
+        [t.arrears.id]
+      )
+    ).rows[0];
+    assert.deepEqual([entry.lines, entry.debit], [3, 11774.19]);
+    assert.match(entry.narration, /carried forward to INV/);
+    assert.deepEqual(await receivablesMismatches(), []);
+
+    /* Nothing is left to carry */
+    const again = await carry({ studentIds: [rider.id], dueDate: "2027-06-30" });
+    assert.equal(again.data.students, 0);
+  });
+
+  it("pays the dues in the new year only, and keeps the old year's statement from counting them twice", async () => {
+    const rider = world.rider2;
+    const old = await request("POST", `${F}/invoices/${t.old[1].id}/payments`, {
+      body: { amount: 10, method: "CASH" }
+    });
+    assert.equal(old.status, 422);
+    assert.match(old.body.message, /carried forward to a later year's invoice: pay that one instead/);
+
+    const before = (await get(`${F}/students/${rider.id}/statement?academicYearId=${world.y1.id}`)).data.totals;
+    assert.deepEqual([before.balance, before.carriedForward], [0, 11774.19]);
+    const next = (await get(`${F}/students/${rider.id}/statement?academicYearId=${world.y2.id}`)).data;
+    assert.equal(next.totals.balance, 11774.19);
+    assert.equal(next.invoices[0].kind, "ARREARS");
+
+    /* The year's dashboard shows what moved on, apart from what is still owed here */
+    const { fees } = (await get("/api/v1/reports/dashboards/overview")).data;
+    assert.ok(fees.carriedForward >= 11774.19);
+  });
+
+  it("cancelling the arrears invoice reopens the old invoices", async () => {
+    const direct = await request("POST", `${F}/invoices/${t.old[0].id}/cancellation`, { body: { reason: "Oops" } });
+    assert.equal(direct.status, 409);
+    const cancelled = await post(
+      `${F}/invoices/${t.arrears.id}/cancellation`,
+      { reason: "Carried by mistake" },
+      {},
+      200
+    );
+    assert.match(cancelled.message, /^Invoice cancelled successfully; INV.+ open again$/);
+    assert.equal(await statusOf(t.old[0].id), "PARTIALLY_PAID");
+    assert.equal(await statusOf(t.old[1].id), "ISSUED");
+    assert.deepEqual(await receivablesMismatches(), []);
   });
 });

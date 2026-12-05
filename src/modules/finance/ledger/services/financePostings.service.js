@@ -159,6 +159,38 @@ export const financePostings = {
     return ledgerService.postMany(ctx, entries, { dbc });
   },
 
+  /* Dues carried into a later year (AUD-032): the student's receivable moves from the old
+     invoices to the arrears invoice. One entry, Dr and Cr the same receivable, so the move is
+     on the books (memo: invoice numbers) though no balance changes. */
+  duesCarried: (ctx, { invoice, from }, { dbc }) =>
+    ledgerService.post(
+      ctx,
+      {
+        date: invoice.issueDate,
+        narration: `Dues of ${from.map(i => i.invoiceNumber).join(", ")} carried forward to ${invoice.invoiceNumber}`,
+        sourceType: INVOICE,
+        sourceId: invoice.id,
+        event: "carried-forward",
+        lines: [
+          {
+            account: { key: "RECEIVABLES" },
+            studentId: invoice.studentId,
+            memo: invoice.invoiceNumber,
+            debit: invoice.total,
+            credit: 0
+          },
+          ...from.map(old => ({
+            account: { key: "RECEIVABLES" },
+            studentId: invoice.studentId,
+            memo: old.invoiceNumber,
+            debit: 0,
+            credit: old.amount
+          }))
+        ]
+      },
+      { dbc }
+    ),
+
   /* A successful payment: applied to the invoice, any excess kept as credit */
   paymentReceived: async (ctx, { payment, invoice, appliedMinor }, { dbc }) => {
     const tenant = await getTenant(ctx.tenantId);

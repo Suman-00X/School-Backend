@@ -103,7 +103,11 @@ export const analyticsQueries = {
         coalesce(sum(balance) FILTER (WHERE status IN ('ISSUED', 'PARTIALLY_PAID')), 0) AS outstanding,
         coalesce(sum(balance) FILTER (WHERE status IN ('ISSUED', 'PARTIALLY_PAID') AND due_date < ${today}::date), 0) AS overdue,
         count(*) FILTER (WHERE status IN ('ISSUED', 'PARTIALLY_PAID') AND due_date < ${today}::date) AS "overdueInvoices",
-        coalesce(sum(total) FILTER (WHERE status <> 'CANCELLED'), 0) AS billed,
+        coalesce(sum(total) FILTER (WHERE status <> 'CANCELLED' AND kind NOT IN ('ARREARS', 'OPENING_BALANCE')), 0) AS billed,
+        /* Dues brought in from an earlier year or the old system (AUD-031/032): owed, not billed this year */
+        coalesce(sum(total) FILTER (WHERE status <> 'CANCELLED' AND kind IN ('ARREARS', 'OPENING_BALANCE')), 0) AS "broughtForward",
+        /* This year's dues moved into a later year */
+        coalesce(sum(balance) FILTER (WHERE status = 'CARRIED_FORWARD'), 0) AS "carriedForward",
         coalesce(sum(discount) FILTER (WHERE status <> 'CANCELLED'), 0) AS concessions,
         coalesce(sum(late_fee) FILTER (WHERE status <> 'CANCELLED'), 0) AS "lateFees",
         coalesce(sum(late_fee_waived_amount) FILTER (WHERE status <> 'CANCELLED'), 0) AS "lateFeesWaived",
@@ -228,7 +232,10 @@ export const analyticsQueries = {
     (
       await rows(sql`
         SELECT c.id AS "classId", c.class_name AS "className",
-               sum(i.total) AS billed, sum(i.discount) AS concessions, sum(i.amount_paid) AS collected, sum(i.balance) AS outstanding
+               coalesce(sum(i.total) FILTER (WHERE i.kind NOT IN ('ARREARS', 'OPENING_BALANCE')), 0) AS billed,
+               coalesce(sum(i.total) FILTER (WHERE i.kind IN ('ARREARS', 'OPENING_BALANCE')), 0) AS "broughtForward",
+               sum(i.discount) AS concessions, sum(i.amount_paid) AS collected,
+               coalesce(sum(i.balance) FILTER (WHERE i.status IN ('ISSUED', 'PARTIALLY_PAID')), 0) AS outstanding
         FROM invoices i
         JOIN student_enrollments e ON e.student_id = i.student_id AND e.academic_year_id = i.academic_year_id AND e.is_active
         JOIN sections s ON s.id = e.section_id
@@ -239,6 +246,7 @@ export const analyticsQueries = {
       classId: r.classId,
       className: r.className,
       billed: num(r.billed),
+      broughtForward: num(r.broughtForward),
       concessions: num(r.concessions),
       collected: num(r.collected),
       netCollected: num(r.collected),

@@ -121,6 +121,9 @@ export const invoiceService = {
       const invoice = await invoiceRepository.lockForUpdate(ctx.tenantId, invoiceId, { dbc: tx });
       if (!invoice) throw notFound("Invoice");
       if (invoice.status === "CANCELLED") throw conflict("The invoice is already cancelled");
+      if (invoice.status === "CARRIED_FORWARD") {
+        throw conflict("Its dues were carried forward to a later year; cancel that arrears invoice to reopen it first");
+      }
       if (toMinor(invoice.amountPaid) > 0) throw unprocessable("An invoice with payments cannot be cancelled");
       const cancelled = await invoiceRepository.update(
         ctx.tenantId,
@@ -129,6 +132,23 @@ export const invoiceService = {
         { dbc: tx }
       );
       await postInvoice(ctx, invoiceId, "cancelled", { dbc: tx, note: reason });
+      /* An arrears invoice gives the dues back: the invoices it carried are open again */
+      if (invoice.kind === "ARREARS") {
+        const carried = await invoiceRepository.findMany(ctx.tenantId, {
+          conditions: [eq(invoices.carriedForwardToInvoiceId, invoiceId), eq(invoices.status, "CARRIED_FORWARD")],
+          dbc: tx
+        });
+        for (const { id } of carried) {
+          const old = await invoiceRepository.lockForUpdate(ctx.tenantId, id, { dbc: tx });
+          await invoiceRepository.update(
+            ctx.tenantId,
+            id,
+            { status: statusFor(old.total, old.amountPaid), carriedForwardToInvoiceId: null },
+            { dbc: tx }
+          );
+        }
+        return { ...cancelled, reopenedInvoices: carried.map(i => i.invoiceNumber) };
+      }
       return cancelled;
     }),
 
@@ -196,7 +216,9 @@ export const invoiceService = {
         /* Net of refunds: refunded money is no longer on the invoices */
         paid: sum(live.map(i => i.amountPaid)),
         refunded: sum(liveRefunds.map(r => r.amount)),
-        balance: sum(live.map(i => i.balance)),
+        /* Dues carried into a later year are owed there, not here */
+        balance: sum(live.filter(i => i.status !== "CARRIED_FORWARD").map(i => i.balance)),
+        carriedForward: sum(live.filter(i => i.status === "CARRIED_FORWARD").map(i => i.balance)),
         overdue: sum(
           live.filter(i => OPEN_INVOICE_STATUSES.includes(i.status) && i.dueDate < today).map(i => i.balance)
         )

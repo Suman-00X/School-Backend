@@ -23,6 +23,11 @@ const rangeOf = async (ctx, { from, to }) => {
   };
 };
 
+const collectionRate = ({ billed, broughtForward = 0, outstanding, carriedForward = 0 }) => {
+  const due = billed + broughtForward;
+  return due ? Math.round(((due - outstanding - carriedForward) / due) * 1000) / 10 : null;
+};
+
 export const dashboardService = {
   /* One call for the admin home screen */
   overview: async ctx => {
@@ -53,7 +58,9 @@ export const dashboardService = {
         /* Receipts minus money paid back */
         netCollectedThisMonth: Math.round((fees.receivedThisMonth - fees.refundedThisMonth) * 100) / 100,
         netCollectedThisYear: Math.round((fees.receivedThisYear - fees.refundedThisYear) * 100) / 100,
-        collectionRate: fees.billed ? Math.round(((fees.billed - fees.outstanding) / fees.billed) * 1000) / 10 : null
+        /* Of what was due this year (billed plus dues brought in), the share settled; dues moved
+           into a later year count as not collected */
+        collectionRate: collectionRate(fees)
       },
       exams: { papersInNext14Days: upcomingPapers }
     };

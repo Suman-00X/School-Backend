@@ -23,6 +23,14 @@ invoiceRoutes.post(
   idempotent("finance.invoices.charge"),
   controller.charge
 );
+/* Year end: each student's unpaid balances of one year into a later one as previous dues */
+invoiceRoutes.post(
+  "/carry-forward",
+  authorize(can.issue),
+  validate(rules.carryForward),
+  idempotent("finance.invoices.carryForward"),
+  controller.carryForward
+);
 invoiceRoutes.get("/", authorize(can.read), validate(rules.list), inYear, controller.list);
 invoiceRoutes.get("/:invoiceId", authorize(can.read), validate(rules.getById), controller.getById);
 invoiceRoutes.post("/:invoiceId/cancellation", authorize(can.cancel), validate(rules.cancel), controller.cancel);
