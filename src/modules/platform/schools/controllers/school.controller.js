@@ -4,10 +4,8 @@ import { schoolService } from "../services/school.service.js";
 
 /* Where an invitation went, for the message (never the link itself) */
 const sentMessage = ({ sent, sentTo }) => {
-  if (!sent)
-    return "The invitation could not be delivered. Check the administrator's email and phone, then send it again.";
-  const where = [sentTo.email && "email", sentTo.sms && "SMS"].filter(Boolean).join(" and ");
-  return `A link to set a password has been sent to the administrator by ${where}`;
+  if (!sent) return "The invitation could not be delivered. Check the administrator's email, then send it again.";
+  return `A link to set a password has been emailed to the administrator${sentTo.sms ? ", with an SMS telling them so" : ""}`;
 };
 
 export const schoolController = {

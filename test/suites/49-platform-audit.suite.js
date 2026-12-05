@@ -105,7 +105,7 @@ describe("platform: an append-only audit trail, and links never reach the operat
     h.modules.outbox.clear();
     const res = await call("POST", `/schools/${state.school.id}/admins/${state.adminUserId}/invitations`);
     assert.equal(res.status, 201);
-    assert.match(res.body.message, /sent to the administrator by email and SMS/);
+    assert.match(res.body.message, /emailed to the administrator, with an SMS telling them so/);
     assert.deepEqual(res.body.data.sentTo, { email: true, sms: true });
     assert.ok(!JSON.stringify(res.body).includes("set-password"), "the link is not in the answer");
     assert.ok(!JSON.stringify(res.body).includes("token"), "nor the token");

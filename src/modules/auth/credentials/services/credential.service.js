@@ -125,7 +125,7 @@ export const credentialService = {
   /* For other modules (the admin console): invite one account that has no password yet. The
      link goes only to the account's own email, with an SMS to its phone saying so; the caller is told where it was
      sent, never the link, so whoever asked for it cannot use it (AUD-037).
-     -> { expiresAt, sentTo: { email, sms }, sent } */
+     -> { expiresAt, sentTo: { email, sms }, sent (the email went) } */
   sendInvitation: async (ctx, userId) => {
     const [user] = await accountService.findManyByIds(ctx, [userId]);
     if (!user || user.status !== "ACTIVE") throw unprocessable("The account is not active");
@@ -161,7 +161,8 @@ export const credentialService = {
           )
         : false
     };
-    return { expiresAt, sentTo, sent: sentTo.email || sentTo.sms };
+    /* Sent: the link reached the email (the SMS only points to it) */
+    return { expiresAt, sentTo, sent: sentTo.email };
   },
 
   /* Job body for a reset request. The HTTP request only queues it, so the answer and its

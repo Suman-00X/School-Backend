@@ -110,8 +110,8 @@ export const schoolService = {
   findOrFail,
 
   /* A new school: its own databases with its profile, the chosen modules, and its first
-     administrator, who is sent a link to set a password (by email, and SMS when a phone is
-     given). The link is never returned: the system admin sees only where it was sent. */
+     administrator, who is emailed a link to set a password (and told so by SMS when a mobile
+     number is given). The link is never returned: the system admin sees only where it was sent. */
   onboard: async (systemAdmin, { school, admin, modules }, client = {}) => {
     if (await schoolRepository.codeTaken(school.code)) {
       throw conflict(`A school with code ${school.code} already exists`);
@@ -209,8 +209,8 @@ export const schoolService = {
     return detailView(row);
   },
 
-  /* A new set-password link for an administrator who has not set one yet, sent to their own
-     email and phone; the system admin is told only that it was sent */
+  /* A new set-password link for an administrator who has not set one yet, emailed to them
+     (with an SMS saying so); the system admin is told only that it was sent */
   inviteAdmin: async (systemAdmin, schoolId, userId, client = {}) => {
     const row = await findOrFail(schoolId);
     if (row.status !== "ACTIVE") throw unprocessable("The school is suspended. Reactivate it first.");
@@ -235,7 +235,7 @@ export const schoolService = {
       action: "school.admin.invite",
       school: row,
       entityId: userId,
-      summary: "Administrator invited again by the platform (link sent to their own email/phone)"
+      summary: "Administrator invited again by the platform (link emailed to them)"
     });
     return invitation;
   }
