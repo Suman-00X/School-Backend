@@ -1,4 +1,4 @@
-/* Calendar-date helpers for "YYYY-MM-DD" strings (no time zones involved) */
+/* Calendar-date helpers for "YYYY-MM-DD" strings, and the date/time it is in a school's time zone (the *In helpers) */
 
 /* "2026-06-01" or a Date -> "26" */
 export const toYearYY = value => {
@@ -9,9 +9,37 @@ export const toYearYY = value => {
 const parse = dateString => new Date(`${dateString}T00:00:00Z`);
 const format = date => date.toISOString().slice(0, 10);
 
+/* The calendar date of an instant in a time zone: dateIn("Asia/Kolkata", payment.paidAt) -> "2026-10-16" */
+export const dateIn = (timeZone = "UTC", instant = new Date()) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(
+    new Date(instant)
+  );
+
+/* Noon of a calendar date in a time zone, as an instant: noonIn("Asia/Kolkata", "2026-10-16")
+   -> 2026-10-16T06:30:00Z. A back-dated payment stored this way keeps its date in every
+   time zone report (midnight UTC would be the day before west of Greenwich). */
+export const noonIn = (timeZone = "UTC", day) => {
+  const guess = new Date(`${day}T12:00:00Z`);
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit"
+    })
+      .formatToParts(guess)
+      .map(part => [part.type, part.value])
+  );
+  const shown = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second);
+  return new Date(2 * guess.getTime() - shown);
+};
+
 /* Today's date in a time zone, e.g. todayIn("Asia/Kolkata") -> "2026-10-16" */
-export const todayIn = (timeZone = "UTC") =>
-  new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+export const todayIn = (timeZone = "UTC") => dateIn(timeZone);
 
 /* The hour (0–23) it is now in a time zone */
 export const hourIn = (timeZone = "UTC") =>

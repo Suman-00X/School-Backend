@@ -1,10 +1,10 @@
 import { fromMinor, toMinor } from "../../../../common/money/money.js";
 import { getTenant, tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { JOURNAL_SOURCES, METHOD_ACCOUNT_KEYS } from "../../shared/constants/finance.constants.js";
-import { dateIn } from "../../shared/utils/date.util.js";
 import { ledgerAccountService as chart } from "./account.service.js";
 import { ledgerService } from "./ledger.service.js";
 import { amountText } from "../../../../common/utils/format.util.js";
+import { dateIn } from "../../../../common/utils/date.util.js";
 
 /* What the fee module posts to the general ledger, always inside the transaction of the
    business change, so the books and the records cannot disagree:
