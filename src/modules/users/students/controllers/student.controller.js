@@ -1,5 +1,6 @@
 import { createCrudController } from "../../../../common/crud/crudController.js";
 import { created, ok } from "../../../../common/http/responses.js";
+import { admissionService } from "../../admissions/index.js";
 import { studentService } from "../services/student.service.js";
 import { studentFields } from "../services/studentFields.service.js";
 
@@ -23,5 +24,5 @@ export const studentController = {
   },
 
   admit: async (req, res) =>
-    created(res, await studentService.admit(req.context, req.body), "Student admitted successfully")
+    created(res, await admissionService.admit(req.context, req.body), "Student admitted successfully")
 };

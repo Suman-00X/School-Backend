@@ -10,8 +10,8 @@ import {
   HELPDESK_TICKET_WITHDRAWN,
   ticketService
 } from "../../helpdesk/tickets/index.js";
-import { REOPEN_WINDOW_DAYS, TICKET_TYPE_LABELS } from "../../helpdesk/shared/constants/helpdesk.constants.js";
-import { HELPDESK_MANAGERS } from "../../helpdesk/shared/constants/helpdesk.permissions.js";
+import { REOPEN_WINDOW_DAYS, TICKET_TYPE_LABELS } from "../../helpdesk/shared/index.js";
+import { HELPDESK_MANAGERS } from "../../helpdesk/shared/index.js";
 import { accountService } from "../../users/accounts/index.js";
 import { notificationService } from "../notifications/index.js";
 import { messages } from "../shared/templates/messages.js";

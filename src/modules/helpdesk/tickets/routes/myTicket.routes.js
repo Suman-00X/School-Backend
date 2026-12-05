@@ -2,7 +2,7 @@ import { createRouter } from "../../../../common/http/router.js";
 import { authorize } from "../../../../common/auth/authorize.middleware.js";
 import { uploadFile } from "../../../../common/http/upload.middleware.js";
 import { validate } from "../../../../common/validation/validate.middleware.js";
-import { ANY_ALLOWED_TYPE } from "../../../files/shared/constants/file.constants.js";
+import { ANY_ALLOWED_TYPE } from "../../../files/shared/index.js";
 import { myTicketController as controller } from "../controllers/myTicket.controller.js";
 import { myTicketValidators as rules } from "../validators/ticket.validator.js";
 

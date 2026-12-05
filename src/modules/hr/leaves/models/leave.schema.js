@@ -1,7 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import { boolean, check, date, index, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
 import { LEAVE_REQUEST_STATUSES } from "../../shared/constants/hr.constants.js";
 import { dayCount } from "../../shared/models/money.columns.js";
 

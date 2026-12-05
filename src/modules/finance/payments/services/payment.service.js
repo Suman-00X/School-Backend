@@ -25,7 +25,7 @@ import { paymentRepository } from "../repositories/payment.repository.js";
 import { paymentRefundRepository } from "../repositories/paymentRefund.repository.js";
 import { refundService } from "./refund.service.js";
 import { lowerOf, sortOrder } from "../../../../common/database/sorting.js";
-import { studentNameSort } from "../../../users/shared/utils/sort.util.js";
+import { studentNameSort } from "../../../users/shared/index.js";
 
 /* ?sort= fields of the payments list (the validator lists the same) */
 const PAYMENT_SORTS = {

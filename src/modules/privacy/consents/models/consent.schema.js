@@ -1,8 +1,8 @@
 import { index, integer, pgEnum, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
-import { parents } from "../../../users/parents/models/parent.schema.js";
-import { students } from "../../../users/students/models/student.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
+import { parents } from "../../../users/parents/models/index.js";
+import { students } from "../../../users/students/models/index.js";
 import { CONSENT_CHANNELS, CONSENT_PURPOSES, CONSENT_STATUSES } from "../../shared/constants/privacy.constants.js";
 import { privacyNotices } from "../../notices/models/notice.schema.js";
 

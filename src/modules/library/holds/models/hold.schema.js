@@ -1,7 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import { check, date, index, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
 import { libraryBooks } from "../../books/models/book.schema.js";
 import { libraryCopies } from "../../copies/models/copy.schema.js";
 import { libraryLoans } from "../../loans/models/loan.schema.js";

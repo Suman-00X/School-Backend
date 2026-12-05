@@ -2,8 +2,8 @@ import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { describeDuplicates } from "../../../../common/database/duplicates.js";
 import { db } from "../../../../common/database/postgres.js";
 import { createRepository, scoped } from "../../../../common/database/repository.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
-import { students } from "../../../users/students/models/student.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
+import { students } from "../../../users/students/models/index.js";
 import { promotionBatches, studentEnrollments } from "../models/enrollment.schema.js";
 
 const base = createRepository({

@@ -1,8 +1,8 @@
 import { createRouter } from "../../common/http/router.js";
-import { credentialRoutes, publicCredentialRoutes } from "./credentials/index.js";
-import { publicSessionRoutes, sessionRoutes } from "./sessions/index.js";
-import { publicOtpRoutes } from "./otp/index.js";
-import { publicSlipRoutes, slipRoutes } from "./slips/index.js";
+import { credentialRoutes, publicCredentialRoutes } from "./credentials/routes/credential.routes.js";
+import { publicSessionRoutes, sessionRoutes } from "./sessions/routes/session.routes.js";
+import { publicOtpRoutes } from "./otp/routes/otp.routes.js";
+import { publicSlipRoutes, slipRoutes } from "./slips/routes/slip.routes.js";
 
 export { sessionService } from "./sessions/index.js";
 /* For the admin console's sign-in: the same shared lockout counters */

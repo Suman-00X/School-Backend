@@ -1,6 +1,6 @@
 import { z } from "../../../../common/validation/zod.js";
 import { date, id, idParams, listQuery } from "../../../../common/validation/schemas.js";
-import { CALENDAR_EVENT_TYPES } from "../../../academics/shared/constants/academic.constants.js";
+import { CALENDAR_EVENT_TYPES } from "../../../academics/shared/index.js";
 
 const params = idParams("studentId");
 

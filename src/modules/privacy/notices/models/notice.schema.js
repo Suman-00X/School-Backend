@@ -1,7 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import { boolean, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
 import { NOTICE_STATUSES } from "../../shared/constants/privacy.constants.js";
 
 export const privacyNoticeStatus = pgEnum("privacy_notice_status", NOTICE_STATUSES);

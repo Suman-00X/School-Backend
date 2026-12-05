@@ -1,14 +1,12 @@
 import { createRouter } from "../../common/http/router.js";
 import { activityRoutes } from "../../common/audit/activity.routes.js";
-import { myAttendanceRoutes, staffAttendanceRoutes } from "./staff-attendance/index.js";
-import { leaveBalanceRoutes, leaveRequestRoutes, leaveTypeRoutes, myLeaveRoutes } from "./leaves/index.js";
-import {
-  employeeSalaryRoutes,
-  myPayslipRoutes,
-  payrollRunRoutes,
-  payslipRoutes,
-  salaryComponentRoutes
-} from "./payroll/index.js";
+import { myAttendanceRoutes, staffAttendanceRoutes } from "./staff-attendance/routes/staffAttendance.routes.js";
+import { leaveBalanceRoutes, leaveRequestRoutes, myLeaveRoutes } from "./leaves/routes/leaveRequest.routes.js";
+import leaveTypeRoutes from "./leaves/routes/leaveType.routes.js";
+import employeeSalaryRoutes from "./payroll/routes/employeeSalary.routes.js";
+import { myPayslipRoutes, payslipRoutes } from "./payroll/routes/payslip.routes.js";
+import payrollRunRoutes from "./payroll/routes/payrollRun.routes.js";
+import salaryComponentRoutes from "./payroll/routes/salaryComponent.routes.js";
 
 /* HR module, mounted at /api/v1/hr */
 const router = createRouter();

@@ -113,7 +113,7 @@ src/
 
   modules/
     users/
-      index.js           module entry: mounts the submodules' routers
+      index.js           module entry: mounts the submodules' routes files (and exports routers mounted elsewhere)
       shared/            code only the users module needs (constants, validators, services, utils, models)
       accounts/  staff/  teachers/  parents/  students/
     academics/           academic-years classes subjects sections section-subjects teacher-assignments
@@ -145,14 +145,15 @@ Every submodule has the same layout:
 
 ```
 students/
-  index.js               public entry: exports the router and services other code may use
+  index.js               public entry: the services and constants other modules may use (never the router)
   routes/                URL → authorize → validate → controller
   controllers/           HTTP in/out only: calls a service, sends a response
   services/              business rules and transactions
   repositories/          database access (built on createRepository)
   validators/            zod schemas for params, query and body
   permissions/           which roles may do what (definePermissions)
-  models/                table definitions (Drizzle) or collections (Mongoose)
+  models/                table definitions (Drizzle) or collections (Mongoose); models/index.js re-exports
+                         the tables other modules may read or join
 ```
 
 ### Rules
@@ -162,13 +163,13 @@ students/
 3. **Controllers** never touch the database and never `try/catch`. They throw `AppError`s (`notFound`, `conflict`, `unprocessable`…), and the central error handler formats every error the same way.
 4. **Services** receive the request context (`ctx = { tenantId, userId, role, academicYearId? }`) first.
 5. **Repositories** are always tenant-scoped (`createRepository` adds `tenant_id` and `is_active` to every query). Pass `{ dbc: tx }` to join a transaction.
-6. **Cross-module imports** go through a submodule's `index.js`. The exceptions are `models/` (needed for foreign keys) and `shared/constants/`, which are leaf files and may be imported directly.
+6. **Cross-module imports** go through public entry points only: `modules/<m>/<submodule>/index.js` (services, constants; `shared/index.js` for the module's shared code), `modules/<m>/<submodule>/models/index.js` (tables, for foreign keys and joins) or `modules/<m>/index.js` (routers mounted elsewhere). The lint rule `local/module-boundaries` refuses any other path, and `npm run check:cycles` fails on an import cycle across modules (docs/DECISIONS.md AR-CQB-1, AR-CQB-2).
 7. **Enum values** live once in `shared/constants` and are used by both the table and the validator.
 
 ### Adding a submodule (e.g. `academics/attendance`)
 
 1. Create `models/`, `repositories/`, `services/`, `controllers/`, `validators/`, `permissions/`, `routes/` and `index.js` (copy `academics/classes` as a template).
 2. Register the model in `src/database.schema.js` and run `npm run db:generate -- --name attendance`.
-3. Mount the router in `modules/academics/index.js`. For a new module, mount it in `src/routes.js`, give it an activity tab (`router.use("/activity", activityRoutes("<module>"))`, first in its router), and register any jobs in `src/jobs.js`.
+3. Mount the router in `modules/academics/index.js` (import `./attendance/routes/attendance.routes.js` directly; the submodule's `index.js` exports only what other code calls). For a new module, mount it in `src/routes.js`, give it an activity tab (`router.use("/activity", activityRoutes("<module>"))`, first in its router), and register any jobs in `src/jobs.js`.
 4. Add a test suite in `test/suites/` and import it in `test/e2e.test.js`.
 5. Run `npm run docs:endpoints`, and describe the tables in `docs/DATA_MODEL.md`.

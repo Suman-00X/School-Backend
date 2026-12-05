@@ -1,6 +1,5 @@
 /* academics/student-leaves: leave a parent asks for their child (days or a half day),
    decided by the class teacher; approval excuses the absences on those days */
-export { default as studentLeaveRoutes } from "./routes/studentLeave.routes.js";
 export {
   STUDENT_LEAVE_CANCELLED,
   STUDENT_LEAVE_DECIDED,

@@ -1,6 +1,6 @@
 import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
 
 /* One signed-in device. The refresh token is "<session id>.<secret>"; only the
    secret's digest is stored. It rotates on every refresh, and the previous digest

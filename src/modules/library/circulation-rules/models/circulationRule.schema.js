@@ -1,8 +1,8 @@
 import { relations, sql } from "drizzle-orm";
 import { check, index, integer, pgTable, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
-import { classes } from "../../../academics/classes/models/class.schema.js";
-import { userRole } from "../../../users/accounts/models/user.schema.js";
+import { classes } from "../../../academics/classes/models/index.js";
+import { userRole } from "../../../users/accounts/models/index.js";
 import { libraryItemType } from "../../books/models/book.schema.js";
 import { money } from "../../shared/models/money.columns.js";
 

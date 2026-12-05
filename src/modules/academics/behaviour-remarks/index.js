@@ -1,9 +1,6 @@
 /* academics/behaviour-remarks: each student's behaviour log book (appreciation, notes,
    concerns, incidents), written by teachers, read by teachers, the student and parents.
    Also the school's categories, follow-up actions, staff notes, merit points and trends. */
-export { default as behaviourRemarkRoutes } from "./routes/behaviourRemark.routes.js";
-export { default as behaviourCategoryRoutes } from "./routes/behaviourCategory.routes.js";
-export { default as behaviourFollowUpRoutes } from "./routes/behaviourFollowUp.routes.js";
 export {
   BEHAVIOUR_REMARK_ESCALATED,
   BEHAVIOUR_REMARK_RECORDED,

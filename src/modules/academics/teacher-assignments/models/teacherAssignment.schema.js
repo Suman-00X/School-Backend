@@ -1,7 +1,7 @@
 import { relations } from "drizzle-orm";
 import { index, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
-import { teachers } from "../../../users/teachers/models/teacher.schema.js";
+import { teachers } from "../../../users/teachers/models/index.js";
 import { academicYears } from "../../academic-years/models/academicYear.schema.js";
 import { sections } from "../../sections/models/section.schema.js";
 import { subjects } from "../../subjects/models/subject.schema.js";

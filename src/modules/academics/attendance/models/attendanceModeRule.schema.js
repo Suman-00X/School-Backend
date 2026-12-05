@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { date, pgEnum, pgTable, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
 import { ATTENDANCE_MODES } from "../../shared/constants/academic.constants.js";
 
 export const attendanceMode = pgEnum("attendance_mode", ATTENDANCE_MODES);

@@ -1,5 +1,6 @@
 import js from "@eslint/js";
 import globals from "globals";
+import moduleBoundaries from "./scripts/eslint/module-boundaries.js";
 
 export default [
   { ignores: ["node_modules/", "migrations/", "migrations-platform/", "storage/", "coverage/", ".claude/"] },
@@ -35,6 +36,13 @@ export default [
         }
       ]
     }
+  },
+  {
+    /* A module reaches another only through its public index.js entry points (AUD-149,
+       docs/DECISIONS.md AR-CQB-1); import cycles across modules: npm run check:cycles */
+    files: ["src/modules/**/*.js"],
+    plugins: { local: { rules: { "module-boundaries": moduleBoundaries } } },
+    rules: { "local/module-boundaries": "error" }
   },
   {
     files: ["scripts/**/*.js", "test/**/*.js"],

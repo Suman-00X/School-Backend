@@ -1,10 +1,10 @@
 import { z } from "../../../../common/validation/zod.js";
 import { date, id, idParams, listQuery, optionalText, patchBody, text } from "../../../../common/validation/schemas.js";
 import { parentProfileSchema } from "../../parents/index.js";
-import { ADMISSION_TYPES } from "../../../academics/shared/constants/academic.constants.js";
+import { ADMISSION_TYPES } from "../../../academics/shared/index.js";
 import { PARENT_RELATIONS, STUDENT_LOGIN_MODES } from "../../shared/constants/user.constants.js";
 import { parentPersonSchema, studentPersonSchema } from "../../shared/validators/person.validator.js";
-import { CONSENT_PURPOSES } from "../../../privacy/shared/constants/privacy.constants.js";
+import { CONSENT_PURPOSES } from "../../../privacy/shared/index.js";
 
 /* null or "" (an emptied field) clears an id entered by mistake */
 const clearable = schema =>

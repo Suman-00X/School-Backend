@@ -1,7 +1,7 @@
 import { gte, lte } from "drizzle-orm";
 import { eachDay } from "../../../../common/utils/date.util.js";
 import { academicYearService } from "../../../academics/academic-years/index.js";
-import { academicYears } from "../../../academics/academic-years/models/academicYear.schema.js";
+import { academicYears } from "../../../academics/academic-years/models/index.js";
 import { calendarService } from "../../../academics/calendar/index.js";
 
 /* The school calendar as it applies to employees. Days inside an academic year

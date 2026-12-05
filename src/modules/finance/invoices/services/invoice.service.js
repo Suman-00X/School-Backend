@@ -10,12 +10,13 @@ import { installmentPlanService } from "../../installment-plans/index.js";
 import { pastPaymentService } from "../../past-payments/index.js";
 import { paymentService, refundService } from "../../payments/index.js";
 import { EXECUTED_REFUND_STATUSES, OPEN_INVOICE_STATUSES } from "../../shared/constants/finance.constants.js";
+import { overdueByStudent } from "../../shared/queries/overdue.query.js";
 import { statusFor } from "../../shared/utils/invoiceMath.util.js";
 import { withUserName } from "../../shared/utils/userNames.util.js";
 import { invoices } from "../models/invoice.schema.js";
 import { invoiceRepository } from "../repositories/invoice.repository.js";
 import { lowerOf, sortOrder } from "../../../../common/database/sorting.js";
-import { studentNameSort } from "../../../users/shared/utils/sort.util.js";
+import { studentNameSort } from "../../../users/shared/index.js";
 import { postInvoice } from "./invoicePosting.service.js";
 
 export const INVOICES_ISSUED = "finance.invoices.issued";
@@ -271,17 +272,8 @@ export const invoiceService = {
       ? invoiceRepository.findMany(ctx.tenantId, { conditions: [inArray(invoices.id, invoiceIds)] })
       : [],
 
-  /* Fees past their due date and still unpaid on `asOf` (any year), per student:
-     Map(studentId -> amount); students who owe nothing are left out (exam eligibility) */
-  overdueByStudent: async (ctx, studentIds, { asOf }) =>
-    studentIds.length
-      ? new Map(
-          (await invoiceRepository.overdueByStudent(ctx.tenantId, studentIds, asOf)).map(row => [
-            row.studentId,
-            fromMinor(toMinor(row.overdue))
-          ])
-        )
-      : new Map(),
+  /* Fees past their due date and still unpaid on `asOf`, per student (finance/shared) */
+  overdueByStudent,
 
   /* All tenants: open invoices due within `days` days or overdue (reminders) */
   findOpenDueWithin: days => invoiceRepository.findOpenDueWithin(days),

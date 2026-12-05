@@ -1,7 +1,7 @@
 import { relations } from "drizzle-orm";
 import { index, integer, jsonb, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
 import { academicYears } from "../../academic-years/models/academicYear.schema.js";
 import { exams } from "../../exams/models/exam.schema.js";
 import { SCHEDULING_KINDS, SCHEDULING_ORIGINS, SCHEDULING_STATUSES } from "../constants/scheduling.constants.js";

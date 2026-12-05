@@ -1,10 +1,10 @@
 import { createRouter } from "../../common/http/router.js";
-import { platformAuditRoutes } from "./audit/index.js";
-import { catalogueRoutes } from "./catalogue/index.js";
-import { lifecycleRoutes, tombstoneRoutes } from "./lifecycle/index.js";
-import { schoolRoutes } from "./schools/index.js";
+import platformAuditRoutes from "./audit/routes/platformAudit.routes.js";
+import catalogueRoutes from "./catalogue/routes/catalogue.routes.js";
+import { lifecycleRoutes, tombstoneRoutes } from "./lifecycle/routes/lifecycle.routes.js";
+import schoolRoutes from "./schools/routes/school.routes.js";
 import { authenticateSystemAdmin } from "./shared/middlewares/authenticateSystemAdmin.middleware.js";
-import { publicSystemAdminRoutes, systemAdminRoutes } from "./system-admins/index.js";
+import { publicSystemAdminRoutes, systemAdminRoutes } from "./system-admins/routes/systemAdmin.routes.js";
 
 /* Platform module, mounted at /api/v1/platform before school authentication: the admin
    console (/adminConsole in the web app), used by the system admins who own the platform,

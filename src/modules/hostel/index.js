@@ -1,11 +1,13 @@
 import { createRouter } from "../../common/http/router.js";
 import { activityRoutes } from "../../common/audit/activity.routes.js";
-import { hostelRoutes } from "./hostels/index.js";
-import { roomRoutes } from "./rooms/index.js";
-import { allocationRoutes, availabilityRoutes, rolloverRoutes } from "./allocations/index.js";
-import { resourceRoutes } from "./resources/index.js";
-import { resourceAssignmentRoutes } from "./resource-assignments/index.js";
-import { myHostelRoutes } from "./my-hostel/index.js";
+import hostelRoutes from "./hostels/routes/hostel.routes.js";
+import roomRoutes from "./rooms/routes/room.routes.js";
+import allocationRoutes from "./allocations/routes/allocation.routes.js";
+import availabilityRoutes from "./allocations/routes/availability.routes.js";
+import rolloverRoutes from "./allocations/routes/rollover.routes.js";
+import resourceRoutes from "./resources/routes/resource.routes.js";
+import resourceAssignmentRoutes from "./resource-assignments/routes/resourceAssignment.routes.js";
+import myHostelRoutes from "./my-hostel/routes/myHostel.routes.js";
 
 /* Hostel module, mounted at /api/v1/hostel */
 const router = createRouter();

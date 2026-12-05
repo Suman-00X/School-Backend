@@ -4,8 +4,8 @@ import { conflict, notFound, unprocessable } from "../../../../common/http/error
 import { nextSequence, pad } from "../../../../common/sequences/sequence.service.js";
 import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { date as isoDate } from "../../../../common/validation/schemas.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
-import { students } from "../../../users/students/models/student.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
+import { students } from "../../../users/students/models/index.js";
 import { academicYearService } from "../../academic-years/index.js";
 import { enrollmentService } from "../../enrollments/index.js";
 import { CERTIFICATE_TYPE_INFO } from "../constants/certificate.constants.js";

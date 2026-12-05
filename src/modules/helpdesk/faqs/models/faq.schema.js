@@ -1,7 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
 import { helpdeskCategories } from "../../categories/models/category.schema.js";
 
 /* The helpdesk's knowledge base ("articles" in a typical helpdesk): a question and its answer, for an

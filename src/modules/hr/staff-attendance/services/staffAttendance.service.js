@@ -4,6 +4,7 @@ import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { STAFF_ATTENDANCE_STATUSES } from "../../shared/constants/hr.constants.js";
 import { employeeDirectory } from "../../shared/services/employeeDirectory.service.js";
 import { payrollLock } from "../../shared/services/payrollLock.service.js";
+import { staffMarksInRange } from "../../shared/queries/staffAttendance.query.js";
 import { CLOSURE_LABELS, workCalendar } from "../../shared/services/workCalendar.service.js";
 import { monthBounds, monthOf } from "../../shared/utils/period.util.js";
 import { staffAttendance } from "../models/staffAttendance.schema.js";
@@ -143,12 +144,8 @@ export const staffAttendanceService = {
       conditions: [eq(staffAttendance.userId, userId), between(staffAttendance.date, from, to)]
     }),
 
-  /* Every employee's marks in [from, to] (payroll) */
-  inRange: (ctx, from, to, { dbc } = {}) =>
-    staffAttendanceRepository.findMany(ctx.tenantId, {
-      conditions: [between(staffAttendance.date, from, to)],
-      dbc
-    }),
+  /* Every employee's marks in [from, to] (payroll; hr/shared) */
+  inRange: staffMarksInRange,
 
   /* An approved leave marks the days that have no mark yet -> dates marked */
   fillFromLeave: async (ctx, { userId, dates, status, remarks, leaveRequestId }, { dbc } = {}) => {

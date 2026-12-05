@@ -1,9 +1,9 @@
 import { relations, sql } from "drizzle-orm";
 import { check, date, integer, numeric, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
-import { academicYears } from "../../../academics/academic-years/models/academicYear.schema.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
-import { students } from "../../../users/students/models/student.schema.js";
+import { academicYears } from "../../../academics/academic-years/models/index.js";
+import { users } from "../../../users/accounts/models/index.js";
+import { students } from "../../../users/students/models/index.js";
 
 /* How a year's fee is spread over the year: "Annual" (1), "Quarterly" (4), "Monthly" (10)…
    A plan belongs to one academic year, because its due dates are real dates (D-17). */

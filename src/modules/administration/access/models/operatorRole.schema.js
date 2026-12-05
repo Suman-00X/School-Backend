@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { check, index, pgEnum, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
-import { users } from "../../../users/accounts/models/user.schema.js";
+import { users } from "../../../users/accounts/models/index.js";
 import { ACCESS_MODULE_KEYS, MAX_ROLE_PERMISSIONS } from "../../shared/constants/access.constants.js";
 
 export const accessModule = pgEnum("access_module", ACCESS_MODULE_KEYS);

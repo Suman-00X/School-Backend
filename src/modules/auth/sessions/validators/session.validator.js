@@ -1,7 +1,7 @@
 import { z } from "../../../../common/validation/zod.js";
 import { idParams } from "../../../../common/validation/schemas.js";
 import { schoolCode } from "../../shared/validators/password.validator.js";
-import { username } from "../../../users/shared/validators/person.validator.js";
+import { username } from "../../../users/shared/index.js";
 
 export const sessionValidators = {
   login: {

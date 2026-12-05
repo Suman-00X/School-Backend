@@ -96,3 +96,5 @@ await import("./suites/65-messaging-drivers.suite.js");
 await import("./suites/66-gateway-refunds.suite.js");
 await import("./suites/67-upgrade-migrations.suite.js");
 await import("./suites/68-process-lifecycle.suite.js");
+/* Every job the API can enqueue has a handler in the worker (AR-CQB-5) */
+await import("./suites/69-job-registry.suite.js");
