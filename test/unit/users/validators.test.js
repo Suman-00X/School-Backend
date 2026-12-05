@@ -18,6 +18,7 @@ import {
   username
 } from "../../../src/modules/users/shared/validators/person.validator.js";
 import { studentValidators } from "../../../src/modules/users/students/validators/student.validator.js";
+import { teacherValidators } from "../../../src/modules/users/teachers/validators/teacher.validator.js";
 
 const ok = (schema, value) => {
   const result = schema.safeParse(value);
@@ -228,8 +229,20 @@ describe("parent profile: annual income", () => {
     assert.deepEqual(errors(parentProfileSchema, { annualIncome: 1e10 }), ["annualIncome: must be at most 9999999999"]);
   });
 
-  it("reads an emptied income field as 0, not as 'not given' (Number coercion)", () => {
-    /* Suspected bug, current behaviour: a blank form field saves an income of 0 */
-    assert.equal(ok(parentProfileSchema, { annualIncome: "" }).annualIncome, 0);
+  it("reads an emptied income field as 'not given' (null), not as 0", () => {
+    assert.equal(ok(parentProfileSchema, { annualIncome: "" }).annualIncome, null);
+    assert.equal(ok(parentProfileSchema, { annualIncome: "  " }).annualIncome, null);
+    assert.equal(ok(parentProfileSchema, { annualIncome: null }).annualIncome, null);
+    assert.equal(ok(parentProfileSchema, { annualIncome: "0" }).annualIncome, 0);
+    assert.equal("annualIncome" in ok(parentProfileSchema, {}), false);
+  });
+});
+
+describe("teacher profile: years of experience", () => {
+  const profile = teacherValidators.update.body;
+  it("reads an emptied field as 'not given' (null), not as 0", () => {
+    assert.equal(ok(profile, { experienceYears: "" }).experienceYears, null);
+    assert.equal(ok(profile, { experienceYears: "12" }).experienceYears, 12);
+    assert.deepEqual(errors(profile, { experienceYears: "61" }), ["experienceYears: must be at most 60"]);
   });
 });

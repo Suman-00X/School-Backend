@@ -5,6 +5,11 @@ import { EMPLOYMENT_TYPES, GENDERS, USERNAME_PATTERN } from "../constants/user.c
 /* "" (an empty form field) means "not given" */
 const blankAsMissing = schema => z.preprocess(v => (typeof v === "string" && !v.trim() ? undefined : v), schema);
 
+/* An optional number from a form: "" (an emptied field) or null is stored as null, not as 0
+   (which plain coercion makes of ""); anything else goes through `schema` (AR-INT3-1) */
+export const optionalNumber = schema =>
+  z.preprocess(v => (typeof v === "string" && !v.trim() ? null : v), schema.nullable().optional());
+
 /* A school-issued sign-in name (AUD-013) */
 export const username = () =>
   z

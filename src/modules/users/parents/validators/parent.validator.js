@@ -1,10 +1,10 @@
 import { z } from "../../../../common/validation/zod.js";
 import { idParams, listQuery, optionalText, patchBody, searchParam } from "../../../../common/validation/schemas.js";
-import { parentPersonSchema } from "../../shared/validators/person.validator.js";
+import { optionalNumber, parentPersonSchema } from "../../shared/validators/person.validator.js";
 
 export const parentProfileSchema = z.object({
   occupation: optionalText(100),
-  annualIncome: z.coerce.number().min(0).max(9_999_999_999).optional(),
+  annualIncome: optionalNumber(z.coerce.number().min(0).max(9_999_999_999)),
   description: optionalText()
 });
 

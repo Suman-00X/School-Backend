@@ -7,10 +7,10 @@ import {
   patchBody,
   searchParam
 } from "../../../../common/validation/schemas.js";
-import { employmentSchema, personSchema } from "../../shared/validators/person.validator.js";
+import { employmentSchema, optionalNumber, personSchema } from "../../shared/validators/person.validator.js";
 
 const profileSchema = employmentSchema.extend({
-  experienceYears: nonNegativeInt().max(60).optional(),
+  experienceYears: optionalNumber(nonNegativeInt().max(60)),
   department: optionalText(100),
   designation: optionalText(100)
 });
