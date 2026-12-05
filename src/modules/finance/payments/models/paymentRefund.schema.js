@@ -1,11 +1,10 @@
 import { relations, sql } from "drizzle-orm";
 import { boolean, check, index, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { baseColumns } from "../../../../common/database/columns.js";
+import { baseColumns, money } from "../../../../common/database/columns.js";
 import { users } from "../../../users/accounts/models/index.js";
 import { students } from "../../../users/students/models/index.js";
 import { invoices } from "../../invoices/models/invoice.schema.js";
 import { REFUND_METHODS, REFUND_SOURCES, REFUND_STATUSES } from "../../shared/constants/finance.constants.js";
-import { money } from "../../shared/models/money.columns.js";
 import { payments } from "./payment.schema.js";
 
 export const refundMethod = pgEnum("refund_method", REFUND_METHODS);

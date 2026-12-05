@@ -1,7 +1,6 @@
 import { sql } from "drizzle-orm";
 import { check, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
-import { activeRows, baseColumns } from "../../../../common/database/columns.js";
-import { money } from "../../shared/models/money.columns.js";
+import { activeRows, baseColumns, money } from "../../../../common/database/columns.js";
 
 /* A transport fee band ("Up to 5 km", "Zone B"): stops on it charge its monthly fee instead of
    their own, so one change re-prices every stop in the band (AUD-032) */

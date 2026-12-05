@@ -1,10 +1,9 @@
 import { relations, sql } from "drizzle-orm";
 import { check, index, integer, pgTable, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { activeRows, baseColumns } from "../../../../common/database/columns.js";
+import { activeRows, baseColumns, money } from "../../../../common/database/columns.js";
 import { classes } from "../../../academics/classes/models/index.js";
 import { userRole } from "../../../users/accounts/models/index.js";
 import { libraryItemType } from "../../books/models/book.schema.js";
-import { money } from "../../shared/models/money.columns.js";
 
 /* Lending terms for a borrower category and an item type. Empty columns match
    anything: (STUDENT, -, -) is every student and item; (STUDENT, Class 1, MEDIA)

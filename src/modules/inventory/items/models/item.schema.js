@@ -1,9 +1,9 @@
 import { relations, sql } from "drizzle-orm";
 import { boolean, check, index, pgEnum, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { activeRows, baseColumns } from "../../../../common/database/columns.js";
+import { activeRows, baseColumns, money } from "../../../../common/database/columns.js";
 import { inventoryCategories } from "../../categories/models/category.schema.js";
 import { UNITS } from "../../shared/constants/inventory.constants.js";
-import { money, quantity } from "../../shared/models/inventory.columns.js";
+import { quantity } from "../../shared/models/inventory.columns.js";
 
 export const inventoryUnit = pgEnum("inventory_unit", UNITS);
 

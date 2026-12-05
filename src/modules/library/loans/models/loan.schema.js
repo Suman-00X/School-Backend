@@ -1,12 +1,11 @@
 import { relations, sql } from "drizzle-orm";
 import { check, date, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { baseColumns } from "../../../../common/database/columns.js";
+import { baseColumns, money } from "../../../../common/database/columns.js";
 import { userRole, users } from "../../../users/accounts/models/index.js";
 import { libraryBooks, libraryItemType } from "../../books/models/book.schema.js";
 import { libraryCopies } from "../../copies/models/copy.schema.js";
 import { libraryCirculationRules } from "../../circulation-rules/models/circulationRule.schema.js";
 import { FINE_PAYMENT_METHODS, LOAN_STATUSES, RETURN_CONDITIONS } from "../../shared/constants/library.constants.js";
-import { money } from "../../shared/models/money.columns.js";
 
 export const libraryLoanStatus = pgEnum("library_loan_status", LOAN_STATUSES);
 export const libraryReturnCondition = pgEnum("library_return_condition", RETURN_CONDITIONS);

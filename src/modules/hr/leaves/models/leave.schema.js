@@ -3,7 +3,7 @@ import { boolean, check, date, index, pgEnum, pgTable, text, timestamp, uniqueIn
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
 import { users } from "../../../users/accounts/models/index.js";
 import { LEAVE_REQUEST_STATUSES } from "../../shared/constants/hr.constants.js";
-import { dayCount } from "../../shared/models/money.columns.js";
+import { dayCount } from "../../shared/models/hr.columns.js";
 
 export const leaveRequestStatus = pgEnum("leave_request_status", LEAVE_REQUEST_STATUSES);
 

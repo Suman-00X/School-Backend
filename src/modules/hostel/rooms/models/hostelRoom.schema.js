@@ -1,9 +1,8 @@
 import { relations, sql } from "drizzle-orm";
 import { check, index, integer, pgEnum, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { activeRows, baseColumns } from "../../../../common/database/columns.js";
+import { activeRows, baseColumns, money } from "../../../../common/database/columns.js";
 import { hostels } from "../../hostels/models/hostel.schema.js";
 import { MAX_ROOM_CAPACITY, ROOM_STATUSES } from "../../shared/constants/hostel.constants.js";
-import { money } from "../../shared/models/money.columns.js";
 
 export const hostelRoomStatus = pgEnum("hostel_room_status", ROOM_STATUSES);
 

@@ -1,8 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import { boolean, check, integer, pgEnum, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { activeRows, baseColumns } from "../../../../common/database/columns.js";
+import { activeRows, baseColumns, money } from "../../../../common/database/columns.js";
 import { LATE_FEE_CHARGE_TYPES } from "../../shared/constants/finance.constants.js";
-import { money } from "../../shared/models/money.columns.js";
 
 export const lateFeeChargeType = pgEnum("late_fee_charge_type", LATE_FEE_CHARGE_TYPES);
 

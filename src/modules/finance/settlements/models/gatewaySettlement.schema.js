@@ -1,8 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import { check, index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { baseColumns } from "../../../../common/database/columns.js";
+import { baseColumns, money } from "../../../../common/database/columns.js";
 import { journalEntries } from "../../ledger/models/ledger.schema.js";
-import { money } from "../../shared/models/money.columns.js";
 
 /* A payout from the payment gateway into the school's bank, imported from the gateway
    (D-63): what reached the bank, the fees it kept (tax included), and its ledger entry.

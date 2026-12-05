@@ -1,8 +1,7 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, integer, pgEnum, pgTable, uniqueIndex } from "drizzle-orm/pg-core";
-import { baseColumns } from "../../../../common/database/columns.js";
+import { baseColumns, money } from "../../../../common/database/columns.js";
 import { DEFAULT_POLICY as D, FINE_DAY_BASES } from "../../shared/constants/library.constants.js";
-import { money } from "../../shared/models/money.columns.js";
 
 /* School-wide library settings: one row per school, created with the defaults
    (and the default circulation rules) on first read. Loan periods, limits and

@@ -1,7 +1,6 @@
 import { relations, sql } from "drizzle-orm";
 import { check, integer, pgTable, text, time, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { activeRows, baseColumns } from "../../../../common/database/columns.js";
-import { money } from "../../shared/models/money.columns.js";
+import { activeRows, baseColumns, money } from "../../../../common/database/columns.js";
 import { transportFeeSlabs } from "../../fee-slabs/models/feeSlab.schema.js";
 import { transportVehicles } from "../../vehicles/models/vehicle.schema.js";
 

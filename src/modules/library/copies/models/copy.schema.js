@@ -1,9 +1,8 @@
 import { relations, sql } from "drizzle-orm";
 import { check, date, index, pgEnum, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { activeRows, baseColumns } from "../../../../common/database/columns.js";
+import { activeRows, baseColumns, money } from "../../../../common/database/columns.js";
 import { libraryBooks, libraryItemType } from "../../books/models/book.schema.js";
 import { COPY_STATUSES } from "../../shared/constants/library.constants.js";
-import { money } from "../../shared/models/money.columns.js";
 
 export const libraryCopyStatus = pgEnum("library_copy_status", COPY_STATUSES);
 

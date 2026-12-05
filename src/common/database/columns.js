@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, numeric, timestamp, uuid } from "drizzle-orm/pg-core";
 import { tenants } from "./platform.schema.js";
 
 /* Column helpers every module table uses */
@@ -28,6 +28,9 @@ export const baseColumns = () => ({
   isActive: isActive(),
   ...timestamps()
 });
+
+/* Money: numeric(12,2) in the database, a number with 2 decimals in the API */
+export const money = name => numeric(name, { precision: 12, scale: 2, mode: "number" });
 
 /* Partial-index predicate for soft-deletable uniques */
 export const activeRows = table => sql`${table.isActive} = true`;

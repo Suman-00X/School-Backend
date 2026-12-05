@@ -1,12 +1,11 @@
 import { relations, sql } from "drizzle-orm";
 import { check, pgEnum, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { activeRows, baseColumns } from "../../../../common/database/columns.js";
+import { activeRows, baseColumns, money } from "../../../../common/database/columns.js";
 import { users } from "../../../users/accounts/models/index.js";
 import { students } from "../../../users/students/models/index.js";
 import { academicYears } from "../../../academics/academic-years/models/index.js";
 import { feeHeads } from "../../fee-heads/models/feeHead.schema.js";
 import { CONCESSION_CATEGORIES, CONCESSION_TYPES } from "../../shared/constants/finance.constants.js";
-import { money } from "../../shared/models/money.columns.js";
 
 export const concessionType = pgEnum("concession_type", CONCESSION_TYPES);
 export const concessionCategory = pgEnum("concession_category", CONCESSION_CATEGORIES);
