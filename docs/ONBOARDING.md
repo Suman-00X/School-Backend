@@ -83,9 +83,10 @@ database role. The console shows it under **Audit trail**, and each school's pag
 own entries. Actions inside an active school are also written to that school's own audit log as
 "Platform: <email>".
 
-Set-password links for a school's administrators go to the administrator's own email and, when
-the account has a phone, by SMS. The console and the API answer say only where the link was
-sent; they never show it.
+Set-password links for a school's administrators go to the administrator's own email; when the
+account has an Indian mobile number, an SMS (the registered `ACCOUNT_INVITE` template) tells
+them the link is in their email. The console and the API answer say only where the invitation
+went; they never show the link.
 
 ## Suspend, export, delete and re-code
 
@@ -180,7 +181,7 @@ Every change, sign-in included, needs `X-Requested-With: XMLHttpRequest`.
 | GET | `/schools/:id` | One school: profile, administrators, module states, `studentCount`, `enrolledStudents`, `suspendedAt`, `suspensionReason`, `deletion`, `formerCodes` |
 | PATCH | `/schools/:id` | `{ studentCount }` |
 | PUT | `/schools/:id/modules` | `{ modules: [...] }`: the full list of switched-on add-on modules |
-| POST | `/schools/:id/admins/:userId/invitations` | Send a pending administrator a new set-password link (by email and SMS); returns where it went |
+| POST | `/schools/:id/admins/:userId/invitations` | Send a pending administrator a new set-password link (by email, with an SMS saying so); returns where it went |
 | POST / DELETE | `/schools/:id/suspension` | Suspend (`{ reason }`) / resume |
 | POST / GET | `/schools/:id/exports` | Ask for an export (202) / list them |
 | GET | `/schools/:id/exports/:exportId` | One export: status, size, SHA-256, contents |

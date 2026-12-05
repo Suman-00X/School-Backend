@@ -985,3 +985,22 @@ With managed databases, their **automatic backups and point-in-time recovery are
 - Old accession numbers rarely match the library's `ACC-000001` pattern, which desk lookups validate, and the accession sequence must stay gap-free and never reused. So an imported copy gets a new accession number and its old number becomes its barcode: scanning the old label finds it (lookups match accession or barcode), and the barcode's uniqueness makes the import idempotent. The old number is required for that reason (every register has one). *Option:* keep old numbers as accession numbers, with the sequence carrying on after the highest.
 - Titles are matched by ISBN, else title and first author, so one catalogue entry carries all its copies; a copy brought in this way goes to readers waiting for the title like any new copy.
 - Opening stock is one `RECEIPT` per item dated as of the stock take, not an `ADJUSTMENT`: a receipt sets the weighted average cost, so stock valuation starts from the rates in the file. An existing SKU is skipped rather than topped up (a second file must not double stock); corrections go through ordinary adjustments.
+
+### AR-INT1-1: Integration of the w2 packages (tenant, perf, messaging, data)
+- Migrations renumbered to stay contiguous: school 0072 (perf) unchanged; messaging 0075_messaging_senders → 0073, 0076_family_sign_in → 0074; data 0080–0083 → 0075–0078. Platform: the console's 0002–0005 kept; messaging's 0002_messaging_usage → 0006, 0003_phone_directory → 0007. Each SQL file is the branch's, unchanged; snapshots and journal entries were regenerated on the merged code, so both drizzle configs report no changes.
+- Suites numbered 48–55 (platform sign-in, platform audit, school lifecycle, heavy work, family sign-in, messaging, migration imports, fee billing), all before 99-year-end.
+
+### AR-INT1-2: A suspended school blocks every way of signing in (AUD-038, AUD-013)
+- Password sign-in (email or username) opens a suspended school only to check the password: the right one is told 403 `SCHOOL_SUSPENDED` before the student-login check; a wrong one gets the usual answer.
+- Sign-in by mobile number lists only active schools' accounts, so a suspended school's families get no code and cannot pick that school; first sign-in slips look schools up without suspended ones and are refused as an invalid slip. Sessions started either way end with the suspension (tenant-wide revocation).
+- The phone directory joins the registry for the school's code, so a re-code needs no change there; a deleted school's phone rows go with its registry row (foreign key, cascade), like the account directory.
+
+### AR-INT1-3: The console's invitation SMS is a registered template without the link (AUD-037, AUD-033)
+- The console's invitation sent a free-text SMS with the set-password link. After AUD-033 every SMS is a registered DLT template whose variables hold at most 30 characters, so that text could never be delivered by MSG91 and a link cannot fit. The SMS is now the `ACCOUNT_INVITE` template ("your sign-in is ready; set your password with the link sent to your email"), sent through the dispatcher to the account's Indian mobile number, exempt from the monthly limit like the OTP. The link goes by email only; `sentTo.sms` says the notice was sent.
+- The school export also leaves `*_token` columns empty (a school's own WhatsApp access token), with passwords, hashes and digests.
+
+### AR-INT1-4: Imports keep the messaging package's family rules (AUD-031, AUD-013)
+- The data package replaced the student import with import definitions; the messaging package had changed the old one. Carried over: a student's email is optional; a parent is found by email, else by phone, else created with an email or a phone alone (names and relation needed). A student without an email is skipped on a re-run only when a kept admission number is held by a student of the same name; otherwise the dry run shows it as new.
+
+### AR-INT1-5: Transport and hostel structures through the background invoice run (AUD-021, AUD-032)
+- Both the inline generation (up to 200 students) and the background run go through one set-based batch. Each batch reads its students' transport assignments or hostel allocations (and the pro-rata rule) in its own transaction and builds the lines with the data package's line builder. An installment whose period a student did not use is not invoiced and not counted as skipped. Suite 55 checks a background run, one student per batch, against the inline amounts.

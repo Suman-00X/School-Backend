@@ -4537,7 +4537,7 @@ At `/adminConsole`, outside the school app: its own header (Tenants, Onboard a s
 
 **Layout**
 - School details (name, code with a live availability check, address, contact email and phone, region), number of students, first administrator, modules (switchboard).
-- After onboarding: "Invitation sent" with where the link went (email, SMS) and when it expires; the link is never shown.
+- After onboarding: "Invitation sent": the link was emailed (and, when an SMS went, that it tells the administrator to check their email) and when it expires; the link is never shown.
 
 **APIs**
 | Method | Path | Used for |
