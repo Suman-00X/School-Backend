@@ -161,3 +161,31 @@ describe("environments: APP_ENV against the platform database's environment mark
     assert.match((await script(["--show"])).output, /school_environment=development/);
   });
 });
+
+describe("environments: staging and production never run as the database owner (AUD-018, AUD-041)", () => {
+  it("refuses a DATABASE_URL whose role is an owner role (the development project's *_owner)", async () => {
+    const run = await startProcess(
+      "src/server.js",
+      productionEnv({ DATABASE_URL: "postgres://neondb_owner:pw@127.0.0.1:1/school_platform" })
+    );
+    assert.notEqual(run.code, 0);
+    assert.match(run.output, /DATABASE_URL connects as neondb_owner, a database owner role/);
+  });
+
+  it("refuses the same role as POSTGRES_ADMIN_URL, also in staging", async () => {
+    const run = await startProcess(
+      "src/server.js",
+      productionEnv({ APP_ENV: "staging", POSTGRES_ADMIN_URL: "postgres://x@127.0.0.1:1/postgres" })
+    );
+    assert.notEqual(run.code, 0);
+    assert.match(run.output, /DATABASE_URL connects as x, the owner role of POSTGRES_ADMIN_URL/);
+  });
+
+  it("the development compose stack (production image, APP_ENV=development) is not held to it", async () => {
+    const run = await startProcess(
+      "src/server.js",
+      productionEnv({ APP_ENV: "development", DATABASE_URL: "postgres://school_owner@127.0.0.1:1/school_platform" })
+    );
+    assert.doesNotMatch(run.output, /owner role/);
+  });
+});

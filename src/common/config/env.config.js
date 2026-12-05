@@ -430,10 +430,32 @@ const encryptionKeyProblem = raw => {
   return bytes === 32 ? null : "DATA_ENCRYPTION_KEY must be 32 bytes (64 hex characters or base64)";
 };
 
+/* Staging and production run as the least-privilege role, never as the owner that migrations
+   and backups use (AUD-018, AUD-041): the development project's strings connect as its
+   owner (Neon names it <db>_owner), so pasting them into production is refused here too */
+const userOf = url => {
+  try {
+    return decodeURIComponent(new URL(url).username);
+  } catch {
+    return "";
+  }
+};
+const ownerRoleProblem = () => {
+  const user = userOf(config.databaseUrl);
+  if (!user) return null;
+  const fix = "use the runtime role (node scripts/db-roles.js --create, docs/OPERATIONS.md › Database roles)";
+  if (str("POSTGRES_ADMIN_URL") && userOf(str("POSTGRES_ADMIN_URL")) === user) {
+    return `DATABASE_URL connects as ${user}, the owner role of POSTGRES_ADMIN_URL: ${fix}, and keep POSTGRES_ADMIN_URL out of the API and worker`;
+  }
+  if (/_owner$/i.test(user)) return `DATABASE_URL connects as ${user}, a database owner role: ${fix}`;
+  return null;
+};
+
 export const productionProblems = () => {
   const development = allowed.developmentSettings;
   const out = [];
   const add = problem => problem && out.push(problem);
+  if (["staging", "production"].includes(config.appEnv)) add(ownerRoleProblem());
   /* Durable jobs, shared revocation markers, sign-in throttles and rate limits (AUD-011, AUD-042):
      no in-process fallback in production (docs/DECISIONS.md AR-A2-1) */
   if (!config.redisUrl) add("REDIS_URL is required (durable background jobs and the shared cache)");
