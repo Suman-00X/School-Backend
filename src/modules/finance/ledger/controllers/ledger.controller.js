@@ -2,8 +2,7 @@ import { created, done, ok, paginated } from "../../../../common/http/responses.
 import { ledgerAccountService } from "../services/account.service.js";
 import { ledgerService } from "../services/ledger.service.js";
 import { ledgerReportService } from "../services/ledgerReport.service.js";
-
-const amount = value => Number(value).toFixed(2);
+import { amountText } from "../../../../common/utils/format.util.js";
 
 export const ledgerController = {
   listAccounts: async (req, res) =>
@@ -36,7 +35,7 @@ export const ledgerController = {
     return paginated(
       res,
       result,
-      `${result.meta.account.code} ${result.meta.account.name}: closing balance ${amount(result.meta.closingBalance)}`
+      `${result.meta.account.code} ${result.meta.account.name}: closing balance ${amountText(result.meta.closingBalance)}`
     );
   },
 
@@ -48,7 +47,7 @@ export const ledgerController = {
 
   createEntry: async (req, res) => {
     const entry = await ledgerService.postManual(req.context, req.body);
-    return created(res, entry, `Journal entry ${entry.entryNumber} of ${amount(entry.total)} posted`);
+    return created(res, entry, `Journal entry ${entry.entryNumber} of ${amountText(entry.total)} posted`);
   },
 
   reverseEntry: async (req, res) => {
@@ -61,13 +60,13 @@ export const ledgerController = {
     return ok(
       res,
       result,
-      `Trial balance as of ${result.asOf}: debits ${amount(result.totals.debit)}, credits ${amount(result.totals.credit)}` +
+      `Trial balance as of ${result.asOf}: debits ${amountText(result.totals.debit)}, credits ${amountText(result.totals.credit)}` +
         (result.balanced ? "" : " (NOT BALANCED)")
     );
   },
 
   incomeSummary: async (req, res) => {
     const result = await ledgerReportService.incomeSummary(req.context, req.query);
-    return ok(res, result, `Net income from ${result.from} to ${result.to}: ${amount(result.netIncome)}`);
+    return ok(res, result, `Net income from ${result.from} to ${result.to}: ${amountText(result.netIncome)}`);
   }
 };

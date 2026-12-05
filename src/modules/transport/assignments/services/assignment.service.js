@@ -8,10 +8,11 @@ import { academicYearService } from "../../../academics/academic-years/index.js"
 import { enrollmentService } from "../../../academics/enrollments/index.js";
 import { studentService } from "../../../users/students/index.js";
 import { routeService } from "../../routes/index.js";
-import { fullName, routeLabel } from "../../shared/utils/format.util.js";
+import { routeLabel } from "../../shared/utils/format.util.js";
 import { vehicleService } from "../../vehicles/index.js";
 import { transportAssignments as assignments } from "../models/assignment.schema.js";
 import { assignmentRepository } from "../repositories/assignment.repository.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
 const STOP_COLUMNS = {
   id: true,

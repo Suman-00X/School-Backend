@@ -4,6 +4,7 @@ import { conflict, notFound, unprocessable } from "../../../../common/http/error
 import { matchesText } from "../../shared/utils/search.util.js";
 import { inventoryCategories } from "../models/category.schema.js";
 import { categoryRepository } from "../repositories/category.repository.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 const base = createCrudService(categoryRepository, { entity: "Category" });
 
@@ -38,9 +39,7 @@ export const categoryService = {
     if (!category) throw notFound("Category");
     const items = await categoryRepository.countItems(ctx.tenantId, categoryId);
     if (items) {
-      throw unprocessable(
-        `${category.name} still has ${items} item${items === 1 ? "" : "s"}. Move or remove them first.`
-      );
+      throw unprocessable(`${category.name} still has ${plural(items, "item")}. Move or remove them first.`);
     }
     return categoryRepository.softDelete(ctx.tenantId, categoryId);
   },

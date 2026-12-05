@@ -10,6 +10,7 @@ import { teachingScope } from "../../teacher-assignments/index.js";
 import { lockKey } from "../../shared/utils/locks.util.js";
 import { assessments } from "../models/assessment.schema.js";
 import { assessmentRepository } from "../repositories/assessment.repository.js";
+import { round2, sumOf } from "../../../../common/utils/number.util.js";
 
 /* Teachers' own marked work (tests, assignments, projects, homework) in a scheme bucket.
 
@@ -24,8 +25,6 @@ const withDetails = {
 };
 
 const EXCLUDING = new Set(["EXEMPT", "MEDICAL"]);
-const sum = values => values.reduce((total, value) => total + value, 0);
-const round2 = value => Math.round(value * 100) / 100;
 
 const bucketView = bucket => ({
   id: bucket.id,
@@ -361,7 +360,7 @@ export const assessmentService = {
         )
         .filter(p => p !== null)
         .map(p => p ?? 0);
-      return percents.length ? round2(sum(percents) / percents.length) : null;
+      return percents.length ? round2(sumOf(percents) / percents.length) : null;
     };
     return new Map(sectionIds.map(id => [id, scoreIn(id)]));
   },

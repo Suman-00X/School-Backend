@@ -4,11 +4,12 @@ import { unprocessable } from "../../../../common/http/errors.js";
 import { toMinor } from "../../../../common/money/money.js";
 import { getTenant } from "../../../../common/tenancy/tenant.service.js";
 import { EXECUTED_REFUND_STATUSES } from "../../shared/constants/finance.constants.js";
-import { dateIn } from "../../shared/utils/date.util.js";
-import { formatAmount } from "../../shared/utils/money.util.js";
+import { formatMoney } from "../../../../common/utils/format.util.js";
 import { refundLabel, refundService } from "./refund.service.js";
+import { fullName } from "../../../../common/utils/format.util.js";
+import { dateIn } from "../../../../common/utils/date.util.js";
 
-const nameOf = person => `${person?.firstName ?? ""} ${person?.lastName ?? ""}`.trim() || null;
+const nameOf = person => fullName(person) || null;
 
 const METHODS = {
   ORIGINAL: "Back to the card, UPI or bank account that paid (payment gateway)",
@@ -36,7 +37,7 @@ export const refundReceiptService = {
     }
     const tenant = await getTenant(ctx.tenantId);
     const timezone = tenant?.timezone ?? "UTC";
-    const format = amount => formatAmount(amount, tenant?.currency ?? "INR");
+    const format = amount => formatMoney(amount, tenant?.currency ?? "INR");
     const pending = refund.status === "PENDING";
     const fromGateway = refund.source === "GATEWAY";
     const logo = await logoBytes(tenant);

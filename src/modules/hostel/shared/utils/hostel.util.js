@@ -1,6 +1,9 @@
 import { GENDER_FOR_RESIDENTS, RESOURCE_TYPE_LABELS } from "../constants/hostel.constants.js";
+import { fullName as personName } from "../../../../common/utils/format.util.js";
 
-export const fullName = user => (user ? [user.firstName, user.lastName].filter(Boolean).join(" ") : null);
+/* Hostel screens show no name (null) when there is no person */
+// eslint-disable-next-line no-restricted-syntax -- hostel wrapper over common fullName
+export const fullName = user => personName(user) || null;
 
 /* "Room 101, Boys Hostel" */
 export const roomLabel = (room, hostel) => `Room ${room.roomNumber}${hostel ? `, ${hostel.name}` : ""}`;

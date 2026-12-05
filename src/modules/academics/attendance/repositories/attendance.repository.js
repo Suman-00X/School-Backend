@@ -7,8 +7,7 @@ import { attendanceRecords, attendanceSessions } from "../models/attendance.sche
 import { attendanceFreePeriods } from "../models/attendanceFreePeriod.schema.js";
 import { attendanceModeRules } from "../models/attendanceModeRule.schema.js";
 import { attendancePolicies } from "../models/attendancePolicy.schema.js";
-
-const excluded = column => sql.raw(`excluded."${column.name}"`);
+import { excluded } from "../../../../common/database/sql.js";
 
 /* A mark's weight (D-07), from the constants: CASE r.status WHEN 'PRESENT' THEN 1 … */
 const WEIGHT = sql.raw(

@@ -1,7 +1,16 @@
 import { z } from "../../../../common/validation/zod.js";
-import { code, id, idParams, listQuery, name, optionalText, patchBody } from "../../../../common/validation/schemas.js";
+import {
+  code,
+  id,
+  idParams,
+  listQuery,
+  name,
+  optionalText,
+  patchBody,
+  timeOfDay
+} from "../../../../common/validation/schemas.js";
 
-const time = () => z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, "must be a time like 07:30");
+const time = () => timeOfDay("07:30");
 
 const routeCode = () => code(/^[A-Z0-9_-]{1,20}$/, "must be 1-20 letters, digits, - or _");
 
@@ -19,7 +28,7 @@ const stop = z.object({
   feeSlabId: id().nullable().optional()
 });
 
-const unique = (list, key) => {
+const allDistinct = (list, key) => {
   const values = list.map(key).filter(value => value !== undefined);
   return new Set(values).size === values.length;
 };
@@ -32,9 +41,9 @@ const stops = z
   .refine(list => list.every(s => s.sequence === undefined) || list.every(s => s.sequence !== undefined), {
     message: "must give a sequence on every stop or on none"
   })
-  .refine(list => unique(list, s => s.sequence), { message: "must not repeat a sequence" })
-  .refine(list => unique(list, s => s.name.toLowerCase()), { message: "must not repeat a stop name" })
-  .refine(list => unique(list, s => s.id), { message: "must not repeat a stop id" });
+  .refine(list => allDistinct(list, s => s.sequence), { message: "must not repeat a sequence" })
+  .refine(list => allDistinct(list, s => s.name.toLowerCase()), { message: "must not repeat a stop name" })
+  .refine(list => allDistinct(list, s => s.id), { message: "must not repeat a stop id" });
 
 const fields = {
   name: name(100),

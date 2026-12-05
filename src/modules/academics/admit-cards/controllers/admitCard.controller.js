@@ -2,8 +2,7 @@ import { sendFile } from "../../../../common/export/exporters.js";
 import { ok } from "../../../../common/http/responses.js";
 import { admitCardPdfService } from "../services/admitCardPdf.service.js";
 import { admitCardService } from "../services/admitCard.service.js";
-
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+import { plural } from "../../../../common/utils/format.util.js";
 
 const generatedText = ({ issued, refreshed, withdrawn, notEligible }) =>
   [

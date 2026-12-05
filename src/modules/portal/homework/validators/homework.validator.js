@@ -1,7 +1,5 @@
 import { z } from "../../../../common/validation/zod.js";
-import { idParams, listQuery, optionalText } from "../../../../common/validation/schemas.js";
-
-const objectId = () => z.string().regex(/^[0-9a-f]{24}$/, "must be a valid id");
+import { idParams, listQuery, objectId, optionalText } from "../../../../common/validation/schemas.js";
 
 export const portalHomeworkValidators = {
   list: {

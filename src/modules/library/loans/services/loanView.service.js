@@ -2,7 +2,8 @@ import { fromMinor, max, toMinor } from "../../../../common/money/money.js";
 import { addDays, daysBetween } from "../../../../common/utils/date.util.js";
 import { libraryPolicyService } from "../../policy/index.js";
 import { loadLibraryCalendar } from "../../shared/services/libraryCalendar.service.js";
-import { fullName, lateFineFor, outstandingOf } from "../../shared/utils/circulation.util.js";
+import { lateFineFor, outstandingOf } from "../../shared/utils/circulation.util.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
 /* Late fines accrue daily while a book is out. The stored late_fine is brought up
    to date by payments, waivers, the nightly job and the return; reads show the

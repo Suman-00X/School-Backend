@@ -1,9 +1,8 @@
 import { sql } from "drizzle-orm";
-import { db } from "../../../../common/database/postgres.js";
+import { queryRows } from "../../../../common/database/sql.js";
 
 /* Read model for helpdesk reports (tenant- and is_active-filtered). Dates are the school's
    local dates (created_at in its time zone); "now" figures (open) ignore the range. */
-const rows = async query => (await db.execute(query)).rows;
 
 const inRange = (tz, from, to) => sql`(t.created_at AT TIME ZONE ${tz})::date BETWEEN ${from}::date AND ${to}::date`;
 
@@ -17,7 +16,7 @@ export const reportQueries = {
   /* Tickets still being worked on, now */
   openNow: async tenantId =>
     (
-      await rows(sql`
+      await queryRows(sql`
         SELECT count(*)::int AS total,
                count(*) FILTER (WHERE t.status = 'OPEN')::int AS "open",
                count(*) FILTER (WHERE t.status = 'IN_PROGRESS')::int AS "inProgress",
@@ -41,7 +40,7 @@ export const reportQueries = {
        count(*) FILTER (WHERE t.resolved_at <= t.resolution_due_at)::int AS "resolvedInTime" */
   summary: async (tenantId, tz, from, to) =>
     (
-      await rows(sql`
+      await queryRows(sql`
         SELECT count(*)::int AS raised,
                count(*) FILTER (WHERE t.resolved_at IS NOT NULL)::int AS resolved,
                count(*) FILTER (WHERE t.status = 'CLOSED')::int AS closed,
@@ -62,7 +61,7 @@ export const reportQueries = {
   /* Per category: raised in the range, and open now. Removed categories keep their
      tickets, so categories are not filtered on is_active. */
   byCategory: (tenantId, tz, from, to) =>
-    rows(sql`
+    queryRows(sql`
       SELECT c.id AS "categoryId", c.name, c.is_enabled AS "isEnabled", c.is_active AS "isActive",
              count(t.id) FILTER (WHERE ${inRange(tz, from, to)})::int AS raised,
              count(t.id) FILTER (WHERE t.status IN ('OPEN', 'IN_PROGRESS', 'ON_HOLD', 'REOPENED'))::int AS "openNow",
@@ -76,7 +75,7 @@ export const reportQueries = {
 
   /* Raised in the range per value of a column (type or priority) */
   countBy: (tenantId, tz, from, to, column) =>
-    rows(sql`
+    queryRows(sql`
       SELECT ${sql.raw(`t.${column}`)}::text AS key, count(*)::int AS raised
       FROM helpdesk_tickets t
       WHERE t.tenant_id = ${tenantId} AND t.is_active AND ${inRange(tz, from, to)}
@@ -84,7 +83,7 @@ export const reportQueries = {
 
   /* Raised and resolved per month of the range ("2026-07") */
   monthly: (tenantId, tz, from, to) =>
-    rows(sql`
+    queryRows(sql`
       WITH months AS (
         SELECT to_char(m, 'YYYY-MM') AS month
         FROM generate_series(date_trunc('month', ${from}::date), date_trunc('month', ${to}::date), interval '1 month') m

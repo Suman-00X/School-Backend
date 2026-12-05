@@ -2,7 +2,7 @@ import { and, eq, gte, lte } from "drizzle-orm";
 import { createCrudService } from "../../../../common/crud/crudService.js";
 import { transaction } from "../../../../common/database/postgres.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
-import { eachDay, maxDate, minDate } from "../../../../common/utils/date.util.js";
+import { eachDay, maxDate, minDate, toTime } from "../../../../common/utils/date.util.js";
 import { academicYearService } from "../../academic-years/index.js";
 import { isWeeklyOff } from "../../academic-years/utils/weeklyOff.util.js";
 import { classService } from "../../classes/index.js";
@@ -23,7 +23,6 @@ const base = createCrudService(calendarEventRepository, { entity: "Calendar even
 const overlapping = (from, to) => and(lte(calendarEvents.startDate, to), gte(calendarEvents.endDate, from));
 
 /* "09:00" -> "09:00:00" (stored form, compares as a string) */
-const toTime = value => (value && value.length === 5 ? `${value}:00` : value);
 
 const dayCount = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
 

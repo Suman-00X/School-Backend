@@ -1,6 +1,17 @@
 import js from "@eslint/js";
 import globals from "globals";
+import { builtinRules } from "eslint/use-at-your-own-risk";
 import moduleBoundaries from "./scripts/eslint/module-boundaries.js";
+
+/* Readability guardrails for application code (docs/DECISIONS.md AR-CQS-3): a file over 450
+   lines (blank lines and comments not counted) warns, over 700 fails; very branchy or deeply
+   nested functions warn. The second max-lines limit is the same core rule under a local name. */
+const lines = max => ({ max, skipBlankLines: true, skipComments: true });
+
+/* Helpers with one shared definition: a module must not declare its own at top level */
+const SHARED_HELPERS =
+  "/^(fullName|fullNameWithMiddle|plural|formatMoney|amountText|dash|groupBy|unique|round2|sumOf|csvQuote|" +
+  "escapeLike|escapeRegex|queryRows|excluded|objectId|timeOfDay|phoneDigits|hhmm|toTime|sleep|dateIn|noonIn|sectionLabel)$/";
 
 export default [
   { ignores: ["node_modules/", "migrations/", "migrations-platform/", "storage/", "coverage/", ".claude/"] },
@@ -43,6 +54,39 @@ export default [
     files: ["src/modules/**/*.js"],
     plugins: { local: { rules: { "module-boundaries": moduleBoundaries } } },
     rules: { "local/module-boundaries": "error" }
+  },
+  {
+    files: ["src/**/*.js"],
+    plugins: { readability: { rules: { "max-lines-hard": builtinRules.get("max-lines") } } },
+    rules: {
+      "max-lines": ["warn", lines(450)],
+      "readability/max-lines-hard": ["error", lines(700)],
+      complexity: ["warn", 20],
+      "max-depth": ["warn", 4]
+    }
+  },
+  {
+    /* Shared helpers have one definition (AUD-150, docs/DECISIONS.md AR-CQS-2): import them from
+       src/common/utils (names, amounts, counts, lists, numbers, dates and times, text),
+       common/database/sql.js, common/export/csv.js, common/messaging/phone.js,
+       common/validation/schemas.js or academics/shared instead of writing a module copy */
+    files: ["src/modules/**/*.js"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: [
+            "Program > VariableDeclaration > VariableDeclarator",
+            "Program > ExportNamedDeclaration > VariableDeclaration > VariableDeclarator",
+            "Program > FunctionDeclaration",
+            "Program > ExportNamedDeclaration > FunctionDeclaration"
+          ]
+            .map(node => `${node}[id.name=${SHARED_HELPERS}]`)
+            .join(", "),
+          message: "This helper is shared: import it (see the comment on this rule in eslint.config.js)"
+        }
+      ]
+    }
   },
   {
     files: ["scripts/**/*.js", "test/**/*.js"],

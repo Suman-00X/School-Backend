@@ -1,26 +1,29 @@
-import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
+import { conflict, unprocessable } from "../../../../common/http/errors.js";
 import { assessmentSchemeService } from "../../../academics/assessment-schemes/index.js";
-import { attendanceService } from "../../../academics/attendance/index.js";
 import { nepPolicyService } from "../../../academics/nep-policy/index.js";
-import { reportCardService, reportSnapshotService } from "../../../academics/report-cards/index.js";
-import { sectionService } from "../../../academics/sections/index.js";
-import { CLASS_LEVELS } from "../../../academics/shared/index.js";
-import { teachingScope } from "../../../academics/teacher-assignments/index.js";
+import { reportCardService } from "../../../academics/report-cards/index.js";
+import { APAAR_GENDER, UDISE_GENDER, UDISE_RESULT } from "../constants/governmentExport.constants.js";
 import {
-  APAAR_GENDER,
-  LANGUAGE_CODES,
-  MINORITY_GROUP,
-  MINORITY_NOT_APPLICABLE,
-  PREVIOUS_YEAR_SAME_SCHOOL,
-  SOCIAL_CATEGORY,
-  UDISE_GENDER,
-  UDISE_GRADE,
-  UDISE_RESULT
-} from "../constants/governmentExport.constants.js";
-import { governmentExportQueries } from "../repositories/governmentExport.queries.js";
-import { consentService } from "../../../privacy/consents/index.js";
-import { privacySettingsService } from "../../../privacy/settings/index.js";
-import { studentService } from "../../../users/students/index.js";
+  CHECKS,
+  REFUSAL,
+  apaarStatus,
+  blank,
+  categoryCode,
+  dmy,
+  gradeOf,
+  letters,
+  minorityCode,
+  missingOf,
+  mobileOf,
+  mobilesOf,
+  motherTongueCode,
+  pincodeOf,
+  previousYear,
+  scopeName,
+  uncoded
+} from "../utils/governmentExportFields.util.js";
+import { daysAttended, resultsOf, shareable, studentsOf, yearOf } from "./governmentExportData.service.js";
+import { fullNameWithMiddle } from "../../../../common/utils/format.util.js";
 
 /* Student data for the government portals, for schools whose NEP policy opts in:
    UDISE+ (the student profile, SDMS) and APAAR (One Nation One Student ID). The UDISE+
@@ -29,174 +32,6 @@ import { studentService } from "../../../users/students/index.js";
    with the fields the school system does not hold left blank for the portal. The APAAR
    file follows the portal's mandatory fields. Aadhaar is never stored, so its columns stay
    blank (D-82). */
-
-const fullName = r => [r.firstName, r.middleName, r.lastName].filter(Boolean).join(" ");
-
-/* DD/MM/YYYY, as both portals take dates */
-const dmy = iso => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
-
-/* The portals take a 10-digit mobile number: "+91 98800 01229" -> "9880001229" (others as digits) */
-const tenDigits = phone => {
-  const digits = String(phone ?? "").replace(/\D/g, "");
-  return digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits.replace(/^0(?=\d{10}$)/, "");
-};
-/* The family's distinct numbers: the mother's, father's, guardian's, then the student's */
-const mobilesOf = r => [
-  ...new Set([r.motherPhone, r.fatherPhone, r.guardianPhone, r.studentPhone].map(tenDigits).filter(Boolean))
-];
-const mobileOf = r => mobilesOf(r)[0] ?? "";
-
-const pincodeOf = r => String(r.address ?? "").match(/\b\d{6}\b(?!.*\b\d{6}\b)/s)?.[0] ?? "";
-
-const letters = text =>
-  String(text ?? "")
-    .toUpperCase()
-    .replace(/[^A-Z]/g, "");
-const codeIn = (table, text) => table.find(entry => entry.match.test(letters(text)))?.code ?? null;
-
-const categoryCode = r => (r.category ? codeIn(SOCIAL_CATEGORY, r.category) : null);
-const minorityCode = r => (r.religion ? (codeIn(MINORITY_GROUP, r.religion) ?? MINORITY_NOT_APPLICABLE) : null);
-
-const LANGUAGE_BY_NAME = new Map(
-  Object.entries(LANGUAGE_CODES).flatMap(([code, names]) => names.map(name => [letters(name), code.padStart(2, "0")]))
-);
-const motherTongueCode = r => (r.motherTongue ? (LANGUAGE_BY_NAME.get(letters(r.motherTongue)) ?? null) : null);
-
-const gradeOf = (level, className) => UDISE_GRADE[level] ?? className ?? "";
-/* The class below a level (a promoted student new to the system studied there last year) */
-const levelBelow = level => CLASS_LEVELS[CLASS_LEVELS.findIndex(l => l.level === level) - 1]?.level ?? null;
-
-/* 4.2.5: from last year's enrolment here, else from how the student came into this class */
-const previousYear = r => {
-  if (r.previousLevel || r.previousClassName)
-    return { status: PREVIOUS_YEAR_SAME_SCHOOL, grade: gradeOf(r.previousLevel, r.previousClassName) };
-  if (r.admissionType === "REPEAT")
-    return { status: PREVIOUS_YEAR_SAME_SCHOOL, grade: gradeOf(r.classLevel, r.className) };
-  if (r.admissionType === "PROMOTED")
-    return { status: PREVIOUS_YEAR_SAME_SCHOOL, grade: UDISE_GRADE[levelBelow(r.classLevel)] ?? "" };
-  return { status: "", grade: "" };
-};
-
-/* What each file needs from a student, and how to tell it is missing */
-const CHECKS = {
-  dob: { label: "Date of birth", missing: r => !r.dob },
-  gender: { label: "Gender", missing: r => !r.gender },
-  motherName: { label: "Mother's name", missing: r => !r.motherName },
-  fatherName: { label: "Father's name", missing: r => !r.fatherName && !r.guardianName },
-  mobile: { label: "Mobile number", missing: r => !mobileOf(r) },
-  pen: { label: "PEN", missing: r => !r.pen },
-  apaarConsent: { label: "APAAR consent", missing: r => !r.apaarId && r.apaarConsent !== "GIVEN" },
-  apaarId: { label: "APAAR id", missing: r => !r.apaarId }
-};
-/* APAAR: PEN is mandatory, as the id is generated against it */
-const NEEDS = {
-  udise: ["dob", "gender", "motherName", "fatherName", "mobile"],
-  apaar: ["pen", "dob", "gender", "motherName", "fatherName", "mobile", "apaarConsent"]
-};
-
-/* The parents' APAAR decision (privacy consents: the latest record, or the old consent date) */
-const REFUSAL = { REFUSED: "Consent refused", WITHDRAWN: "Consent withdrawn" };
-const apaarStatus = r =>
-  REFUSAL[r.apaarConsent] ??
-  (r.apaarId ? "APAAR id generated" : r.apaarConsent === "GIVEN" ? "Consent given, id pending" : "Consent pending");
-
-const missingOf = (r, kind) => NEEDS[kind].filter(key => CHECKS[key].missing(r)).map(key => CHECKS[key].label);
-
-/* Values the school holds that have no code in the format, to pick on the portal */
-const uncoded = r =>
-  [
-    r.category && !categoryCode(r) && `Social category "${r.category}" has no UDISE+ code`,
-    r.motherTongue && !motherTongueCode(r) && `Mother tongue "${r.motherTongue}" has no UDISE+ code`
-  ].filter(Boolean);
-
-const yearOf = ctx => {
-  if (!ctx.academicYear) throw unprocessable("No academic year for this export");
-  return ctx.academicYear;
-};
-
-/* Each row carries the consents that govern the files (apaarConsent, udiseConsent) */
-const studentsOf = async (ctx, { sectionId }) => {
-  if (sectionId && !(await sectionService.findById(ctx, sectionId))) throw notFound("Section");
-  const rows = await governmentExportQueries.students(ctx.tenantId, yearOf(ctx).id, { sectionId });
-  const consents = await consentService.statuses(
-    ctx,
-    rows.map(r => r.studentId)
-  );
-  /* PEN, APAAR id, category and religion are stored encrypted (users): plain in the files */
-  return rows.map(studentService.openSensitive).map(r => ({
-    ...r,
-    apaarConsent: consents.get(r.studentId)?.GOV_APAAR ?? "NOT_RECORDED",
-    udiseConsent: consents.get(r.studentId)?.GOV_UDISE ?? "NOT_RECORDED"
-  }));
-};
-
-/* Who may go into a file (DECISIONS.md AR-C2B-4): a refused or withdrawn APAAR consent always
-   keeps a student out of the APAAR file; with the school's governmentExportRequiresConsent,
-   only students whose consent is given go in (UDISE+: GOV_UDISE, APAAR: GOV_APAAR) */
-const shareable = async (ctx, rows, kind) => {
-  const { governmentExportRequiresConsent } = await privacySettingsService.options(ctx.tenantId);
-  const consentOf = r => (kind === "apaar" ? r.apaarConsent : r.udiseConsent);
-  return rows.filter(r => {
-    if (kind === "apaar" && REFUSAL[r.apaarConsent]) return false;
-    return !governmentExportRequiresConsent || consentOf(r) === "GIVEN";
-  });
-};
-
-const scopeName = rows =>
-  rows[0] && rows.every(r => r.sectionId === rows[0].sectionId) ? `${rows[0].className}-${rows[0].sectionName}` : null;
-
-/* A column of the format the school system has no data for */
-const blank = header => ({ key: header, header, value: () => "" });
-
-/* Days attended this year (4.5.2), whole days, per student of the sections in the file */
-const daysAttended = async (ctx, rows) => {
-  const days = new Map();
-  const sectionIds = [...new Set(rows.map(r => r.sectionId))];
-  /* Every section at once, totalled in the database (AUD-020) */
-  for (const sectionId of sectionIds) await teachingScope.assertSection(ctx, sectionId);
-  const { sections } = await attendanceService.sectionsTotals(ctx, { academicYear: yearOf(ctx), sectionIds });
-  for (const students of sections.values()) {
-    for (const s of students) if (s.marked) days.set(s.studentId, Math.floor(s.attendedDays));
-  }
-  return days;
-};
-
-/* 4.5.1 from the report cards families see: each student's published card of the exam or
-   scheme (PUBLISHED, so marks edited after publishing don't change the file); before an
-   exam is published, or for a student its publication has no card for, the exam's live
-   result (PROVISIONAL). A card failing its seal gives no result. A scheme is only taken
-   published (its weighted result is what the year's report card says).
-   -> { publication, resultOf: Map(studentId -> { result, percentage, resultSource }), tampered } */
-const resultsOf = async (ctx, rows, { exam, scheme }) => {
-  const published = await reportSnapshotService.publishedReports(
-    ctx,
-    exam ? { examId: exam.id } : { schemeId: scheme.id },
-    rows.map(r => r.studentId)
-  );
-  const resultOf = new Map();
-  for (const [studentId, report] of published?.reports ?? [])
-    resultOf.set(studentId, {
-      result: report.result,
-      percentage: report.display?.marks ? report.percentage : null,
-      resultSource: "PUBLISHED"
-    });
-  const tampered = published?.tampered ?? new Set();
-  const sectionOf = new Map(
-    rows.filter(r => !resultOf.has(r.studentId) && !tampered.has(r.studentId)).map(r => [r.studentId, r.sectionId])
-  );
-  if (exam && sectionOf.size) {
-    for (const sheet of await reportCardService.forExam(ctx, exam)) {
-      for (const s of sheet.students)
-        if (sectionOf.get(s.studentId) === sheet.section.id)
-          resultOf.set(s.studentId, {
-            result: s.result,
-            percentage: sheet.display.marks ? s.percentage : null,
-            resultSource: "PROVISIONAL"
-          });
-    }
-  }
-  return { publication: published?.publication ?? null, resultOf, tampered };
-};
 
 export const governmentExportService = {
   /* How many students each file is ready for, and what is missing (one section or all) */
@@ -231,7 +66,7 @@ export const governmentExportService = {
       gaps: rows
         .map(r => ({
           studentId: r.studentId,
-          name: fullName(r),
+          name: fullNameWithMiddle(r),
           section: `${r.className}-${r.sectionName}`,
           rollNumber: r.rollNumber,
           missing: [...new Set([...missingOf(r, "udise"), ...missingOf(r, "apaar")])]
@@ -290,7 +125,7 @@ export const governmentExportService = {
           key: "name",
           header: "4.1.1 Name of the Student (in Capital Letters)",
           width: 28,
-          value: r => fullName(r).toUpperCase()
+          value: r => fullNameWithMiddle(r).toUpperCase()
         },
         {
           key: "gender",
@@ -430,7 +265,12 @@ export const governmentExportService = {
         { key: "rollNumber", header: "Roll No." },
         { key: "admissionNumber", header: "Admission No.", width: 16 },
         { key: "pen", header: "PEN (UDISE+ Student ID)", width: 16 },
-        { key: "name", header: "Student Name (as in UDISE+)", width: 28, value: r => fullName(r).toUpperCase() },
+        {
+          key: "name",
+          header: "Student Name (as in UDISE+)",
+          width: 28,
+          value: r => fullNameWithMiddle(r).toUpperCase()
+        },
         { key: "dob", header: "Date of Birth (DD/MM/YYYY)", width: 14, value: r => dmy(r.dob) },
         { key: "gender", header: "Gender", value: r => APAAR_GENDER[r.gender] ?? "" },
         { key: "mobile", header: "Mobile Number", width: 16, value: mobileOf },

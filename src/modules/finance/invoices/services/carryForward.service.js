@@ -11,8 +11,9 @@ import { invoices } from "../models/invoice.schema.js";
 import { invoiceRepository } from "../repositories/invoice.repository.js";
 import { billingYear } from "./adHocInvoice.service.js";
 import { issueStandalone, previousDuesHead } from "./standaloneInvoice.service.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
-const nameOf = student => `${student?.user?.firstName ?? ""} ${student?.user?.lastName ?? ""}`.trim();
+const nameOf = student => fullName(student?.user);
 
 /* Open invoices of a year with money still due, oldest first */
 const openInvoices = (ctx, academicYearId, studentIds, { dbc } = {}) =>

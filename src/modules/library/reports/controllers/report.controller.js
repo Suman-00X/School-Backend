@@ -1,8 +1,8 @@
 import { sendTable } from "../../../../common/export/exporters.js";
 import { ok, okPage } from "../../../../common/http/responses.js";
 import { buildPageMeta } from "../../../../common/utils/pagination.util.js";
-import { formatAmount, plural } from "../../shared/utils/circulation.util.js";
 import { reportService } from "../services/report.service.js";
+import { amountText, plural } from "../../../../common/utils/format.util.js";
 
 /* JSON by default; ?format=csv|xlsx downloads the same report as a file (every row).
    `rows`: the report's list that grows with the school; JSON sends it a page at a time
@@ -27,16 +27,16 @@ export const reportController = {
   ),
   overdue: report(
     req => reportService.overdue(req.context),
-    data => `${plural(data.count, "overdue item")}; late fines so far ${formatAmount(data.finesAccrued)}`,
+    data => `${plural(data.count, "overdue item")}; late fines so far ${amountText(data.finesAccrued)}`,
     { rows: "loans" }
   ),
   finesCollected: report(
     req => reportService.finesCollected(req.context, req.query),
-    data => `${formatAmount(data.collected)} in library fines collected from ${data.from} to ${data.to}`
+    data => `${amountText(data.collected)} in library fines collected from ${data.from} to ${data.to}`
   ),
   finesOutstanding: report(
     req => reportService.finesOutstanding(req.context),
-    data => `${formatAmount(data.total)} outstanding from ${plural(data.borrowers.length, "borrower")}`,
+    data => `${amountText(data.total)} outstanding from ${plural(data.borrowers.length, "borrower")}`,
     { rows: "borrowers" }
   ),
   mostBorrowed: report(

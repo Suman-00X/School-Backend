@@ -1,4 +1,5 @@
 import { ATTENDANCE_STATUSES, ATTENDANCE_WEIGHT as WEIGHT } from "../../shared/constants/academic.constants.js";
+import { round2 } from "../../../../common/utils/number.util.js";
 
 /* Attendance arithmetic for every mode (pure functions, D-07 weights: PRESENT and
    LATE = 1, HALF_DAY = 0.5, ABSENT = 0, EXCUSED left out of the denominator).
@@ -21,8 +22,6 @@ const SESSIONS = ["FORENOON", "AFTERNOON"];
 export const registerKey = ({ kind, periodNumber }) => (kind === "PERIOD" ? `P${periodNumber}` : KEYS[kind]);
 
 export const percentOf = (part, whole) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : null);
-
-const round2 = value => Math.round(value * 100) / 100;
 
 export const emptyCounts = () => Object.fromEntries(ATTENDANCE_STATUSES.map(status => [status, 0]));
 

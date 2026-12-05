@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import PDFDocument from "pdfkit";
+import { csvQuote } from "./csv.js";
 import { useUnicodeFonts } from "./fonts.js";
 
 /* Tabular exports. `columns` = [{ key, header, width? , value?(row) }] */
@@ -14,7 +15,7 @@ export const toCsv = (rows, columns) => {
   const escape = value => {
     let text = String(value);
     if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-    return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+    return csvQuote(text);
   };
   const lines = [columns.map(c => escape(c.header)).join(",")];
   for (const row of rows) lines.push(columns.map(c => escape(cellValue(row, c))).join(","));

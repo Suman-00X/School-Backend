@@ -1,11 +1,11 @@
 import { relations, sql } from "drizzle-orm";
 import { check, date, index, integer, pgEnum, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { baseColumns } from "../../../../common/database/columns.js";
+import { baseColumns, money } from "../../../../common/database/columns.js";
 import { users } from "../../../users/accounts/models/index.js";
 import { inventoryItems } from "../../items/models/item.schema.js";
 import { inventoryVendors } from "../../vendors/models/vendor.schema.js";
 import { MOVEMENT_TYPES } from "../../shared/constants/inventory.constants.js";
-import { money, quantity } from "../../shared/models/inventory.columns.js";
+import { quantity } from "../../shared/models/inventory.columns.js";
 
 export const stockMovementType = pgEnum("stock_movement_type", MOVEMENT_TYPES);
 

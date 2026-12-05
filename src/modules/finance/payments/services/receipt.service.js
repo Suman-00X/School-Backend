@@ -4,9 +4,9 @@ import { unprocessable } from "../../../../common/http/errors.js";
 import { toMinor } from "../../../../common/money/money.js";
 import { getTenant } from "../../../../common/tenancy/tenant.service.js";
 import { concessionSummary, invoiceService } from "../../invoices/index.js";
-import { dateIn } from "../../shared/utils/date.util.js";
-import { formatAmount } from "../../shared/utils/money.util.js";
+import { formatMoney } from "../../../../common/utils/format.util.js";
 import { paymentService } from "./payment.service.js";
+import { dateIn } from "../../../../common/utils/date.util.js";
 
 /* What an invoice bills, for its heading: the installment, or what kind of bill it is */
 const KIND_LABELS = { AD_HOC: "Charges", OPENING_BALANCE: "Opening balance", ARREARS: "Previous dues" };
@@ -77,7 +77,7 @@ export const receiptService = {
     const voided = payment.status === "VOIDED";
     const invoice = await invoiceService.findDetailed(ctx, payment.invoiceId);
     const tenant = await getTenant(ctx.tenantId);
-    const format = amount => formatAmount(amount, tenant?.currency ?? "INR");
+    const format = amount => formatMoney(amount, tenant?.currency ?? "INR");
     const student = payment.student;
     const concessions = concessionSummary(invoice.lines);
     const applied = Number(payment.amount) - Number(payment.excessAmount);

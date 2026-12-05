@@ -2,8 +2,7 @@ import { sql } from "drizzle-orm";
 import { createRepository } from "../../../../common/database/repository.js";
 import { db } from "../../../../common/database/postgres.js";
 import { marks } from "../models/marks.schema.js";
-
-const excluded = column => sql.raw(`excluded."${column.name}"`);
+import { excluded } from "../../../../common/database/sql.js";
 
 const base = createRepository({ table: marks, queryKey: "marks" });
 

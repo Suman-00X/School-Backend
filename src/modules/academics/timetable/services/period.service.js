@@ -3,11 +3,11 @@ import { createCrudService } from "../../../../common/crud/crudService.js";
 import { conflict, notFound } from "../../../../common/http/errors.js";
 import { periods } from "../models/period.schema.js";
 import { periodRepository } from "../repositories/period.repository.js";
+import { toTime } from "../../../../common/utils/date.util.js";
 
 const base = createCrudService(periodRepository, { entity: "Period" });
 
 /* "08:30" -> "08:30:00" so stored and new values compare as strings */
-const toTime = value => (value && value.length === 5 ? `${value}:00` : value);
 
 const assertNoOverlap = async (ctx, academicYearId, { startTime, endTime }, exceptId) => {
   const existing = await periodRepository.findMany(ctx.tenantId, {

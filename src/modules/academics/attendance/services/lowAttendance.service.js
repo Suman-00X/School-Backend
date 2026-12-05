@@ -1,4 +1,3 @@
-import { unprocessable } from "../../../../common/http/errors.js";
 import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { academicYearService } from "../../academic-years/index.js";
 import { sectionService } from "../../sections/index.js";
@@ -7,6 +6,7 @@ import { LowAttendanceFlag } from "../models/lowAttendanceFlag.model.js";
 import { attendancePolicyRepository } from "../repositories/attendance.repository.js";
 import { attendanceService, sectionLabel } from "./attendance.service.js";
 import { percentOf } from "./attendanceCalculation.service.js";
+import { round2 } from "../../../../common/utils/number.util.js";
 
 /* Low attendance (D-85): a student whose attendance for the year so far is under the school's
    threshold (default 75%) once they have at least `lowAttendanceMinDays` counted days, so
@@ -17,8 +17,6 @@ import { percentOf } from "./attendanceCalculation.service.js";
    their children, and both are alerted once when a student falls below. */
 
 const ruleOf = policy => ({ threshold: policy.lowAttendanceThreshold, minDays: policy.lowAttendanceMinDays });
-
-const round2 = value => Math.round(value * 100) / 100;
 
 /* A summary's totals over the marked days only. An unmarked day adds credit 0 and countable 1. */
 const markedTotals = totals => {
@@ -56,12 +54,6 @@ const studentView = (rule, marked) => ({
   countedDays: marked.countedDays,
   toRecover: toRecover(rule, marked)
 });
-
-const currentYear = async ctx => {
-  const year = await academicYearService.findCurrent(ctx);
-  if (!year) throw unprocessable("The school has not set a current academic year yet");
-  return year;
-};
 
 /* A section's students under the threshold, lowest first (students: its rows of
    attendanceService.sectionsTotals) */
@@ -107,7 +99,7 @@ export const lowAttendanceService = {
      none are left out; the class teacher's own sections come first. */
   list: async (ctx, { sectionId } = {}) => {
     const [year, rule, today] = await Promise.all([
-      currentYear(ctx),
+      academicYearService.requireCurrent(ctx),
       lowAttendanceService.rule(ctx),
       tenantToday(ctx.tenantId)
     ]);

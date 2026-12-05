@@ -10,9 +10,10 @@ import { REMARK_KINDS, REMARK_SEVERITIES, WATCH_DAYS, WATCH_LIMIT } from "../con
 import { behaviourRemarks } from "../models/behaviourRemark.schema.js";
 import { behaviourRemarkRepository } from "../repositories/behaviourRemark.repository.js";
 import { behaviourRemarkService } from "./behaviourRemark.service.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
-const nameOf = student => `${student?.user?.firstName ?? ""} ${student?.user?.lastName ?? ""}`.trim();
-const sectionLabel = section => (section ? `${section.class?.className ?? ""}-${section.sectionName}` : null);
+const nameOf = student => fullName(student?.user);
+const sectionNameOf = section => (section ? `${section.class?.className ?? ""}-${section.sectionName}` : null);
 
 /* from..to inside the year (the whole year by default) */
 const rangeIn = ({ from, to }, year) => {
@@ -150,7 +151,7 @@ const studentsToWatch = async (ctx, conditions, range, sections) => {
         name: nameOf(student),
         admissionNumber: student?.admissionNumber ?? null,
         sectionId: r.sectionId,
-        sectionName: sectionLabel(sectionsById.get(r.sectionId)),
+        sectionName: sectionNameOf(sectionsById.get(r.sectionId)),
         recent: r.recent,
         previous: r.previous,
         change: r.recent - r.previous,
@@ -227,7 +228,7 @@ export const behaviourTrendsService = {
           admissionNumber: e.student?.admissionNumber ?? null,
           rollNumber: e.rollNumber ?? null,
           sectionId: e.section.id,
-          sectionName: sectionLabel(e.section),
+          sectionName: sectionNameOf(e.section),
           net: earned - lost,
           earned,
           lost,

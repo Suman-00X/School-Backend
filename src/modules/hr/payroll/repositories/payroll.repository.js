@@ -9,8 +9,7 @@ import {
   payslips,
   salaryComponents
 } from "../models/payroll.schema.js";
-
-const excluded = column => sql.raw(`excluded."${column.name}"`);
+import { excluded } from "../../../../common/database/sql.js";
 
 export const salaryComponentRepository = createRepository({
   table: salaryComponents,

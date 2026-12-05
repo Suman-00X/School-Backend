@@ -7,9 +7,10 @@ import {
 import { teacherService } from "../../users/teachers/index.js";
 import { notificationService } from "../notifications/index.js";
 import { messages } from "../shared/templates/messages.js";
+import { fullName } from "../../../common/utils/format.util.js";
+import { sectionLabel } from "../../academics/shared/index.js";
 
-const nameOf = teacher => `${teacher?.user?.firstName ?? ""} ${teacher?.user?.lastName ?? ""}`.trim();
-const sectionName = section => `${section.class?.className}-${section.sectionName}`;
+const nameOf = teacher => fullName(teacher?.user);
 
 /* What the substitute does in the period: the subject they teach, or the activity */
 const whatOf = plan =>
@@ -31,7 +32,7 @@ subscribe(SUBSTITUTION_ASSIGNED, "communication.substitutionAssigned", async ({ 
       date: plan.date,
       periodName: plan.period.name,
       startTime: plan.period.startTime,
-      sectionName: sectionName(plan.section),
+      sectionName: sectionLabel(plan.section),
       absentTeacher: nameOf(plan.absentTeacher),
       what: whatOf(plan)
     }),

@@ -59,12 +59,3 @@ export const outstandingOf = loan =>
       toMinor(loan.fineWaived) +
       toMinor(loan.fineCredited)
   );
-
-/* "Asha Rao" */
-export const fullName = user => [user?.firstName, user?.lastName].filter(Boolean).join(" ");
-
-/* 12 -> "12.00" for messages */
-export const formatAmount = amount => Number(amount ?? 0).toFixed(2);
-
-/* "1 book", "3 books" */
-export const plural = (count, noun, nouns = `${noun}s`) => `${count} ${count === 1 ? noun : nouns}`;

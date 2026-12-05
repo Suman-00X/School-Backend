@@ -6,7 +6,9 @@ import { parentService } from "../../../users/parents/index.js";
 import { studentParentService, studentService } from "../../../users/students/index.js";
 import { assignmentService } from "../../assignments/index.js";
 import { routeService } from "../../routes/index.js";
-import { classSection, fullName, hhmm, routeLabel } from "../../shared/utils/format.util.js";
+import { classSection, routeLabel } from "../../shared/utils/format.util.js";
+import { fullName } from "../../../../common/utils/format.util.js";
+import { hhmm } from "../../../../common/utils/date.util.js";
 
 const byId = rows => new Map(rows.map(row => [row.id, row]));
 
@@ -111,8 +113,8 @@ export const rosterService = {
       stop.students.map(student => ({
         stopSequence: stop.sequence,
         stopName: stop.name,
-        pickupTime: hhmm(stop.pickupTime),
-        dropTime: hhmm(stop.dropTime),
+        pickupTime: hhmm(stop.pickupTime) || null,
+        dropTime: hhmm(stop.dropTime) || null,
         studentName: student.name,
         classSection: student.classSection,
         rollNumber: student.rollNumber,

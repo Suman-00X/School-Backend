@@ -15,6 +15,7 @@ import {
   examEligibilityExemptionRepository,
   examEligibilityPolicyRepository
 } from "../repositories/examEligibility.repository.js";
+import { sectionLabel } from "../../shared/utils/section.util.js";
 
 const POLICY_FIELDS = ["attendanceRuleEnabled", "minAttendancePercentage", "duesRuleEnabled", "maxOverdueAmount"];
 
@@ -23,8 +24,6 @@ const policyView = policy => ({
   ...Object.fromEntries(POLICY_FIELDS.map(field => [field, policy[field]])),
   updatedAt: policy.updatedAt
 });
-
-const sectionLabel = section => `${section.class?.className}-${section.sectionName}`;
 
 const minDate = (a, b) => (a <= b ? a : b);
 

@@ -1,5 +1,6 @@
 import { ok } from "../../../../common/http/responses.js";
 import { subjectCodeService } from "../services/subjectCode.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 export const subjectCodeController = {
   getSlots: async (req, res) =>
@@ -7,7 +8,7 @@ export const subjectCodeController = {
 
   saveSlots: async (req, res) => {
     const { slots, recoded } = await subjectCodeService.saveSlots(req.context, req.body.slots);
-    const note = recoded ? `; ${recoded} subject code${recoded === 1 ? "" : "s"} renewed` : "";
+    const note = recoded ? `; ${plural(recoded, "subject code")} renewed` : "";
     return ok(res, slots, `Subject code places saved${note}`);
   }
 };

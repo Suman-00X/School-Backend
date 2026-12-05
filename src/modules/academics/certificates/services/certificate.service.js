@@ -14,6 +14,7 @@ import { certificateRepository } from "../repositories/certificate.repository.js
 import { certificateDataService } from "./certificateData.service.js";
 import { certificateFormatService } from "./certificateFormat.service.js";
 import { certificateRenderService } from "./certificateRender.service.js";
+import { fullNameWithMiddle } from "../../../../common/utils/format.util.js";
 
 const WITH = {
   student: {
@@ -23,8 +24,6 @@ const WITH = {
   formatVersion: { columns: { id: true, version: true, name: true } },
   issuer: { columns: { id: true, firstName: true, lastName: true } }
 };
-
-const nameOf = user => [user?.firstName, user?.middleName, user?.lastName].filter(Boolean).join(" ");
 
 const view = certificate => ({
   id: certificate.id,
@@ -42,7 +41,7 @@ const view = certificate => ({
   formatVersion: certificate.formatVersion ?? { id: certificate.formatVersionId },
   inputs: certificate.details.inputs,
   issuedAt: certificate.issuedAt,
-  issuedBy: certificate.issuer ? { id: certificate.issuer.id, name: nameOf(certificate.issuer) } : null,
+  issuedBy: certificate.issuer ? { id: certificate.issuer.id, name: fullNameWithMiddle(certificate.issuer) } : null,
   cancelledAt: certificate.cancelledAt,
   cancelReason: certificate.cancelReason
 });

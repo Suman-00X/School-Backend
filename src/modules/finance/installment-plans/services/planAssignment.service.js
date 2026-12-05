@@ -12,8 +12,9 @@ import { withUserNames } from "../../shared/utils/userNames.util.js";
 import { studentInstallmentPlans } from "../models/installmentPlan.schema.js";
 import { planAssignmentRepository } from "../repositories/installmentPlan.repository.js";
 import { installmentPlanService } from "./installmentPlan.service.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
-const nameOf = student => `${student?.user?.firstName ?? ""} ${student?.user?.lastName ?? ""}`.trim();
+const nameOf = student => fullName(student?.user);
 
 const planSummary = plan => plan && { id: plan.id, name: plan.name, installmentCount: plan.installments.length };
 
@@ -38,7 +39,7 @@ const assertOffered = async (ctx, plan, classes) => {
   }
 };
 
-const sectionLabel = section => `${section.class?.className ?? "Class"}-${section.sectionName}`;
+const planSectionLabel = section => `${section.class?.className ?? "Class"}-${section.sectionName}`;
 
 /* Active students of the scope -> [{ studentId, classId, className }] */
 const studentsInScope = async (ctx, { sectionId, classId, studentIds }) => {
@@ -55,7 +56,7 @@ const studentsInScope = async (ctx, { sectionId, classId, studentIds }) => {
     }
   }
   if (!studentIds)
-    return { members, label: sections.length === 1 ? sectionLabel(sections[0]) : sections[0]?.class?.className };
+    return { members, label: sections.length === 1 ? planSectionLabel(sections[0]) : sections[0]?.class?.className };
 
   const byId = new Map(members.map(m => [m.studentId, m]));
   const missing = studentIds.filter(id => !byId.has(id));

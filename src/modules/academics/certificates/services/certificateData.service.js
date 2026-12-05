@@ -10,11 +10,11 @@ import { sectionSubjectService } from "../../section-subjects/index.js";
 import { sectionService } from "../../sections/index.js";
 import { CERTIFICATE_TYPE_INFO, PLACEHOLDER_GROUPS, SAMPLE_INPUTS } from "../constants/certificate.constants.js";
 import { dateInWords, longDate, pronounsOf, shortDate } from "../utils/certificateText.util.js";
+import { fullNameWithMiddle } from "../../../../common/utils/format.util.js";
 
 /* The values a certificate's placeholders are filled with:
    { school, student, parents, class, certificate } (see PLACEHOLDER_GROUPS) */
 
-const fullName = user => [user?.firstName, user?.middleName, user?.lastName].filter(Boolean).join(" ");
 const orEmpty = value => (value === null || value === undefined ? "" : String(value));
 
 /* The placeholders a format of this type may use, in groups for the editor:
@@ -124,12 +124,12 @@ const studentValues = async (ctx, studentId) => {
     accountService.getById(ctx, student.userId),
     studentParentService.list(ctx, studentId, { page: 1, limit: 20 })
   ]);
-  const parentOf = relation => fullName(links.rows.find(link => link.relation === relation)?.parent?.user);
+  const parentOf = relation => fullNameWithMiddle(links.rows.find(link => link.relation === relation)?.parent?.user);
   const parents = { father: parentOf("FATHER"), mother: parentOf("MOTHER"), guardian: parentOf("GUARDIAN") };
   parents.parent = parents.father || parents.mother || parents.guardian;
   return {
     student: {
-      name: fullName(user),
+      name: fullNameWithMiddle(user),
       firstName: orEmpty(user.firstName),
       middleName: orEmpty(user.middleName),
       lastName: orEmpty(user.lastName),

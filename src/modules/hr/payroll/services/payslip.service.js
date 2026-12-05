@@ -5,7 +5,7 @@ import { getTenant } from "../../../../common/tenancy/tenant.service.js";
 import { monthLabel } from "../../shared/utils/period.util.js";
 import { payslips } from "../models/payroll.schema.js";
 import { payslipRepository } from "../repositories/payroll.repository.js";
-import { formatMoney } from "../../shared/utils/money.util.js";
+import { formatMoney } from "../../../../common/utils/format.util.js";
 
 const withRun = { run: { columns: { id: true, month: true, status: true, finalizedAt: true } } };
 

@@ -32,7 +32,7 @@ const line = z
     message: "must have either a debit or a credit"
   });
 
-const sumOf = (lines, side) => lines.reduce((total, l) => total + toMinor(l[side]), 0);
+const sideTotal = (lines, side) => lines.reduce((total, l) => total + toMinor(l[side]), 0);
 
 /* ?from=&to= together (both dates, in order) */
 const period = (required = false) => ({
@@ -79,7 +79,7 @@ export const ledgerValidators = {
   createEntry: {
     body: z
       .object({ date: date().optional(), narration: text(500), lines: z.array(line).min(2).max(50) })
-      .refine(body => sumOf(body.lines, "debit") === sumOf(body.lines, "credit"), {
+      .refine(body => sideTotal(body.lines, "debit") === sideTotal(body.lines, "credit"), {
         path: ["lines"],
         message: "must balance: total debits must equal total credits"
       })

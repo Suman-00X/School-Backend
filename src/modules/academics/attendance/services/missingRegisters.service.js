@@ -18,6 +18,7 @@ import {
 import { freeView, groupBy, lockState, namesOf, registerLabel, sectionLabel } from "./attendance.service.js";
 import { registerKey } from "./attendanceCalculation.service.js";
 import { attendanceModeService } from "./attendanceMode.service.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
 /* Registers nobody took (D-66). An untaken session still counts against the students;
    on a working day someone answers for it:
@@ -32,7 +33,7 @@ import { attendanceModeService } from "./attendanceMode.service.js";
    Each row says whether its date is locked (D-08): taking the register late then needs an
    override role and a reason. */
 
-const nameOf = teacher => `${teacher.user?.firstName ?? ""} ${teacher.user?.lastName ?? ""}`.trim();
+const nameOf = teacher => fullName(teacher.user);
 const personOf = teacher => ({ teacherId: teacher.id, userId: teacher.userId, name: nameOf(teacher) });
 
 /* Who answers for one missing register -> { responsible, responsibleAs, reason } */

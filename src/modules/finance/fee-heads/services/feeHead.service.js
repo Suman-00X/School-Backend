@@ -3,10 +3,9 @@ import { createCrudService } from "../../../../common/crud/crudService.js";
 import { conflict } from "../../../../common/http/errors.js";
 import { feeHeads } from "../models/feeHead.schema.js";
 import { feeHeadRepository } from "../repositories/feeHead.repository.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 const base = createCrudService(feeHeadRepository, { entity: "Fee head" });
-
-const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /* "2 fee structures and 14 invoices" (only the kinds that use it) */
 const describeUsage = ({ structures, concessions, invoices }) => {

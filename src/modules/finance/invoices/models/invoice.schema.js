@@ -1,6 +1,6 @@
 import { relations, sql } from "drizzle-orm";
 import { check, date, index, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { baseColumns } from "../../../../common/database/columns.js";
+import { baseColumns, money } from "../../../../common/database/columns.js";
 import { users } from "../../../users/accounts/models/index.js";
 import { students } from "../../../users/students/models/index.js";
 import { academicYears } from "../../../academics/academic-years/models/index.js";
@@ -9,7 +9,6 @@ import { feeStructures } from "../../fee-structures/models/feeStructure.schema.j
 import { installmentPlans, planInstallments } from "../../installment-plans/models/installmentPlan.schema.js";
 import { concessions, studentConcessions } from "../../concessions/models/concession.schema.js";
 import { INVOICE_KINDS, INVOICE_LINE_TYPES, INVOICE_STATUSES } from "../../shared/constants/finance.constants.js";
-import { money } from "../../shared/models/money.columns.js";
 
 export const invoiceStatus = pgEnum("invoice_status", INVOICE_STATUSES);
 export const invoiceKind = pgEnum("invoice_kind", INVOICE_KINDS);

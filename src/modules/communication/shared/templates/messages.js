@@ -1,8 +1,7 @@
 /* Message wording in one place (English). For other languages, add a locale
    map here and pick it from the school's settings. */
 
-const money = (amount, currency = "INR") =>
-  new Intl.NumberFormat("en-IN", { style: "currency", currency }).format(amount);
+import { formatMoney } from "../../../../common/utils/format.util.js";
 
 /* In an SMS or WhatsApp template variable: plain characters ("Rs 1,500"), as a "₹" would make
    the SMS a Unicode one (fewer characters per part) */
@@ -74,8 +73,8 @@ export const messages = {
 
   invoiceIssued: ({ studentName, invoiceNumber, total, dueDate, currency }) => ({
     title: `New fee invoice ${invoiceNumber}`,
-    body: `An invoice of ${money(total, currency)} for ${studentName} is due on ${dueDate}.`,
-    sms: `Fee invoice ${invoiceNumber} of ${money(total, currency)} for ${studentName} is due on ${dueDate}.`
+    body: `An invoice of ${formatMoney(total, currency)} for ${studentName} is due on ${dueDate}.`,
+    sms: `Fee invoice ${invoiceNumber} of ${formatMoney(total, currency)} for ${studentName} is due on ${dueDate}.`
   }),
 
   /* credit: the part that was more than the invoice's balance, kept for later fees */
@@ -83,8 +82,8 @@ export const messages = {
     title: `Refund processed (${refundNumber})`,
     body:
       (receiptNumber
-        ? `${money(amount, currency)} from payment ${receiptNumber} for ${studentName}'s fees has been refunded (${refundNumber}).`
-        : `${money(amount, currency)} of ${studentName}'s fee credit has been paid back (${refundNumber}).`) +
+        ? `${formatMoney(amount, currency)} from payment ${receiptNumber} for ${studentName}'s fees has been refunded (${refundNumber}).`
+        : `${formatMoney(amount, currency)} of ${studentName}'s fee credit has been paid back (${refundNumber}).`) +
       (toOriginal
         ? " It goes back to the card, UPI or bank account that paid; banks usually take 5–7 working days."
         : "")
@@ -92,27 +91,27 @@ export const messages = {
 
   /* To administrators: someone asked to pay money back */
   refundRequested: ({ amount, receiptNumber, studentName, requesterName, reason, currency }) => ({
-    title: `A refund of ${money(amount, currency)} needs your approval`,
+    title: `A refund of ${formatMoney(amount, currency)} needs your approval`,
     body:
-      `${requesterName} asked to refund ${money(amount, currency)} ${receiptNumber ? `of payment ${receiptNumber}` : "of the credit"} for ${studentName}` +
+      `${requesterName} asked to refund ${formatMoney(amount, currency)} ${receiptNumber ? `of payment ${receiptNumber}` : "of the credit"} for ${studentName}` +
       `${reason ? `: "${reason}"` : ""}. Approve or reject it under Finance > Refunds. No money moves until you approve.`
   }),
 
   /* To the person who asked */
   refundDecided: ({ refundNumber, amount, approved, pending, deciderName, reason, currency }) => ({
-    title: approved ? `Refund ${refundNumber} approved` : `Refund request of ${money(amount, currency)} rejected`,
+    title: approved ? `Refund ${refundNumber} approved` : `Refund request of ${formatMoney(amount, currency)} rejected`,
     body: approved
-      ? `${deciderName} approved refund ${refundNumber} of ${money(amount, currency)}. ` +
+      ? `${deciderName} approved refund ${refundNumber} of ${formatMoney(amount, currency)}. ` +
         (pending ? "The payment gateway is completing it." : "It has been paid back.")
-      : `${deciderName} rejected your refund request of ${money(amount, currency)}: ${reason}. No money was paid back.`
+      : `${deciderName} rejected your refund request of ${formatMoney(amount, currency)}: ${reason}. No money was paid back.`
   }),
 
   paymentReceived: ({ studentName, amount, receiptNumber, credit = 0, currency }) => ({
     title: `Payment received (${receiptNumber})`,
     body:
-      `We received ${money(amount, currency)} towards ${studentName}'s fees. Receipt ${receiptNumber}.` +
+      `We received ${formatMoney(amount, currency)} towards ${studentName}'s fees. Receipt ${receiptNumber}.` +
       (credit > 0
-        ? ` ${money(credit, currency)} of it was more than the balance and is kept as credit for later fees.`
+        ? ` ${formatMoney(credit, currency)} of it was more than the balance and is kept as credit for later fees.`
         : ""),
     ...template("PAYMENT_RECEIVED", {
       amount: plainMoney(amount, currency),
@@ -132,8 +131,8 @@ export const messages = {
   feeReminder: ({ studentName, invoiceNumber, balance, dueDate, overdue, currency }) => ({
     title: overdue ? `Fee overdue: ${invoiceNumber}` : `Fee due soon: ${invoiceNumber}`,
     body: overdue
-      ? `${money(balance, currency)} for ${studentName} was due on ${dueDate} and is overdue. Late fees may apply.`
-      : `${money(balance, currency)} for ${studentName} is due on ${dueDate}.`,
+      ? `${formatMoney(balance, currency)} for ${studentName} was due on ${dueDate} and is overdue. Late fees may apply.`
+      : `${formatMoney(balance, currency)} for ${studentName} is due on ${dueDate}.`,
     ...template("FEE_REMINDER", {
       status: overdue ? "Overdue" : "Due",
       amount: plainMoney(balance, currency),

@@ -1,8 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import { check, date, index, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { baseColumns } from "../../../../common/database/columns.js";
+import { baseColumns, money } from "../../../../common/database/columns.js";
 import { students } from "../../../users/students/models/index.js";
-import { money } from "../../shared/models/money.columns.js";
 
 /* What a family paid before the school moved in (AUD-031), brought from the old system for
    reference only: shown on the student's fee account and statement, never posted to the books

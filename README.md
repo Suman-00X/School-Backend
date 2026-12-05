@@ -109,7 +109,8 @@ src/
     openapi/             OpenAPI 3.1 generated from the route table
     observability/       Prometheus metrics, error reporting
     crypto/              field encryption for sensitive values
-    tenancy/  logging/  utils/
+    tenancy/  logging/
+    utils/               display formatting (names, amounts, counts), list/number/date/text helpers
 
   modules/
     users/
@@ -165,6 +166,8 @@ students/
 5. **Repositories** are always tenant-scoped (`createRepository` adds `tenant_id` and `is_active` to every query). Pass `{ dbc: tx }` to join a transaction.
 6. **Cross-module imports** go through public entry points only: `modules/<m>/<submodule>/index.js` (services, constants; `shared/index.js` for the module's shared code), `modules/<m>/<submodule>/models/index.js` (tables, for foreign keys and joins) or `modules/<m>/index.js` (routers mounted elsewhere). The lint rule `local/module-boundaries` refuses any other path, and `npm run check:cycles` fails on an import cycle across modules (docs/DECISIONS.md AR-CQB-1, AR-CQB-2).
 7. **Enum values** live once in `shared/constants` and are used by both the table and the validator.
+8. **Shared helpers, one copy.** Names, amounts, counts, dates and times, CSV quoting, phone digits and small SQL helpers come from `common/utils/*.util.js`, `common/database/sql.js`, `common/export/csv.js`, `common/messaging/phone.js` and `common/validation/schemas.js`; a module never declares its own `fullName`, `plural`, `formatMoney`, `groupBy`… (lint `no-restricted-syntax`, docs/DECISIONS.md AR-CQS-2). Business helpers several modules need live in the owning module's `shared/` and its `shared/index.js`.
+9. **Small files.** Lint warns when a file in `src/` passes 450 code lines and fails over 700; split by responsibility (reads/queries, pure rules, orchestration), keeping the original file as the entry that assembles the service (AR-CQS-1, AR-CQS-3).
 
 ### Adding a submodule (e.g. `academics/attendance`)
 

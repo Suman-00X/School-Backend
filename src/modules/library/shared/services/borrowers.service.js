@@ -8,7 +8,7 @@ import { accountService } from "../../../users/accounts/index.js";
 import { parentService } from "../../../users/parents/index.js";
 import { studentParentService, studentService } from "../../../users/students/index.js";
 import { BORROWER_ROLES } from "../constants/library.constants.js";
-import { fullName } from "../utils/circulation.util.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
 /* The class a student is in this year (null when not enrolled) */
 const currentClassOf = async (ctx, studentId) => {

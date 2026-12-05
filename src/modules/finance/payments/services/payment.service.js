@@ -1,296 +1,32 @@
-import { and, asc, between, desc, eq, inArray, isNotNull, isNull, lt } from "drizzle-orm";
+import { asc, between, desc, eq, inArray, isNotNull, isNull, lt } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
-import { publish } from "../../../../common/events/events.js";
-import { AppError, ERROR_CODES, conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
+import { notFound, unprocessable } from "../../../../common/http/errors.js";
 import { claimIdempotencyKey, completeIdempotencyKey } from "../../../../common/http/idempotency.js";
 import { fromMinor, toMinor } from "../../../../common/money/money.js";
 import { paymentGateway } from "../../../../common/payments/gateway.js";
 import { logger } from "../../../../common/logging/logger.js";
-import { ROLES } from "../../../../common/auth/roles.js";
 import env from "../../../../common/config/env.config.js";
-import { getTenant, tenantToday } from "../../../../common/tenancy/tenant.service.js";
-import { addDays } from "../../../../common/utils/date.util.js";
-import { academicYearService } from "../../../academics/academic-years/index.js";
-import { creditService } from "../../credits/index.js";
-import { invoiceService } from "../../invoices/index.js";
+import { getTenant } from "../../../../common/tenancy/tenant.service.js";
 import { financePostings } from "../../ledger/index.js";
 import { paymentSettingsService } from "../../payment-settings/index.js";
-import { financeSettingsService } from "../../settings/index.js";
-import { MIN_ONLINE_PAYMENT, OPEN_INVOICE_STATUSES } from "../../shared/constants/finance.constants.js";
-import { nextReceiptNumber } from "../../shared/utils/codes.util.js";
-import { noonIn } from "../../shared/utils/date.util.js";
+import { MIN_ONLINE_PAYMENT } from "../../shared/constants/finance.constants.js";
 import { withUserName, withUserNames } from "../../shared/utils/userNames.util.js";
 import { payments } from "../models/payment.schema.js";
 import { paymentRepository } from "../repositories/payment.repository.js";
-import { paymentRefundRepository } from "../repositories/paymentRefund.repository.js";
 import { refundService } from "./refund.service.js";
-import { lowerOf, sortOrder } from "../../../../common/database/sorting.js";
-import { studentNameSort } from "../../../users/shared/index.js";
+import { sortOrder } from "../../../../common/database/sorting.js";
+import { announce, invoiceService, settleGatewayPayment } from "./gatewaySettlement.service.js";
+import {
+  assertVoidable,
+  counterPaymentDate,
+  receiptNumberFor,
+  refuseLikelyDuplicate
+} from "./paymentChecks.service.js";
+import { assertPayable, NOT_CONFIRMED_YET, orderView, PAYMENT_SORTS, withDetails } from "../utils/payment.util.js";
+import { amountText } from "../../../../common/utils/format.util.js";
 
-/* ?sort= fields of the payments list (the validator lists the same) */
-const PAYMENT_SORTS = {
-  paidAt: payments.paidAt,
-  receiptNumber: lowerOf(payments.receiptNumber),
-  student: studentNameSort(payments.studentId),
-  amount: payments.amount,
-  method: payments.method,
-  status: payments.status,
-  createdAt: payments.createdAt
-};
-
-export const PAYMENT_RECEIVED = "finance.payment.received";
-/* The gateway reported an online payment that does not match its order: finance staff check it */
-export const PAYMENT_NEEDS_REVIEW = "finance.payment.needsReview";
-
-const withDetails = {
-  invoice: {
-    columns: {
-      id: true,
-      invoiceNumber: true,
-      subtotal: true,
-      discount: true,
-      lateFee: true,
-      total: true,
-      amountPaid: true,
-      balance: true,
-      status: true
-    }
-  },
-  student: {
-    columns: { id: true, studentCode: true, admissionNumber: true },
-    with: { user: { columns: { firstName: true, lastName: true } } }
-  }
-};
-
-const money = amount => Number(amount).toFixed(2);
-
-const assertPayable = invoice => {
-  if (!invoice) throw notFound("Invoice");
-  if (invoice.status === "CANCELLED") throw unprocessable("This invoice is cancelled");
-  if (invoice.status === "CARRIED_FORWARD")
-    throw unprocessable("This invoice's balance was carried forward to a later year's invoice: pay that one instead");
-  if (toMinor(invoice.balance) <= 0) throw unprocessable("This invoice is already fully paid");
-};
-
-const receiptNumberFor = async (tenantId, invoice, dbc) => {
-  const year = await academicYearService.findById({ tenantId }, invoice.academicYearId, { dbc });
-  return nextReceiptNumber(tenantId, year.startDate, { dbc });
-};
-
-/* The date of a counter payment, at the school: today by default; never in the future, never
-   before its invoice was issued, and at most the finance settings' paymentBackdateDays back,
-   unless an administrator gives a reason (kept on the payment and in the activity log).
-   -> { paidAt (now for today, noon of the day for an earlier date), backdateReason } */
-const counterPaymentDate = async (ctx, tx, invoice, { paidAt, backdateReason }) => {
-  const today = await tenantToday(ctx.tenantId);
-  const day = paidAt ?? today;
-  if (day > today) throw unprocessable(`The payment date cannot be in the future (it is ${today} at the school)`);
-  if (day < invoice.issueDate) {
-    throw unprocessable(
-      `The payment date cannot be before ${invoice.invoiceNumber} was issued on ${invoice.issueDate}`
-    );
-  }
-  const days = await financeSettingsService.paymentBackdateDays(ctx, { dbc: tx });
-  const earliest = addDays(today, -days);
-  if (day < earliest) {
-    if (ctx.role !== ROLES.ADMIN) {
-      throw unprocessable(
-        `A payment can be dated at most ${days} day(s) back (${earliest} or later); an administrator can record an older date with a reason`
-      );
-    }
-    if (!backdateReason) throw unprocessable(`${day} is more than ${days} day(s) back: give a backdateReason`);
-  }
-  if (day === today) return { paidAt: new Date(), backdateReason: null };
-  const timezone = (await getTenant(ctx.tenantId))?.timezone ?? "UTC";
-  return { paidAt: noonIn(timezone, day), backdateReason: day < earliest ? backdateReason : null };
-};
-
-/* A counter payment that repeats one already recorded is refused unless the caller confirms
-   it (confirmDuplicate): the same non-cash instrument (cheque, UPI, card or bank reference)
-   on the same invoice at any time, or the same method, amount and reference (none for cash)
-   on the same invoice within this many minutes. One cheque for two siblings' invoices is
-   two invoices, so it is not a duplicate. */
-export const DUPLICATE_WINDOW_MINUTES = 10;
-
-const refuseLikelyDuplicate = async (ctx, tx, invoice, { amount, method, reference }) => {
-  const earlier = await paymentRepository.findLikelyDuplicate(
-    ctx.tenantId,
-    {
-      invoiceId: invoice.id,
-      method,
-      reference: reference ?? null,
-      amount,
-      since: new Date(Date.now() - DUPLICATE_WINDOW_MINUTES * 60_000)
-    },
-    { dbc: tx }
-  );
-  if (!earlier) return;
-  const minutes = Math.max(0, Math.round((Date.now() - new Date(earlier.createdAt).getTime()) / 60_000));
-  const what =
-    method !== "CASH" && reference
-      ? `${method} ${reference} is already recorded on ${invoice.invoiceNumber}`
-      : `A ${method} payment of ${money(amount)} was recorded on ${invoice.invoiceNumber} ${minutes ? `${minutes} minute(s) ago` : "just now"}`;
-  throw new AppError(
-    409,
-    ERROR_CODES.CONFLICT,
-    `Possible duplicate: ${what} (receipt ${earlier.receiptNumber}). If this really is another payment, record it again with confirmDuplicate`,
-    /* For a client to offer "record it anyway": the field to set, and the earlier payment */
-    [
-      {
-        field: "confirmDuplicate",
-        message: `looks like receipt ${earlier.receiptNumber}; set it to record this payment anyway`,
-        duplicateOf: {
-          id: earlier.id,
-          receiptNumber: earlier.receiptNumber,
-          amount: earlier.amount,
-          method: earlier.method,
-          reference: earlier.reference,
-          paidAt: earlier.paidAt,
-          createdAt: earlier.createdAt
-        }
-      }
-    ]
-  );
-};
-
-/* Void (a counter payment recorded by mistake) versus refund (money that was received and
-   goes back): only a successful counter payment, nothing refunded or waiting to be refunded
-   from it. Online payments are refunded through the gateway, which holds the money. */
-const assertVoidable = async (ctx, tx, payment) => {
-  if (!payment) throw notFound("Payment");
-  if (payment.status === "VOIDED") throw conflict(`Receipt ${payment.receiptNumber} was already voided`);
-  if (payment.status !== "SUCCEEDED") throw unprocessable("Only a successful payment can be voided");
-  if (payment.method === "ONLINE") {
-    throw unprocessable(
-      `Receipt ${payment.receiptNumber} is an online payment: the payment gateway holds the money, so refund it instead of voiding it`
-    );
-  }
-  if (toMinor(payment.refundedAmount) > 0 || toMinor(payment.excessAmount) > 0) {
-    throw unprocessable(
-      `Receipt ${payment.receiptNumber} has refunds or left credit for the student; a payment whose money has moved on cannot be voided`
-    );
-  }
-  if ((await paymentRefundRepository.awaitingApproval(ctx.tenantId, payment.id, { dbc: tx })) > 0) {
-    throw unprocessable(
-      `A refund request on receipt ${payment.receiptNumber} is waiting for approval; reject it before voiding the payment`
-    );
-  }
-};
-
-/* What a payer's app needs to open the gateway's checkout for a payment order */
-const orderView = (payment, invoice, { keyId, currency }) => ({
-  paymentId: payment.id,
-  provider: payment.gatewayProvider,
-  orderId: payment.gatewayOrderId,
-  keyId,
-  amount: payment.amount,
-  amountMinor: toMinor(payment.amount),
-  currency,
-  invoiceNumber: invoice.invoiceNumber,
-  invoiceBalance: invoice.balance
-});
-
-const announce = payment =>
-  publish(PAYMENT_RECEIVED, {
-    tenantId: payment.tenantId,
-    paymentId: payment.id,
-    invoiceId: payment.invoiceId,
-    studentId: payment.studentId
-  });
-
-/* Mark a gateway payment as succeeded and apply it to the invoice, under the invoice's
-   row lock. Two payments in flight can together exceed the balance: whatever is more
-   than the balance at that moment (all of it, if the invoice was cancelled meanwhile)
-   is kept as the student's credit, never added to the invoice. Safe to call twice
-   (checkout callback and webhook both arrive): the second call is a no-op. An expired order
-   that is paid after all is settled too.
-   expectedMinor / currency: what the gateway reports it captured. A difference from the
-   order is never settled: the payment is flagged (reviewReason) for finance staff, who are
-   told. -> { payment, needsReview } or null for an unknown order */
-const settleGatewayPayment = async ({ tenantId, provider, orderId, gatewayPaymentId, expectedMinor, currency }) => {
-  const school = await getTenant(tenantId);
-  const settled = await transaction(async tx => {
-    const [payment] = await tx
-      .select()
-      .from(payments)
-      .where(
-        and(
-          eq(payments.tenantId, tenantId),
-          eq(payments.isActive, true),
-          eq(payments.gatewayProvider, provider),
-          eq(payments.gatewayOrderId, orderId)
-        )
-      )
-      .for("update");
-    if (!payment) return null;
-    if (payment.status === "SUCCEEDED") return { payment, fresh: false };
-    const orderMinor = toMinor(payment.amount);
-    const amountDiffers = Number.isInteger(expectedMinor) && expectedMinor !== orderMinor;
-    const currencyDiffers = Boolean(currency && school && currency !== school.currency);
-    if (amountDiffers || currencyDiffers) {
-      const reported = `${money(amountDiffers ? fromMinor(expectedMinor) : payment.amount)} ${currency ?? school?.currency ?? ""}`;
-      const reason =
-        `The gateway reported payment ${gatewayPaymentId} of ${reported.trim()} ` +
-        `for this order of ${money(payment.amount)} ${school?.currency ?? ""}`.trim();
-      logger.warn({ tenantId, orderId, expectedMinor, orderMinor, currency }, "Gateway payment differs from its order");
-      const [flagged] = await tx
-        .update(payments)
-        .set({ reviewReason: reason })
-        .where(eq(payments.id, payment.id))
-        .returning();
-      return { payment: flagged, needsReview: true, freshFlag: !payment.reviewReason };
-    }
-
-    const invoice = await invoiceService.lockForUpdate(tenantId, payment.invoiceId, { dbc: tx });
-    const open = OPEN_INVOICE_STATUSES.includes(invoice.status);
-    const appliedMinor = open ? Math.min(toMinor(payment.amount), toMinor(invoice.balance)) : 0;
-    const excess = fromMinor(toMinor(payment.amount) - appliedMinor);
-
-    const [updated] = await tx
-      .update(payments)
-      .set({
-        status: "SUCCEEDED",
-        gatewayPaymentId,
-        paidAt: new Date(),
-        receiptNumber: await receiptNumberFor(tenantId, invoice, tx),
-        excessAmount: excess,
-        balanceAfter: open ? fromMinor(toMinor(invoice.balance) - appliedMinor) : 0,
-        reviewReason: null
-      })
-      .where(eq(payments.id, payment.id))
-      .returning();
-    if (appliedMinor > 0) await invoiceService.applyPayment(tenantId, invoice, fromMinor(appliedMinor), { dbc: tx });
-    if (toMinor(excess) > 0) {
-      await creditService.addOverpayment(
-        { tenantId },
-        {
-          studentId: payment.studentId,
-          paymentId: payment.id,
-          amount: excess,
-          notes: open
-            ? `${money(excess)} more than the balance of ${invoice.invoiceNumber}`
-            : `${invoice.invoiceNumber} was ${invoice.status === "PAID" ? "already paid" : "cancelled"}`
-        },
-        { dbc: tx }
-      );
-    }
-    await financePostings.paymentReceived({ tenantId }, { payment: updated, invoice, appliedMinor }, { dbc: tx });
-    return { payment: updated, fresh: true };
-  });
-
-  if (settled?.fresh) await announce(settled.payment);
-  if (settled?.freshFlag) {
-    await publish(PAYMENT_NEEDS_REVIEW, {
-      tenantId,
-      paymentId: settled.payment.id,
-      invoiceId: settled.payment.invoiceId,
-      studentId: settled.payment.studentId
-    });
-  }
-  return settled && { payment: settled.payment, needsReview: Boolean(settled.needsReview) };
-};
-
-const NOT_CONFIRMED_YET = "If money was deducted, it will be confirmed automatically.";
+export { PAYMENT_NEEDS_REVIEW, PAYMENT_RECEIVED } from "./gatewaySettlement.service.js";
+export { DUPLICATE_WINDOW_MINUTES } from "./paymentChecks.service.js";
 
 export const paymentService = {
   /* Fees collected at the counter (cash, cheque, UPI, card, bank transfer). With an
@@ -379,7 +115,7 @@ export const paymentService = {
     const minimumMinor = Math.min(toMinor(MIN_ONLINE_PAYMENT), toMinor(invoice.balance));
     if (payMinor < minimumMinor) {
       throw unprocessable(
-        `The minimum online payment is ${money(MIN_ONLINE_PAYMENT)}, or the full balance of ${money(invoice.balance)}`
+        `The minimum online payment is ${amountText(MIN_ONLINE_PAYMENT)}, or the full balance of ${amountText(invoice.balance)}`
       );
     }
 

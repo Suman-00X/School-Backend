@@ -8,21 +8,11 @@ import { policyView, resultEngine, resultPolicyService } from "../../result-poli
 import { sectionService } from "../../sections/index.js";
 import { PAPER_COMPONENTS } from "../../shared/constants/academic.constants.js";
 import { teachingScope } from "../../teacher-assignments/index.js";
+import { groupBy } from "../../../../common/utils/collection.util.js";
+import { sectionLabel } from "../../shared/utils/section.util.js";
 
 /* Result sheets and report cards, computed live from marks under the result policy
    that applies (result-policies). Published versions are frozen as report snapshots. */
-
-const sectionLabel = section => `${section.class?.className}-${section.sectionName}`;
-
-const groupBy = (items, keyOf) => {
-  const groups = new Map();
-  for (const item of items) {
-    const key = keyOf(item);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(item);
-  }
-  return groups;
-};
 
 /* Papers grouped by subject: subjects in display-code order, components THEORY, PRACTICAL… */
 export const subjectGroups = papers => {

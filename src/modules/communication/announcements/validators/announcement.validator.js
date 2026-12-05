@@ -1,8 +1,6 @@
 import { z } from "../../../../common/validation/zod.js";
-import { id, listQuery, patchBody, text } from "../../../../common/validation/schemas.js";
+import { id, listQuery, objectId, patchBody, text } from "../../../../common/validation/schemas.js";
 import { ANNOUNCEMENT_STATUSES, AUDIENCE_ROLES, CHANNELS } from "../../shared/constants/communication.constants.js";
-
-const objectId = () => z.string().regex(/^[0-9a-f]{24}$/, "must be a valid id");
 
 const fields = z.object({
   title: text(200),

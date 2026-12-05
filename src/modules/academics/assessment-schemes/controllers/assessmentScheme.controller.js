@@ -2,13 +2,14 @@ import { sendFile } from "../../../../common/export/exporters.js";
 import { created, done, ok, paginated } from "../../../../common/http/responses.js";
 import { assessmentSchemeService, weightsLabel } from "../services/assessmentScheme.service.js";
 import { schemeResultService } from "../services/schemeResult.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 const integrityMessage = report =>
   report.intact
     ? `Version ${report.version} is intact: all ${report.expected} report card(s) match their seals`
     : `Version ${report.version} FAILED its integrity check: ${report.tampered.length} changed, ${report.missing.length} missing, ${report.unexpected.length} not part of the publication`;
 
-const cards = n => `${n} report card${n === 1 ? "" : "s"}`;
+const cards = n => plural(n, "report card");
 
 export const assessmentSchemeController = {
   create: async (req, res) => {

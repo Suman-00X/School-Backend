@@ -1,6 +1,7 @@
 import { createCrudController } from "../../../../common/crud/crudController.js";
 import { ok } from "../../../../common/http/responses.js";
 import { timetableService } from "../services/timetable.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 const crud = createCrudController(timetableService, {
   singular: "Timetable slot",
@@ -14,7 +15,7 @@ export const timetableController = {
   remove: async (req, res) => {
     const outcome = await timetableService.remove(req.context, req.params.slotId);
     const { substitutionsCancelled: cancelled } = outcome;
-    const plans = cancelled ? ` (${cancelled} substitution plan${cancelled === 1 ? "" : "s"} cancelled)` : "";
+    const plans = cancelled ? ` (${plural(cancelled, "substitution plan")} cancelled)` : "";
     return ok(res, outcome, `Timetable slot removed successfully${plans}`);
   },
 

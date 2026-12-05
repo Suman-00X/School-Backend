@@ -11,10 +11,11 @@ import { teacherService } from "../../users/teachers/index.js";
 import { notificationService } from "../notifications/index.js";
 import { recipients } from "../shared/services/recipients.service.js";
 import { messages } from "../shared/templates/messages.js";
+import { fullName } from "../../../common/utils/format.util.js";
 
 const PREVIEW = 140;
 const preview = text => (text.length > PREVIEW ? `${text.slice(0, PREVIEW - 1).trimEnd()}…` : text);
-const fullName = user => (user ? `${user.firstName} ${user.lastName}`.trim() : "your child");
+const childName = user => fullName(user) || "your child";
 const sectionName = section => `${section?.class?.className ?? ""}-${section?.sectionName ?? ""}`;
 
 /* A reminder or note in the diary -> the students who read it and their parents (in-app).
@@ -30,7 +31,7 @@ subscribe(DIARY_ENTRY_WRITTEN, "communication.diaryEntry", async ({ tenantId, en
     ...messages.diaryEntry({
       kindLabel: DIARY_KIND_LABELS[entry.kind],
       sectionName: sectionName(section),
-      studentName: entry.studentId ? fullName(entry.student?.user) : null,
+      studentName: entry.studentId ? childName(entry.student?.user) : null,
       date: entry.entryDate,
       preview: preview(entry.body)
     }),
@@ -56,7 +57,7 @@ subscribe(DIARY_PARENT_NOTE, "communication.diaryParentNote", async ({ tenantId,
     userIds,
     type: "MESSAGE",
     ...messages.diaryParentNote({
-      studentName: fullName(signature.student?.user),
+      studentName: childName(signature.student?.user),
       date: signature.entryDate,
       preview: preview(signature.parentNote)
     }),

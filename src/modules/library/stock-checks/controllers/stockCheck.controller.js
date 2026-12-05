@@ -1,6 +1,6 @@
 import { created, ok, paginated } from "../../../../common/http/responses.js";
-import { plural } from "../../shared/utils/circulation.util.js";
 import { stockCheckService } from "../services/stockCheck.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 export const stockCheckController = {
   start: async (req, res) => {

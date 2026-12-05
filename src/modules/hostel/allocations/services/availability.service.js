@@ -2,8 +2,7 @@ import { roomService } from "../../rooms/index.js";
 import { residents } from "../../shared/services/residents.service.js";
 import { admitsGender, freeBeds } from "../../shared/utils/hostel.util.js";
 import { allocationService } from "./allocation.service.js";
-
-const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
+import { sumOf } from "../../../../common/utils/number.util.js";
 
 export const availabilityService = {
   /* Beds free for the whole of [fromDate, toDate] (toDate omitted: from fromDate on) in rooms
@@ -54,8 +53,8 @@ export const availabilityService = {
       }
       return {
         ...hostel,
-        capacity: sum(hostel.rooms, "capacity"),
-        free: sum(hostel.rooms, "free"),
+        capacity: sumOf(hostel.rooms.map(room => room.capacity)),
+        free: sumOf(hostel.rooms.map(room => room.free)),
         byRoomType: [...types.values()],
         rooms: hostel.rooms
       };
@@ -69,8 +68,8 @@ export const availabilityService = {
       totals: {
         hostels: result.length,
         rooms: rooms.length,
-        capacity: sum(result, "capacity"),
-        free: sum(result, "free")
+        capacity: sumOf(result.map(row => row.capacity)),
+        free: sumOf(result.map(row => row.free))
       },
       hostels: result
     };

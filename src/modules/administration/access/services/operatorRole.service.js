@@ -11,6 +11,7 @@ import { operatorRoleRepository } from "../repositories/operatorRole.repository.
 import { moduleLabel } from "./catalogue.service.js";
 import { accessGrants, operatorGrantable } from "./grants.service.js";
 import { accessScope } from "./scope.service.js";
+import { unique } from "../../../../common/utils/collection.util.js";
 
 /* Each permission with its label; `available` is false for one that can no longer be given
    to operators (removed from the catalogue, or made owner-only): it then grants nothing */
@@ -50,8 +51,6 @@ const assertNameFree = async (ctx, module, name, exceptId, { dbc }) => {
   }
 };
 
-const unique = keys => [...new Set(keys)].sort();
-
 export const operatorRoleService = {
   /* Roles of the modules the user administers: ?module=, ?search= (name) */
   list: async (ctx, { page, limit, module, search }) => {
@@ -88,7 +87,14 @@ export const operatorRoleService = {
       await assertNameFree(ctx, module, name, null, { dbc: tx });
       return operatorRoleRepository.create(
         ctx.tenantId,
-        { module, name, description, permissions: unique(permissions), createdBy: ctx.userId, updatedBy: ctx.userId },
+        {
+          module,
+          name,
+          description,
+          permissions: unique(permissions).sort(),
+          createdBy: ctx.userId,
+          updatedBy: ctx.userId
+        },
         { dbc: tx }
       );
     });
@@ -108,7 +114,7 @@ export const operatorRoleService = {
       await operatorRoleRepository.update(
         ctx.tenantId,
         roleId,
-        { name, description, permissions: permissions && unique(permissions), updatedBy: ctx.userId },
+        { name, description, permissions: permissions && unique(permissions).sort(), updatedBy: ctx.userId },
         { dbc: tx }
       );
     });

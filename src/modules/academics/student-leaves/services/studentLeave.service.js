@@ -13,6 +13,7 @@ import { teachingScope } from "../../teacher-assignments/index.js";
 import { EXCUSED_KINDS, MAX_LEAVE_SPAN_DAYS } from "../constants/studentLeave.constants.js";
 import { studentLeaveRequests as leaves } from "../models/studentLeave.schema.js";
 import { studentLeaveRepository } from "../repositories/studentLeave.repository.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 export const STUDENT_LEAVE_REQUESTED = "academics.studentLeave.requested";
 export const STUDENT_LEAVE_DECIDED = "academics.studentLeave.decided";
@@ -114,7 +115,7 @@ const assertNotTooLate = async (ctx, fromDate) => {
   if (fromDate < earliest) {
     throw unprocessable(
       window
-        ? `Leave for past days can be applied up to ${window} day${window === 1 ? "" : "s"} back (from ${earliest}). For earlier days, please speak to the class teacher.`
+        ? `Leave for past days can be applied up to ${plural(window, "day")} back (from ${earliest}). For earlier days, please speak to the class teacher.`
         : "Leave can be applied from today on. For earlier days, please speak to the class teacher."
     );
   }

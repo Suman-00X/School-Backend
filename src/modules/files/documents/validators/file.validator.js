@@ -1,8 +1,6 @@
 import { z } from "../../../../common/validation/zod.js";
-import { id, listQuery, optionalText, patchBody } from "../../../../common/validation/schemas.js";
+import { id, listQuery, objectId, optionalText, patchBody } from "../../../../common/validation/schemas.js";
 import { DIRECT_OWNER_TYPES, DOCUMENT_TYPE_KEYS } from "../../shared/constants/file.constants.js";
-
-const objectId = () => z.string().regex(/^[0-9a-f]{24}$/, "must be a valid id");
 
 /* Files uploaded through /files directly: student and staff records, general documents */
 

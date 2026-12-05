@@ -1,6 +1,6 @@
 import { relations, sql } from "drizzle-orm";
 import { check, index, integer, pgEnum, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { activeRows, baseColumns } from "../../../../common/database/columns.js";
+import { activeRows, baseColumns, money } from "../../../../common/database/columns.js";
 import { hostels } from "../../hostels/models/hostel.schema.js";
 import { hostelRooms } from "../../rooms/models/hostelRoom.schema.js";
 import {
@@ -9,7 +9,6 @@ import {
   RESOURCE_STATUSES,
   RESOURCE_TYPES
 } from "../../shared/constants/hostel.constants.js";
-import { money } from "../../shared/models/money.columns.js";
 
 export const hostelResourceType = pgEnum("hostel_resource_type", RESOURCE_TYPES);
 export const hostelResourceStatus = pgEnum("hostel_resource_status", RESOURCE_STATUSES);

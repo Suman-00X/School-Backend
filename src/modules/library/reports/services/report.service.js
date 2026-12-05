@@ -5,8 +5,8 @@ import { accountService } from "../../../users/accounts/index.js";
 import { loanService } from "../../loans/index.js";
 import { BORROWER_ROLES } from "../../shared/constants/library.constants.js";
 import { borrowers } from "../../shared/services/borrowers.service.js";
-import { fullName } from "../../shared/utils/circulation.util.js";
 import { reportQueries } from "../repositories/report.queries.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
 /* Each report returns { data, table }: data for JSON, table ({ rows, columns, fileName, title }) for sendTable() */
 

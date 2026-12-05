@@ -12,8 +12,8 @@ import { periodService, timetableService } from "../../timetable/index.js";
 import { attendanceFreePeriodRepository, attendanceSessionRepository } from "../repositories/attendance.repository.js";
 import { freeView, namesOf, sectionLabel } from "./attendance.service.js";
 import { MODE_TEXT, attendanceModeService } from "./attendanceMode.service.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
-const nameOf = user => `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim() || null;
 const byClassThenName = (a, b) =>
   (a.class?.classOrder ?? 0) - (b.class?.classOrder ?? 0) || a.sectionName.localeCompare(b.sectionName);
 
@@ -119,7 +119,9 @@ export const coverService = {
             timetabled: lesson
               ? {
                   subject: { id: lesson.subject.id, subjectName: lesson.subject.subjectName },
-                  teacher: lesson.teacher ? { id: lesson.teacher.id, name: nameOf(lesson.teacher.user) } : null
+                  teacher: lesson.teacher
+                    ? { id: lesson.teacher.id, name: fullName(lesson.teacher.user) || null }
+                    : null
                 }
               : null,
             taken: Boolean(session),

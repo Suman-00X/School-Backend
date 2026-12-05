@@ -12,14 +12,14 @@ import {
   uniqueIndex,
   uuid
 } from "drizzle-orm/pg-core";
-import { activeRows, baseColumns } from "../../../../common/database/columns.js";
+import { activeRows, baseColumns, money } from "../../../../common/database/columns.js";
 import { users } from "../../../users/accounts/models/index.js";
 import {
   PAYROLL_RUN_STATUSES,
   SALARY_CALCULATIONS,
   SALARY_COMPONENT_KINDS
 } from "../../shared/constants/hr.constants.js";
-import { dayCount, money } from "../../shared/models/money.columns.js";
+import { dayCount } from "../../shared/models/hr.columns.js";
 
 export const salaryComponentKind = pgEnum("salary_component_kind", SALARY_COMPONENT_KINDS);
 export const salaryCalculation = pgEnum("salary_calculation", SALARY_CALCULATIONS);

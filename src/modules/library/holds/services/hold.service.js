@@ -12,11 +12,12 @@ import { libraryPolicyService } from "../../policy/index.js";
 import { sendNotices } from "../../shared/jobs/notice.job.js";
 import { borrowers } from "../../shared/services/borrowers.service.js";
 import { libraryCalendar } from "../../shared/services/libraryCalendar.service.js";
-import { fullName, itemTypeOf } from "../../shared/utils/circulation.util.js";
+import { itemTypeOf } from "../../shared/utils/circulation.util.js";
 import { lockBorrower } from "../../shared/utils/locks.util.js";
 import { holdReadyNotice } from "../../shared/utils/notices.util.js";
 import { libraryHolds as holds } from "../models/hold.schema.js";
 import { holdRepository } from "../repositories/hold.repository.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
 const withDetails = {
   book: { columns: { id: true, title: true, authors: true, itemType: true } },

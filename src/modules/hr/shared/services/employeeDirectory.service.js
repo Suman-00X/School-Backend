@@ -4,6 +4,7 @@ import { accountService } from "../../../users/accounts/index.js";
 import { staffService } from "../../../users/staff/index.js";
 import { teacherService } from "../../../users/teachers/index.js";
 import { EMPLOYEE_ROLES } from "../constants/hr.constants.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
 /* Employees are active user accounts with an employee role (ADMIN, PRINCIPAL,
    ACCOUNTANT, STAFF, TEACHER). Their employee code and designation come from
@@ -12,8 +13,6 @@ import { EMPLOYEE_ROLES } from "../constants/hr.constants.js";
 const PAGE_SIZE = 100;
 
 const isEmployee = user => Boolean(user) && EMPLOYEE_ROLES.includes(user.role) && user.status === "ACTIVE";
-
-export const fullName = user => [user?.firstName, user?.lastName].filter(Boolean).join(" ");
 
 const toEmployee = (user, profile) => ({
   userId: user.id,

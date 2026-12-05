@@ -2,8 +2,8 @@ import { and, asc, between, count, eq, sql } from "drizzle-orm";
 import { createRepository, scoped } from "../../../../common/database/repository.js";
 import { db } from "../../../../common/database/postgres.js";
 import { staffAttendance } from "../models/staffAttendance.schema.js";
+import { excluded } from "../../../../common/database/sql.js";
 
-const excluded = column => sql.raw(`excluded."${column.name}"`);
 const target = [staffAttendance.tenantId, staffAttendance.userId, staffAttendance.date];
 
 export const staffAttendanceRepository = {

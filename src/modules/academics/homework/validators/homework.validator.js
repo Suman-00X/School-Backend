@@ -1,7 +1,14 @@
 import { z } from "../../../../common/validation/zod.js";
-import { date, id, idParams, listQuery, optionalText, patchBody, text } from "../../../../common/validation/schemas.js";
-
-const objectId = () => z.string().regex(/^[0-9a-f]{24}$/, "must be a valid id");
+import {
+  date,
+  id,
+  idParams,
+  listQuery,
+  objectId,
+  optionalText,
+  patchBody,
+  text
+} from "../../../../common/validation/schemas.js";
 
 const fields = z.object({
   sectionId: id(),

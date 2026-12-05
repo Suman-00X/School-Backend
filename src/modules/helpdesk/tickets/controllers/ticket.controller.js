@@ -2,6 +2,7 @@ import { created, ok, paginated } from "../../../../common/http/responses.js";
 import { TICKET_STATUS_LABELS } from "../../shared/constants/helpdesk.constants.js";
 import { attachmentService } from "../services/attachment.service.js";
 import { queueService } from "../services/queue.service.js";
+import { fullName } from "../../../../common/utils/format.util.js";
 
 const STATUS_MESSAGES = {
   IN_PROGRESS: "Ticket marked in progress",
@@ -9,8 +10,6 @@ const STATUS_MESSAGES = {
   RESOLVED: "Ticket resolved; the raiser is told and can reopen it within 7 days",
   CLOSED: "Ticket closed"
 };
-
-const fullName = person => `${person.firstName} ${person.lastName}`.trim();
 
 /* The handlers' queue: /api/v1/helpdesk/tickets */
 export const ticketController = {

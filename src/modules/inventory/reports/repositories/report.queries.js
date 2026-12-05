@@ -1,13 +1,12 @@
 import { sql } from "drizzle-orm";
-import { db } from "../../../../common/database/postgres.js";
+import { queryRows } from "../../../../common/database/sql.js";
 
 /* Read model for inventory reports (tenant- and is_active-filtered; numeric sums are exact in SQL) */
-const rows = async query => (await db.execute(query)).rows;
 
 export const reportQueries = {
   /* Items at or below their reorder level, with the last purchase to help re-order */
   lowStock: tenantId =>
-    rows(sql`
+    queryRows(sql`
       SELECT i.id, i.sku, i.name, c.name AS "categoryName", i.unit, i.location,
              i.stock_on_hand::float8 AS "stockOnHand", i.reorder_level::float8 AS "reorderLevel",
              (i.reorder_level - i.stock_on_hand)::float8 AS shortfall,
@@ -28,7 +27,7 @@ export const reportQueries = {
 
   /* Stock value (stockOnHand x averageUnitCost, rounded per item) by category */
   valuationByCategory: tenantId =>
-    rows(sql`
+    queryRows(sql`
       SELECT c.id AS "categoryId", c.name AS "categoryName",
              count(i.id)::int AS "itemCount",
              count(i.id) FILTER (WHERE i.stock_on_hand > 0)::int AS "itemsInStock",
@@ -42,7 +41,7 @@ export const reportQueries = {
   /* Issues and returns per item between two dates (inclusive).
      Items removed since keep their history, so items are not filtered on is_active. */
   consumption: (tenantId, from, to) =>
-    rows(sql`
+    queryRows(sql`
       SELECT i.id, i.sku, i.name, c.name AS "categoryName", i.unit,
              coalesce(sum(-m.quantity_change) FILTER (WHERE m.type = 'ISSUE'), 0)::float8 AS "issuedQuantity",
              coalesce(sum(m.total_value) FILTER (WHERE m.type = 'ISSUE'), 0)::float8 AS "issuedValue",

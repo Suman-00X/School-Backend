@@ -5,8 +5,9 @@ import { reportCardService } from "../services/reportCard.service.js";
 import { reportSnapshotService } from "../services/reportSnapshot.service.js";
 import { resultPreviewService } from "../services/resultPreview.service.js";
 import { resultPublicationService } from "../services/resultPublication.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
-const cards = n => `${n} report card${n === 1 ? "" : "s"}`;
+const cards = n => plural(n, "report card");
 
 export const reportCardController = {
   section: async (req, res) =>

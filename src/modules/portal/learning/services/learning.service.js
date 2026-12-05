@@ -1,4 +1,4 @@
-import { notFound, unprocessable } from "../../../../common/http/errors.js";
+import { notFound } from "../../../../common/http/errors.js";
 import { teacherService } from "../../../users/teachers/index.js";
 import { studentService } from "../../../users/students/index.js";
 import { academicYearService } from "../../../academics/academic-years/index.js";
@@ -11,12 +11,6 @@ import { sectionService } from "../../../academics/sections/index.js";
 import { teachingScope } from "../../../academics/teacher-assignments/index.js";
 import { timetableService } from "../../../academics/timetable/index.js";
 import { studentAccess } from "../../shared/services/studentAccess.service.js";
-
-const currentYear = async ctx => {
-  const year = await academicYearService.findCurrent(ctx);
-  if (!year) throw unprocessable("The school has not set a current academic year yet");
-  return year;
-};
 
 const sectionName = section => (section ? `${section.class?.className}-${section.sectionName}` : null);
 
@@ -138,14 +132,14 @@ export const learningService = {
   teacherTimetable: async ctx => {
     const teacher = await teacherService.findByUserId(ctx, ctx.userId);
     if (!teacher) throw notFound("Teacher profile");
-    return timetableService.forTeacher(ctx, teacher.id, await currentYear(ctx));
+    return timetableService.forTeacher(ctx, teacher.id, await academicYearService.requireCurrent(ctx));
   },
 
   /* The current year's sections from the teacher's scope (D-11), with their role in each */
   teacherSections: async ctx => {
     const scope = await teachingScope.of(ctx);
     if (!scope?.teacherId) throw notFound("Teacher profile");
-    const year = await currentYear(ctx);
+    const year = await academicYearService.requireCurrent(ctx);
     const inYear = new Map((await sectionService.findAllInYear(ctx, year.id)).map(section => [section.id, section]));
     const sectionIds = await teachingScope.sectionIds(ctx);
 

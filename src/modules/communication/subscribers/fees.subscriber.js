@@ -17,8 +17,9 @@ import {
 import { notificationService } from "../notifications/index.js";
 import { recipients } from "../shared/services/recipients.service.js";
 import { messages } from "../shared/templates/messages.js";
+import { fullName } from "../../../common/utils/format.util.js";
 
-const nameOf = student => `${student?.user?.firstName ?? ""} ${student?.user?.lastName ?? ""}`.trim();
+const nameOf = student => fullName(student?.user);
 
 /* New invoices -> the student and their parents */
 subscribe(INVOICES_ISSUED, "communication.invoiceIssued", async ({ tenantId, invoiceIds }) => {

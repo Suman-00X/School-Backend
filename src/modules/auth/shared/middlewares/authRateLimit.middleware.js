@@ -1,5 +1,6 @@
 import env from "../../../../common/config/env.config.js";
 import { ipKeyGenerator, strictRateLimit } from "../../../../common/http/security.js";
+import { phoneDigits } from "../../../../common/messaging/phone.js";
 
 const { rateLimitWindowMs: windowMs, rateLimitMax: limit } = env.auth;
 const ip = req => ipKeyGenerator(req.ip ?? "");
@@ -10,9 +11,7 @@ const email = req => {
     return String(address ?? username)
       .trim()
       .toLowerCase();
-  return String(phone ?? "")
-    .replace(/\D/g, "")
-    .slice(-10);
+  return phoneDigits(phone).slice(-10);
 };
 
 /* Sign-in: per IP + email (one account), and per IP overall (one IP trying many accounts) */

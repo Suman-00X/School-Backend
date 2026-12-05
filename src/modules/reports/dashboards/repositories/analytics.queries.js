@@ -1,11 +1,10 @@
 import { sql } from "drizzle-orm";
-import { db } from "../../../../common/database/postgres.js";
+import { queryRows } from "../../../../common/database/sql.js";
 
 /* Read-only aggregate SQL for dashboards. Reads other modules' tables directly
    (read model): every query is filtered by tenant and active rows. */
 
-const rows = async query => (await db.execute(query)).rows;
-const first = async query => (await rows(query))[0] ?? {};
+const first = async query => (await queryRows(query))[0] ?? {};
 const num = value => (value === null || value === undefined ? 0 : Number(value));
 
 /* When a refund's money went out: executed (approved), else reported by the gateway */
@@ -130,7 +129,7 @@ export const analyticsQueries = {
      period percentage of period-wise registers */
   attendanceBySection: async (tenantId, academicYearId, from, to) =>
     (
-      await rows(sql`
+      await queryRows(sql`
         ${studentDays(tenantId, academicYearId, from, to)}
         SELECT s.id AS "sectionId", c.class_name || '-' || s.section_name AS section,
                sum(d.credit) AS attended, sum(d.countable) AS countable, count(DISTINCT d.date) AS days,
@@ -151,7 +150,7 @@ export const analyticsQueries = {
 
   attendanceTrend: async (tenantId, academicYearId, from, to) =>
     (
-      await rows(sql`
+      await queryRows(sql`
         ${studentDays(tenantId, academicYearId, from, to)}
         SELECT date::text AS date, sum(credit) AS attended, sum(countable) AS countable,
                count(*) FILTER (WHERE countable > 0 AND credit = 0) AS absent
@@ -162,7 +161,7 @@ export const analyticsQueries = {
   /* Students under `threshold` % with at least `minDays` countable days of registers */
   lowAttendance: async (tenantId, academicYearId, from, to, { threshold, minDays }) =>
     (
-      await rows(sql`
+      await queryRows(sql`
         ${studentDays(tenantId, academicYearId, from, to)}
         SELECT d.student_id AS "studentId", u.first_name AS "firstName", u.last_name AS "lastName",
                c.class_name || '-' || s.section_name AS section,
@@ -189,7 +188,7 @@ export const analyticsQueries = {
      amount is received (kept for older clients). */
   collectionsByMonth: async (tenantId, from, to, timezone) =>
     (
-      await rows(sql`
+      await queryRows(sql`
         WITH received AS (
           SELECT to_char(paid_at AT TIME ZONE ${timezone}, 'YYYY-MM') AS month, sum(amount) AS amount, count(*) AS payments
           FROM payments
@@ -218,7 +217,7 @@ export const analyticsQueries = {
 
   collectionsByMethod: async (tenantId, from, to, timezone) =>
     (
-      await rows(sql`
+      await queryRows(sql`
         SELECT method, sum(amount) AS amount, count(*) AS payments
         FROM payments
         WHERE tenant_id = ${tenantId} AND status = 'SUCCEEDED' AND is_active
@@ -230,7 +229,7 @@ export const analyticsQueries = {
      so net of refunds (netCollected; collected kept for older clients) */
   feesByClass: async (tenantId, academicYearId) =>
     (
-      await rows(sql`
+      await queryRows(sql`
         SELECT c.id AS "classId", c.class_name AS "className",
                coalesce(sum(i.total) FILTER (WHERE i.kind NOT IN ('ARREARS', 'OPENING_BALANCE')), 0) AS billed,
                coalesce(sum(i.total) FILTER (WHERE i.kind IN ('ARREARS', 'OPENING_BALANCE')), 0) AS "broughtForward",
@@ -256,7 +255,7 @@ export const analyticsQueries = {
   /* Concessions given on a year's live invoices, by why they were given */
   concessionsByCategory: async (tenantId, academicYearId) =>
     (
-      await rows(sql`
+      await queryRows(sql`
         SELECT c.category, sum(ilc.amount) AS amount, count(DISTINCT i.student_id) AS students
         FROM invoice_line_concessions ilc
         JOIN invoices i ON i.id = ilc.invoice_id
@@ -269,7 +268,7 @@ export const analyticsQueries = {
   /* Students with overdue balances, largest first */
   defaulters: async (tenantId, academicYearId, today, { limit }) =>
     (
-      await rows(sql`
+      await queryRows(sql`
         SELECT i.student_id AS "studentId", st.admission_number AS "admissionNumber", u.first_name AS "firstName", u.last_name AS "lastName",
                c.class_name || '-' || s.section_name AS section,
                sum(i.balance) AS overdue, count(*) AS invoices, min(i.due_date)::text AS "oldestDueDate"
