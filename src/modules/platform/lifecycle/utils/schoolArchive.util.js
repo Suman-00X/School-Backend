@@ -8,6 +8,7 @@ import { decryptField, isEncrypted } from "../../../../common/crypto/fieldEncryp
 import { schoolAdminUrl } from "../../../../common/tenancy/adminUrls.js";
 import { mongoUrlFor } from "../../../../common/tenancy/context.js";
 import { storage } from "../../../../common/storage/storage.js";
+import { csvQuote } from "../../../../common/export/csv.js";
 
 /* One school's data as files in a folder, ready to be archived (AUD-038):
 
@@ -44,7 +45,7 @@ const csvValue = value => {
   else if (Buffer.isBuffer(value)) text = value.toString("base64");
   else if (typeof value === "object") text = JSON.stringify(value);
   else text = String(open(value));
-  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  return csvQuote(text);
 };
 
 const quoteIdent = name => `"${String(name).replace(/"/g, '""')}"`;

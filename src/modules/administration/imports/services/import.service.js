@@ -11,6 +11,7 @@ import { IMPORT_DEFINITIONS, definitionOf } from "../definitions/index.js";
 import { MAX_RECORDED_ERRORS, PREVIEW_ROWS } from "../models/importJob.model.js";
 import { IMPORT_TYPE_PERMISSIONS } from "../permissions/import.permissions.js";
 import { importJobRepository } from "../repositories/importJob.repository.js";
+import { csvQuote } from "../../../../common/export/csv.js";
 
 export const IMPORT_COMPLETED = "administration.import.completed";
 
@@ -18,9 +19,6 @@ const MAX_ROWS = 5000;
 const FINISHED = ["COMPLETED", "FAILED", "CANCELLED"];
 const PROGRESS_EVERY = 25;
 const INVITE_BATCH = 500;
-
-/* A CSV cell: quoted when it holds a comma, a quote or a line break */
-const csvCell = value => (/[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
 
 /* A row error as the import keeps it: what went wrong, never the row's values (emails, phone
    numbers, quoted values become placeholders), so the record of a finished import holds no
@@ -412,6 +410,6 @@ export const importService = {
   /* The header and an example row built from the same column list (AUD-116) */
   template: (definition, today = new Date().toISOString().slice(0, 10)) =>
     [definition.template.map(([column]) => column), definition.template.map(([, sample]) => sample(today))]
-      .map(row => row.map(csvCell).join(","))
+      .map(row => row.map(csvQuote).join(","))
       .join("\r\n") + "\r\n"
 };
