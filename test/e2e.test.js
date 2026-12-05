@@ -96,3 +96,5 @@ await import("./suites/65-messaging-drivers.suite.js");
 await import("./suites/66-gateway-refunds.suite.js");
 await import("./suites/67-upgrade-migrations.suite.js");
 await import("./suites/68-process-lifecycle.suite.js");
+/* Tracing (OpenTelemetry, in a child process), alert rules and the dashboard (AR-CQO) */
+await import("./suites/70-observability.suite.js");

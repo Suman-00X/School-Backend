@@ -9,6 +9,7 @@ import { jobsDriverName } from "./common/jobs/queue.js";
 import { outboxBacklog } from "./common/jobs/outbox.js";
 import { httpMetrics } from "./common/observability/httpMetrics.middleware.js";
 import { renderMetrics } from "./common/observability/metrics.js";
+import { traceRequest, tracingActive } from "./common/observability/tracing.js";
 import { requestLogger, requestStart } from "./common/logging/requestLogger.middleware.js";
 import { accessLog } from "./common/logging/accessLog.middleware.js";
 import { isDraining, requestsInFlight, trackRequests } from "./common/http/lifecycle.js";
@@ -34,6 +35,8 @@ app.use(trackRequests);
 app.use(accessLog);
 app.use(requestLogger);
 app.use(httpMetrics);
+/* Tracing on: request id, route template and school on the request's span */
+if (tracingActive()) app.use(traceRequest);
 
 /* Prometheus scrape endpoint: before rate limiting, off unless METRICS_TOKEN is set */
 /* Compare digests: equal length always, so any input (including non-ASCII) is safe */

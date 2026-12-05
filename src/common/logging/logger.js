@@ -1,5 +1,6 @@
 import pino from "pino";
 import env from "../config/env.config.js";
+import { traceFields, tracingActive } from "../observability/tracing.js";
 
 /* Structured JSON logs (pretty in development). Never log secrets:
    authorization headers and passwords are redacted. */
@@ -9,6 +10,9 @@ export const logger = pino({
   base: { service: "school-backend", env: env.nodeEnv, version: env.appVersion, pid: process.pid },
   timestamp: pino.stdTimeFunctions.isoTime,
   formatters: { level: label => ({ level: label }) },
+  /* With tracing on (started by the preload, before this module loads): trace_id and span_id
+     of the active span on every line, to jump from a log line to its trace */
+  ...(tracingActive() && { mixin: traceFields }),
   redact: {
     paths: [
       "req.headers.authorization",

@@ -106,11 +106,13 @@ ENV WORKER_HEARTBEAT_FILE=/tmp/worker-heartbeat
 # Healthy while the worker rewrites its heartbeat file (every 15 s)
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD node -e "const s=require('fs').statSync(process.env.WORKER_HEARTBEAT_FILE);process.exit(Date.now()-s.mtimeMs<60000?0:1)" || exit 1
-CMD ["node", "src/worker.js"]
+# The preload starts OpenTelemetry tracing when OTEL_ENABLED=true (no-op otherwise)
+CMD ["node", "--import", "./src/common/observability/tracing.register.js", "src/worker.js"]
 
 FROM app AS api
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
-# tini forwards SIGTERM so the API drains connections on shutdown
-CMD ["node", "src/server.js"]
+# tini forwards SIGTERM so the API drains connections on shutdown. The preload starts
+# OpenTelemetry tracing when OTEL_ENABLED=true (no-op otherwise)
+CMD ["node", "--import", "./src/common/observability/tracing.register.js", "src/server.js"]

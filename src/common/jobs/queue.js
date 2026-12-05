@@ -3,6 +3,7 @@ import env from "../config/env.config.js";
 import { logger } from "../logging/logger.js";
 import { reportError } from "../observability/errorReporter.js";
 import { counter, gauge, histogram } from "../observability/metrics.js";
+import { TRACE_KEY, traceCarrier, traceJob } from "../observability/tracing.js";
 import { currentTenantId, listTenantRecords, runInTenant, tenantRecord } from "../tenancy/context.js";
 import { cache } from "../cache/cache.js";
 import { tenantTimeZone } from "../tenancy/tenant.service.js";
@@ -80,8 +81,12 @@ const setAside = async (name, data) => {
   return true;
 };
 
-/* Every attempt is measured; a job that fails its last attempt is reported */
-const instrument = (name, handler, attempts) => async (data, info) => {
+/* Every attempt is measured; a job that fails its last attempt is reported. With tracing on,
+   the attempt is a span in the trace the job was queued in (data._trace, stripped here) */
+const instrument = (name, handler, attempts) => (data, info) =>
+  traceJob(name, data, info, jobData => attempt(name, handler, attempts, jobData, info));
+
+const attempt = async (name, handler, attempts, data, info) => {
   const start = process.hrtime.bigint();
   if (data?.tenantId && (await setAside(name, data))) return undefined;
   try {
@@ -246,7 +251,13 @@ const dispatch = ({ name, data, options }) => {
 const prepare = ({ name, data = {}, options = {} }) => {
   if (!definitions.has(name)) throw unknownJob(name);
   const tenantId = data?.tenantId ?? currentTenantId();
-  return { name, data: tenantId ? { ...data, tenantId } : data, options };
+  /* Tracing on: the trace this job is queued in (a request, another job) goes with it */
+  const trace = traceCarrier();
+  return {
+    name,
+    data: tenantId || trace ? { ...data, ...(tenantId && { tenantId }), ...(trace && { [TRACE_KEY]: trace }) } : data,
+    options
+  };
 };
 
 /* Through the current school's outbox: inside a school's context, outside a job handler,

@@ -52,6 +52,17 @@ const prefixed = prefix =>
       .filter(([key, value]) => key.startsWith(prefix) && value?.trim())
       .map(([key, value]) => [key.slice(prefix.length), value.trim()])
   );
+/* A fraction from 0 to 1 */
+const ratio = (key, fallback) => {
+  const raw = str(key);
+  if (raw === undefined) return fallback;
+  const value = /^(0(\.\d+)?|1(\.0+)?|\.\d+)$/.test(raw) ? Number(raw) : NaN;
+  if (Number.isNaN(value)) {
+    problems.push(`${key} must be a number from 0 to 1 (got "${raw}")`);
+    return fallback;
+  }
+  return value;
+};
 const flag = key => {
   const value = oneOf(key, ["true", "false"], "false");
   return value === "true";
@@ -387,6 +398,17 @@ const config = {
   /* The worker's probe listener: GET /metrics, /health, /ready (0: off). Internal network only. */
   workerMetricsPort: nonNegative("WORKER_METRICS_PORT", 0),
   sentryDsn: str("SENTRY_DSN"),
+  /* OpenTelemetry tracing (common/observability/tracing.js, AR-CQO-1): off unless
+     OTEL_ENABLED=true, started by the --import preload. The OTLP/HTTP exporter itself reads
+     OTEL_EXPORTER_OTLP_ENDPOINT (or _TRACES_ENDPOINT), _HEADERS, _TIMEOUT and _COMPRESSION. */
+  otel: {
+    enabled: flag("OTEL_ENABLED"),
+    endpoint: str("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT") ?? str("OTEL_EXPORTER_OTLP_ENDPOINT"),
+    /* Default: school-api for src/server.js, school-worker for src/worker.js */
+    serviceName: str("OTEL_SERVICE_NAME"),
+    /* Share of new traces kept (0 to 1); a caller's sampled traceparent is always followed */
+    sampleRatio: ratio("OTEL_TRACES_SAMPLER_ARG", 1)
+  },
   /* GET /metrics needs "Authorization: Bearer <token>"; unset: the endpoint is off */
   metricsToken: str("METRICS_TOKEN")
 };
@@ -488,6 +510,12 @@ export const productionProblems = () => {
   add(urlProblem("WEB_APP_URL", config.webAppUrl, { development }));
   if (!config.allowedOrigins.length && !development) {
     add("ALLOWED_ORIGINS is required (the web app's origin, e.g. https://app.school.example)");
+  }
+  /* Tracing on with no collector would send every span to localhost:4318 and lose it */
+  if (config.otel.enabled && !config.otel.endpoint) {
+    add(
+      "OTEL_ENABLED=true requires OTEL_EXPORTER_OTLP_ENDPOINT (the collector's OTLP/HTTP address, e.g. http://otel-collector:4318)"
+    );
   }
   /* 0 must be stated: behind an unstated proxy every client would share the proxy's IP */
   if (process.env.TRUST_PROXY_HOPS?.trim() === undefined || process.env.TRUST_PROXY_HOPS.trim() === "") {

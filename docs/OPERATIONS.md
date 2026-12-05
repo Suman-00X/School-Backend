@@ -15,6 +15,7 @@ How to run, deploy, observe, back up and restore the backend. Where it runs and 
 - [The admin console: system admins and school lifecycle](#the-admin-console-system-admins-and-school-lifecycle)
 - [Moving a school in from its old system](#moving-a-school-in-from-its-old-system)
 - [Observability](#observability)
+- [Tracing (OpenTelemetry)](#tracing-opentelemetry)
 - [Logs and debugging](#logs-and-debugging)
 - [Access log (API monitoring)](#access-log-api-monitoring)
 - [Log retention and shipping](#log-retention-and-shipping)
@@ -153,8 +154,8 @@ One Dockerfile, three image targets (`docker build --target …`; built by CI, s
 
 | Process | Image target | Command | Health check | Scale |
 |---|---|---|---|---|
-| API | `api` (default) | `node src/server.js` | `GET /health` | Horizontally; stateless when `REDIS_URL` is set |
-| Worker | `worker` | `node src/worker.js` | the heartbeat file `WORKER_HEARTBEAT_FILE` is less than 60 s old | 1+; BullMQ shares the work. Runs schedules (late fees, fee reminders) |
+| API | `api` (default) | `node --import ./src/common/observability/tracing.register.js src/server.js` (`npm start`) | `GET /health` | Horizontally; stateless when `REDIS_URL` is set |
+| Worker | `worker` | `node --import ./src/common/observability/tracing.register.js src/worker.js` (`npm run worker`) | the heartbeat file `WORKER_HEARTBEAT_FILE` is less than 60 s old | 1+; BullMQ shares the work. Runs schedules (late fees, fee reminders) |
 | One-off | `api` | `node scripts/migrate.js` and `node scripts/sync-mongo-indexes.js` (platform and every school), `node scripts/mongo-app-role.js …`, `node scripts/create-school.js …`, `node scripts/rebuild-directory.js` (login directory) | | Run before rolling out a release |
 | Backups | `backup` | `node scripts/backup-scheduler.js` (or `sh scripts/backup.sh` from a scheduler) | age of the last complete backup | One |
 
@@ -325,9 +326,40 @@ Check each import's summary (counts, totals, the admission series) and its rows 
   - Every job's `school_jobs_total` series and `school_unexpected_errors_total{source}` exist from start-up at 0, so the first failure after a restart is an increase an alert can see (AUD-074). The event-loop p99 is measured since the previous scrape.
 - **Worker metrics:** the worker has no API, so it serves `GET /metrics` (same token), `/health` and `/ready` (its Redis answers, not shutting down) on `WORKER_METRICS_PORT` (9464 in `docker-compose.prod.yml`, internal network only; 0/unset = off). Scrape it as job `school-worker`: `ops/prometheus/prometheus.yml` is an example scrape configuration.
 - **Alerts:** starting rules in `ops/prometheus/alerts.yml`. They cover API and worker down, 5xx rate above 2%, p95 latency, failed jobs, a job backlog, a stuck outbox, Redis down, PostgreSQL pool saturation and a blocked event loop. A test checks that every metric a rule names exists.
+- **Tracing:** off by default; OpenTelemetry over OTLP when `OTEL_ENABLED=true`, see [Tracing](#tracing-opentelemetry). With it on, every application- and access-log line written inside a request or job carries `trace_id` and `span_id`.
 - **Error tracking:** every unexpected error goes through one function, `reportError`. That covers HTTP 500s and jobs that fail their last attempt. Each is logged and counted. To also send them to Sentry, set `SENTRY_DSN` and `npm install @sentry/node`. Personal data is not sent (`sendDefaultPii: false`, no request bodies).
 
 Note: metrics are kept per process. Prometheus scrapes each API and worker instance; aggregate with `sum by (…)`.
+
+## Tracing (OpenTelemetry)
+
+Off by default: with `OTEL_ENABLED` unset or `false` nothing from OpenTelemetry is loaded and nothing leaves the process (a test checks it). On, the API and the worker send traces over OTLP/HTTP (JSON, port 4318) to a collector (decision AR-CQO-1).
+
+**What is traced:** every API request (the span is named after the route template, `POST /api/v1/communication/announcements/:announcementId/publication`), the Express handler, every PostgreSQL and MongoDB statement and Redis command made inside a request or job, outgoing HTTP calls (SMS, WhatsApp, S3, the payment gateway) made inside one, and every job attempt (`job <name>`, a consumer span). A job queued during a request continues the request's trace: the trace context travels in the job's data (`data._trace`, a W3C `traceparent`), through the school's outbox and BullMQ alike, so a request and the e-mails, SMS and fee work it caused show as one trace across the API and the worker. Probes and scrapes (`/health`, `/ready`, `/metrics`) are not traced; background polling and pool housekeeping outside a request or job make no spans.
+
+**Span attributes:** `service.name` (`school-api` or `school-worker`; `OTEL_SERVICE_NAME` overrides), `service.version` (`APP_VERSION`), `deployment.environment.name` (`APP_ENV`), `http.route`, `request.id` (the `X-Request-Id`), `school.id` (the tenant id; on database spans too), `user.role`, `job.name`, `job.attempt`. **No personal data:** URLs lose their query strings and signed-download tokens, request spans lose the caller's IP address and user agent (the access log keeps them), SQL carries placeholders, never values, MongoDB statements have every value replaced by `?`, headers and bodies are not recorded, and exception messages lose the `params: …` part database errors carry.
+
+**Logs:** with tracing on, `trace_id`, `span_id` and `trace_flags` are on every application-log line written inside a request or job, and on every access-log line. In Grafana, link Loki to Tempo with a derived field on `trace_id`, so you can open the trace from a log line.
+
+**Turning it on**
+
+1. Run a collector, or use a hosted one:
+   - **Grafana Cloud** (free tier): Stack › OpenTelemetry › Configure gives the OTLP endpoint (`https://otlp-gateway-<region>.grafana.net/otlp`) and an instance id and token. Set `OTEL_EXPORTER_OTLP_ENDPOINT` to it and `OTEL_EXPORTER_OTLP_HEADERS=Authorization=Basic <base64 of instanceId:token>`. Choose an India region when your plan offers one (data residency); otherwise note the region in the customer terms.
+   - **Self-hosted:** an OpenTelemetry Collector (`otel/opentelemetry-collector-contrib`) on the internal network with an `otlp` receiver (`http: 0.0.0.0:4318`), the `batch` processor and an exporter to Grafana Tempo or Jaeger; set `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318`. Do not publish port 4318.
+2. On the API and the worker (in `.env.app` for `docker-compose.prod.yml`): `OTEL_ENABLED=true`, `OTEL_EXPORTER_OTLP_ENDPOINT=…` (and `_HEADERS` when the collector needs credentials). Production refuses `OTEL_ENABLED=true` without an endpoint.
+3. Optional: `OTEL_TRACES_SAMPLER_ARG=0.1` keeps 10% of new traces (default 1: all). A caller that sends a sampled `traceparent` is always followed. With hundreds of schools, start at 0.1 to 0.25 and raise it while debugging.
+4. Restart. The start-up log says `Tracing enabled (OpenTelemetry, OTLP/HTTP)` with the collector's host. Exporter problems (collector unreachable, 401) are logged as warnings; requests are never slowed by them (spans are sent in the background in batches; a full buffer drops spans).
+
+The processes must start with the preload `--import ./src/common/observability/tracing.register.js`: the images, `npm start`, `npm run dev` and `npm run worker` do. Started without it (for example `node src/server.js`), a process with `OTEL_ENABLED=true` logs a warning and runs untraced, because the instrumentations must hook express, pg, mongodb and ioredis before they load.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OTEL_ENABLED` | `false` | Turn tracing on |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` (or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`) | | The collector's OTLP/HTTP base URL; required in production when on |
+| `OTEL_EXPORTER_OTLP_HEADERS` | | `key=value,…`, e.g. `Authorization=Basic …` for a hosted collector |
+| `OTEL_EXPORTER_OTLP_TIMEOUT`, `OTEL_EXPORTER_OTLP_COMPRESSION` | 10 s, none | Read by the exporter (`gzip` saves bandwidth to a hosted collector) |
+| `OTEL_SERVICE_NAME` | `school-api` / `school-worker` | Service name on every span |
+| `OTEL_TRACES_SAMPLER_ARG` | `1` | Share of new traces kept (0 to 1) |
 
 ## Logs and debugging
 
@@ -657,6 +689,7 @@ A school with its own DLT registration (or its own WhatsApp number) enters it un
 - [ ] The S3 bucket is private. Downloads always go through short-lived signed URLs.
 - [ ] Mock gateway is off (`PAYMENT_PROVIDER` unset or `razorpay` in production). Each school enters its own Razorpay keys and points its webhook at the URL shown in `GET /finance/payment-settings`. `DATA_ENCRYPTION_KEY` is backed up: without it the stored keys cannot be read.
 - [ ] `METRICS_TOKEN` is set, and `/metrics` is reachable only from the monitoring network.
+- [ ] With tracing on: the collector's OTLP port (4318) is not published, `OTEL_EXPORTER_OTLP_HEADERS` (a hosted collector's credentials) is kept as a secret, and the trace store's region and retention are in the customer terms like the logs'.
 - [ ] Backups are encrypted at rest (bucket encryption), and a restore drill is done.
 
 ---

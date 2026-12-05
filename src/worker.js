@@ -3,10 +3,12 @@ import env, { assertReadyToServe, productionExceptions } from "./common/config/e
 import { logger } from "./common/logging/logger.js";
 import { startInfrastructure, stopInfrastructure } from "./bootstrap.js";
 import { installProcessGuards } from "./common/observability/processGuards.js";
+import { warnIfTracingMissing } from "./common/observability/tracing.js";
 import { startProbeServer } from "./common/observability/probeServer.js";
 import { jobsQueueUp } from "./common/jobs/queue.js";
 
 installProcessGuards("worker");
+warnIfTracingMissing(logger);
 
 /* Background worker: processes queued jobs and schedules (requires REDIS_URL).
    Run one or more next to the API: `npm run worker`. */
