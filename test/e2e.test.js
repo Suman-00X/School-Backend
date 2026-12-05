@@ -93,3 +93,4 @@ await import("./suites/63-teacher-scope.suite.js");
 /* Production adapters and paths against local stand-ins (AUD-026) */
 await import("./suites/64-storage-s3.suite.js");
 await import("./suites/65-messaging-drivers.suite.js");
+await import("./suites/66-gateway-refunds.suite.js");
