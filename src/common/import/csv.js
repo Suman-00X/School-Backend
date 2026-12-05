@@ -2,13 +2,14 @@ import { parse } from "csv-parse/sync";
 import { badRequest } from "../http/errors.js";
 
 /* Parse an uploaded CSV into objects keyed by header (trimmed, BOM-safe).
-   Header names are normalised to camelCase: "First Name" -> firstName. */
+   Header names are normalised to camelCase: "First Name" -> firstName. Letters, digits and
+   combining marks of any script count (AR-INT3-1), so a Hindi header "नाम" keeps its key. */
 const toKey = header =>
   header
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9]+(.)/g, (_, c) => c.toUpperCase())
-    .replace(/[^a-zA-Z0-9]/g, "");
+    .replace(/[^\p{L}\p{M}\p{N}]+(.)/gu, (_, c) => c.toUpperCase())
+    .replace(/[^\p{L}\p{M}\p{N}]/gu, "");
 
 export const parseCsv = (buffer, { maxRows = 5000 } = {}) => {
   let records;

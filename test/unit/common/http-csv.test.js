@@ -228,10 +228,10 @@ describe("parseCsv (rows as objects)", () => {
     assert.deepEqual(parseCsv(csv("Father's Name\nRakesh\n")), [{ fatherSName: "Rakesh" }]);
   });
 
-  it("drops non-Latin header text entirely, so a Hindi header becomes an empty key", () => {
-    /* Suspected limitation, current behaviour: "नाम" -> "", and two Hindi headers would
-       collide on the same empty key */
-    assert.deepEqual(parseCsv(csv("नाम,Class\nराम,5\n")), [{ "": "राम", class: "5" }]);
+  it("keeps Hindi (and other non-Latin) headers as keys, each its own", () => {
+    assert.deepEqual(parseCsv(csv("नाम,Class\nराम,5\n")), [{ नाम: "राम", class: "5" }]);
+    assert.deepEqual(parseCsv(csv("पिता का नाम,माता का नाम\nरमेश,सीता\n")), [{ पिताकानाम: "रमेश", माताकानाम: "सीता" }]);
+    assert.deepEqual(parseCsv(csv("Café Name\nx\n")), [{ caféName: "x" }]);
   });
 
   it("refuses a file with no data rows, an unclosed quote, or too many rows (400)", () => {
