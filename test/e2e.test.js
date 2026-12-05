@@ -82,3 +82,4 @@ await import("./suites/30-api-matrix.suite.js");
 await import("./suites/60-expected-access.suite.js");
 await import("./suites/61-cross-family.suite.js");
 await import("./suites/62-cross-school.suite.js");
+await import("./suites/63-teacher-scope.suite.js");
