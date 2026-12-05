@@ -10,7 +10,6 @@ import {
   blank,
   categoryCode,
   dmy,
-  fullName,
   gradeOf,
   letters,
   minorityCode,
@@ -24,6 +23,7 @@ import {
   uncoded
 } from "../utils/governmentExportFields.util.js";
 import { daysAttended, resultsOf, shareable, studentsOf, yearOf } from "./governmentExportData.service.js";
+import { fullNameWithMiddle } from "../../../../common/utils/format.util.js";
 
 /* Student data for the government portals, for schools whose NEP policy opts in:
    UDISE+ (the student profile, SDMS) and APAAR (One Nation One Student ID). The UDISE+
@@ -66,7 +66,7 @@ export const governmentExportService = {
       gaps: rows
         .map(r => ({
           studentId: r.studentId,
-          name: fullName(r),
+          name: fullNameWithMiddle(r),
           section: `${r.className}-${r.sectionName}`,
           rollNumber: r.rollNumber,
           missing: [...new Set([...missingOf(r, "udise"), ...missingOf(r, "apaar")])]
@@ -125,7 +125,7 @@ export const governmentExportService = {
           key: "name",
           header: "4.1.1 Name of the Student (in Capital Letters)",
           width: 28,
-          value: r => fullName(r).toUpperCase()
+          value: r => fullNameWithMiddle(r).toUpperCase()
         },
         {
           key: "gender",
@@ -265,7 +265,12 @@ export const governmentExportService = {
         { key: "rollNumber", header: "Roll No." },
         { key: "admissionNumber", header: "Admission No.", width: 16 },
         { key: "pen", header: "PEN (UDISE+ Student ID)", width: 16 },
-        { key: "name", header: "Student Name (as in UDISE+)", width: 28, value: r => fullName(r).toUpperCase() },
+        {
+          key: "name",
+          header: "Student Name (as in UDISE+)",
+          width: 28,
+          value: r => fullNameWithMiddle(r).toUpperCase()
+        },
         { key: "dob", header: "Date of Birth (DD/MM/YYYY)", width: 14, value: r => dmy(r.dob) },
         { key: "gender", header: "Gender", value: r => APAAR_GENDER[r.gender] ?? "" },
         { key: "mobile", header: "Mobile Number", width: 16, value: mobileOf },

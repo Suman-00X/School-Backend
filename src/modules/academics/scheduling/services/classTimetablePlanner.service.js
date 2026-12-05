@@ -1,10 +1,10 @@
 import { WEEKDAY_NAMES } from "../../shared/constants/academic.constants.js";
 import { CLASS_REASONS } from "../solvers/classTimetable.solver.js";
-import { plural } from "../utils/classTimetableText.util.js";
 import { fingerprint, gather } from "./classTimetableData.service.js";
 import { buildInput } from "./classTimetableInput.service.js";
 import { describeSolverIssue, describeUnplaced } from "./classTimetableReport.service.js";
 import { solverRunner } from "./solverRunner.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 /* Class timetables: reads what the solver needs from the school's records (sections, their
    subjects and classes a week, teacher assignments, the bell schedule, the timetable so far),

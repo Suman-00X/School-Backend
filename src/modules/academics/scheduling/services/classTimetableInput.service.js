@@ -3,8 +3,9 @@
 import { unprocessable } from "../../../../common/http/errors.js";
 import { WEEKDAY_NAMES } from "../../shared/constants/academic.constants.js";
 import { DEFAULT_TIME_LIMIT_MS } from "../constants/scheduling.constants.js";
-import { personName, plural, sectionName } from "../utils/classTimetableText.util.js";
+import { personName, sectionName } from "../utils/planText.util.js";
 import { newSeed } from "../utils/random.util.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 /* The most specific subject rule for a section: sectionIds over classIds over general */
 const ruleFor = (rules, section, subjectId) => {

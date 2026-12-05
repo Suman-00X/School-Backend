@@ -9,15 +9,14 @@ import {
   SOCIAL_CATEGORY,
   UDISE_GRADE
 } from "../constants/governmentExport.constants.js";
-
-export const fullName = r => [r.firstName, r.middleName, r.lastName].filter(Boolean).join(" ");
+import { phoneDigits } from "../../../../common/messaging/phone.js";
 
 /* DD/MM/YYYY, as both portals take dates */
 export const dmy = iso => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
 
 /* The portals take a 10-digit mobile number: "+91 98800 01229" -> "9880001229" (others as digits) */
 const tenDigits = phone => {
-  const digits = String(phone ?? "").replace(/\D/g, "");
+  const digits = phoneDigits(phone);
   return digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits.replace(/^0(?=\d{10}$)/, "");
 };
 /* The family's distinct numbers: the mother's, father's, guardian's, then the student's */

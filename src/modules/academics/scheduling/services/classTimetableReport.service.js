@@ -1,5 +1,6 @@
+import { plural } from "../../../../common/utils/format.util.js";
+
 /* Class timetable planner: the solver's findings (capacity issues, unplaced classes) in words */
-import { plural } from "../utils/classTimetableText.util.js";
 
 const REASON_TEXT = {
   SECTION_FULL: "the section already has a class",

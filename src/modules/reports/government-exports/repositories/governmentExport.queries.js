@@ -1,7 +1,5 @@
 import { sql } from "drizzle-orm";
-import { db } from "../../../../common/database/postgres.js";
-
-const rows = async query => (await db.execute(query)).rows;
+import { queryRows } from "../../../../common/database/sql.js";
 
 /* The first active parent of a relation, as name + phone + email */
 const parentOf = relation => sql`
@@ -17,7 +15,7 @@ export const governmentExportQueries = {
   /* Students currently enrolled in the year (one section, or all), with what UDISE+ asks,
      and their class in the school's previous academic year (DCF 4.2.5) */
   students: (tenantId, academicYearId, { sectionId } = {}) =>
-    rows(sql`
+    queryRows(sql`
       SELECT st.id AS "studentId", st.admission_number AS "admissionNumber", st.admission_date::text AS "admissionDate",
              st.pen, st.apaar_id AS "apaarId", st.apaar_consent_on::text AS "apaarConsentOn",
              st.mother_tongue AS "motherTongue", st.category, st.religion, st.blood_group AS "bloodGroup",
