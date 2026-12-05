@@ -1,0 +1,33 @@
+name: Branch protection
+
+# Weekly check that main (this repository) and master (the web app's repository) are
+# protected as docs/RELEASE.md requires (scripts/check-github-protection.sh). With only the
+# workflow token it checks that each branch is protected and which checks it requires; add a
+# REPO_ADMIN_TOKEN secret (fine-grained token, "Administration: read" on both repositories)
+# to also check force pushes, deletion, linear history and admin enforcement.
+# Variable FRONTEND_REPO (default <owner>/School-Frontend) names the web app's repository.
+
+on:
+  schedule:
+    - cron: "17 3 * * 1" # Mondays 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Branch protection is on
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Backend main and frontend master
+        env:
+          GH_TOKEN: ${{ secrets.REPO_ADMIN_TOKEN || github.token }}
+          FRONTEND_REPO: ${{ vars.FRONTEND_REPO || format('{0}/School-Frontend', github.repository_owner) }}
+        run: |
+          status=0
+          sh scripts/check-github-protection.sh "$GITHUB_REPOSITORY" --branch main || status=1
+          sh scripts/check-github-protection.sh "$FRONTEND_REPO" --branch master || status=1
+          exit $status
