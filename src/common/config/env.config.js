@@ -229,6 +229,20 @@ const config = {
        long per user; 0 reads the database on every request (common/auth/accountState.js) */
     accountStateTtlSeconds: nonNegative("ACCOUNT_STATE_TTL_SECONDS", 30)
   },
+  /* The admin console (system admins, modules/platform) */
+  platform: {
+    /* Wrong sign-ins (password or authenticator code) before an account is locked for
+       AUTH_LOCKOUT_MINUTES: from one IP, and from anywhere (counted per account in the cache) */
+    maxFailedLogins: positive("PLATFORM_MAX_FAILED_LOGINS", 5),
+    accountMaxFailedLogins: positive("PLATFORM_ACCOUNT_MAX_FAILED_LOGINS", 10),
+    /* The name authenticator apps show next to the code */
+    totpIssuer: str("PLATFORM_TOTP_ISSUER", "School platform"),
+    /* A school's deletion runs this many days after it was confirmed (it can be cancelled until then) */
+    deletionGraceDays: nonNegative("PLATFORM_DELETION_GRACE_DAYS", 14),
+    /* Exported school archives are removed after this many days; download links last minutes */
+    exportRetentionDays: positive("PLATFORM_EXPORT_RETENTION_DAYS", 7),
+    exportLinkMinutes: positive("PLATFORM_EXPORT_LINK_MINUTES", 10)
+  },
   /* Public URL of the web app (links in invitation and password-reset emails) */
   webAppUrl: str("WEB_APP_URL", str("APP_URL", `http://localhost:${num("PORT", 3000)}`)),
   /* 32 bytes (hex or base64) for encrypting sensitive fields; required in production */

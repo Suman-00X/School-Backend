@@ -32,7 +32,9 @@ export const authenticateSystemAdmin = async (req, res, next) => {
   const admin = await systemAdminRepository.findById(payload.systemAdminId);
   const revoked =
     admin?.sessionsValidAfter && Number(payload.iatMs ?? 0) < new Date(admin.sessionsValidAfter).getTime();
-  if (!admin || admin.status !== "ACTIVE" || revoked) throw unauthorized(SESSION_ENDED);
+  /* A session is only started after the authenticator code; one from before two-factor
+     sign-in existed (or after a reset) does not count */
+  if (!admin || admin.status !== "ACTIVE" || revoked || !admin.totpEnabledAt) throw unauthorized(SESSION_ENDED);
   req.systemAdmin = { id: admin.id, name: admin.name, email: admin.email };
   next();
 };

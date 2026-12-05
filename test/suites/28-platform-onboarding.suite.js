@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { h, get, post, request } from "../helpers/harness.js";
+import { codeFor } from "../helpers/platform.js";
 
 /* The admin console: system admins (who own the platform) onboard schools with their first
    administrator, the number of students and the modules the school uses; a school sees and
@@ -66,8 +67,16 @@ describe("platform: the admin console onboards schools with modules", () => {
     });
     assert.equal(forged.status, 403);
 
-    const res = await consoleCall("POST", "/auth/login", {
+    /* The password alone starts no session: an authenticator app is set up first */
+    const login = await consoleCall("POST", "/auth/login", {
       body: { email: "OWNER@platform.test", password: "Owner-Pass-12" }
+    });
+    assert.equal(login.status, 200);
+    assert.equal(login.headers.get("set-cookie"), null);
+    assert.equal(login.body.data.secondFactor, "ENROL");
+    const { challenge, enrolment } = login.body.data;
+    const res = await consoleCall("POST", "/auth/totp/enrolment", {
+      body: { challenge, code: await codeFor(enrolment.secret) }
     });
     assert.equal(res.status, 201);
     assert.equal(res.body.data.systemAdmin.email, "owner@platform.test");

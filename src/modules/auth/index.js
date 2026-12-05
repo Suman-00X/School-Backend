@@ -3,6 +3,8 @@ import { credentialRoutes, publicCredentialRoutes } from "./credentials/index.js
 import { publicSessionRoutes, sessionRoutes } from "./sessions/index.js";
 
 export { sessionService } from "./sessions/index.js";
+/* For the admin console's sign-in: the same shared lockout counters */
+export { signInThrottle } from "./shared/utils/signInThrottle.util.js";
 
 /* Auth module, mounted at /api/v1/auth in two parts:
    - publicAuthRoutes: before authentication (sign-in, refresh, password links), rate-limited

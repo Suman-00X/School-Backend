@@ -12,3 +12,13 @@ export const SESSION_TOKEN_TYPE = "platform";
 export const BAD_CREDENTIALS = "The email or password is incorrect";
 
 export const SESSION_ENDED = "Your session has ended. Please sign in again.";
+
+/* Password, then an authenticator code (TOTP): the step between them is a signed challenge
+   that lasts a few minutes */
+export const CHALLENGE_TOKEN_TYPE = "platform-challenge";
+
+export const CHALLENGE_MINUTES = 5;
+
+export const BAD_CODE = "That code is not right. Enter the current code from your authenticator app.";
+
+export const LOCKED = minutes => `Too many attempts. This account is locked for ${minutes} minute(s). Try again later.`;
