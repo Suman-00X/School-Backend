@@ -198,6 +198,62 @@ export const LibraryBorrower = named(
   })
 );
 
+/* The self-service view (/library/my-loans, /library/my-fines; AR-CQF-1): a borrower or a
+   parent sees the book, dates, terms and fines, not the librarian's notes and reasons or which
+   staff member issued, took back, received or waived */
+export const MyLibraryLoan = named(
+  "MyLibraryLoan",
+  LibraryLoan.omit({
+    tenantId: true,
+    isActive: true,
+    updatedAt: true,
+    borrowerRole: true,
+    ruleId: true,
+    returnNotes: true,
+    backdateReason: true,
+    blockOverrideReason: true,
+    issuedBy: true,
+    returnedTo: true
+  }).extend({
+    copy: z.object({ id: wire.id(), accessionNumber: z.string() }),
+    borrower: z.object({ id: wire.id(), firstName: z.string(), lastName: z.string(), name: z.string() })
+  })
+);
+
+/* POST /library/my-loans/:loanId/renewal: the loan with its fine payments and waivers */
+export const MyLibraryLoanDetail = named(
+  "MyLibraryLoanDetail",
+  MyLibraryLoan.extend({
+    payments: z.array(
+      z.object({
+        id: wire.id(),
+        amount: wire.money(),
+        method: z.enum(FINE_PAYMENT_METHODS),
+        receiptNumber: z.string(),
+        paidAt: wire.dateTime(),
+        reference: z.string().nullable()
+      })
+    ),
+    waivers: z.array(z.object({ id: wire.id(), amount: wire.money(), reason: z.string(), waivedAt: wire.dateTime() }))
+  })
+);
+
+export const MyLibraryAccount = named(
+  "MyLibraryAccount",
+  LibraryAccount.extend({
+    credits: z.array(
+      z.object({
+        id: wire.id(),
+        createdAt: wire.dateTime(),
+        amount: wire.money(),
+        reason: z.string(),
+        loanId: wire.id().nullable(),
+        paymentId: wire.id().nullable()
+      })
+    )
+  })
+);
+
 export const loanResponses = {
   one: LibraryLoanDetail,
   many: z.array(LibraryLoan),
@@ -206,5 +262,8 @@ export const loanResponses = {
   waiver: named("LibraryFineWaiverResult", LibraryFineWaiver.extend({ loan: LibraryLoanDetail })),
   account: LibraryAccount,
   accounts: z.array(LibraryAccount),
-  borrowers: z.array(LibraryBorrower)
+  borrowers: z.array(LibraryBorrower),
+  myLoans: z.array(MyLibraryLoan),
+  myLoan: MyLibraryLoanDetail,
+  myAccounts: z.array(MyLibraryAccount)
 };

@@ -3,5 +3,6 @@ export { invoiceService, concessionSummary, INVOICES_ISSUED } from "./services/i
 export { invoiceIssuingService } from "./services/invoiceIssuing.service.js";
 export { openingBalanceService } from "./services/openingBalance.service.js";
 export { billingYear } from "./services/adHocInvoice.service.js";
-/* response schemas the family portal extends (AUD-174) */
-export { FeeStatement, InvoiceDetail } from "./validators/invoice.responses.js";
+/* What families see (portal) of invoices and statements, and its response schemas (AR-CQF-1) */
+export { invoiceFamilyView } from "./services/invoiceFamilyView.service.js";
+export { FamilyFeeStatement, FamilyInvoiceDetail } from "./validators/invoice.responses.js";

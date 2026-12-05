@@ -119,6 +119,11 @@ export const suites = [
   { id: "69-job-registry" },
   /* Tracing (OpenTelemetry, in a child process), alert rules and the dashboard (AR-CQO) */
   { id: "70-observability" },
+  /* Families and borrowers get the family view of staff records (AR-CQF-1) */
+  {
+    id: "71-family-views",
+    requires: ["02-users", "03-academics", "07-finance-communication", "09b-module-managers", "10-library"]
+  },
   /* keep last: every answer above was checked against its route's response schema (AUD-174) */
   { id: "97-response-contract" }
 ];

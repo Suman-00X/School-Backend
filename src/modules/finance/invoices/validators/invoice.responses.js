@@ -10,7 +10,12 @@ import {
   INVOICE_STATUSES
 } from "../../shared/constants/finance.constants.js";
 import { FinanceStudentBrief } from "../../shared/validators/finance.responses.js";
-import { PaymentRecord, PaymentRefundRecord } from "../../payments/validators/payment.responses.js";
+import {
+  FamilyPayment,
+  FamilyRefund,
+  PaymentRecord,
+  PaymentRefundRecord
+} from "../../payments/validators/payment.responses.js";
 
 /* What /api/v1/finance/invoices and /finance/students/:studentId/statement answer (AUD-174) */
 
@@ -318,6 +323,87 @@ export const FeeStatement = named(
     creditEntries: z.array(StudentCreditEntry),
     /* For reference, not part of the totals */
     pastPayments: z.array(PastFeePayment)
+  })
+);
+
+/* What a family sees (portal; AR-CQF-1): no staff identities, staff notes or internal ids */
+export const FamilyCreditEntry = named(
+  "FamilyCreditEntry",
+  z.object({
+    id: wire.id(),
+    createdAt: wire.dateTime(),
+    entryType: z.enum(CREDIT_ENTRY_TYPES),
+    amount: wire.money(),
+    paymentId: wire.id().nullable(),
+    invoiceId: wire.id().nullable(),
+    method: z.string().nullable(),
+    reference: z.string().nullable(),
+    invoice: z.object({ id: wire.id(), invoiceNumber: z.string() }).nullable().optional().describe("On statements only")
+  })
+);
+
+export const FamilyInvoice = named(
+  "FamilyInvoice",
+  z.object({
+    id: wire.id(),
+    createdAt: wire.dateTime(),
+    invoiceNumber: z.string(),
+    studentId: wire.id(),
+    academicYearId: wire.id(),
+    kind: z.enum(INVOICE_KINDS),
+    carriedForwardToInvoiceId: wire.id().nullable(),
+    issueDate: wire.date(),
+    dueDate: wire.date(),
+    subtotal: wire.money(),
+    discount: wire.money(),
+    lateFee: wire.money(),
+    total: wire.money(),
+    amountPaid: wire.money(),
+    balance: wire.money(),
+    status: z.enum(INVOICE_STATUSES),
+    /* Printed on the invoice */
+    notes: z.string().nullable(),
+    cancelledAt: wire.dateTime().nullable(),
+    cancelReason: z.string().nullable(),
+    lines: z.array(
+      z.object({
+        id: wire.id(),
+        description: z.string(),
+        lineType: z.enum(INVOICE_LINE_TYPES),
+        carriedFromInvoiceId: wire.id().nullable(),
+        amount: wire.money(),
+        discount: wire.money(),
+        netAmount: wire.money(),
+        feeHead: z.object({ id: wire.id(), name: z.string(), code: z.string() }),
+        concessions: z.array(InvoiceConcession)
+      })
+    ),
+    installment: Invoice.shape.installment,
+    plan: Invoice.shape.plan,
+    structure: Invoice.shape.structure,
+    student: FinanceStudentBrief,
+    isOverdue: z.boolean(),
+    concessions: z.array(InvoiceConcession),
+    lateFeeWaiver: z
+      .object({ amount: wire.money(), reason: z.string().nullable(), waivedAt: wire.dateTime() })
+      .nullable()
+  })
+);
+
+export const FamilyInvoiceDetail = named(
+  "FamilyInvoiceDetail",
+  FamilyInvoice.extend({ payments: z.array(FamilyPayment), creditApplications: z.array(FamilyCreditEntry) })
+);
+
+export const FamilyFeeStatement = named(
+  "FamilyFeeStatement",
+  FeeStatement.extend({
+    invoices: z.array(FamilyInvoice),
+    /* Successful payments on the year's invoices */
+    payments: z.array(FamilyPayment),
+    /* Approved ones only: PENDING, PROCESSED, FAILED */
+    refunds: z.array(FamilyRefund),
+    creditEntries: z.array(FamilyCreditEntry)
   })
 );
 

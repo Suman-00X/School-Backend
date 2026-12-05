@@ -166,6 +166,69 @@ export const PaymentRefund = named(
   })
 );
 
+/* What a family sees of a payment (portal; AR-CQF-1): no staff identities, notes, reasons or
+   gateway ids */
+export const FamilyPayment = named(
+  "FamilyPayment",
+  z.object({
+    id: wire.id(),
+    createdAt: wire.dateTime(),
+    invoiceId: wire.id(),
+    studentId: wire.id(),
+    amount: wire.money(),
+    excessAmount: wire.money(),
+    refundedAmount: wire.money(),
+    balanceAfter: wire.money().nullable(),
+    method: z.enum(PAYMENT_METHODS),
+    status: z.enum(PAYMENT_STATUSES),
+    receiptNumber: z.string().nullable(),
+    paidAt: wire.dateTime().nullable(),
+    /* The family's cheque number or UPI/bank reference */
+    reference: z.string().nullable(),
+    /* A plain explanation of a status that needs one (null when paid) */
+    statusNote: z.string().nullable()
+  })
+);
+
+/* POST /me/payments/confirmations: the family's payment and where its invoice now stands */
+export const FamilyPaymentConfirmation = named(
+  "FamilyPaymentConfirmation",
+  FamilyPayment.extend({
+    invoice: z.object({
+      id: wire.id(),
+      invoiceNumber: z.string(),
+      total: wire.money(),
+      amountPaid: wire.money(),
+      balance: wire.money(),
+      status: z.enum(INVOICE_STATUSES)
+    })
+  })
+);
+
+/* What a family sees of a refund (portal; AR-CQF-1): no reason, gateway error or staff ids */
+export const FamilyRefund = named(
+  "FamilyRefund",
+  z.object({
+    id: wire.id(),
+    createdAt: wire.dateTime(),
+    paymentId: wire.id().nullable(),
+    invoiceId: wire.id().nullable(),
+    studentId: wire.id(),
+    refundNumber: z.string().nullable(),
+    amount: wire.money(),
+    fromInvoice: wire.money(),
+    fromCredit: wire.money(),
+    method: z.enum(REFUND_METHODS),
+    status: z.enum(REFUND_STATUSES),
+    /* How it was paid back: cheque number or bank reference */
+    reference: z.string().nullable(),
+    processedAt: wire.dateTime().nullable(),
+    failedAt: wire.dateTime().nullable(),
+    /* e.g. FAILED: "The refund could not be completed. The school will contact you." */
+    statusNote: z.string().nullable()
+  })
+);
+
 export const paymentResponses = {
   one: Payment,
   many: z.array(Payment),

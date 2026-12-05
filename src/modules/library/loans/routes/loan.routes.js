@@ -75,7 +75,7 @@ myLoanRoutes.get(
   "/",
   authorize(can.readOwn),
   validate(rules.myLoans),
-  responds(out.many, { page: true }),
+  responds(out.myLoans, { page: true }),
   controller.myLoans
 );
 /* Renew your own loan (a parent: a child's), on the same terms as at the desk */
@@ -83,11 +83,11 @@ myLoanRoutes.post(
   "/:loanId/renewal",
   authorize(can.renewOwn),
   validate(rules.renewMine),
-  responds(out.one, { status: 200 }),
+  responds(out.myLoan, { status: 200 }),
   controller.renewMine
 );
 
 /* /api/v1/library/my-fines: the signed-in person's library account (a parent: each child's) */
 export const myFineRoutes = createRouter();
 
-myFineRoutes.get("/", authorize(can.readOwn), validate(rules.myFines), responds(out.accounts), controller.myFines);
+myFineRoutes.get("/", authorize(can.readOwn), validate(rules.myFines), responds(out.myAccounts), controller.myFines);

@@ -21,6 +21,7 @@ import { libraryFinePayments, libraryFineWaivers, libraryLoans } from "../models
 import { creditRepository, loanRepository } from "../repositories/loan.repository.js";
 import { loanStanding } from "./loanStanding.service.js";
 import { loanView } from "./loanView.service.js";
+import { loanSelfView } from "./loanSelfView.service.js";
 import { plural } from "../../../../common/utils/format.util.js";
 
 /* The furthest a loan may be back-dated, or a due date set ahead by hand */
@@ -352,11 +353,12 @@ export const loanService = {
     return loanService.getById(ctx, loanId);
   },
 
-  /* Self-service renewal: your own loan, or (a parent) a child's; anyone else's is "not found" */
+  /* Self-service renewal: your own loan, or (a parent) a child's; anyone else's is "not found".
+     The borrower's view of the loan (AR-CQF-1) */
   renewMine: async (ctx, loanId) => {
     const loan = await loanRepository.findById(ctx.tenantId, loanId);
     if (!loan || !(await borrowers.visibleTo(ctx)).includes(loan.borrowerUserId)) throw notFound("Loan");
-    return loanService.renew(ctx, loanId, { selfService: true });
+    return loanSelfView.detail(await loanService.renew(ctx, loanId, { selfService: true }));
   },
 
   list: async (ctx, { page, limit, ...filters }) => {
@@ -411,12 +413,12 @@ export const loanService = {
   },
 
   /* Self-service: the signed-in person's loans and history; a parent sees their children's
-     (or one child's, with borrowerUserId) */
+     (or one child's, with borrowerUserId). The borrower's view of each loan (AR-CQF-1) */
   myLoans: async (ctx, { page, limit, borrowerUserId, ...filters }) => {
     const borrowerIds = await borrowers.visibleFilter(ctx, borrowerUserId);
     if (!borrowerIds.length) return { rows: [], meta: buildPageMeta(page, limit, 0) };
     const today = await tenantToday(ctx.tenantId);
-    return presentPage(
+    const result = await presentPage(
       ctx,
       await loanRepository.list(ctx.tenantId, {
         page,
@@ -426,5 +428,6 @@ export const loanService = {
       }),
       today
     );
+    return { ...result, rows: result.rows.map(loanSelfView.loan) };
   }
 };
