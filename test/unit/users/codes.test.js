@@ -96,11 +96,19 @@ describe("teacher, staff and parent codes", () => {
     assert.equal(await nextParentCode("t1", undefined, { dbc }), "PRT26-000002");
   });
 
-  it("the default year is the UTC year: just after midnight on 1 January in India it is still last year", async () => {
-    /* 20:00 UTC on 31 Dec 2026 is 01:30 IST on 1 Jan 2027; current behaviour gives 26 */
+  it("the default year is India's: just after midnight on 1 January IST it is already the new year", async () => {
+    /* 20:00 UTC on 31 Dec 2026 is 01:30 IST on 1 Jan 2027 */
     mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-31T20:00:00Z") });
     const { dbc } = fakeCounters();
+    assert.equal(await nextParentCode("t1", undefined, { dbc }), "PRT27-000001");
+    assert.equal(await nextTeacherCode("t1", undefined, { dbc }), "TCHR27-000001");
+    assert.equal(await nextStaffCode("t1", null, { dbc }), "STF27-000001");
+  });
+
+  it("is still the old year in India until 00:00 IST (18:29 UTC on 31 December)", async () => {
+    mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-31T18:29:00Z") });
+    const { dbc } = fakeCounters();
     assert.equal(await nextParentCode("t1", undefined, { dbc }), "PRT26-000001");
-    assert.equal(await nextTeacherCode("t1", undefined, { dbc }), "TCHR26-000001");
+    assert.equal(await nextTeacherCode("t1", "2027-01-02", { dbc }), "TCHR27-000001");
   });
 });
