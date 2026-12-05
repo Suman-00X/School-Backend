@@ -95,3 +95,4 @@ await import("./suites/64-storage-s3.suite.js");
 await import("./suites/65-messaging-drivers.suite.js");
 await import("./suites/66-gateway-refunds.suite.js");
 await import("./suites/67-upgrade-migrations.suite.js");
+await import("./suites/68-process-lifecycle.suite.js");
