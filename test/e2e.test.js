@@ -96,5 +96,7 @@ await import("./suites/65-messaging-drivers.suite.js");
 await import("./suites/66-gateway-refunds.suite.js");
 await import("./suites/67-upgrade-migrations.suite.js");
 await import("./suites/68-process-lifecycle.suite.js");
+/* Families and borrowers get the family view of staff records (AR-CQF-1) */
+await import("./suites/71-family-views.suite.js");
 /* keep last: every answer above was checked against its route's response schema (AUD-174) */
 await import("./suites/97-response-contract.suite.js");
