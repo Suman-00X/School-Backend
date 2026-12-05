@@ -477,6 +477,1546 @@
           "profile"
         ]
       },
+      "AttendanceCoverSection": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "section": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "label"
+            ]
+          },
+          "periods": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "periodNumber": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "startTime": {
+                  "type": "string"
+                },
+                "endTime": {
+                  "type": "string"
+                },
+                "timetabled": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "subject": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "subjectName": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "subjectName"
+                          ]
+                        },
+                        "teacher": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "subject",
+                        "teacher"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "taken": {
+                  "type": "boolean"
+                },
+                "takenBy": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "takenByName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "substitute": {
+                  "type": "boolean"
+                },
+                "subjectTaught": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "subjectName": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "subjectName"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "free": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AttendanceFreeMark"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "planned": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string"
+                        },
+                        "substitute": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "subject": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "subjectName": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "subjectName"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "activity": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "substitute",
+                        "subject",
+                        "activity"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "periodNumber",
+                "name",
+                "startTime",
+                "endTime",
+                "timetabled",
+                "taken",
+                "takenBy",
+                "takenByName",
+                "substitute",
+                "subjectTaught",
+                "free",
+                "planned"
+              ]
+            }
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "subjectName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "subjectName"
+              ]
+            }
+          }
+        },
+        "required": [
+          "date",
+          "section",
+          "periods",
+          "subjects"
+        ]
+      },
+      "AttendanceCoverSections": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "DAILY",
+              "TWO_SESSIONS",
+              "PERIOD_WISE"
+            ]
+          },
+          "workingDay": {
+            "type": "boolean"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "className": {
+                  "type": "string"
+                },
+                "covering": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "className",
+                "covering"
+              ]
+            }
+          }
+        },
+        "required": [
+          "date",
+          "mode",
+          "workingDay",
+          "sections"
+        ]
+      },
+      "AttendanceFreeMark": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "markedBy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "markedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "markedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "reason",
+          "markedBy",
+          "markedByName",
+          "markedAt"
+        ]
+      },
+      "AttendanceFreePeriod": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "section": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "label"
+            ]
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "periodNumber": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "markedBy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "markedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "markedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lockOverride": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttendanceLockOverride"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "section",
+          "date",
+          "periodNumber",
+          "label",
+          "reason",
+          "markedBy",
+          "markedByName",
+          "markedAt",
+          "lockOverride"
+        ]
+      },
+      "AttendanceLockOverride": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "byName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "reason",
+          "by",
+          "byName",
+          "at"
+        ]
+      },
+      "AttendanceMarkRemoved": {
+        "type": "object",
+        "properties": {
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "DAY",
+              "FORENOON",
+              "AFTERNOON",
+              "PERIOD"
+            ]
+          },
+          "periodNumber": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "registerRemoved": {
+            "type": "boolean"
+          },
+          "overridden": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "studentId",
+          "sectionId",
+          "date",
+          "kind",
+          "periodNumber",
+          "label",
+          "registerRemoved",
+          "overridden"
+        ]
+      },
+      "AttendancePolicy": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "editWindowDays": {
+            "type": "integer"
+          },
+          "overrideRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "periodPresenceThreshold": {
+            "type": "integer"
+          },
+          "lowAttendanceThreshold": {
+            "type": "integer"
+          },
+          "lowAttendanceMinDays": {
+            "type": "integer"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "DAILY",
+              "TWO_SESSIONS",
+              "PERIOD_WISE"
+            ]
+          },
+          "scheduled": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "DAILY",
+                    "TWO_SESSIONS",
+                    "PERIOD_WISE"
+                  ]
+                },
+                "effectiveFrom": {
+                  "type": "string",
+                  "format": "date"
+                }
+              },
+              "required": [
+                "mode",
+                "effectiveFrom"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "editWindowDays",
+          "overrideRoles",
+          "periodPresenceThreshold",
+          "lowAttendanceThreshold",
+          "lowAttendanceMinDays",
+          "mode",
+          "scheduled"
+        ]
+      },
+      "AttendancePolicyUpdate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "editWindowDays": {
+            "type": "integer"
+          },
+          "overrideRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "periodPresenceThreshold": {
+            "type": "integer"
+          },
+          "lowAttendanceThreshold": {
+            "type": "integer"
+          },
+          "lowAttendanceMinDays": {
+            "type": "integer"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "DAILY",
+              "TWO_SESSIONS",
+              "PERIOD_WISE"
+            ]
+          },
+          "scheduled": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "DAILY",
+                    "TWO_SESSIONS",
+                    "PERIOD_WISE"
+                  ]
+                },
+                "effectiveFrom": {
+                  "type": "string",
+                  "format": "date"
+                }
+              },
+              "required": [
+                "mode",
+                "effectiveFrom"
+              ]
+            }
+          },
+          "change": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "DAILY",
+                      "TWO_SESSIONS",
+                      "PERIOD_WISE"
+                    ]
+                  },
+                  "effectiveFrom": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "mode",
+                  "effectiveFrom"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "isActive",
+          "createdAt",
+          "updatedAt",
+          "editWindowDays",
+          "overrideRoles",
+          "periodPresenceThreshold",
+          "lowAttendanceThreshold",
+          "lowAttendanceMinDays",
+          "mode",
+          "scheduled",
+          "change"
+        ]
+      },
+      "AttendanceRecorded": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "boolean"
+          },
+          "overridden": {
+            "type": "boolean"
+          },
+          "session": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "sectionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "sectionName": {
+                "type": "string"
+              },
+              "date": {
+                "type": "string",
+                "format": "date"
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "DAILY",
+                  "TWO_SESSIONS",
+                  "PERIOD_WISE"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "DAY",
+                  "FORENOON",
+                  "AFTERNOON",
+                  "PERIOD"
+                ]
+              },
+              "periodNumber": {
+                "type": "integer"
+              },
+              "label": {
+                "type": "string"
+              },
+              "subject": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "subjectName": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "subjectName"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "takenBy": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "takenByName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "substitute": {
+                "type": "boolean"
+              },
+              "version": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "id",
+              "sectionId",
+              "sectionName",
+              "date",
+              "mode",
+              "kind",
+              "periodNumber",
+              "label",
+              "subject",
+              "takenBy",
+              "takenByName",
+              "substitute",
+              "version"
+            ]
+          },
+          "summary": {
+            "type": "object",
+            "properties": {
+              "rosterSize": {
+                "type": "integer"
+              },
+              "marked": {
+                "type": "integer"
+              },
+              "unmarked": {
+                "type": "integer"
+              },
+              "counts": {
+                "type": "object",
+                "properties": {
+                  "PRESENT": {
+                    "type": "integer"
+                  },
+                  "ABSENT": {
+                    "type": "integer"
+                  },
+                  "LATE": {
+                    "type": "integer"
+                  },
+                  "HALF_DAY": {
+                    "type": "integer"
+                  },
+                  "EXCUSED": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "PRESENT",
+                  "ABSENT",
+                  "LATE",
+                  "HALF_DAY",
+                  "EXCUSED"
+                ]
+              }
+            },
+            "required": [
+              "rosterSize",
+              "marked",
+              "unmarked",
+              "counts"
+            ]
+          }
+        },
+        "required": [
+          "created",
+          "overridden",
+          "session",
+          "summary"
+        ]
+      },
+      "AttendanceRegister": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "sectionName": {
+                "type": "string"
+              },
+              "className": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "sectionName",
+              "className"
+            ]
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "DAILY",
+              "TWO_SESSIONS",
+              "PERIOD_WISE"
+            ]
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "DAY",
+                  "FORENOON",
+                  "AFTERNOON",
+                  "PERIOD"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "periodNumber": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "taken": {
+            "type": "boolean"
+          },
+          "takenAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "takenBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "takenByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "substitute": {
+            "type": "boolean"
+          },
+          "free": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttendanceFreeMark"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "editableUntil": {
+            "type": "string",
+            "format": "date"
+          },
+          "lockOverride": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttendanceLockOverride"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "registers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceRegisterSlot"
+            }
+          },
+          "students": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "studentId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "rollNumber": {
+                  "type": "string"
+                },
+                "firstName": {
+                  "type": "string"
+                },
+                "lastName": {
+                  "type": "string"
+                },
+                "status": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "PRESENT",
+                        "ABSENT",
+                        "LATE",
+                        "HALF_DAY",
+                        "EXCUSED"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "remarks": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "marks": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "PRESENT",
+                          "ABSENT",
+                          "LATE",
+                          "HALF_DAY",
+                          "EXCUSED"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "studentId",
+                "rollNumber",
+                "firstName",
+                "lastName",
+                "status"
+              ]
+            }
+          }
+        },
+        "required": [
+          "section",
+          "date",
+          "mode",
+          "kind",
+          "periodNumber",
+          "taken",
+          "takenAt",
+          "version",
+          "takenBy",
+          "takenByName",
+          "substitute",
+          "free",
+          "locked",
+          "editableUntil",
+          "lockOverride",
+          "registers",
+          "students"
+        ]
+      },
+      "AttendanceRegisterSlot": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "DAY",
+              "FORENOON",
+              "AFTERNOON",
+              "PERIOD"
+            ]
+          },
+          "periodNumber": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "subjectName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "subjectName"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "teacher": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "taken": {
+            "type": "boolean"
+          },
+          "takenAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "takenBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "takenByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "substitute": {
+            "type": "boolean"
+          },
+          "free": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttendanceFreeMark"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lockOverride": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttendanceLockOverride"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "periodNumber",
+          "label",
+          "subject",
+          "teacher",
+          "taken",
+          "takenAt",
+          "version",
+          "takenBy",
+          "takenByName",
+          "substitute",
+          "free",
+          "lockOverride"
+        ]
+      },
+      "AttendanceSummary": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "sectionName": {
+                "type": "string"
+              },
+              "className": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "sectionName",
+              "className"
+            ]
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "workingDays": {
+            "type": "integer"
+          },
+          "modes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "DAILY",
+                    "TWO_SESSIONS",
+                    "PERIOD_WISE"
+                  ]
+                },
+                "from": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "to": {
+                  "type": "string",
+                  "format": "date"
+                }
+              },
+              "required": [
+                "mode",
+                "from",
+                "to"
+              ]
+            }
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "DAYS",
+              "PERIODS"
+            ],
+            "description": "PERIODS when every working day of the range was period-wise"
+          },
+          "periodPresenceThreshold": {
+            "type": "integer"
+          },
+          "averagePercentage": {
+            "description": "One decimal; null when nothing counts yet",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "students": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "studentId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "rollNumber": {
+                  "type": "string"
+                },
+                "firstName": {
+                  "type": "string"
+                },
+                "lastName": {
+                  "type": "string"
+                },
+                "workingDays": {
+                  "type": "integer"
+                },
+                "marked": {
+                  "type": "integer"
+                },
+                "unmarked": {
+                  "type": "integer"
+                },
+                "counts": {
+                  "type": "object",
+                  "properties": {
+                    "PRESENT": {
+                      "type": "integer"
+                    },
+                    "ABSENT": {
+                      "type": "integer"
+                    },
+                    "LATE": {
+                      "type": "integer"
+                    },
+                    "HALF_DAY": {
+                      "type": "integer"
+                    },
+                    "EXCUSED": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "PRESENT",
+                    "ABSENT",
+                    "LATE",
+                    "HALF_DAY",
+                    "EXCUSED"
+                  ]
+                },
+                "attendedDays": {
+                  "type": "number"
+                },
+                "countableDays": {
+                  "type": "number"
+                },
+                "dayPercentage": {
+                  "description": "One decimal; null when nothing counts yet",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "periods": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AttendanceTally"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "subjects": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "subjectId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "held": {
+                            "type": "integer"
+                          },
+                          "attended": {
+                            "type": "number"
+                          },
+                          "excused": {
+                            "type": "integer"
+                          },
+                          "percentage": {
+                            "description": "One decimal; null when nothing counts yet",
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "daysAttended": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "subjectId",
+                          "name",
+                          "held",
+                          "attended",
+                          "excused",
+                          "percentage",
+                          "daysAttended"
+                        ]
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "basis": {
+                  "type": "string",
+                  "enum": [
+                    "DAYS",
+                    "PERIODS"
+                  ],
+                  "description": "PERIODS when every working day of the range was period-wise"
+                },
+                "percentage": {
+                  "description": "One decimal; null when nothing counts yet",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "studentId",
+                "rollNumber",
+                "firstName",
+                "lastName",
+                "workingDays",
+                "marked",
+                "unmarked",
+                "counts",
+                "attendedDays",
+                "countableDays",
+                "dayPercentage",
+                "periods",
+                "subjects",
+                "basis",
+                "percentage"
+              ]
+            }
+          }
+        },
+        "required": [
+          "section",
+          "from",
+          "to",
+          "workingDays",
+          "modes",
+          "basis",
+          "periodPresenceThreshold",
+          "averagePercentage",
+          "students"
+        ]
+      },
+      "AttendanceTally": {
+        "type": "object",
+        "properties": {
+          "held": {
+            "type": "integer"
+          },
+          "attended": {
+            "type": "number"
+          },
+          "excused": {
+            "type": "integer"
+          },
+          "percentage": {
+            "description": "One decimal; null when nothing counts yet",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "held",
+          "attended",
+          "excused",
+          "percentage"
+        ]
+      },
       "CancelledInvoice": {
         "type": "object",
         "properties": {
@@ -2679,6 +4219,421 @@
           "limit",
           "total",
           "totalPages"
+        ]
+      },
+      "LowAttendance": {
+        "type": "object",
+        "properties": {
+          "academicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date"
+          },
+          "threshold": {
+            "type": "integer"
+          },
+          "minDays": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "section": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ]
+                },
+                "role": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "CLASS_TEACHER",
+                        "DEPUTY",
+                        "SUBJECT"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "students": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "studentId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "rollNumber": {
+                        "type": "string"
+                      },
+                      "firstName": {
+                        "type": "string"
+                      },
+                      "lastName": {
+                        "type": "string"
+                      },
+                      "percentage": {
+                        "type": "number"
+                      },
+                      "basis": {
+                        "type": "string",
+                        "enum": [
+                          "DAYS",
+                          "PERIODS"
+                        ],
+                        "description": "PERIODS when every working day of the range was period-wise"
+                      },
+                      "attendedDays": {
+                        "type": "number"
+                      },
+                      "countedDays": {
+                        "type": "number"
+                      },
+                      "toRecover": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "unit": {
+                                "type": "string",
+                                "enum": [
+                                  "DAYS",
+                                  "PERIODS"
+                                ],
+                                "description": "PERIODS when every working day of the range was period-wise"
+                              },
+                              "count": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "unit",
+                              "count"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "studentId",
+                      "rollNumber",
+                      "firstName",
+                      "lastName",
+                      "percentage",
+                      "basis",
+                      "attendedDays",
+                      "countedDays",
+                      "toRecover"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "section",
+                "role",
+                "students"
+              ]
+            }
+          }
+        },
+        "required": [
+          "academicYearId",
+          "asOf",
+          "threshold",
+          "minDays",
+          "total",
+          "sections"
+        ]
+      },
+      "MissingRegister": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "section": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "DAILY",
+              "TWO_SESSIONS",
+              "PERIOD_WISE"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "DAY",
+              "FORENOON",
+              "AFTERNOON",
+              "PERIOD"
+            ]
+          },
+          "periodNumber": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "subjectName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "subjectName"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "responsible": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "teacherId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "userId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "teacherId",
+                  "userId",
+                  "name"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "responsibleAs": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "CLASS_TEACHER",
+                  "SUBSTITUTE",
+                  "TIMETABLED_TEACHER",
+                  "SUBJECT_TEACHER"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "editableUntil": {
+            "type": "string",
+            "format": "date"
+          },
+          "free": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "reason": {
+                "type": "string"
+              },
+              "markedBy": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "markedByName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "markedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "leisure": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "reason",
+              "markedBy",
+              "markedByName",
+              "markedAt",
+              "leisure"
+            ]
+          }
+        },
+        "required": [
+          "date",
+          "section",
+          "mode",
+          "kind",
+          "periodNumber",
+          "label",
+          "subject",
+          "responsible",
+          "responsibleAs",
+          "reason",
+          "locked",
+          "editableUntil"
+        ]
+      },
+      "MissingRegisters": {
+        "type": "object",
+        "properties": {
+          "academicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "byTeacher": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "teacherId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "missing": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "teacherId",
+                "name",
+                "missing"
+              ]
+            }
+          },
+          "unassigned": {
+            "type": "integer"
+          },
+          "registers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MissingRegister"
+            }
+          },
+          "freePeriods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MissingRegister"
+            }
+          }
+        },
+        "required": [
+          "academicYearId",
+          "from",
+          "to",
+          "total",
+          "byTeacher",
+          "unassigned",
+          "registers",
+          "freePeriods"
         ]
       },
       "Parent": {
@@ -6121,6 +8076,326 @@
           "user",
           "parents",
           "enrollment"
+        ]
+      },
+      "StudentAttendance": {
+        "type": "object",
+        "properties": {
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "academicYearId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "DAILY",
+                  "TWO_SESSIONS",
+                  "PERIOD_WISE"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "periodPresenceThreshold": {
+            "type": "integer"
+          },
+          "workingDays": {
+            "type": "integer"
+          },
+          "marked": {
+            "type": "integer"
+          },
+          "unmarked": {
+            "type": "integer"
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "PRESENT": {
+                "type": "integer"
+              },
+              "ABSENT": {
+                "type": "integer"
+              },
+              "LATE": {
+                "type": "integer"
+              },
+              "HALF_DAY": {
+                "type": "integer"
+              },
+              "EXCUSED": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "PRESENT",
+              "ABSENT",
+              "LATE",
+              "HALF_DAY",
+              "EXCUSED"
+            ]
+          },
+          "attendedDays": {
+            "type": "number"
+          },
+          "countableDays": {
+            "type": "number"
+          },
+          "dayPercentage": {
+            "description": "One decimal; null when nothing counts yet",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "periods": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttendanceTally"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subjects": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "subjectId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "held": {
+                      "type": "integer"
+                    },
+                    "attended": {
+                      "type": "number"
+                    },
+                    "excused": {
+                      "type": "integer"
+                    },
+                    "percentage": {
+                      "description": "One decimal; null when nothing counts yet",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "daysAttended": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "subjectId",
+                    "name",
+                    "held",
+                    "attended",
+                    "excused",
+                    "percentage",
+                    "daysAttended"
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "DAYS",
+              "PERIODS"
+            ],
+            "description": "PERIODS when every working day of the range was period-wise"
+          },
+          "percentage": {
+            "description": "One decimal; null when nothing counts yet",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "PRESENT",
+                    "ABSENT",
+                    "LATE",
+                    "HALF_DAY",
+                    "EXCUSED"
+                  ]
+                },
+                "remarks": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "attended": {
+                  "type": "number"
+                },
+                "periods": {
+                  "type": "object",
+                  "properties": {
+                    "held": {
+                      "type": "integer"
+                    },
+                    "attended": {
+                      "type": "number"
+                    },
+                    "excused": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "held",
+                    "attended",
+                    "excused"
+                  ]
+                },
+                "breakdown": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "DAY",
+                          "FORENOON",
+                          "AFTERNOON",
+                          "PERIOD"
+                        ]
+                      },
+                      "periodNumber": {
+                        "type": "integer"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "subject": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "subjectName": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "subjectName"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "status": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "PRESENT",
+                              "ABSENT",
+                              "LATE",
+                              "HALF_DAY",
+                              "EXCUSED"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "remarks": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "periodNumber",
+                      "label",
+                      "subject",
+                      "status",
+                      "remarks"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "date",
+                "status",
+                "remarks",
+                "attended",
+                "breakdown"
+              ]
+            }
+          }
+        },
+        "required": [
+          "studentId",
+          "academicYearId",
+          "from",
+          "to",
+          "mode",
+          "periodPresenceThreshold",
+          "workingDays",
+          "marked",
+          "unmarked",
+          "counts",
+          "attendedDays",
+          "countableDays",
+          "dayPercentage",
+          "periods",
+          "subjects",
+          "basis",
+          "percentage",
+          "days"
         ]
       },
       "StudentCreditEntry": {
@@ -20987,7 +23262,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AttendancePolicy"
+                    }
+                  }
                 }
               }
             }
@@ -21031,7 +23322,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AttendancePolicyUpdate"
+                    }
+                  }
                 }
               }
             }
@@ -21131,11 +23438,27 @@
         "parameters": [],
         "responses": {
           "201": {
-            "description": "Success",
+            "description": "201 for a new register, 200 when one was retaken",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AttendanceRecorded"
+                    }
+                  }
                 }
               }
             }
@@ -21320,7 +23643,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AttendanceRegister"
+                    }
+                  }
                 }
               }
             }
@@ -21428,7 +23767,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AttendanceMarkRemoved"
+                    }
+                  }
                 }
               }
             }
@@ -21505,7 +23860,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AttendanceSummary"
+                    }
+                  }
                 }
               }
             }
@@ -21600,7 +23971,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/MissingRegisters"
+                    }
+                  }
                 }
               }
             }
@@ -21648,7 +24035,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AttendanceCoverSections"
+                    }
+                  }
                 }
               }
             }
@@ -21706,7 +24109,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AttendanceCoverSection"
+                    }
+                  }
                 }
               }
             }
@@ -21804,7 +24223,29 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AttendanceFreePeriod"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ListMeta"
+                    }
+                  }
                 }
               }
             }
@@ -21846,11 +24287,27 @@
         "parameters": [],
         "responses": {
           "201": {
-            "description": "Success",
+            "description": "201 for a new free period, 200 when its reason was changed",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AttendanceFreePeriod"
+                    }
+                  }
                 }
               }
             }
@@ -21957,7 +24414,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AttendanceFreePeriod"
+                    }
+                  }
                 }
               }
             }
@@ -22015,7 +24488,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/LowAttendance"
+                    }
+                  }
                 }
               }
             }
@@ -22101,7 +24590,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/StudentAttendance"
+                    }
+                  }
                 }
               }
             }
