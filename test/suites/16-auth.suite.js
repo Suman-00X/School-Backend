@@ -347,6 +347,27 @@ describe("auth: account lifecycle and records", () => {
     assert.ok((await AuditLog.countDocuments({ tenantId: h.tenant.id, permission: "auth.login" })) >= 5);
     const failed = await AuditLog.findOne({ permission: "auth.login.failed", userId: world.auth.mother.id }).lean();
     assert.equal(failed.statusCode, 401);
+    assert.equal(failed.actor?.role, "PARENT", "the sign-in names who it was");
+    assert.ok(failed.actor?.name);
+
+    /* The log names who signed in: the snapshot, or (older entries without one) the account now */
+    const signIns = (await get("/api/v1/administration/audit-logs?permission=auth.login&limit=100")).data;
+    assert.ok(signIns.length >= 5);
+    assert.ok(
+      signIns.every(e => e.actor?.name),
+      "no sign-in reads as an unnamed person"
+    );
+    const legacy = await AuditLog.create({
+      tenantId: h.tenant.id,
+      userId: h.admin.id,
+      role: "ADMIN",
+      permission: "auth.login",
+      method: "POST",
+      path: "/api/v1/auth/login",
+      statusCode: 201
+    });
+    const shown = (await get(`/api/v1/administration/audit-logs/${legacy._id}`)).data;
+    assert.equal(shown.actor.role, "ADMIN");
 
     const doc = (await request("GET", "/api/v1/openapi.json", { as: null })).body;
     assert.deepEqual(doc.paths["/api/v1/auth/login"].post.security, []);

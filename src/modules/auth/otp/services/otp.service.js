@@ -11,7 +11,7 @@ import { dispatchService } from "../../../communication/messaging/index.js";
 import { accountService } from "../../../users/accounts/index.js";
 import { sessionService } from "../../sessions/index.js";
 import { familyAccess } from "../../shared/services/familyAccess.service.js";
-import { auditAuth } from "../../shared/utils/authAudit.util.js";
+import { actorSnapshot, auditAuth } from "../../shared/utils/authAudit.util.js";
 
 /* Sign-in by mobile number with a one-time code by SMS (AUD-013).
    - Only family accounts (students, parents) are listed by number; a student whose own
@@ -71,7 +71,15 @@ const auditAll = (candidates, event, statusCode, client = {}) =>
   Promise.all(
     candidates.map(({ tenant, user }) =>
       runInTenant(tenant.id, () =>
-        auditAuth({ tenantId: tenant.id, userId: user.id, role: user.role, event, statusCode, ...client })
+        auditAuth({
+          tenantId: tenant.id,
+          userId: user.id,
+          role: user.role,
+          actor: actorSnapshot(user),
+          event,
+          statusCode,
+          ...client
+        })
       ).catch(() => {})
     )
   );

@@ -15,8 +15,9 @@ export const registerAuditActor = fn => {
   actorResolver = fn;
 };
 
-/* A failed lookup only leaves the snapshot out */
-const actorOf = async ctx => {
+/* A failed lookup only leaves the snapshot out. Also used for entries written outside a
+   request (sign-in events) and, when reading, for older entries recorded without one. */
+export const actorOf = async ctx => {
   if (!actorResolver) return undefined;
   return (await Promise.resolve(actorResolver(ctx)).catch(() => null)) ?? undefined;
 };

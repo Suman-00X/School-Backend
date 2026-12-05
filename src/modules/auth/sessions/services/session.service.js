@@ -12,7 +12,7 @@ import { settingsService } from "../../../administration/settings/index.js";
 import { accountService } from "../../../users/accounts/index.js";
 import { BAD_CREDENTIALS } from "../../shared/constants/auth.constants.js";
 import { familyAccess } from "../../shared/services/familyAccess.service.js";
-import { auditAuth } from "../../shared/utils/authAudit.util.js";
+import { actorSnapshot, auditAuth } from "../../shared/utils/authAudit.util.js";
 import { signInThrottle } from "../../shared/utils/signInThrottle.util.js";
 import { authSessionRepository } from "../repositories/authSession.repository.js";
 
@@ -73,6 +73,7 @@ const checkPassword = async (tenant, { email, username, password }, client) => {
             tenantId: tenant.id,
             userId: user.id,
             role: user.role,
+            actor: actorSnapshot(user),
             event: "login.failed",
             statusCode: 401,
             ...client
@@ -108,7 +109,15 @@ const startSession = (tenant, user, password, client, { event = "login" } = {}) 
       userAgent: client.userAgent,
       ipAddress: client.ipAddress
     });
-    auditAuth({ tenantId: tenant.id, userId: user.id, role: user.role, event, statusCode: 201, ...client });
+    auditAuth({
+      tenantId: tenant.id,
+      userId: user.id,
+      role: user.role,
+      actor: actorSnapshot(user),
+      event,
+      statusCode: 201,
+      ...client
+    });
 
     return {
       ...tokens(user, session, secret),
