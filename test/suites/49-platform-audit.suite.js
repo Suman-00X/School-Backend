@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
 import { h } from "../helpers/harness.js";
-import { consoleCall, signInSystemAdmin } from "../helpers/platform.js";
+import { consoleCall, signInSystemAdmin, usePlatformSmsSender } from "../helpers/platform.js";
 
 /* AUD-037: every console sign-in and platform action is in an append-only platform audit trail
    (who, which school, from where, when), and a school administrator's set-password link only
    ever reaches that administrator */
 describe("platform: an append-only audit trail, and links never reach the operator", () => {
   const state = {};
+  let restoreSms;
+  before(async () => {
+    restoreSms = await usePlatformSmsSender();
+  });
+  after(() => restoreSms());
   const email = "auditor@platform.test";
   const password = "Auditor-Pass-123";
 
@@ -107,7 +112,9 @@ describe("platform: an append-only audit trail, and links never reach the operat
     const [mail] = h.modules.outbox.email.filter(m => m.to === "ira@als.school");
     assert.match(mail.text, /\/set-password\?token=/);
     assert.equal(h.modules.outbox.sms.length, 1);
-    assert.equal(h.modules.outbox.sms[0].to, "+91 90000 11111");
+    assert.equal(h.modules.outbox.sms[0].to, "+919000011111");
+    assert.equal(h.modules.outbox.sms[0].templateKey, "ACCOUNT_INVITE");
+    assert.ok(!h.modules.outbox.sms[0].text.includes("set-password"), "the SMS says where the link went, not the link");
 
     const [invite] = await entries(`schoolId=${state.school.id}&action=school.admin.invite`);
     assert.equal(invite.details.adminUserId, state.adminUserId);

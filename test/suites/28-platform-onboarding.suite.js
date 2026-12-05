@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
 import { h, get, post, request } from "../helpers/harness.js";
-import { codeFor } from "../helpers/platform.js";
+import { codeFor, usePlatformSmsSender } from "../helpers/platform.js";
 
 /* The admin console: system admins (who own the platform) onboard schools with their first
    administrator, the number of students and the modules the school uses; a school sees and
    uses only its switched-on modules */
 describe("platform: the admin console onboards schools with modules", () => {
   const state = {};
+  let restoreSms;
+  before(async () => {
+    restoreSms = await usePlatformSmsSender();
+  });
+  after(() => restoreSms());
   /* The schools this suite knows (earlier suites add others) */
   const ours = code => ["GVS", "HTA", "OTH", "TST"].includes(code);
   const lastEmailTo = address => h.modules.outbox.email.filter(m => m.to === address).at(-1);
@@ -201,10 +206,11 @@ describe("platform: the admin console onboards schools with modules", () => {
     assert.ok(!JSON.stringify(data).includes("set-password"), "no set-password link in the answer");
     const emailed = lastEmailTo("principal@gvs.school").text;
     const link = /(http\S+\/set-password\?token=\S+&school=GVS)/.exec(emailed)[1];
-    assert.ok(
-      h.modules.outbox.sms.some(m => m.text.includes(link)),
-      "and by SMS to the admin's phone"
-    );
+    /* The SMS is the registered template: it says where the link went, never the link */
+    const texted = h.modules.outbox.sms.filter(m => m.to === "+919876543210" && m.templateKey === "ACCOUNT_INVITE");
+    assert.equal(texted.length, 1, "and an SMS to the admin's phone");
+    assert.match(texted[0].text, /link sent to your email/);
+    assert.ok(!texted[0].text.includes("set-password"), "without the link");
     state.inviteToken = decodeURIComponent(/token=([^&]+)/.exec(link)[1]);
 
     const { rows } = await h.platformPool.query(

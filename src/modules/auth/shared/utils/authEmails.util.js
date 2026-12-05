@@ -47,9 +47,3 @@ export const authEmails = {
     ].join("\n")
   })
 };
-
-/* The same links by SMS (short: one or two messages) */
-export const authTexts = {
-  invite: ({ school, token, hours }) =>
-    `${school.name}: set your password to sign in (link works once, ${Math.round(hours / 24)} days): ${link("set-password", token, school.code)}`
-};

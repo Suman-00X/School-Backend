@@ -11,6 +11,19 @@ export const consoleCall = (method, url, { body, cookie, xhr = true, headers = {
     headers: { ...(cookie && { cookie }), ...(xhr && { "x-requested-with": "XMLHttpRequest" }), ...headers }
   });
 
+/* The platform's DLT sender with the administrator invitation registered, as on a server
+   that sends SMS (the invitation SMS is a registered template, AUD-033) -> restore() */
+export const usePlatformSmsSender = async () => {
+  const env = (await import("../../src/common/config/env.config.js")).default;
+  const saved = { senderId: env.sms.senderId, entityId: env.sms.entityId, templates: env.sms.templates };
+  Object.assign(env.sms, {
+    senderId: "PLATFM",
+    entityId: "1101100000000000001",
+    templates: { ...env.sms.templates, ACCOUNT_INVITE: "1107100000000000099" }
+  });
+  return () => Object.assign(env.sms, saved);
+};
+
 /* A code for the authenticator app's secret at a moment (each 30-second step is accepted once,
    so tests that sign in again move the clock on) */
 export const codeFor = async (secret, offsetSteps = 0) => {

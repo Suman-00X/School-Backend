@@ -18,6 +18,13 @@ export const MESSAGE_TEMPLATES = {
     variables: ["code", "school", "minutes"],
     usedFor: "Sign-in by mobile number"
   },
+  ACCOUNT_INVITE: {
+    label: "Set-password invitation",
+    channels: ["SMS"],
+    body: "{school}: your sign-in is ready. Set your password with the link sent to your email; it works once, within {days} days.",
+    variables: ["school", "days"],
+    usedFor: "Administrator invitations from the admin console (the link itself goes by email only)"
+  },
   ATTENDANCE_ABSENT: {
     label: "Absent today",
     channels: ["SMS", "WHATSAPP"],

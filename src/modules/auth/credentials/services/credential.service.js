@@ -6,14 +6,14 @@ import { transaction } from "../../../../common/database/postgres.js";
 import { forbidden, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { logger } from "../../../../common/logging/logger.js";
 import { email } from "../../../../common/messaging/email.js";
-import { sms } from "../../../../common/messaging/sms.js";
 import { runInTenant } from "../../../../common/tenancy/context.js";
 import { findTenantByCode, getTenant } from "../../../../common/tenancy/tenant.service.js";
+import { dispatchService } from "../../../communication/messaging/index.js";
 import { accountService } from "../../../users/accounts/index.js";
 import { sessionService } from "../../sessions/index.js";
 import { TOKEN_TTL_HOURS } from "../../shared/constants/auth.constants.js";
 import { familyAccess } from "../../shared/services/familyAccess.service.js";
-import { authEmails, authTexts } from "../../shared/utils/authEmails.util.js";
+import { authEmails } from "../../shared/utils/authEmails.util.js";
 import { signInThrottle } from "../../shared/utils/signInThrottle.util.js";
 import { authTokenRepository } from "../repositories/authToken.repository.js";
 
@@ -123,7 +123,7 @@ export const credentialService = {
   },
 
   /* For other modules (the admin console): invite one account that has no password yet. The
-     link goes only to the account's own email and phone (SMS); the caller is told where it was
+     link goes only to the account's own email, with an SMS to its phone saying so; the caller is told where it was
      sent, never the link, so whoever asked for it cannot use it (AUD-037).
      -> { expiresAt, sentTo: { email, sms }, sent } */
   sendInvitation: async (ctx, userId) => {
@@ -146,9 +146,18 @@ export const credentialService = {
       email: await deliver("email", () =>
         email.send(authEmails.invite({ user, school, token, hours: TOKEN_TTL_HOURS.INVITE }))
       ),
-      sms: user.phone
+      /* A registered DLT template (AUD-033) cannot carry the link (variables hold 30
+         characters): the SMS tells the administrator where the link went */
+      sms: user.phoneE164
         ? await deliver("sms", () =>
-            sms.send({ to: user.phone, text: authTexts.invite({ school, token, hours: TOKEN_TTL_HOURS.INVITE }) })
+            dispatchService.send(ctx, {
+              channel: "SMS",
+              to: user.phoneE164,
+              templateKey: "ACCOUNT_INVITE",
+              variables: { days: Math.round(TOKEN_TTL_HOURS.INVITE / 24) },
+              ref: { type: "INVITATION", id: user.id },
+              exempt: true
+            })
           )
         : false
     };
