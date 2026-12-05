@@ -2483,7 +2483,7 @@ Communication sends school news and direct messages to people. Every message lan
 **Layout**
 - Tabs: All, Drafts, Scheduled, Published (each maps to `status`), plus Activity for owners.
 - Table columns: title, audience (role chips), channels (icons), status badge, scheduled for or published at, recipients. A row opens a side drawer.
-- Editor (drawer or full page): title, body (plain text, character counter), audience role multi-select (`ADMIN`, `PRINCIPAL`, `ACCOUNTANT`, `STAFF`, `TEACHER`, `STUDENT`, `PARENT`). When STUDENT or PARENT is picked, show class and section multi-selects with the hint "Leave empty for the whole school (current year)". Channel checkboxes: In-app is always on and locked; Email and SMS are optional.
+- Editor (drawer or full page): title, body (plain text, character counter), audience role multi-select (`ADMIN`, `PRINCIPAL`, `ACCOUNTANT`, `STAFF`, the module managers `HR_MANAGER`, `LIBRARIAN`, `TRANSPORT_MANAGER`, `HOSTEL_MANAGER`, `INVENTORY_MANAGER`, `HELPDESK_MANAGER`, then `TEACHER`, `STUDENT`, `PARENT`). When STUDENT or PARENT is picked, show class and section multi-selects with the hint "Leave empty for the whole school (current year)". Channel checkboxes: In-app is always on and locked; Email and SMS are optional.
 - Publish button opens a small dialog: "Publish now" or "Schedule" (date-time picker; a past time is refused with 400 "must not be in the past").
 - Published announcements are read-only. Hide Edit and Delete, and show the delivery report as one row per channel with a stacked bar (sent, pending, failed, skipped).
 - A scheduled announcement can still be edited. The new text goes out at the scheduled time. Publishing it again with a new time reschedules it.
@@ -2493,7 +2493,6 @@ Communication sends school news and direct messages to people. Every message lan
 **Notes / Gap:**
 - WhatsApp is a channel too (AUD-033); the delivery report counts PENDING, QUEUED, SENT, DELIVERED, FAILED, SKIPPED, STANDBY (waiting in a fallback order) and NOT_NEEDED.
 - **Gap:** there is no recipient count preview before publishing. `recipientCount` is known only after the fan-out.
-- **Gap:** the audience roles leave out HR_MANAGER, LIBRARIAN, TRANSPORT_MANAGER, HOSTEL_MANAGER and INVENTORY_MANAGER.
 - **Gap:** announcements cannot carry attachments. The `ANNOUNCEMENT` file owner type exists, but no route uses it.
 - **Gap:** teachers, students and parents cannot browse past announcements. They see them only as `ANNOUNCEMENT` items in their inbox.
 - Delete has no "are you sure" on the server. Ask for confirmation in the UI.

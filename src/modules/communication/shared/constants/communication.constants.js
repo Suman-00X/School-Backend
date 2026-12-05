@@ -1,3 +1,5 @@
+import { ROLE_GROUPS } from "../../../../common/auth/roles.js";
+
 /* Delivery channels. IN_APP is always stored; EMAIL, SMS and WHATSAPP are delivered by jobs. */
 export const CHANNELS = ["IN_APP", "EMAIL", "SMS", "WHATSAPP"];
 /* Outbound channels: what a school's messages are counted and limited by (AUD-033) */
@@ -54,7 +56,19 @@ export const NOTIFICATION_TYPES = [
 ];
 
 export const ANNOUNCEMENT_STATUSES = ["DRAFT", "SCHEDULED", "PUBLISHED"];
-export const AUDIENCE_ROLES = ["ADMIN", "PRINCIPAL", "ACCOUNTANT", "STAFF", "TEACHER", "STUDENT", "PARENT"];
+/* Who an announcement can go to: every role, the module managers (HR, library, transport,
+   hostel, inventory, helpdesk) included. Staff roles are reached through their accounts;
+   students and parents optionally by class or section. */
+export const AUDIENCE_ROLES = [
+  "ADMIN",
+  "PRINCIPAL",
+  "ACCOUNTANT",
+  "STAFF",
+  ...ROLE_GROUPS.MODULE_MANAGERS,
+  "TEACHER",
+  "STUDENT",
+  "PARENT"
+];
 
 /* Recipients per fan-out batch */
 export const FANOUT_BATCH = 500;
