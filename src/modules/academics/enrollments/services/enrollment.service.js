@@ -698,6 +698,24 @@ export const enrollmentService = {
       }
     }),
 
+  /* The rosters of many sections in one query: Map(sectionId -> enrollments), each in
+     findRoster's order (roll number; sections without students are left out) */
+  findRosters: async (ctx, sectionIds, { includeLeft = false } = {}) => {
+    if (!sectionIds.length) return new Map();
+    const rows = await enrollmentRepository.findMany(ctx.tenantId, {
+      conditions: [inArray(enrollments.sectionId, sectionIds), !includeLeft && eq(enrollments.status, "ACTIVE")].filter(
+        Boolean
+      ),
+      with: {
+        student: {
+          columns: { id: true, studentCode: true, admissionNumber: true, userId: true },
+          with: { user: { columns: { firstName: true, lastName: true } } }
+        }
+      }
+    });
+    return Map.groupBy(rows, enrollment => enrollment.sectionId);
+  },
+
   /* Sections of a year with at least one student currently in them */
   sectionIdsWithStudents: async (ctx, academicYearId) =>
     new Set(

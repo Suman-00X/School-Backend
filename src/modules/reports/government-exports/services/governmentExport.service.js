@@ -5,6 +5,7 @@ import { nepPolicyService } from "../../../academics/nep-policy/index.js";
 import { reportCardService, reportSnapshotService } from "../../../academics/report-cards/index.js";
 import { sectionService } from "../../../academics/sections/index.js";
 import { CLASS_LEVELS } from "../../../academics/shared/constants/academic.constants.js";
+import { teachingScope } from "../../../academics/teacher-assignments/index.js";
 import {
   APAAR_GENDER,
   LANGUAGE_CODES,
@@ -150,9 +151,12 @@ const blank = header => ({ key: header, header, value: () => "" });
 /* Days attended this year (4.5.2), whole days, per student of the sections in the file */
 const daysAttended = async (ctx, rows) => {
   const days = new Map();
-  for (const sectionId of new Set(rows.map(r => r.sectionId))) {
-    for (const s of (await attendanceService.sectionSummary(ctx, { sectionId })).students)
-      if (s.marked) days.set(s.studentId, Math.floor(s.attendedDays));
+  const sectionIds = [...new Set(rows.map(r => r.sectionId))];
+  /* Every section at once, totalled in the database (AUD-020) */
+  for (const sectionId of sectionIds) await teachingScope.assertSection(ctx, sectionId);
+  const { sections } = await attendanceService.sectionsTotals(ctx, { academicYear: yearOf(ctx), sectionIds });
+  for (const students of sections.values()) {
+    for (const s of students) if (s.marked) days.set(s.studentId, Math.floor(s.attendedDays));
   }
   return days;
 };

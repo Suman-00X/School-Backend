@@ -22,7 +22,14 @@ import {
   attendanceRecordRepository,
   attendanceSessionRepository
 } from "../repositories/attendance.repository.js";
-import { dayOf, emptyCounts, modeSegments, registerKey, summariseDays } from "./attendanceCalculation.service.js";
+import {
+  dayOf,
+  emptyCounts,
+  modeSegments,
+  registerKey,
+  summariseDays,
+  summariseTotals
+} from "./attendanceCalculation.service.js";
 import { MODE_TEXT, attendanceModeService } from "./attendanceMode.service.js";
 
 export const ATTENDANCE_RECORDED = "academics.attendance.recorded";
@@ -678,6 +685,49 @@ export const attendanceService = {
         ? Math.round((percentages.reduce((a, b) => a + b, 0) / percentages.length) * 10) / 10
         : null,
       students
+    };
+  },
+
+  /* Per-student totals of many sections of one year at once, for school-wide pages (low
+     attendance, exam eligibility, government files; AUD-020): sectionSummary's figures
+     without the per-subject breakdown, in a fixed number of queries whatever the number of
+     sections, the marks totalled in the database. The caller checks the teaching scope.
+     -> { from, to, workingDays, basis, sections: Map(sectionId -> [{ studentId, enrollmentId,
+          admissionNumber, rollNumber, firstName, lastName, ...totals }]) } (roster order) */
+  sectionsTotals: async (ctx, { academicYear, sectionIds, from, to }) => {
+    const { workingDays, from: rangeFrom, to: rangeTo } = await rangeOf(ctx, academicYear, { from, to });
+    const [rosters, modeOn, policy] = await Promise.all([
+      enrollmentService.findRosters(ctx, sectionIds),
+      attendanceModeService.timeline(ctx),
+      attendancePolicyRepository.ensure(ctx.tenantId)
+    ]);
+    const totals = await attendanceRecordRepository.totalsBySectionStudent(ctx.tenantId, {
+      sectionIds,
+      days: workingDays,
+      threshold: policy.periodPresenceThreshold
+    });
+    const totalsOf = new Map(totals.map(row => [`${row.sectionId}|${row.studentId}`, row]));
+    const periodWise = workingDays.length > 0 && workingDays.every(day => modeOn(day) === "PERIOD_WISE");
+    const sections = new Map(
+      sectionIds.map(sectionId => [
+        sectionId,
+        (rosters.get(sectionId) ?? []).map(enrollment => ({
+          studentId: enrollment.studentId,
+          enrollmentId: enrollment.id,
+          admissionNumber: enrollment.student?.admissionNumber,
+          rollNumber: enrollment.rollNumber,
+          firstName: enrollment.student?.user?.firstName,
+          lastName: enrollment.student?.user?.lastName,
+          ...summariseTotals(totalsOf.get(`${sectionId}|${enrollment.studentId}`), workingDays.length, { periodWise })
+        }))
+      ])
+    );
+    return {
+      from: rangeFrom,
+      to: rangeTo,
+      workingDays: workingDays.length,
+      basis: periodWise ? "PERIODS" : "DAYS",
+      sections
     };
   },
 

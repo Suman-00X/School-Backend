@@ -9,6 +9,7 @@ import { attendanceService } from "../../attendance/index.js";
 import { enrollmentService } from "../../enrollments/index.js";
 import { examPaperService, examService } from "../../exams/index.js";
 import { sectionService } from "../../sections/index.js";
+import { teachingScope } from "../../teacher-assignments/index.js";
 import { examEligibilityExemptions } from "../models/examEligibility.schema.js";
 import {
   examEligibilityExemptionRepository,
@@ -98,34 +99,35 @@ export const examEligibilityService = {
         (a, b) => (a.class?.classOrder ?? 0) - (b.class?.classOrder ?? 0) || a.sectionName.localeCompare(b.sectionName)
       );
 
-    const perSection = await Promise.all(
-      ordered.map(async section => {
-        const [roster, attendance] = await Promise.all([
-          enrollmentService.findRoster(ctx, section.id),
-          attendanceService.sectionSummary(ctx, { sectionId: section.id, to: dates.attendanceThrough })
-        ]);
-        return { section, roster, percentageOf: new Map(attendance.students.map(s => [s.studentId, s.percentage])) };
-      })
-    );
+    /* Every section's roster and attendance at once: a fixed number of queries however many
+       sections sit the exam (AUD-020). A teacher sees only the sections they teach. */
+    for (const section of ordered) await teachingScope.assertSection(ctx, section.id);
+    const academicYear = await academicYearService.findById(ctx, exam.academicYearId);
+    const { sections: attendance } = await attendanceService.sectionsTotals(ctx, {
+      academicYear,
+      sectionIds: ordered.map(section => section.id),
+      to: dates.attendanceThrough
+    });
+    const perSection = ordered.map(section => ({ section, students: attendance.get(section.id) ?? [] }));
     const overdueOf = await invoiceService.overdueByStudent(
       ctx,
-      perSection.flatMap(({ roster }) => roster.map(enrollment => enrollment.studentId)),
+      perSection.flatMap(({ students }) => students.map(student => student.studentId)),
       { asOf: dates.duesAsOf }
     );
 
-    const result = perSection.map(({ section, roster, percentageOf }) => ({
+    const result = perSection.map(({ section, students }) => ({
       section: { id: section.id, name: sectionLabel(section) },
-      students: roster.map(enrollment => ({
-        studentId: enrollment.studentId,
-        enrollmentId: enrollment.id,
-        rollNumber: enrollment.rollNumber,
-        admissionNumber: enrollment.student?.admissionNumber,
-        firstName: enrollment.student?.user?.firstName,
-        lastName: enrollment.student?.user?.lastName,
+      students: students.map(student => ({
+        studentId: student.studentId,
+        enrollmentId: student.enrollmentId,
+        rollNumber: student.rollNumber,
+        admissionNumber: student.admissionNumber,
+        firstName: student.firstName,
+        lastName: student.lastName,
         ...judge(policy, {
-          percentage: percentageOf.get(enrollment.studentId) ?? null,
-          overdue: overdueOf.get(enrollment.studentId) ?? 0,
-          exemption: exemptionOf.get(enrollment.studentId)
+          percentage: student.percentage,
+          overdue: overdueOf.get(student.studentId) ?? 0,
+          exemption: exemptionOf.get(student.studentId)
         })
       }))
     }));

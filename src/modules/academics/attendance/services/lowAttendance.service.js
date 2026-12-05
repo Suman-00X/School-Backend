@@ -63,10 +63,10 @@ const currentYear = async ctx => {
   return year;
 };
 
-/* The section's students under the threshold, lowest first */
-const lowInSection = async (ctx, rule, section) => {
-  const summary = await attendanceService.sectionSummary(ctx, { sectionId: section.id });
-  return summary.students
+/* A section's students under the threshold, lowest first (students: its rows of
+   attendanceService.sectionsTotals) */
+const lowAmong = (rule, students) =>
+  students
     .map(student => ({ student, marked: markedTotals(student) }))
     .filter(({ marked }) => isLow(rule, marked))
     .map(({ student, marked }) => ({
@@ -77,6 +77,15 @@ const lowInSection = async (ctx, rule, section) => {
       ...studentView(rule, marked)
     }))
     .sort((a, b) => a.percentage - b.percentage);
+
+/* Every given section's students under the threshold, in one pass over the year so far
+   (a fixed number of queries however many sections: AUD-020) -> Map(sectionId -> students) */
+const lowInSections = async (ctx, rule, year, sections) => {
+  const { sections: totals } = await attendanceService.sectionsTotals(ctx, {
+    academicYear: year,
+    sectionIds: sections.map(section => section.id)
+  });
+  return new Map(sections.map(section => [section.id, lowAmong(rule, totals.get(section.id) ?? [])]));
 };
 
 const byClassOrder = (a, b) =>
@@ -108,15 +117,13 @@ export const lowAttendanceService = {
       .filter(section => (!allowed || allowed.has(section.id)) && (!sectionId || section.id === sectionId))
       .sort(byClassOrder);
 
-    const flagged = (
-      await Promise.all(
-        sections.map(async section => ({
-          section: { id: section.id, name: sectionLabel(section) },
-          role: roleIn(scope, section.id),
-          students: await lowInSection(ctx, rule, section)
-        }))
-      )
-    )
+    const low = await lowInSections(ctx, rule, year, sections);
+    const flagged = sections
+      .map(section => ({
+        section: { id: section.id, name: sectionLabel(section) },
+        role: roleIn(scope, section.id),
+        students: low.get(section.id)
+      }))
       .filter(entry => entry.students.length)
       .sort((a, b) => (ROLE_ORDER[a.role] ?? 0) - (ROLE_ORDER[b.role] ?? 0));
 
@@ -170,8 +177,9 @@ export const lowAttendanceService = {
 
     const fell = [];
     const stillLow = new Set();
+    const low = await lowInSections(ctx, rule, year, sections);
     for (const section of sections) {
-      for (const student of await lowInSection(ctx, rule, section)) {
+      for (const student of low.get(section.id)) {
         stillLow.add(student.studentId);
         if (flagsOn.has(student.studentId)) continue;
         /* Off (or never seen) -> on; a concurrent run that got there first matches nothing */

@@ -146,6 +146,41 @@ export const summariseDays = (days, { periodWise = false } = {}) => {
   };
 };
 
+/* summariseDays' totals from a student's marked-day totals worked out in the database
+   (attendanceRecordRepository.totalsBySectionStudent; undefined: no marked day), over
+   `workingDays` working days. The same figures, without the per-subject breakdown. */
+export const summariseTotals = (totals, workingDays, { periodWise = false } = {}) => {
+  const marked = totals?.marked ?? 0;
+  const unmarked = workingDays - marked;
+  const counts = emptyCounts();
+  if (totals) {
+    counts.PRESENT = totals.present;
+    counts.ABSENT = totals.absent;
+    counts.LATE = totals.late;
+    counts.HALF_DAY = totals.halfDay;
+    counts.EXCUSED = totals.excused;
+  }
+  const attendedDays = totals?.credit ?? 0;
+  const countableDays = (totals?.countable ?? 0) + unmarked;
+  const periods = totals?.periodDays
+    ? withPercentage({ held: totals.periodsHeld, attended: totals.periodsAttended, excused: totals.periodsExcused })
+    : null;
+  const dayPercentage = percentOf(attendedDays, countableDays);
+  const basis = periodWise && periods ? "PERIODS" : "DAYS";
+  return {
+    workingDays,
+    marked,
+    unmarked,
+    counts,
+    attendedDays: round2(attendedDays),
+    countableDays: round2(countableDays),
+    dayPercentage,
+    periods,
+    basis,
+    percentage: basis === "PERIODS" ? periods.percentage : dayPercentage
+  };
+};
+
 /* Consecutive working days with the same mode: [{ mode, from, to }] */
 export const modeSegments = (days, modes) =>
   days.reduce((segments, day, index) => {
