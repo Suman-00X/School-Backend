@@ -121,10 +121,12 @@ export const gradingService = {
   bandForGrade: (scale, grade) =>
     scale?.bands?.find(band => band.grade.toUpperCase() === String(grade ?? "").toUpperCase()) ?? null,
 
-  /* -> { grade, gradePoint, remark, isPassing } or null */
+  /* -> { grade, gradePoint, remark, isPassing } or null. The band is looked up on the exact
+     percentage, as the result engine decides pass/fail (AR-INT3-1): 32.997% is below 33%.
+     Only binary-float noise is rounded away (9 decimals), so 26.4 of 80 is still 33%. */
   gradeFor: (scale, percentage) => {
     if (!scale || percentage === null || percentage === undefined) return null;
-    const band = bandFor(scale.bands, Math.round(percentage * 100) / 100);
+    const band = bandFor(scale.bands, Math.round(percentage * 1e9) / 1e9);
     return band
       ? { grade: band.grade, gradePoint: band.gradePoint, remark: band.remark, isPassing: band.isPassing }
       : null;

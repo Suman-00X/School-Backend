@@ -50,11 +50,18 @@ describe("gradeFor on the CBSE 9-point scale", () => {
     assert.equal(gradingService.gradeFor(CBSE, 10).gradePoint, 0);
   });
 
-  it("rounds to 2 decimals before the lookup, so 32.995% reads as 33% (D)", () => {
-    /* 98.99 of 300 is 32.9966...%: graded D although below 33% exactly */
-    assert.equal(gradeOf(CBSE, (98.99 / 300) * 100), "D");
+  it("looks the band up on the exact percentage, so 32.997% is below 33% (E1, failing)", () => {
+    /* 98.99 of 300 is 32.9966...%: below 33%, as the result engine's pass rule says */
+    assert.equal(gradeOf(CBSE, (98.99 / 300) * 100), "E1");
+    assert.equal(gradingService.gradeFor(CBSE, 32.997).isPassing, false);
     assert.equal(gradeOf(CBSE, 32.994), "E1");
-    assert.equal(gradeOf(CBSE, 90.995), "A1");
+    assert.equal(gradeOf(CBSE, 90.995), "A2");
+  });
+
+  it("ignores binary-float noise at a boundary (26.4 of 80 is 33%: D)", () => {
+    assert.ok((26.4 / 80) * 100 < 33);
+    assert.equal(gradeOf(CBSE, (26.4 / 80) * 100), "D");
+    assert.equal(gradeOf(CBSE, 100.00000000000001), "A1");
   });
 
   it("returns null with no scale, no percentage, or a percentage outside every band", () => {
