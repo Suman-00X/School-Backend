@@ -127,9 +127,14 @@ describe("admission numbers", () => {
         ["arjun@rolls.test.school", before + 2, "ADM26-"]
       ]
     );
-    /* Template and field list no longer offer the field */
+    /* Without keepAdmissionNumbers the field list does not offer it; the template carries the
+       column for schools that keep their old numbers (AUD-031), and it is ignored otherwise */
+    assert.equal(
+      uploaded.body.data.fields.some(f => f.field === "admissionNumber"),
+      false
+    );
     const template = await request("GET", "/api/v1/administration/imports/students/template", { as: h.tokens.office });
-    assert.doesNotMatch(template.buffer.toString(), /admissionNumber/);
+    assert.match(template.buffer.toString(), /admissionNumber/);
   });
 });
 
