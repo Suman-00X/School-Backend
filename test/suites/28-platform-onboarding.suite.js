@@ -8,6 +8,8 @@ import { codeFor } from "../helpers/platform.js";
    uses only its switched-on modules */
 describe("platform: the admin console onboards schools with modules", () => {
   const state = {};
+  /* The schools this suite knows (earlier suites add others) */
+  const ours = code => ["GVS", "HTA", "OTH", "TST"].includes(code);
   const lastEmailTo = address => h.modules.outbox.email.filter(m => m.to === address).at(-1);
 
   /* A browser call: the session cookie, and the header every change must carry */
@@ -214,6 +216,8 @@ describe("platform: the admin console onboards schools with modules", () => {
   });
 
   it("lists tenants with search, status and module filters, sorting and pages", async () => {
+    /* Earlier suites leave schools of their own (adoption, resumed provisioning): count from here */
+    const before = (await ok("GET", "/schools?limit=1")).meta;
     await ok(
       "POST",
       "/schools",
@@ -236,15 +240,9 @@ describe("platform: the admin console onboards schools with modules", () => {
 
     /* Older schools (every module) count as having the module */
     const withLibrary = await ok("GET", "/schools?module=library&sort=name&limit=100");
-    assert.deepEqual(
-      withLibrary.data.map(s => s.code),
-      ["GVS", "OTH", "TST"]
-    );
+    assert.deepEqual(withLibrary.data.map(s => s.code).filter(ours), ["GVS", "OTH", "TST"]);
     const withTransport = await ok("GET", "/schools?module=transport&sort=name&limit=100");
-    assert.deepEqual(
-      withTransport.data.map(s => s.code),
-      ["HTA", "OTH", "TST"]
-    );
+    assert.deepEqual(withTransport.data.map(s => s.code).filter(ours), ["HTA", "OTH", "TST"]);
 
     const byStudents = await ok("GET", "/schools?sort=students&limit=2");
     assert.deepEqual(
@@ -254,9 +252,12 @@ describe("platform: the admin console onboards schools with modules", () => {
         ["GVS", 850]
       ]
     );
-    assert.equal(byStudents.meta.total, 4);
-    assert.equal(byStudents.meta.totalPages, 2);
-    assert.deepEqual(byStudents.meta.statusCounts, { ACTIVE: 4, SUSPENDED: 0 });
+    assert.equal(byStudents.meta.total, before.total + 1);
+    assert.equal(byStudents.meta.totalPages, Math.ceil((before.total + 1) / 2));
+    assert.deepEqual(byStudents.meta.statusCounts, {
+      ACTIVE: before.statusCounts.ACTIVE + 1,
+      SUSPENDED: before.statusCounts.SUSPENDED
+    });
     const page2 = await ok("GET", "/schools?sort=students&limit=2&page=2");
     assert.deepEqual(
       page2.data.map(s => s.studentCount),
@@ -338,10 +339,7 @@ describe("platform: the admin console onboards schools with modules", () => {
     const refused = await request("GET", "/api/v1/academics/academic-years", { as: state.adminToken });
     assert.equal(refused.status, 403);
     assert.equal(refused.body.message, "This school's access is suspended — contact your school office.");
-    assert.deepEqual(
-      (await ok("GET", "/schools?status=SUSPENDED")).data.map(s => s.code),
-      ["GVS"]
-    );
+    assert.deepEqual((await ok("GET", "/schools?status=SUSPENDED")).data.map(s => s.code).filter(ours), ["GVS"]);
 
     const active = await ok("DELETE", `/schools/${state.schoolId}/suspension`);
     assert.equal(active.data.status, "ACTIVE");

@@ -586,7 +586,17 @@ describe("API matrix", () => {
   /* ---------- Policy: the route table itself ---------- */
 
   describe("API matrix: route table and policy", () => {
-    const protectedRoutes = routes.filter(r => !r.isPublic);
+    const protectedRoutes = routes.filter(r => !r.isPublic && !r.isPlatform);
+
+    it("puts every admin console endpoint behind a system admin's session, never a school token", async () => {
+      const open = [];
+      for (const route of routes.filter(r => r.isPlatform && !r.isPlatformPublic)) {
+        const url = route.path.replace(/:\w+/g, "7d0e5f3c-3b1a-4c2e-9f4d-2a6b8c1d0e9f");
+        const res = await request(route.method, url, { headers: { "x-requested-with": "XMLHttpRequest" } });
+        if (res.status !== 401) open.push(`${route.method} ${route.path} -> ${res.status}`);
+      }
+      assert.deepEqual(open, []);
+    });
 
     it("guards every protected endpoint with exactly one permission", () => {
       const unguarded = protectedRoutes.filter(r => r.guards !== 1).map(r => `${r.method} ${r.path}`);
@@ -849,7 +859,7 @@ describe("API matrix", () => {
   /* ---------- Every endpoint ---------- */
 
   const byModule = new Map();
-  for (const route of routes.filter(r => !r.isPublic)) {
+  for (const route of routes.filter(r => !r.isPublic && !r.isPlatform)) {
     const module = route.path.split("/")[3];
     if (!byModule.has(module)) byModule.set(module, []);
     byModule.get(module).push(route);
