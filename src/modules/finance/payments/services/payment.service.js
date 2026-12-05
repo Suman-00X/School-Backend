@@ -568,6 +568,15 @@ export const paymentService = {
     return withUserName(ctx, payment, ["receivedBy", "voidedBy"]);
   },
 
+  /* The online order a gateway order id belongs to (null: none), so the portal can check whose
+     child it is before anything is settled */
+  findOnlineOrder: async (ctx, orderId) => {
+    const [order] = await paymentRepository.findMany(ctx.tenantId, {
+      conditions: [eq(payments.gatewayProvider, paymentGateway().name), eq(payments.gatewayOrderId, orderId)]
+    });
+    return order ?? null;
+  },
+
   /* For other submodules */
   forInvoice: async (ctx, invoiceId) =>
     withUserNames(

@@ -52,10 +52,13 @@ export const feesService = {
     return paymentService.createOnlineOrder(ctx, invoiceId, { amount }, options);
   },
 
+  /* Whose order it is is checked first: another family's order is "not found" and nothing is
+     settled (the gateway's webhook or the reconciliation job records a payment really made) */
   confirmPayment: async (ctx, body) => {
-    const payment = await paymentService.confirmOnline(ctx, body);
-    await studentAccess.assert(ctx, payment.studentId);
-    return payment;
+    const order = await paymentService.findOnlineOrder(ctx, body.orderId);
+    if (!order) throw notFound("Payment order");
+    await studentAccess.assert(ctx, order.studentId);
+    return paymentService.confirmOnline(ctx, body);
   },
 
   receipt: async (ctx, paymentId) => {

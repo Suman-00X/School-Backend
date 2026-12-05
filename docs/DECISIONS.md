@@ -1077,3 +1077,7 @@ With managed databases, their **automatic backups and point-in-time recovery are
 
 ### AR-INT2-3: A suspended school's families get no sign-in code
 - Confirmed, no behaviour change: a code request for a number whose only account is in a suspended school answers exactly as for any number (202, anti-enumeration), but the job finds no candidate (the phone directory lists active schools only), so no code is kept and no SMS goes. Suite 50 checks it, with an active-school request as the positive control.
+
+### AR-W3T-1 (AUD-025): The portal checks whose payment order it is before confirming it
+- Found by the new cross-family suite: a parent or student of family A who sent family B's gateway order id with a valid signature to `POST /me/payments/confirmations` got 404, but the payment had already been settled on B's invoice (and B told), because the ownership check ran after `confirmOnline`.
+- The portal now looks the order up first (`paymentService.findOnlineOrder`), answers 404 for an unknown order or another family's child, and only then verifies and settles. A payment really captured for B's order is still recorded by the gateway's webhook or the reconciliation job, so no money goes unrecorded; staff confirmations (`/finance/payments/confirmations`) are unchanged.
