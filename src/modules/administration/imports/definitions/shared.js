@@ -34,3 +34,12 @@ export const amount = ({ positive = true } = {}) =>
         .refine(n => !positive || n > 0, "must be more than 0")
         .refine(n => n <= 99_999_999.99, "is too large")
     );
+
+/* An admission number as schools write it ("2019/0457", "adm26-0001"), in capitals */
+export const admissionNumberField = () =>
+  z
+    .string()
+    .trim()
+    .toUpperCase()
+    .max(30)
+    .regex(/^[A-Z0-9][A-Z0-9/._-]*$/, "may hold letters, digits and / . _ - only");

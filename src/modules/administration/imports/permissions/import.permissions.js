@@ -11,11 +11,13 @@ export const IMPORT_PERMISSIONS = definePermissions("administration.imports", {
   create: { roles: ROLE_GROUPS.OFFICE, label: "Import students" },
   read: { roles: IMPORTERS, label: "View imports" },
   run: { roles: IMPORTERS, label: "Map, check and start imports" },
-  staff: { roles: [ROLES.ADMIN], label: "Import teachers and staff" }
+  staff: { roles: [ROLES.ADMIN], label: "Import teachers and staff" },
+  finance: { roles: [ROLES.ADMIN, ROLES.ACCOUNTANT], label: "Import opening fee balances and past payments" }
 });
 
 /* The permission behind each kind of import (a definition's `permission`) */
 export const IMPORT_TYPE_PERMISSIONS = {
   students: IMPORT_PERMISSIONS.create,
-  staff: IMPORT_PERMISSIONS.staff
+  staff: IMPORT_PERMISSIONS.staff,
+  finance: IMPORT_PERMISSIONS.finance
 };

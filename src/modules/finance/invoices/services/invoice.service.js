@@ -7,6 +7,7 @@ import { academicYearService } from "../../../academics/academic-years/index.js"
 import { concessionService } from "../../concessions/index.js";
 import { creditService } from "../../credits/index.js";
 import { installmentPlanService } from "../../installment-plans/index.js";
+import { pastPaymentService } from "../../past-payments/index.js";
 import { paymentService, refundService } from "../../payments/index.js";
 import { EXECUTED_REFUND_STATUSES, OPEN_INVOICE_STATUSES } from "../../shared/constants/finance.constants.js";
 import { statusFor } from "../../shared/utils/invoiceMath.util.js";
@@ -146,7 +147,7 @@ export const invoiceService = {
       with: withDetails
     });
     const live = rows.filter(invoice => invoice.status !== "CANCELLED");
-    const [payments, grants, assigned, credit, refunds] = await Promise.all([
+    const [payments, grants, assigned, credit, refunds, pastPayments] = await Promise.all([
       /* Including money that reached a cancelled invoice (kept as credit) */
       paymentService.forStudent(
         ctx,
@@ -160,7 +161,8 @@ export const invoiceService = {
         invoiceIds: rows.map(invoice => invoice.id),
         from: year.startDate,
         to: year.endDate
-      })
+      }),
+      pastPaymentService.forStudent(ctx, studentId)
     ]);
     /* Refunds whose money has left (requests, rejections and failures moved nothing) */
     const liveRefunds = refunds.filter(refund => EXECUTED_REFUND_STATUSES.includes(refund.status));
@@ -203,7 +205,16 @@ export const invoiceService = {
       invoices: rows.map(invoice => view(invoice, today)),
       payments,
       refunds,
-      creditEntries: credit.entries
+      creditEntries: credit.entries,
+      /* Paid before the school moved in (AUD-031): for reference, not part of the totals */
+      pastPayments: pastPayments.map(({ id, paidOn, amount, receiptNumber, method, description }) => ({
+        id,
+        paidOn,
+        amount,
+        receiptNumber,
+        method,
+        description
+      }))
     };
   },
 

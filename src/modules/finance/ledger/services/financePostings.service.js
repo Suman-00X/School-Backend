@@ -90,7 +90,9 @@ const byAccount = async (tenantId, rows) => {
 
 const NARRATIONS = {
   issued: (invoice, note) =>
-    `Invoice ${invoice.invoiceNumber} issued, due ${invoice.dueDate}${note ? ` (${note})` : ""}`,
+    invoice.kind === "OPENING_BALANCE"
+      ? `Opening balance ${invoice.invoiceNumber} brought in as of ${invoice.issueDate}, due ${invoice.dueDate}`
+      : `Invoice ${invoice.invoiceNumber} issued, due ${invoice.dueDate}${note ? ` (${note})` : ""}`,
   cancelled: (invoice, note) => `Invoice ${invoice.invoiceNumber} cancelled${note ? `: ${note}` : ""}`,
   "late-fee": invoice => `Late fee on ${invoice.invoiceNumber} brought to ${Number(invoice.lateFee).toFixed(2)}`,
   "late-fee-waived": (invoice, note) => `Late fee on ${invoice.invoiceNumber} waived${note ? `: ${note}` : ""}`,

@@ -118,3 +118,121 @@ describe("fee billing: ad hoc charges (AUD-032)", () => {
     assert.match(text, /Library book damaged/);
   });
 });
+
+describe("fee billing: opening balances and past payments brought in (AUD-031)", () => {
+  const I = "/api/v1/administration/imports";
+  const upload = (slug, csv, fields = {}, as = h.tokens.accountant) => {
+    const form = new FormData();
+    form.append("file", new Blob([csv], { type: "text/csv" }), `${slug}.csv`);
+    for (const [key, value] of Object.entries(fields)) form.append(key, value);
+    return request("POST", `${I}/${slug}`, { as, form });
+  };
+  const run = async (slug, csv, fields) => {
+    const uploaded = await upload(slug, csv, fields);
+    assert.equal(uploaded.status, 201, JSON.stringify(uploaded.body));
+    await post(`${I}/${uploaded.body.data.id}/start`, {}, { as: h.tokens.accountant }, 202);
+    await (await import("../helpers/harness.js")).settleJobs();
+    return (await get(`${I}/${uploaded.body.data.id}`, { as: h.tokens.accountant })).data;
+  };
+  const asOf = addDays(today, -30);
+  const balances = [
+    "Adm No,Balance,Remarks",
+    `${world.s1?.admissionNumber ?? "ADM26-0001"},"4,500.00",Fees 2025-26`,
+    "ADM26-0003,1000,",
+    "NOPE-1,200,",
+    "ADM26-0001,300,"
+  ].join("\n");
+
+  it("is for finance: the office cannot bring balances in", async () => {
+    assert.equal((await upload("fee-balances", balances, {}, h.tokens.office)).status, 403);
+  });
+
+  it("dry-runs, then bills each balance as previous dues dated as of the balance", async () => {
+    const uploaded = await upload("fee-balances", balances, { asOfDate: asOf });
+    assert.equal(uploaded.status, 201);
+    assert.deepEqual(uploaded.body.data.missingRequired, []);
+    const dry = await post(`${I}/${uploaded.body.data.id}/dry-run`, {}, { as: h.tokens.accountant }, 200);
+    assert.deepEqual([dry.data.dryRun.wouldCreate, dry.data.dryRun.wouldSkip, dry.data.dryRun.failed], [2, 0, 2]);
+    assert.deepEqual(
+      dry.data.dryRun.rowErrors.map(e => e.message),
+      /* Kept without the rows' data (numbers masked, AUD-066) */
+      ["No student has admission number NOPE-1", "Admission number ADM[number] is also on row 2 of this file"]
+    );
+    await post(`${I}/${uploaded.body.data.id}/start`, {}, { as: h.tokens.accountant }, 202);
+    await (await import("../helpers/harness.js")).settleJobs();
+    const job = (await get(`${I}/${uploaded.body.data.id}`, { as: h.tokens.accountant })).data;
+    assert.deepEqual([job.succeeded, job.skipped, job.failed], [2, 0, 2]);
+    assert.deepEqual(job.summary.openingBalances, { invoices: 2, total: 5500, asOfDate: asOf });
+
+    const listed = await get(`${F}/invoices?kind=OPENING_BALANCE&studentId=${world.s1.id}`);
+    assert.equal(listed.data.length, 1);
+    const invoice = listed.data[0];
+    world.openingInvoice = invoice;
+    assert.deepEqual([invoice.total, invoice.issueDate, invoice.dueDate, invoice.isOverdue], [4500, asOf, asOf, true]);
+    assert.deepEqual(
+      invoice.lines.map(l => [l.description, l.lineType, l.feeHead.name]),
+      [["Fees 2025-26", "OPENING_BALANCE", "Previous dues"]]
+    );
+
+    /* Dr receivables / Cr 3000 opening balance equity, on the date of the balance: no income */
+    const { rows } = await h.pool.query(
+      `SELECT e.entry_date::text AS date, a.code, l.debit::float AS debit, l.credit::float AS credit
+         FROM journal_entries e JOIN journal_lines l ON l.entry_id = e.id JOIN ledger_accounts a ON a.id = l.account_id
+        WHERE e.source_id = $1 ORDER BY a.code`,
+      [invoice.id]
+    );
+    assert.deepEqual(rows, [
+      { date: asOf, code: "1100", debit: 4500, credit: 0 },
+      { date: asOf, code: "3000", debit: 0, credit: 4500 }
+    ]);
+    assert.deepEqual(await receivablesMismatches(), []);
+  });
+
+  it("shows previous dues to the family and in the defaulter lists", async () => {
+    const statement = (await get(`/api/v1/me/students/${world.s1.id}/fees`, { as: h.tokens.mother })).data;
+    const opening = statement.invoices.find(i => i.kind === "OPENING_BALANCE");
+    assert.equal(opening.lines[0].lineType, "OPENING_BALANCE");
+    const report = (
+      await get(`/api/v1/reports/dashboards/fees?from=2026-01-01&to=2027-12-31`, { as: h.tokens.accountant })
+    ).data;
+    const s1 = report.defaulters.find(d => d.studentId === world.s1.id);
+    assert.ok(s1 && s1.overdue >= 4500);
+  });
+
+  it("skips balances already brought in, and refuses a different amount for the same student", async () => {
+    const again = await run("fee-balances", balances, { asOfDate: asOf });
+    assert.deepEqual([again.succeeded, again.skipped, again.failed], [0, 2, 2]);
+    const changed = await run("fee-balances", "admissionNumber,amount\nADM26-0001,999", { asOfDate: asOf });
+    assert.equal(changed.failed, 1);
+    assert.match(
+      changed.rowErrors[0].message,
+      /already has an opening balance of 4500.00 \(INV\[number\]\); cancel it/
+    );
+  });
+
+  it("keeps past payments for reference on the statement, once", async () => {
+    const csv = [
+      "Admission No,Payment Date,Amount Paid,Receipt No,Mode,Particulars",
+      "ADM26-0001,2025-07-10,12500,R/2025/0911,Cash,Term 1 fees",
+      "ADM26-0001,2025-11-10,8000,R/2025/1402,Cheque,Term 2 fees",
+      `ADM26-0001,${addDays(today, 2)},100,R/X,Cash,`
+    ].join("\n");
+    const job = await run("past-payments", csv);
+    assert.deepEqual([job.succeeded, job.skipped, job.failed], [2, 0, 1]);
+    assert.equal(job.rowErrors[0].message, "paidOn cannot be in the future");
+    assert.deepEqual(job.summary.pastPayments, { recorded: 2, total: 20500 });
+
+    const statement = (await get(`/api/v1/me/students/${world.s1.id}/fees`, { as: h.tokens.mother })).data;
+    assert.deepEqual(
+      statement.pastPayments.map(p => [p.paidOn, p.amount, p.receiptNumber]),
+      [
+        ["2025-11-10", 8000, "R/2025/1402"],
+        ["2025-07-10", 12500, "R/2025/0911"]
+      ]
+    );
+    const before = await scalar("SELECT count(*) AS value FROM journal_entries");
+    const again = await run("past-payments", csv);
+    assert.deepEqual([again.succeeded, again.skipped], [0, 2]);
+    assert.equal(await scalar("SELECT count(*) AS value FROM journal_entries"), before, "never posted");
+  });
+});
