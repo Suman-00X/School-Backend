@@ -7,6 +7,7 @@ import {
   refundReceiptService,
   refundService
 } from "../../../finance/payments/index.js";
+import { paymentSettingsService } from "../../../finance/payment-settings/index.js";
 import { studentAccess } from "../../shared/services/studentAccess.service.js";
 
 /* Refund requests and rejections are the school's own deliberation; families see refunds once approved */
@@ -21,17 +22,29 @@ const ownInvoice = async (ctx, studentId, invoiceId) => {
 };
 
 export const feesService = {
+  /* onlinePayments: the school takes payments online (else the family pays at the fee counter) */
   statement: async (ctx, studentId, query) => {
     await studentAccess.assert(ctx, studentId);
-    const statement = await invoiceService.statement(ctx, studentId, query);
-    return { ...statement, refunds: statement.refunds.filter(r => FAMILY_REFUND_STATUSES.includes(r.status)) };
+    const [statement, onlinePayments] = await Promise.all([
+      invoiceService.statement(ctx, studentId, query),
+      paymentSettingsService.onlinePaymentsAvailable(ctx)
+    ]);
+    return {
+      ...statement,
+      refunds: statement.refunds.filter(r => FAMILY_REFUND_STATUSES.includes(r.status)),
+      onlinePayments
+    };
   },
 
   /* With the school's currency, as on the statement */
   invoice: async (ctx, studentId, invoiceId) => {
     await ownInvoice(ctx, studentId, invoiceId);
-    const [invoice, school] = await Promise.all([invoiceService.getById(ctx, invoiceId), getTenant(ctx.tenantId)]);
-    return { ...invoice, currency: school?.currency ?? "INR" };
+    const [invoice, school, onlinePayments] = await Promise.all([
+      invoiceService.getById(ctx, invoiceId),
+      getTenant(ctx.tenantId),
+      paymentSettingsService.onlinePaymentsAvailable(ctx)
+    ]);
+    return { ...invoice, currency: school?.currency ?? "INR", onlinePayments };
   },
 
   startPayment: async (ctx, studentId, invoiceId, { amount } = {}, options = {}) => {

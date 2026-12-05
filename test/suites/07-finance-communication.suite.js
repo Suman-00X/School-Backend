@@ -267,6 +267,10 @@ describe("finance: payments", () => {
     assert.equal(before.status, 422);
     assert.equal(before.body.message, "Online payments are not set up for this school");
     assert.equal((await get(`${F}/payment-settings`)).data.configured, false);
+    const statementBefore = await get(`${ME}/students/${world.s2.id}/fees`, { as: h.tokens.mother });
+    assert.equal(statementBefore.data.onlinePayments, false, "the portal hides Pay until keys are saved");
+    const invoiceBefore = await get(`${ME}/students/${world.s2.id}/invoices/${world.inv2.id}`, { as: h.tokens.mother });
+    assert.equal(invoiceBefore.data.onlinePayments, false);
 
     const keys = { keyId: "rzp_test_School1Key", keySecret: KEY_SECRET, webhookSecret: WEBHOOK_SECRET };
     await call("PUT", `${F}/payment-settings`, { body: keys, as: h.tokens.accountant }, 403);
@@ -274,6 +278,7 @@ describe("finance: payments", () => {
     assert.equal(saved.message, "Razorpay keys saved (test mode). Online payments are on");
     assert.equal(saved.data.keySecret, `****${KEY_SECRET.slice(-4)}`);
     world.gatewayKeys = keys;
+    assert.equal((await get(`${ME}/students/${world.s2.id}/fees`, { as: h.tokens.mother })).data.onlinePayments, true);
   });
 
   it("takes online payments from the parent portal, idempotently", async () => {

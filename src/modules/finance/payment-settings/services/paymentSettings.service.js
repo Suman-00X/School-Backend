@@ -79,6 +79,10 @@ export const paymentSettingsService = {
     return paymentSettingsService.get(ctx);
   },
 
+  /* For the family portal: whether the school takes online payments (its keys are saved), so the
+     app shows Pay only then. Says nothing about the keys themselves. */
+  onlinePaymentsAvailable: async ctx => Boolean(await accounts.findWithSecrets(ctx.tenantId)),
+
   /* For other submodules: the school's decrypted keys, or 422 when online payments are not set up */
   credentialsFor: async ctx => {
     const account = await accounts.findWithSecrets(ctx.tenantId);
