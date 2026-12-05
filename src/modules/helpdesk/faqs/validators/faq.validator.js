@@ -1,8 +1,7 @@
 import { z } from "../../../../common/validation/zod.js";
 import { id, idParams, listQuery, patchBody, text } from "../../../../common/validation/schemas.js";
 import { RAISER_GROUPS } from "../../shared/constants/helpdesk.constants.js";
-
-const unique = list => [...new Set(list)];
+import { unique } from "../../../../common/utils/collection.util.js";
 
 /* No defaults: a PATCH must not fill in fields it did not send (the service defaults a new FAQ) */
 const fields = z.object({

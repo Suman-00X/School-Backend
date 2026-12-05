@@ -14,6 +14,7 @@ import { monthBounds, monthLabel, monthOf } from "../../shared/utils/period.util
 import { payrollRuns, payslips } from "../models/payroll.schema.js";
 import { payrollRunRepository, payslipRepository } from "../repositories/payroll.repository.js";
 import { employeeSalaryService } from "./employeeSalary.service.js";
+import { groupBy } from "../../../../common/utils/collection.util.js";
 
 /* ?search= on a run's payslips: case-insensitive part of the employee's name or code, the
    payslip number or the designation (LIKE wildcards in the input match literally) */
@@ -25,16 +26,6 @@ const matchesSearch = search => {
       ilike(column, pattern)
     )
   );
-};
-
-const groupBy = (items, keyOf) => {
-  const groups = new Map();
-  for (const item of items) {
-    const key = keyOf(item);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(item);
-  }
-  return groups;
 };
 
 /* Compute and store every payslip of a draft run, inside the caller's transaction.
