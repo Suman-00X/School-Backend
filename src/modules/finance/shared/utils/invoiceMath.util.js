@@ -24,7 +24,8 @@ const appliesTo = (concession, feeHeadId) =>
      concessions: [{ id, name, category, concessionType, value, feeHeadIds }]
    Concessions stack. PERCENT ones take their share of each matching item's gross
    (10% + 20% = 30%, not compounded). FIXED ones are annual amounts, taken after the
-   percentages and split over the matching items in proportion to what is left.
+   percentages and split over the matching items in proportion to what is left, to the
+   paisa (the shares add up to the concession, capped at what is left).
    An item's discount never exceeds the item.
    -> [{ feeHeadId, grossMinor, allocations: [{ concession, minor }] }] */
 export const annualFees = (items, concessions) => {
@@ -46,10 +47,16 @@ export const annualFees = (items, concessions) => {
     const pool = total(targets.map(left));
     if (!pool) continue;
     const minor = Math.min(toMinor(concession.value), pool);
-    const shares = targets.map((row, index) =>
-      index < targets.length - 1 ? Math.floor((minor * left(row)) / pool) : null
-    );
-    shares[shares.length - 1] = minor - total(shares.slice(0, -1));
+    /* Each item's share rounded down; the remainder paise go on the last item, and whatever
+       does not fit there on the items before it (backwards), so the concession is taken in
+       full: never more than an item has left, and the total never exceeds the pool (AR-INT3-1) */
+    const shares = targets.map(row => Math.floor((minor * left(row)) / pool));
+    let remainder = minor - total(shares);
+    for (let index = targets.length - 1; index >= 0 && remainder > 0; index--) {
+      const extra = Math.min(remainder, left(targets[index]) - shares[index]);
+      shares[index] += extra;
+      remainder -= extra;
+    }
     targets.forEach((row, index) => take(row, concession, shares[index]));
   }
   return rows;

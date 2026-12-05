@@ -158,18 +158,28 @@ describe("annualFees", () => {
     assert.deepEqual(takenBy(row), { a: 600000, b: 400000 });
   });
 
-  /* Suspected bug: every share but the last is floored, so when a FIXED concession nearly
-     equals the fees left, the last item's share can exceed what is left on it and take()
-     trims it; the trimmed paise go nowhere. Here ₹999.99 off fees of ₹1,000 gives ₹999.98. */
-  it("loses a paisa when a FIXED share overflows the last item (current behaviour)", () => {
+  /* Every share is floored and the remainder goes on the last item; when the last item has
+     too little left for it, the rest goes on the items before it (it used to be trimmed and
+     lost: ₹999.99 off fees of ₹1,000 gave ₹999.98, AR-INT3-1) */
+  it("takes a FIXED concession to the paisa when the remainder overflows the last item", () => {
     const fees = [
       { feeHeadId: "a", amount: 333.33 },
       { feeHeadId: "b", amount: 333.33 },
       { feeHeadId: "c", amount: 333.34 }
     ];
     const rows = annualFees(fees, [fixed("aid", 999.99)]);
-    assert.deepEqual(rows.map(takenBy), [{ aid: 33332 }, { aid: 33332 }, { aid: 33334 }]);
-    assert.equal(total(rows.map(r => r.allocations[0].minor)), 99998);
+    assert.deepEqual(rows.map(takenBy), [{ aid: 33332 }, { aid: 33333 }, { aid: 33334 }]);
+    assert.equal(total(rows.map(r => r.allocations[0].minor)), 99999);
+  });
+
+  it("never loses paise on FIXED concessions over many small items", () => {
+    const fees = Array.from({ length: 7 }, (_, i) => ({ feeHeadId: `h${i}`, amount: 142.86 + i * 0.01 }));
+    for (const value of [999.99, 1000.07, 777.77, 0.05, 1.01]) {
+      const rows = annualFees(fees, [fixed("aid", value)]);
+      const taken = total(rows.flatMap(r => r.allocations.map(a => a.minor)));
+      assert.equal(taken, Math.min(Math.round(value * 100), total(rows.map(r => r.grossMinor))), `₹${value}`);
+      for (const row of rows) assert.ok(total(row.allocations.map(a => a.minor)) <= row.grossMinor);
+    }
   });
 });
 
