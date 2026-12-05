@@ -13,7 +13,8 @@ import { pathToFileURL } from "node:url";
      npm run test:policy-snapshot           # rewrites the file from the code; commit it with the change
 
    Format: "permissions": { key: "ROLE ROLE … [+flag …]" }, "routes": { "METHOD /path": key }
-   (roles sorted; flags: +selfService, +ownerOnly, +adminOnly; public routes: "PUBLIC"). */
+   (roles sorted; flags: +selfService, +ownerOnly, +adminOnly; public routes: "PUBLIC"; admin
+   console routes: "PLATFORM_SESSION", its sign-in steps "PLATFORM_PUBLIC"). */
 export const SNAPSHOT_FILE = path.resolve(import.meta.dirname, "../fixtures/policy.snapshot.json");
 const FLAGS = ["selfService", "ownerOnly", "adminOnly"];
 
@@ -30,15 +31,22 @@ const parsePermission = (key, text) => {
   };
 };
 
+/* A route's entry: its permission key; PUBLIC (no token); the admin console's
+   PLATFORM_SESSION (a system admin's own session, never a school role) or PLATFORM_PUBLIC
+   (its sign-in steps); NONE would be a school route without a guard (the matrix fails it) */
+const routePolicy = r => {
+  if (r.isPublic) return "PUBLIC";
+  if (r.isPlatform) return r.isPlatformPublic ? "PLATFORM_PUBLIC" : "PLATFORM_SESSION";
+  return r.permission?.key ?? "NONE";
+};
+
 /* The live policy, from the route manifest's output */
 export const livePolicy = ({ routes, permissions }) => ({
   permissions: Object.fromEntries(
     [...permissions].sort((a, b) => a.key.localeCompare(b.key)).map(p => [p.key, describePermission(p)])
   ),
   routes: Object.fromEntries(
-    [...routes]
-      .map(r => [`${r.method} ${r.path}`, r.isPublic ? "PUBLIC" : (r.permission?.key ?? "NONE")])
-      .sort(([a], [b]) => a.localeCompare(b))
+    [...routes].map(r => [`${r.method} ${r.path}`, routePolicy(r)]).sort(([a], [b]) => a.localeCompare(b))
   )
 });
 
