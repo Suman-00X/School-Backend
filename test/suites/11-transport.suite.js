@@ -194,6 +194,45 @@ describe("transport: routes", () => {
     world.r2 = r2.data;
     [world.busStand, world.temple] = r2.data.stops;
 
+    /* Pickups never go back along the stop order; drops keep to one direction (B20) */
+    const backwards = await request("POST", `${T}/routes`, {
+      body: {
+        name: "Backwards",
+        code: "BACK",
+        stops: [
+          { name: "First", pickupTime: "07:30", dropTime: "15:00" },
+          { name: "Second", pickupTime: "07:00", dropTime: "15:10" },
+          { name: "Third", pickupTime: "07:40", dropTime: "15:05" }
+        ]
+      }
+    });
+    assert.equal(backwards.status, 400);
+    assert.deepEqual(
+      backwards.body.error.details.map(d => [d.field, d.message]),
+      [
+        ["stops.1.pickupTime", "must not be before stop 1's pickup at 07:30"],
+        [
+          "stops.2.dropTime",
+          "must keep to one direction along the route: stop 2 drops at 15:10, so this stop must drop at or after that"
+        ]
+      ]
+    );
+    /* By sequence, not as sent; equal times and a stop without times are fine */
+    const bySequence = await request("POST", `${T}/routes`, {
+      body: {
+        name: "By sequence",
+        code: "BYSEQ",
+        stops: [
+          { name: "Later", sequence: 2, pickupTime: "07:30" },
+          { name: "Earlier", sequence: 1, pickupTime: "07:00" },
+          { name: "Same", sequence: 3, pickupTime: "07:30" },
+          { name: "Untimed", sequence: 4 }
+        ]
+      }
+    });
+    assert.equal(bySequence.status, 201, JSON.stringify(bySequence.body));
+    await del(`${T}/routes/${bySequence.body.data.id}`);
+
     const mixed = await request("POST", `${T}/routes`, {
       body: {
         name: "Mixed",
