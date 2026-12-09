@@ -16,6 +16,9 @@ import { examRepository } from "../repositories/exam.repository.js";
 import { plural } from "../../../../common/utils/format.util.js";
 
 export const EXAM_RESULTS_PUBLISHED = "academics.exam.resultsPublished";
+/* A corrected version of published results was sent to the families of the students whose
+   report card changed ({ tenantId, examId, version, studentIds }) */
+export const EXAM_RESULTS_REVISED = "academics.exam.resultsRevised";
 /* A paper was scheduled, rescheduled or removed, or the exam was removed: the calendar's
    exam event follows ({ tenantId, examId }) */
 export const EXAM_SCHEDULE_CHANGED = "academics.exam.scheduleChanged";

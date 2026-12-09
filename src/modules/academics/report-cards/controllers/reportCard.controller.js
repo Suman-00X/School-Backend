@@ -65,7 +65,11 @@ const integrityMessage = report =>
 /* /exams/:examId/result-publication */
 export const resultPublicationController = {
   publish: async (req, res) => {
-    const { source, publication } = await resultPublicationService.publishExam(req.context, req.params.examId, req.body ?? {});
+    const { source, publication } = await resultPublicationService.publishExam(
+      req.context,
+      req.params.examId,
+      req.body ?? {}
+    );
     return ok(
       res,
       { ...source, publication },
@@ -97,11 +101,30 @@ export const resultPublicationController = {
     ),
 
   revise: async (req, res) => {
-    const { source, publication } = await resultPublicationService.reviseExam(req.context, req.params.examId, req.body ?? {});
+    const { source, publication, affectedStudents } = await resultPublicationService.reviseExam(
+      req.context,
+      req.params.examId,
+      req.body ?? {}
+    );
     return created(
       res,
-      publication,
+      { ...publication, affectedStudents },
       `${source.examName} results re-published as version ${publication.version} (${cards(publication.changedCount ?? 0)} changed)`
+    );
+  },
+
+  notify: async (req, res) => {
+    const { exam, version, students } = await resultPublicationService.notifyExamRevision(
+      req.context,
+      req.params.examId,
+      req.params.version
+    );
+    return ok(
+      res,
+      { examId: exam.id, version, students },
+      students
+        ? `The families of ${plural(students, "student")} are being told about version ${version} of ${exam.examName}`
+        : `No student's result changed in version ${version}: nobody to tell`
     );
   },
 

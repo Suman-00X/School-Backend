@@ -1,15 +1,17 @@
 import { createHash } from "node:crypto";
 import { plainJson, seal, sealMatches } from "../../../../common/crypto/integrity.js";
+import { claimOnce, releaseClaim } from "../../../../common/jobs/claims.js";
 import { eq } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
 import { publish } from "../../../../common/events/events.js";
 import { AppError, conflict, ERROR_CODES, notFound } from "../../../../common/http/errors.js";
-import { EXAM_RESULTS_PUBLISHED, examService } from "../../exams/index.js";
+import { EXAM_RESULTS_PUBLISHED, EXAM_RESULTS_REVISED, examService } from "../../exams/index.js";
 import { teachingScope } from "../../teacher-assignments/index.js";
 import { resultPublications } from "../models/resultPublication.schema.js";
 import { reportSnapshotRepository } from "../repositories/reportSnapshot.repository.js";
 import { resultPublicationRepository } from "../repositories/resultPublication.repository.js";
 import { reportCardService, studentReport } from "./reportCard.service.js";
+import { diffReports, SECTION_FIELDS } from "./resultDiff.service.js";
 
 /* Publishing results freezes every student's report card as an immutable snapshot
    (MongoDB report_snapshots), one set per version (result_publications).
@@ -240,31 +242,29 @@ export const verifyPublication = async (ctx, publication) => {
   };
 };
 
-const FIELDS = ["result", "percentage", "grade", "gpa", "cgpa", "totalObtained", "graceTotal", "rank", "classRank"];
-const LINE_FIELDS = ["status", "marksObtained", "graceMarks", "percentage", "grade", "gradePoint", "passed", "counted"];
-const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-
-/* What changed between a published report card and the live one */
-export const diffReports = (published, live) => {
-  const changes = [];
-  for (const field of FIELDS) {
-    if (!same(published?.[field], live?.[field]))
-      changes.push({ field, published: published?.[field] ?? null, live: live?.[field] ?? null });
-  }
-  const linesOf = report => [...(report?.subjects ?? []), ...(report?.coScholastic ?? [])];
-  const before = new Map(linesOf(published).map(line => [line.subject.id, line]));
-  const after = new Map(linesOf(live).map(line => [line.subject.id, line]));
-  for (const id of new Set([...before.keys(), ...after.keys()])) {
-    const a = before.get(id);
-    const b = after.get(id);
-    const code = (a ?? b).subject.subjectCode;
-    for (const field of LINE_FIELDS) {
-      if (!same(a?.[field], b?.[field])) {
-        changes.push({ field: `${code}.${field}`, published: a?.[field] ?? null, live: b?.[field] ?? null });
-      }
-    }
-  }
-  return changes;
+/* Students whose own report card differs between a version and the one before it (U24): their
+   figures, rank or subjects, not only a section-wide figure; students new in the version count
+   too, students who left do not. -> [studentId] */
+export const changedStudents = async (ctx, kind, sourceId, publication) => {
+  if (publication.version < 2) return [];
+  const previous = await resultPublicationRepository.findOne(ctx.tenantId, [
+    resultPublicationRepository.sourceCondition(kind, sourceId),
+    eq(resultPublications.version, publication.version - 1)
+  ]);
+  if (!previous) return [];
+  const [now, before] = await Promise.all([
+    reportSnapshotRepository.findMany(ctx.tenantId, { publicationId: publication.id }),
+    reportSnapshotRepository.findMany(ctx.tenantId, { publicationId: previous.id })
+  ]);
+  const earlier = new Map(before.map(snapshot => [snapshot.studentId, snapshot.report]));
+  return now
+    .filter(snapshot => snapshot.student?.enrollmentStatus !== "LEFT")
+    .filter(
+      snapshot =>
+        !earlier.has(snapshot.studentId) ||
+        diffReports(earlier.get(snapshot.studentId), snapshot.report).some(change => !SECTION_FIELDS.has(change.field))
+    )
+    .map(snapshot => snapshot.studentId);
 };
 
 const versionOrCurrent = async (ctx, kind, sourceId, version, sourceName) => {
@@ -368,9 +368,10 @@ export const resultPublicationService = {
     return result;
   },
 
-  /* POST /exams/:examId/result-publication/versions: re-publish while published */
-  reviseExam: (ctx, examId, { allowIncomplete = false } = {}) =>
-    publishVersion(ctx, {
+  /* POST /exams/:examId/result-publication/versions: re-publish while published. Families are
+     not told; affectedStudents is how many could be (notifyExamRevision) */
+  reviseExam: async (ctx, examId, { allowIncomplete = false } = {}) => {
+    const result = await publishVersion(ctx, {
       kind: "EXAM",
       sourceId: examId,
       allowIncomplete,
@@ -383,7 +384,35 @@ export const resultPublicationService = {
       },
       compute: computeExam(ctx),
       after: async (tx, exam) => exam
-    }),
+    });
+    const affected = await changedStudents(ctx, "EXAM", examId, result.publication);
+    return { ...result, affectedStudents: affected.length };
+  },
+
+  /* POST /exams/:examId/result-publication/versions/:version/notifications: tell the families of
+     the students whose report card changed in this version (the one on the portal), once */
+  notifyExamRevision: async (ctx, examId, version) => {
+    const exam = await reportCardService.loadExam(ctx, examId);
+    const publication = await resultPublicationRepository.findOne(ctx.tenantId, [
+      resultPublicationRepository.sourceCondition("EXAM", examId),
+      eq(resultPublications.version, version)
+    ]);
+    if (!publication) throw notFound(`Published version ${version}`);
+    if (statusOf(publication) !== "CURRENT")
+      throw conflict(`Version ${version} is not on the portal: only the version families see can be sent to them`);
+    if (version === 1) throw conflict(`Families were told when ${exam.examName} results were first published`);
+    const studentIds = await changedStudents(ctx, "EXAM", examId, publication);
+    if (!studentIds.length) return { exam, version, students: 0 };
+    const claim = `results-revised:${ctx.tenantId}:${examId}:${version}`;
+    if (!(await claimOnce(claim))) throw conflict(`Families were already told about version ${version}`);
+    try {
+      await publish(EXAM_RESULTS_REVISED, { tenantId: ctx.tenantId, examId, version, studentIds });
+    } catch (error) {
+      await releaseClaim(claim);
+      throw error;
+    }
+    return { exam, version, students: studentIds.length };
+  },
 
   withdrawExam: (ctx, examId) =>
     withdrawVersion(ctx, {

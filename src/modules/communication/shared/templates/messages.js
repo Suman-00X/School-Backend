@@ -74,6 +74,12 @@ export const messages = {
     sms: `${examName} results are published. Check the school app for the report card.`
   }),
 
+  resultsRevised: ({ examName }) => ({
+    title: `${examName} results were updated`,
+    body: `The school published a corrected version of the ${examName} results, and your report card changed. Open it to see the marks.`,
+    sms: `${examName} results were corrected. Check the school app for the updated report card.`
+  }),
+
   admitCardIssued: ({ studentName, examName }) => ({
     title: `${studentName}'s admit card for ${examName} is ready`,
     body: `The admit card for ${examName} has been issued. Open it in the school app to see the date sheet and print it.`,

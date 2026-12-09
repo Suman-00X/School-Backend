@@ -67,6 +67,13 @@ examPublicationRoutes.get(
   validate(rules.integrity),
   publication.integrity
 );
+/* Tell the families of the students whose report card changed in a new version (once) */
+examPublicationRoutes.post(
+  "/:examId/result-publication/versions/:version/notifications",
+  authorize(canPublish.publish),
+  validate(rules.integrity),
+  publication.notify
+);
 examPublicationRoutes.get(
   "/:examId/result-publication/comparison",
   authorize(canPublish.read),

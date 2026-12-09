@@ -1,6 +1,11 @@
 import { subscribe } from "../../../common/events/events.js";
 import { claimOnce, releaseClaim } from "../../../common/jobs/claims.js";
-import { EXAM_RESULTS_PUBLISHED, examPaperService, examService } from "../../academics/exams/index.js";
+import {
+  EXAM_RESULTS_PUBLISHED,
+  EXAM_RESULTS_REVISED,
+  examPaperService,
+  examService
+} from "../../academics/exams/index.js";
 import { notificationService } from "../notifications/index.js";
 import { recipients } from "../shared/services/recipients.service.js";
 import { messages } from "../shared/templates/messages.js";
@@ -29,3 +34,29 @@ subscribe(EXAM_RESULTS_PUBLISHED, "communication.resultsPublished", async ({ ten
     throw error;
   }
 });
+
+/* A corrected version, sent on request: only the students whose report card changed (U24) */
+subscribe(
+  EXAM_RESULTS_REVISED,
+  "communication.resultsRevised",
+  async ({ tenantId, examId, version, studentIds }) => {
+    const ctx = { tenantId, role: "SYSTEM" };
+    const exam = await examService.findById(ctx, examId);
+    if (!exam?.resultsPublishedAt || !studentIds?.length) return;
+    const claim = `results-revised-sent:${tenantId}:${examId}:${version}`;
+    if (!(await claimOnce(claim))) return;
+
+    try {
+      await notificationService.notify(ctx, {
+        userIds: await recipients.forStudents(ctx, studentIds),
+        type: "RESULTS_PUBLISHED",
+        ...messages.resultsRevised({ examName: exam.examName }),
+        data: { examId, version },
+        channels: ["IN_APP", "EMAIL"]
+      });
+    } catch (error) {
+      await releaseClaim(claim);
+      throw error;
+    }
+  }
+);

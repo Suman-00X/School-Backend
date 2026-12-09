@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { addDays, todayIn } from "../../src/common/utils/date.util.js";
 import { roundTo } from "../../src/modules/academics/shared/utils/rounding.util.js";
-import { h, world, request, get, post, patch, del, person, tokenFor, uuid } from "../helpers/harness.js";
+import { h, world, request, get, post, patch, del, person, settleJobs, tokenFor, uuid } from "../helpers/harness.js";
 
 /* Result policies (D-09) and published report snapshots (D-10).
    Class 10 (sections A and B) sits Term 1 (Physics split into theory + practical,
@@ -11,6 +11,8 @@ import { h, world, request, get, post, patch, del, person, tokenFor, uuid } from
 const A = "/api/v1/academics";
 const ME = "/api/v1/me";
 const R = "/api/v1/reports";
+
+const inbox = async (token, type) => (await get(`${ME}/notifications?limit=100&type=${type}`, { as: token })).data;
 
 /* Values shared by the tests below */
 const t = {};
@@ -693,6 +695,7 @@ describe("results: publication and report snapshots", () => {
   it("re-publishes as version 2 and keeps version 1", async () => {
     const revised = await post(`${A}/exams/${t.term1.id}/result-publication/versions`, {});
     assert.equal(revised.message, "Term 1 results re-published as version 2 (1 report card changed)");
+    assert.equal(revised.data.affectedStudents, 1, "only Bo's card changed");
     const versions = await get(`${A}/exams/${t.term1.id}/result-publication/versions`, { as: h.tokens.teacher2 });
     assert.deepEqual(
       versions.data.map(v => [v.version, v.status, v.reportCount, v.changedCount]),
@@ -713,11 +716,38 @@ describe("results: publication and report snapshots", () => {
     );
     const unpublished = await request("POST", `${A}/exams/${t.term2.id}/result-publication/versions`);
     assert.equal(unpublished.status, 409);
+    assert.equal(
+      (
+        await request("POST", `${A}/exams/${t.term1.id}/result-publication/versions/2/notifications`, {
+          as: h.tokens.teacher
+        })
+      ).status,
+      403
+    );
     assert.equal(unpublished.body.message, "Results for Term 2 are not published. Publish them first.");
     assert.equal(
       (await request("POST", `${A}/exams/${t.term1.id}/result-publication/versions`, { as: h.tokens.teacher })).status,
       403
     );
+  });
+
+  it("tells only the families whose card changed in version 2, once (U24)", async () => {
+    const before = (await inbox(h.tokens.rbo, "RESULTS_PUBLISHED")).length;
+    const others = (await inbox(h.tokens.rana, "RESULTS_PUBLISHED")).length;
+    const told = await post(`${A}/exams/${t.term1.id}/result-publication/versions/2/notifications`, {}, {}, 200);
+    assert.equal(told.message, "The families of 1 student are being told about version 2 of Term 1");
+    assert.deepEqual(told.data, { examId: t.term1.id, version: 2, students: 1 });
+    const again = await request("POST", `${A}/exams/${t.term1.id}/result-publication/versions/2/notifications`);
+    assert.deepEqual([again.status, again.body.message], [409, "Families were already told about version 2"]);
+    const old = await request("POST", `${A}/exams/${t.term1.id}/result-publication/versions/1/notifications`);
+    assert.equal(old.status, 409, "version 1 is no longer on the portal");
+    await post(`${A}/exams/${t.term1.id}/result-publication/versions/9/notifications`, {}, {}, 404);
+
+    await settleJobs();
+    const bo = await inbox(h.tokens.rbo, "RESULTS_PUBLISHED");
+    assert.equal(bo.length, before + 1);
+    assert.ok(bo.some(n => n.title === "Term 1 results were updated" && n.data.version === 2));
+    assert.equal((await inbox(h.tokens.rana, "RESULTS_PUBLISHED")).length, others, "Ana's card did not change");
   });
 
   it("withdraws: hidden from families, kept for staff; publishing again adds version 3", async () => {
