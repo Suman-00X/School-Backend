@@ -222,6 +222,14 @@ describe("fee billing: transport and hostel from assignments and allocations (AU
     await post(`${F}/fee-structures`, { ...base, kind: "CLASS", feeHeadId: undefined }, {}, 400);
     t.bus = (await post(`${F}/fee-structures`, base)).data;
     assert.deepEqual([t.bus.kind, t.bus.feeHead.name, t.bus.totalAmount], ["TRANSPORT", "Bus fee", null]);
+    /* A second transport structure would bill every rider again: one a year */
+    const second = await request("POST", `${F}/fee-structures`, { body: { ...base, name: "Bus fee (copy)" } });
+    assert.equal(second.status, 409);
+    assert.equal(
+      second.body.message,
+      "2026-27 already has a transport fee structure (Bus fee 2026-27). It bills every rider by month, " +
+        "so a second one would bill them twice; edit or remove that one instead"
+    );
     const items = await request("PATCH", `${F}/fee-structures/${t.bus.id}`, {
       body: { items: [{ feeHeadId: t.busHead.id, amount: 100 }] }
     });
@@ -339,6 +347,17 @@ describe("fee billing: transport and hostel from assignments and allocations (AU
         defaultInstallmentPlanId: t.plan.id
       })
     ).data;
+    const secondHostel = await request("POST", `${F}/fee-structures`, {
+      body: {
+        name: "Hostel (copy)",
+        kind: "HOSTEL",
+        feeHeadId: t.hostelHead.id,
+        installmentPlanIds: [t.plan.id],
+        defaultInstallmentPlanId: t.plan.id
+      }
+    });
+    assert.equal(secondHostel.status, 409);
+    assert.match(secondHostel.body.message, /^2026-27 already has a hostel fee structure \(Hostel 2026-27\)/);
     const issued = await post(`${F}/invoices/generation`, {
       feeStructureId: t.hostel.id,
       studentIds: [t.b1.id],
@@ -396,16 +415,8 @@ describe("fee billing: transport and hostel from assignments and allocations (AU
         stopId: t.far.id,
         startDate: "2026-07-16"
       });
-      const structure = (
-        await post(`${F}/fee-structures`, {
-          name: "Bus fee 2026-27 (runs)",
-          kind: "TRANSPORT",
-          feeHeadId: t.busHead.id,
-          installmentPlanIds: [t.plan.id],
-          defaultInstallmentPlanId: t.plan.id,
-          chargesLateFee: false
-        })
-      ).data;
+      /* The year's one transport structure */
+      const structure = t.bus;
 
       const queued = await request("POST", `${F}/invoices/generation`, {
         body: { feeStructureId: structure.id, studentIds: [r1.id, r2.id], throughDate: "2026-06-30", background: true }

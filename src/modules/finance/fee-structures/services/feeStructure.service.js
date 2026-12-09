@@ -1,4 +1,4 @@
-import { asc, eq, isNull, or } from "drizzle-orm";
+import { asc, eq, isNull, or, sql } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { sum } from "../../../../common/money/money.js";
@@ -90,6 +90,29 @@ const lateFeeFields = ({ chargesLateFee, lateFeeRuleId }) => {
   return chargesLateFee === false ? { chargesLateFee, lateFeeRuleId: null } : { chargesLateFee, lateFeeRuleId };
 };
 
+/* A TRANSPORT or HOSTEL structure bills every rider or resident of its year, so a second one
+   would bill them all twice: a year has at most one of each kind (CLASS structures are per
+   class and may be many). Serialised per school, year and kind (advisory lock), so two
+   requests cannot both pass the check. */
+const assertOnlyUsageStructure = async (ctx, { kind, academicYear }, { dbc }) => {
+  if (kind === "CLASS") return;
+  await dbc.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`fee-structures:${ctx.tenantId}:${academicYear.id}:${kind}`}, 0))`
+  );
+  const existing = await feeStructureRepository.findOne(
+    ctx.tenantId,
+    [eq(feeStructures.academicYearId, academicYear.id), eq(feeStructures.kind, kind)],
+    { dbc }
+  );
+  if (existing) {
+    const [what, who] = kind === "TRANSPORT" ? ["transport", "rider"] : ["hostel", "resident"];
+    throw conflict(
+      `${academicYear.yearName} already has a ${what} fee structure (${existing.name}). It bills every ${who} ` +
+        "by month, so a second one would bill them twice; edit or remove that one instead"
+    );
+  }
+};
+
 export const feeStructureService = {
   /* Year-scoped */
   list: async (ctx, { page, limit, classId, kind }) => {
@@ -122,6 +145,7 @@ export const feeStructureService = {
       lateFeeRuleId: data.lateFeeRuleId
     });
     const id = await transaction(async tx => {
+      await assertOnlyUsageStructure(ctx, { kind: data.kind, academicYear: ctx.academicYear }, { dbc: tx });
       const structure = await feeStructureRepository.create(
         ctx.tenantId,
         { ...data, ...lateFeeFields(data), academicYearId: ctx.academicYearId },
