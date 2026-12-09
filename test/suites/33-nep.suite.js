@@ -383,3 +383,60 @@ describe("HPC and UDISE+ results: the published report card, else provisional", 
     }
   });
 });
+
+describe("data migration 0003: free-text category and religion become codes (AR-W3M-1)", () => {
+  it("recodes what the export's patterns match, lists the rest, writes nothing on a dry run, and is idempotent", async () => {
+    const { encryptField, decryptField } = await import("../../src/common/crypto/fieldEncryption.js");
+    const { recodeStudents } = await import("../../scripts/lib/codedStudentValues.js");
+    const { rows: picked } = await h.pool.query(
+      "SELECT id, admission_number, category, religion FROM students WHERE tenant_id = $1 ORDER BY id LIMIT 4",
+      [h.tenant.id]
+    );
+    assert.equal(picked.length, 4);
+    const legacy = [
+      ["obc-a", "Islam"],
+      ["General", " hindu "],
+      ["Not known", "Hinduism"],
+      [null, "Atheist"]
+    ];
+    const setRaw = (id, category, religion) =>
+      h.pool.query("UPDATE students SET category = $2, religion = $3 WHERE id = $1", [id, category, religion]);
+    const plain = async () => {
+      const { rows } = await h.pool.query(
+        "SELECT id, category, religion FROM students WHERE id = ANY($1) ORDER BY id",
+        [picked.map(p => p.id)]
+      );
+      return rows.map(r => [decryptField(r.category), decryptField(r.religion)]);
+    };
+    const run = options =>
+      h.modules.tenancy.runInTenant(h.tenant.id, () => recodeStudents({ batchSize: 2, ...options }));
+    try {
+      for (const [i, [category, religion]] of legacy.entries())
+        await setRaw(picked[i].id, category && encryptField(category), encryptField(religion));
+      const unmatched = [
+        { admissionNumber: picked[2].admission_number, field: "category", value: "Not known" },
+        { admissionNumber: picked[3].admission_number, field: "religion", value: "Atheist" }
+      ];
+      const byAdmission = list => [...list].sort((a, b) => a.admissionNumber.localeCompare(b.admissionNumber));
+
+      const dry = await run({ dryRun: true });
+      assert.deepEqual(dry.recoded, { category: 2, religion: 3 });
+      assert.deepEqual(byAdmission(dry.unmatched), byAdmission(unmatched));
+      assert.deepEqual(await plain(), legacy, "a dry run writes nothing");
+
+      const done = await run();
+      assert.deepEqual(done.recoded, { category: 2, religion: 3 });
+      assert.deepEqual(await plain(), [
+        ["OBC", "MUSLIM"],
+        ["GENERAL", "HINDU"],
+        ["Not known", "HINDU"],
+        [null, "Atheist"]
+      ]);
+      const again = await run();
+      assert.deepEqual(again.recoded, { category: 0, religion: 0 }, "codes are left alone");
+      assert.deepEqual(byAdmission(again.unmatched), byAdmission(unmatched));
+    } finally {
+      for (const p of picked) await setRaw(p.id, p.category, p.religion);
+    }
+  });
+});

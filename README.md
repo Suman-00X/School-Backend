@@ -186,7 +186,7 @@ src/
 migrations/              SQL migrations of every school's database (generated, plus triggers for database-enforced rules)
 migrations-platform/     SQL migrations of the platform database (registry, login directory, admin console)
 scripts/                 migrate, dev-memory, Mongo index sync, create-school and the school:* lifecycle,
-                         backup/restore and the drill, docs generators; data-migrations/ (dev/demo data)
+                         backup/restore and the drill, docs generators; data-migrations/ (dev/demo data, and fixes of real data such as 0003)
 test/                    unit/ (pure logic, no databases); e2e.test.js + suites/ (one per area, listed in suites/index.js) + helpers/harness.js, helpers/fixtures.js
 ops/                     Prometheus alert rules and scrape example, Grafana dashboard, Caddy and nginx proxies
 Dockerfile, docker-compose.yml (development), docker-compose.prod.yml (one server), .github/ (CI, Dependabot)
