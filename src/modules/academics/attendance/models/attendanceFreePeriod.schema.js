@@ -1,5 +1,5 @@
 import { relations, sql } from "drizzle-orm";
-import { check, date, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, date, integer, pgTable, text, timestamp, uniqueIndex, uuid, index } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
 import { users } from "../../../users/accounts/models/index.js";
 import { academicYears } from "../../academic-years/models/academicYear.schema.js";
@@ -36,7 +36,9 @@ export const attendanceFreePeriods = pgTable(
   },
   t => [
     uniqueIndex("attendance_free_periods_section_date_period_uq").on(t.sectionId, t.date, t.periodNumber),
-    check("attendance_free_periods_period_chk", sql`${t.periodNumber} BETWEEN 1 AND 20`)
+    check("attendance_free_periods_period_chk", sql`${t.periodNumber} BETWEEN 1 AND 20`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("attendance_free_periods_academic_year_idx").on(t.academicYearId)
   ]
 );
 

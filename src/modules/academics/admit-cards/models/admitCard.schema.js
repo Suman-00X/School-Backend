@@ -41,7 +41,10 @@ export const admitCards = pgTable(
   },
   t => [
     uniqueIndex("admit_cards_exam_student_uq").on(t.examId, t.studentId).where(activeRows(t)),
-    index("admit_cards_student_idx").on(t.studentId, t.academicYearId)
+    index("admit_cards_student_idx").on(t.studentId, t.academicYearId),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("admit_cards_academic_year_idx").on(t.academicYearId),
+    index("admit_cards_section_idx").on(t.sectionId)
   ]
 );
 

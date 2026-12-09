@@ -61,7 +61,9 @@ export const leaveRequests = pgTable(
     index("leave_requests_status_idx").on(t.tenantId, t.status),
     check("leave_requests_dates_chk", sql`${t.toDate} >= ${t.fromDate}`),
     check("leave_requests_days_chk", sql`${t.days} > 0`),
-    check("leave_requests_half_day_chk", sql`NOT ${t.halfDay} OR (${t.fromDate} = ${t.toDate} AND ${t.days} = 0.5)`)
+    check("leave_requests_half_day_chk", sql`NOT ${t.halfDay} OR (${t.fromDate} = ${t.toDate} AND ${t.days} = 0.5)`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("leave_requests_leave_type_idx").on(t.leaveTypeId)
   ]
 );
 

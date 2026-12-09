@@ -32,7 +32,9 @@ export const sections = pgTable(
     check(
       "sections_deputy_class_teacher_chk",
       sql`${t.deputyClassTeacherId} IS NULL OR ${t.classTeacherId} IS NULL OR ${t.deputyClassTeacherId} <> ${t.classTeacherId}`
-    )
+    ),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("sections_class_idx").on(t.classId)
   ]
 );
 

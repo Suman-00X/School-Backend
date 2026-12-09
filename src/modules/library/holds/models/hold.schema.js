@@ -52,7 +52,9 @@ export const libraryHolds = pgTable(
       sql`(${t.status} <> 'WAITING' OR (${t.copyId} IS NULL AND ${t.readyOn} IS NULL AND ${t.pickupBy} IS NULL)) AND (${t.status} <> 'READY' OR (${t.copyId} IS NOT NULL AND ${t.readyOn} IS NOT NULL AND ${t.pickupBy} IS NOT NULL))`
     ),
     check("library_holds_fulfilled_chk", sql`(${t.status} = 'FULFILLED') = (${t.fulfilledLoanId} IS NOT NULL)`),
-    check("library_holds_pickup_chk", sql`${t.pickupBy} IS NULL OR ${t.pickupBy} >= ${t.readyOn}`)
+    check("library_holds_pickup_chk", sql`${t.pickupBy} IS NULL OR ${t.pickupBy} >= ${t.readyOn}`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("library_holds_fulfilled_loan_idx").on(t.fulfilledLoanId)
   ]
 );
 

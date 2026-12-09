@@ -46,7 +46,9 @@ export const behaviourFollowUps = pgTable(
   t => [
     index("behaviour_follow_ups_remark_idx").on(t.tenantId, t.remarkId),
     index("behaviour_follow_ups_assignee_idx").on(t.tenantId, t.assignedTo, t.status),
-    index("behaviour_follow_ups_student_idx").on(t.tenantId, t.studentId)
+    index("behaviour_follow_ups_student_idx").on(t.tenantId, t.studentId),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("behaviour_follow_ups_academic_year_idx").on(t.academicYearId)
   ]
 );
 
@@ -66,7 +68,11 @@ export const behaviourNotes = pgTable(
       .notNull()
       .references(() => users.id)
   },
-  t => [index("behaviour_notes_remark_idx").on(t.tenantId, t.remarkId, t.createdAt)]
+  t => [
+    index("behaviour_notes_remark_idx").on(t.tenantId, t.remarkId, t.createdAt),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("behaviour_notes_academic_year_idx").on(t.academicYearId)
+  ]
 );
 
 export const behaviourFollowUpsRelations = relations(behaviourFollowUps, ({ one }) => ({

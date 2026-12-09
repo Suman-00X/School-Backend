@@ -38,7 +38,10 @@ export const diaryEntries = pgTable(
     index("diary_entries_section_idx").on(t.tenantId, t.sectionId, t.entryDate),
     index("diary_entries_student_idx").on(t.tenantId, t.studentId, t.entryDate),
     check("diary_entries_subject_chk", sql`${t.kind} NOT IN ('CLASSWORK', 'HOMEWORK') OR ${t.subjectId} IS NOT NULL`),
-    check("diary_entries_student_chk", sql`${t.studentId} IS NULL OR ${t.kind} = 'NOTE'`)
+    check("diary_entries_student_chk", sql`${t.studentId} IS NULL OR ${t.kind} = 'NOTE'`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("diary_entries_academic_year_idx").on(t.academicYearId),
+    index("diary_entries_subject_idx").on(t.subjectId)
   ]
 );
 
@@ -67,7 +70,9 @@ export const diarySignatures = pgTable(
   },
   t => [
     uniqueIndex("diary_signatures_active_uq").on(t.studentId, t.entryDate).where(activeRows(t)),
-    index("diary_signatures_section_idx").on(t.tenantId, t.sectionId, t.entryDate)
+    index("diary_signatures_section_idx").on(t.tenantId, t.sectionId, t.entryDate),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("diary_signatures_academic_year_idx").on(t.academicYearId)
   ]
 );
 

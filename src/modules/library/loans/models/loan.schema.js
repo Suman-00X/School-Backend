@@ -93,7 +93,9 @@ export const libraryLoans = pgTable(
     check(
       "library_loans_terms_chk",
       sql`${t.finePerDay} >= 0 AND ${t.fineGraceDays} >= 0 AND (${t.fineCap} IS NULL OR ${t.fineCap} >= 0)`
-    )
+    ),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("library_loans_rule_idx").on(t.ruleId)
   ]
 );
 
@@ -159,7 +161,10 @@ export const libraryCreditEntries = pgTable(
   },
   t => [
     index("library_credit_entries_borrower_idx").on(t.tenantId, t.borrowerUserId),
-    check("library_credit_entries_amount_chk", sql`${t.amount} <> 0`)
+    check("library_credit_entries_amount_chk", sql`${t.amount} <> 0`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("library_credit_entries_loan_idx").on(t.loanId),
+    index("library_credit_entries_payment_idx").on(t.paymentId)
   ]
 );
 

@@ -56,7 +56,9 @@ export const stockMovements = pgTable(
     ),
     check("stock_movements_balance_chk", sql`${t.balanceAfter} >= 0`),
     check("stock_movements_value_chk", sql`${t.unitCost} >= 0 AND ${t.totalValue} >= 0 AND ${t.averageCostAfter} >= 0`),
-    check("stock_movements_vendor_chk", sql`${t.vendorId} IS NULL OR ${t.type} = 'RECEIPT'`)
+    check("stock_movements_vendor_chk", sql`${t.vendorId} IS NULL OR ${t.type} = 'RECEIPT'`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("stock_movements_issued_to_user_idx").on(t.issuedToUserId)
   ]
 );
 

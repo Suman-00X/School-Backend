@@ -1,5 +1,5 @@
 import { relations, sql } from "drizzle-orm";
-import { check, integer, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, integer, pgTable, text, uniqueIndex, uuid, index } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
 import { teachers } from "../../../users/teachers/models/index.js";
 import { academicYears } from "../../academic-years/models/academicYear.schema.js";
@@ -38,7 +38,12 @@ export const timetableSlots = pgTable(
     uniqueIndex("timetable_slots_room_uq")
       .on(t.academicYearId, t.room, t.weekday, t.periodId)
       .where(sql`${t.isActive} = true AND ${t.room} IS NOT NULL`),
-    check("timetable_slots_weekday_chk", sql`${t.weekday} BETWEEN 1 AND 7`)
+    check("timetable_slots_weekday_chk", sql`${t.weekday} BETWEEN 1 AND 7`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("timetable_slots_period_idx").on(t.periodId),
+    index("timetable_slots_subject_idx").on(t.subjectId),
+    /* A year's timetable (copy, clear, generator) */
+    index("timetable_slots_year_idx").on(t.tenantId, t.academicYearId)
   ]
 );
 

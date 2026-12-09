@@ -168,7 +168,9 @@ export const payslips = pgTable(
     check(
       "payslips_amounts_chk",
       sql`${t.totalEarnings} >= 0 AND ${t.lopAmount} >= 0 AND ${t.grossPay} >= 0 AND ${t.totalDeductions} >= 0 AND ${t.netPay} >= 0`
-    )
+    ),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("payslips_salary_idx").on(t.salaryId)
   ]
 );
 

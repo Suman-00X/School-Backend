@@ -43,7 +43,9 @@ export const examEligibilityExemptions = pgTable(
   },
   t => [
     uniqueIndex("exam_eligibility_exemptions_exam_student_uq").on(t.examId, t.studentId).where(activeRows(t)),
-    index("exam_eligibility_exemptions_exam_idx").on(t.examId)
+    index("exam_eligibility_exemptions_exam_idx").on(t.examId),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("exam_eligibility_exemptions_student_idx").on(t.studentId)
   ]
 );
 

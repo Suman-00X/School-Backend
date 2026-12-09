@@ -1,5 +1,5 @@
 import { relations, sql } from "drizzle-orm";
-import { check, integer, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, integer, numeric, pgTable, text, timestamp, uniqueIndex, uuid, index } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
 import { academicYears } from "../../academic-years/models/academicYear.schema.js";
 import { exams } from "../../exams/models/exam.schema.js";
@@ -24,7 +24,9 @@ export const assessmentSchemes = pgTable(
   t => [
     uniqueIndex("assessment_schemes_year_name_uq")
       .on(t.tenantId, t.academicYearId, sql`lower(${t.name})`)
-      .where(activeRows(t))
+      .where(activeRows(t)),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("assessment_schemes_policy_idx").on(t.policyId)
   ]
 );
 
@@ -44,7 +46,9 @@ export const assessmentSchemeExams = pgTable(
   },
   t => [
     uniqueIndex("assessment_scheme_exams_uq").on(t.schemeId, t.examId),
-    check("assessment_scheme_exams_weight_chk", sql`${t.weight} > 0 AND ${t.weight} <= 100`)
+    check("assessment_scheme_exams_weight_chk", sql`${t.weight} > 0 AND ${t.weight} <= 100`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("assessment_scheme_exams_exam_idx").on(t.examId)
   ]
 );
 

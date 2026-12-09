@@ -60,7 +60,10 @@ export const attendanceSessions = pgTable(
   t => [
     uniqueIndex("attendance_sessions_section_date_kind_period_uq").on(t.sectionId, t.date, t.kind, t.periodNumber),
     check("attendance_sessions_period_kind_chk", periodMatchesKind(t)),
-    check("attendance_sessions_substitute_chk", sql`${t.kind} = 'PERIOD' OR NOT ${t.isSubstitute}`)
+    check("attendance_sessions_substitute_chk", sql`${t.kind} = 'PERIOD' OR NOT ${t.isSubstitute}`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("attendance_sessions_academic_year_idx").on(t.academicYearId),
+    index("attendance_sessions_subject_idx").on(t.subjectId)
   ]
 );
 
@@ -92,7 +95,9 @@ export const attendanceRecords = pgTable(
     uniqueIndex("attendance_records_session_student_uq").on(t.sessionId, t.studentId),
     index("attendance_records_student_date_idx").on(t.studentId, t.date),
     index("attendance_records_section_date_idx").on(t.sectionId, t.date),
-    check("attendance_records_period_kind_chk", periodMatchesKind(t))
+    check("attendance_records_period_kind_chk", periodMatchesKind(t)),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("attendance_records_academic_year_idx").on(t.academicYearId)
   ]
 );
 

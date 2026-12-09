@@ -33,5 +33,10 @@ export const consentRecords = pgTable(
       .notNull()
       .references(() => users.id)
   },
-  t => [index("consent_records_student_idx").on(t.tenantId, t.studentId, t.purpose, t.createdAt)]
+  t => [
+    index("consent_records_student_idx").on(t.tenantId, t.studentId, t.purpose, t.createdAt),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("consent_records_given_by_parent_idx").on(t.givenByParentId),
+    index("consent_records_notice_idx").on(t.noticeId)
+  ]
 );

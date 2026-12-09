@@ -67,6 +67,8 @@ export const privacyErasures = pgTable(
   },
   t => [
     index("privacy_erasures_subject_idx").on(t.tenantId, t.subjectId),
-    index("privacy_erasures_created_idx").on(t.tenantId, t.createdAt)
+    index("privacy_erasures_created_idx").on(t.tenantId, t.createdAt),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("privacy_erasures_statutory_record_idx").on(t.statutoryRecordId)
   ]
 );

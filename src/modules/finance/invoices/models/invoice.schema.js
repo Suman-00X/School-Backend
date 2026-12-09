@@ -84,7 +84,13 @@ export const invoices = pgTable(
     check(
       "invoices_structure_chk",
       sql`(${t.kind} = 'STRUCTURE') = (${t.feeStructureId} IS NOT NULL AND ${t.installmentPlanId} IS NOT NULL AND ${t.planInstallmentId} IS NOT NULL)`
-    )
+    ),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("invoices_academic_year_idx").on(t.academicYearId),
+    index("invoices_carried_forward_to_invoice_idx").on(t.carriedForwardToInvoiceId),
+    index("invoices_fee_structure_idx").on(t.feeStructureId),
+    index("invoices_installment_plan_idx").on(t.installmentPlanId),
+    index("invoices_plan_installment_idx").on(t.planInstallmentId)
   ]
 );
 
@@ -115,7 +121,9 @@ export const invoiceLines = pgTable(
     check(
       "invoice_lines_amounts_chk",
       sql`${t.discount} >= 0 AND ${t.discount} <= ${t.amount} AND ${t.netAmount} = ${t.amount} - ${t.discount}`
-    )
+    ),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("invoice_lines_fee_head_idx").on(t.feeHeadId)
   ]
 );
 
@@ -140,7 +148,11 @@ export const invoiceLineConcessions = pgTable(
   },
   t => [
     index("invoice_line_concessions_invoice_idx").on(t.invoiceId),
-    check("invoice_line_concessions_amount_chk", sql`${t.amount} > 0`)
+    check("invoice_line_concessions_amount_chk", sql`${t.amount} > 0`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("invoice_line_concessions_concession_idx").on(t.concessionId),
+    index("invoice_line_concessions_invoice_line_idx").on(t.invoiceLineId),
+    index("invoice_line_concessions_student_concession_idx").on(t.studentConcessionId)
   ]
 );
 

@@ -75,6 +75,9 @@ export const promotionBatches = pgTable(
   },
   t => [
     index("promotion_batches_to_year_idx").on(t.toAcademicYearId),
-    index("promotion_batches_from_section_idx").on(t.fromSectionId)
+    index("promotion_batches_from_section_idx").on(t.fromSectionId),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("promotion_batches_from_academic_year_idx").on(t.fromAcademicYearId),
+    index("promotion_batches_to_section_idx").on(t.toSectionId)
   ]
 );

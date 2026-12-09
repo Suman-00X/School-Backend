@@ -259,6 +259,20 @@ None of these workflows has run yet (they run on the first push).
 - New schools get every migration when they are created.
 - The school migrations need the `btree_gist` extension (hostel bed bookings), which Neon supports, and use `pg_trgm` (search indexes, migration 0084, AUD-086). Both are trusted extensions: the database owner creates them. Where `pg_trgm` can't be created, 0084 still succeeds with a WARNING and skips its indexes (the searches then scan); install it as a superuser (`CREATE EXTENSION pg_trgm;` in that school's database) and run the last `DO $$ … $$` block of `migrations/0084_trigram_search.sql` there by hand: its `CREATE INDEX IF NOT EXISTS` statements are safe to repeat.
 
+- **Foreign keys without an index** (AUD-134): in a school's database,
+
+  ```sql
+  SELECT c.conrelid::regclass AS table_name, a.attname AS column_name, c.confrelid::regclass AS refers_to
+  FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+  WHERE c.contype = 'f' AND cardinality(c.conkey) = 1 AND a.attname <> 'tenant_id'
+    AND NOT EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.conrelid
+      AND (i.indkey[0] = c.conkey[1] OR (i.indkey[1] = c.conkey[1]
+        AND i.indkey[0] = (SELECT attnum FROM pg_attribute WHERE attrelid = c.conrelid AND attname = 'tenant_id'))))
+  ORDER BY 1, 2;
+  ```
+
+  should list only references to `users` (docs/DECISIONS.md AR-DBC-7).
+
 ### Running them: `npm run db:migrate`
 
 The platform database first, then each school (`scripts/migrate.js`, `src/common/tenancy/migrator.js`):

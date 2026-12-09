@@ -105,7 +105,9 @@ export const helpdeskTickets = pgTable(
     check(
       "helpdesk_tickets_raiser_chk",
       sql`${t.raisedBy} IS NOT NULL OR (${t.isAnonymous} AND ${t.reporterTokenHash} IS NOT NULL)`
-    )
+    ),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("helpdesk_tickets_student_idx").on(t.studentId)
   ]
 );
 
@@ -128,7 +130,9 @@ export const helpdeskTicketMessages = pgTable(
   t => [
     index("helpdesk_ticket_messages_ticket_idx").on(t.tenantId, t.ticketId, t.createdAt),
     check("helpdesk_ticket_messages_internal_chk", sql`NOT (${t.byRaiser} AND ${t.isInternal})`),
-    check("helpdesk_ticket_messages_author_chk", sql`${t.authorId} IS NOT NULL OR ${t.byRaiser}`)
+    check("helpdesk_ticket_messages_author_chk", sql`${t.authorId} IS NOT NULL OR ${t.byRaiser}`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("helpdesk_ticket_messages_author_idx").on(t.authorId)
   ]
 );
 

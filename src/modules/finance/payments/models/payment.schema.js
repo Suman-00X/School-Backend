@@ -68,7 +68,10 @@ export const payments = pgTable(
     check(
       "payments_void_chk",
       sql`(${t.status}::text = 'VOIDED') = (${t.voidedAt} IS NOT NULL) AND (${t.voidedAt} IS NULL OR (${t.voidedBy} IS NOT NULL AND ${t.voidReason} IS NOT NULL))`
-    )
+    ),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("payments_student_idx").on(t.studentId),
+    index("payments_received_by_idx").on(t.receivedBy)
   ]
 );
 

@@ -26,7 +26,9 @@ export const sectionSubjects = pgTable(
   t => [
     uniqueIndex("section_subjects_active_uq").on(t.sectionId, t.subjectId).where(activeRows(t)),
     uniqueIndex("section_subjects_display_code_uq").on(t.sectionId, t.displayCode).where(activeRows(t)),
-    index("section_subjects_subject_idx").on(t.subjectId, t.academicYearId)
+    index("section_subjects_subject_idx").on(t.subjectId, t.academicYearId),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("section_subjects_academic_year_idx").on(t.academicYearId)
   ]
 );
 

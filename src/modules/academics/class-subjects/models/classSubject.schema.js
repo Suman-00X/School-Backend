@@ -30,7 +30,9 @@ export const classSubjects = pgTable(
   t => [
     uniqueIndex("class_subjects_active_uq").on(t.academicYearId, t.classId, t.subjectId).where(activeRows(t)),
     uniqueIndex("class_subjects_code_uq").on(t.tenantId, t.academicYearId, t.code).where(activeRows(t)),
-    index("class_subjects_subject_idx").on(t.subjectId, t.academicYearId)
+    index("class_subjects_subject_idx").on(t.subjectId, t.academicYearId),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("class_subjects_class_idx").on(t.classId)
   ]
 );
 

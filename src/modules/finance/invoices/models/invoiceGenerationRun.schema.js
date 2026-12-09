@@ -45,6 +45,8 @@ export const invoiceGenerationRuns = pgTable(
     index("invoice_generation_runs_structure_idx").on(t.feeStructureId, t.createdAt),
     uniqueIndex("invoice_generation_runs_one_open_uq")
       .on(t.feeStructureId)
-      .where(sql`${t.status} IN ('QUEUED', 'RUNNING')`)
+      .where(sql`${t.status} IN ('QUEUED', 'RUNNING')`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("invoice_generation_runs_academic_year_idx").on(t.academicYearId)
   ]
 );

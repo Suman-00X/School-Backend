@@ -62,7 +62,10 @@ export const examPapers = pgTable(
       "exam_papers_marks_chk",
       sql`(${t.gradingType} = 'MARKS' AND ${t.maxMarks} > 0 AND (${t.passMarks} IS NULL OR ${t.passMarks} BETWEEN 0 AND ${t.maxMarks}))
         OR (${t.gradingType} = 'GRADE' AND ${t.maxMarks} IS NULL AND ${t.passMarks} IS NULL)`
-    )
+    ),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("exam_papers_academic_year_idx").on(t.academicYearId),
+    index("exam_papers_subject_idx").on(t.subjectId)
   ]
 );
 

@@ -37,6 +37,9 @@ export const holisticProgressRecords = pgTable(
   },
   t => [
     uniqueIndex("holistic_progress_exam_student_uq").on(t.examId, t.studentId).where(activeRows(t)),
-    index("holistic_progress_section_idx").on(t.tenantId, t.sectionId, t.examId)
+    index("holistic_progress_section_idx").on(t.tenantId, t.sectionId, t.examId),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("holistic_progress_records_academic_year_idx").on(t.academicYearId),
+    index("holistic_progress_records_student_idx").on(t.studentId)
   ]
 );

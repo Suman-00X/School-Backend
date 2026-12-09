@@ -66,7 +66,13 @@ export const substitutions = pgTable(
     check(
       "substitutions_not_self_chk",
       sql`${t.substituteTeacherId} IS NULL OR ${t.substituteTeacherId} <> ${t.absentTeacherId}`
-    )
+    ),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("substitutions_absent_teacher_idx").on(t.absentTeacherId),
+    index("substitutions_academic_year_idx").on(t.academicYearId),
+    index("substitutions_period_idx").on(t.periodId),
+    index("substitutions_section_idx").on(t.sectionId),
+    index("substitutions_subject_idx").on(t.subjectId)
   ]
 );
 

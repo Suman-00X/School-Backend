@@ -1,5 +1,5 @@
 import { relations, sql } from "drizzle-orm";
-import { check, pgEnum, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, pgEnum, pgTable, text, uniqueIndex, uuid, index } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns, money } from "../../../../common/database/columns.js";
 import { users } from "../../../users/accounts/models/index.js";
 import { students } from "../../../users/students/models/index.js";
@@ -43,7 +43,11 @@ export const concessionFeeHeads = pgTable(
       .notNull()
       .references(() => feeHeads.id)
   },
-  t => [uniqueIndex("concession_fee_heads_uq").on(t.concessionId, t.feeHeadId)]
+  t => [
+    uniqueIndex("concession_fee_heads_uq").on(t.concessionId, t.feeHeadId),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("concession_fee_heads_fee_head_idx").on(t.feeHeadId)
+  ]
 );
 
 /* A concession granted to a student for an academic year */
@@ -68,7 +72,10 @@ export const studentConcessions = pgTable(
   t => [
     uniqueIndex("student_concessions_active_uq")
       .on(t.studentId, t.concessionId, t.academicYearId)
-      .where(sql`${t.isActive} = true`)
+      .where(sql`${t.isActive} = true`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("student_concessions_academic_year_idx").on(t.academicYearId),
+    index("student_concessions_concession_idx").on(t.concessionId)
   ]
 );
 

@@ -102,7 +102,9 @@ export const paymentRefunds = pgTable(
     check(
       "payment_refunds_rejection_chk",
       sql`(${t.status}::text = 'REJECTED') = (${t.rejectedAt} IS NOT NULL) AND (${t.rejectedAt} IS NULL OR (${t.rejectedBy} IS NOT NULL AND ${t.rejectionReason} IS NOT NULL))`
-    )
+    ),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("payment_refunds_invoice_idx").on(t.invoiceId)
   ]
 );
 

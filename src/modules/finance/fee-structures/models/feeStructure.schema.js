@@ -1,5 +1,5 @@
 import { relations, sql } from "drizzle-orm";
-import { boolean, check, pgEnum, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, pgEnum, pgTable, text, uniqueIndex, uuid, index } from "drizzle-orm/pg-core";
 import { baseColumns, money } from "../../../../common/database/columns.js";
 import { academicYears } from "../../../academics/academic-years/models/index.js";
 import { classes } from "../../../academics/classes/models/index.js";
@@ -37,7 +37,11 @@ export const feeStructures = pgTable(
       .on(t.academicYearId, t.classId, sql`lower(${t.name})`)
       .where(sql`${t.isActive} = true`),
     check("fee_structures_late_fee_chk", sql`${t.chargesLateFee} OR ${t.lateFeeRuleId} IS NULL`),
-    check("fee_structures_kind_head_chk", sql`(${t.kind} = 'CLASS') = (${t.feeHeadId} IS NULL)`)
+    check("fee_structures_kind_head_chk", sql`(${t.kind} = 'CLASS') = (${t.feeHeadId} IS NULL)`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("fee_structures_class_idx").on(t.classId),
+    index("fee_structures_fee_head_idx").on(t.feeHeadId),
+    index("fee_structures_late_fee_rule_idx").on(t.lateFeeRuleId)
   ]
 );
 
@@ -55,7 +59,9 @@ export const feeStructureItems = pgTable(
   },
   t => [
     uniqueIndex("fee_structure_items_head_uq").on(t.feeStructureId, t.feeHeadId),
-    check("fee_structure_items_amount_chk", sql`${t.amount} > 0`)
+    check("fee_structure_items_amount_chk", sql`${t.amount} > 0`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("fee_structure_items_fee_head_idx").on(t.feeHeadId)
   ]
 );
 
@@ -76,7 +82,9 @@ export const feeStructurePlans = pgTable(
     uniqueIndex("fee_structure_plans_plan_uq").on(t.feeStructureId, t.installmentPlanId),
     uniqueIndex("fee_structure_plans_default_uq")
       .on(t.feeStructureId)
-      .where(sql`${t.isDefault} = true`)
+      .where(sql`${t.isDefault} = true`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("fee_structure_plans_installment_plan_idx").on(t.installmentPlanId)
   ]
 );
 

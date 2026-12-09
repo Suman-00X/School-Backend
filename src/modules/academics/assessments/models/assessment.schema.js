@@ -51,7 +51,11 @@ export const assessments = pgTable(
     uniqueIndex("assessments_homework_uq")
       .on(t.homeworkId)
       .where(sql`${t.homeworkId} IS NOT NULL AND ${t.isActive} = true`),
-    check("assessments_max_marks_chk", sql`${t.maxMarks} > 0`)
+    check("assessments_max_marks_chk", sql`${t.maxMarks} > 0`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("assessments_academic_year_idx").on(t.academicYearId),
+    index("assessments_section_idx").on(t.sectionId),
+    index("assessments_subject_idx").on(t.subjectId)
   ]
 );
 
@@ -77,7 +81,9 @@ export const assessmentMarks = pgTable(
   t => [
     /* One row per student and item; clearing an entry deactivates it (upserts reactivate) */
     uniqueIndex("assessment_marks_item_student_uq").on(t.assessmentId, t.studentId),
-    check("assessment_marks_marks_chk", sql`${t.marksObtained} IS NULL OR ${t.marksObtained} >= 0`)
+    check("assessment_marks_marks_chk", sql`${t.marksObtained} IS NULL OR ${t.marksObtained} >= 0`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("assessment_marks_student_idx").on(t.studentId)
   ]
 );
 

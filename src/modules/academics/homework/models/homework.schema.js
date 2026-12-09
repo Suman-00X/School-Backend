@@ -54,7 +54,11 @@ export const homeworkAssignments = pgTable(
   t => [
     index("homework_section_due_idx").on(t.sectionId, t.dueDate),
     check("homework_dates_chk", sql`${t.dueDate} >= ${t.assignedOn}`),
-    check("homework_max_marks_chk", sql`${t.maxMarks} IS NULL OR ${t.maxMarks} > 0`)
+    check("homework_max_marks_chk", sql`${t.maxMarks} IS NULL OR ${t.maxMarks} > 0`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("homework_assignments_academic_year_idx").on(t.academicYearId),
+    index("homework_assignments_subject_idx").on(t.subjectId),
+    index("homework_assignments_teacher_idx").on(t.teacherId)
   ]
 );
 
@@ -80,7 +84,9 @@ export const homeworkSubmissions = pgTable(
   },
   t => [
     uniqueIndex("homework_submissions_active_uq").on(t.homeworkId, t.studentId).where(activeRows(t)),
-    check("homework_submissions_marks_chk", sql`${t.marksAwarded} IS NULL OR ${t.marksAwarded} >= 0`)
+    check("homework_submissions_marks_chk", sql`${t.marksAwarded} IS NULL OR ${t.marksAwarded} >= 0`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("homework_submissions_student_idx").on(t.studentId)
   ]
 );
 

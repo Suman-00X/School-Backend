@@ -60,7 +60,10 @@ export const behaviourRemarks = pgTable(
     check(
       "behaviour_remarks_points_chk",
       sql`CASE ${t.kind} WHEN 'APPRECIATION' THEN ${t.points} BETWEEN 0 AND ${MAX} WHEN 'NOTE' THEN ${t.points} = 0 ELSE ${t.points} BETWEEN -${MAX} AND 0 END`
-    )
+    ),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("behaviour_remarks_academic_year_idx").on(t.academicYearId),
+    index("behaviour_remarks_recorded_by_idx").on(t.recordedBy)
   ]
 );
 

@@ -58,7 +58,9 @@ export const hostelResourceAssignments = pgTable(
     check(
       "hostel_resource_assignments_cancelled_chk",
       sql`${t.status} <> 'CANCELLED' OR (${t.endReason} IS NOT NULL AND ${t.endedAt} IS NOT NULL)`
-    )
+    ),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("hostel_resource_assignments_previous_assignment_idx").on(t.previousAssignmentId)
   ]
 );
 

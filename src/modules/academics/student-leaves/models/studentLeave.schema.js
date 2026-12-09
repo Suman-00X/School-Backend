@@ -54,7 +54,9 @@ export const studentLeaveRequests = pgTable(
     check(
       "student_leave_requests_half_day_chk",
       sql`${t.session} = 'FULL_DAY' OR (${t.fromDate} = ${t.toDate} AND ${t.days} = 0.5)`
-    )
+    ),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("student_leave_requests_academic_year_idx").on(t.academicYearId)
   ]
 );
 

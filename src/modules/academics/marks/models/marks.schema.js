@@ -40,7 +40,9 @@ export const marks = pgTable(
     index("marks_year_student_idx").on(t.academicYearId, t.studentId),
     index("marks_paper_idx").on(t.examPaperId),
     check("marks_obtained_chk", sql`${t.marksObtained} IS NULL OR ${t.marksObtained} >= 0`),
-    check("marks_absence_reason_chk", sql`${t.absenceReason} IS NULL OR ${t.isAbsent}`)
+    check("marks_absence_reason_chk", sql`${t.absenceReason} IS NULL OR ${t.isAbsent}`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("marks_evaluated_by_idx").on(t.evaluatedBy)
   ]
 );
 

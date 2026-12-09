@@ -32,7 +32,9 @@ export const staffAttendance = pgTable(
     check(
       "staff_attendance_times_chk",
       sql`${t.checkIn} IS NULL OR ${t.checkOut} IS NULL OR ${t.checkOut} >= ${t.checkIn}`
-    )
+    ),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("staff_attendance_leave_request_idx").on(t.leaveRequestId)
   ]
 );
 

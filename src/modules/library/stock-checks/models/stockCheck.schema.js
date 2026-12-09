@@ -61,7 +61,9 @@ export const libraryStockCheckScans = pgTable(
       .on(t.stockCheckId, t.code)
       .where(sql`${t.copyId} IS NULL`),
     index("library_stock_check_scans_check_idx").on(t.stockCheckId, t.result),
-    check("library_stock_check_scans_copy_chk", sql`(${t.result} = 'UNKNOWN') = (${t.copyId} IS NULL)`)
+    check("library_stock_check_scans_copy_chk", sql`(${t.result} = 'UNKNOWN') = (${t.copyId} IS NULL)`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("library_stock_check_scans_copy_idx").on(t.copyId)
   ]
 );
 

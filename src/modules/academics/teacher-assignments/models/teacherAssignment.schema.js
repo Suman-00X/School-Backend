@@ -28,7 +28,10 @@ export const teacherAssignments = pgTable(
   t => [
     /* One teacher per subject per section */
     uniqueIndex("teacher_assignments_active_uq").on(t.sectionId, t.subjectId).where(activeRows(t)),
-    index("teacher_assignments_teacher_idx").on(t.teacherId, t.academicYearId)
+    index("teacher_assignments_teacher_idx").on(t.teacherId, t.academicYearId),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("teacher_assignments_academic_year_idx").on(t.academicYearId),
+    index("teacher_assignments_subject_idx").on(t.subjectId)
   ]
 );
 

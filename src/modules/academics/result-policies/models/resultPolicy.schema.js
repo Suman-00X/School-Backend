@@ -1,5 +1,5 @@
 import { relations, sql } from "drizzle-orm";
-import { boolean, check, integer, numeric, pgEnum, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, integer, numeric, pgEnum, pgTable, text, uniqueIndex, uuid, index } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
 import { classes } from "../../classes/models/class.schema.js";
 import { exams } from "../../exams/models/exam.schema.js";
@@ -100,7 +100,10 @@ export const resultPolicies = pgTable(
       "result_policies_decimals_chk",
       sql`${t.percentageDecimals} BETWEEN 0 AND 4 AND ${t.gpaDecimals} BETWEEN 0 AND 4`
     ),
-    check("result_policies_pass_fail_rank_chk", sql`${t.gradingMode} <> 'PASS_FAIL' OR ${t.rankingMethod} = 'NONE'`)
+    check("result_policies_pass_fail_rank_chk", sql`${t.gradingMode} <> 'PASS_FAIL' OR ${t.rankingMethod} = 'NONE'`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("result_policies_co_scholastic_scale_idx").on(t.coScholasticScaleId),
+    index("result_policies_grade_scale_idx").on(t.gradeScaleId)
   ]
 );
 
@@ -124,7 +127,9 @@ export const resultPolicySubjects = pgTable(
     uniqueIndex("result_policy_subjects_uq").on(t.policyId, t.subjectId),
     check("result_policy_subjects_credits_chk", sql`${t.credits} > 0`),
     check("result_policy_subjects_min_chk", sql`${t.minPercent} IS NULL OR ${t.minPercent} BETWEEN 0 AND 100`),
-    check("result_policy_subjects_mandatory_chk", sql`NOT (${t.isMandatory} AND ${t.category} = 'CO_SCHOLASTIC')`)
+    check("result_policy_subjects_mandatory_chk", sql`NOT (${t.isMandatory} AND ${t.category} = 'CO_SCHOLASTIC')`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("result_policy_subjects_subject_idx").on(t.subjectId)
   ]
 );
 
@@ -149,7 +154,9 @@ export const resultPolicyAssignments = pgTable(
       .where(sql`${t.classId} IS NULL AND ${t.isActive} = true`),
     uniqueIndex("result_policy_assignments_class_uq")
       .on(t.tenantId, t.classId)
-      .where(sql`${t.examId} IS NULL AND ${t.isActive} = true`)
+      .where(sql`${t.examId} IS NULL AND ${t.isActive} = true`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("result_policy_assignments_policy_idx").on(t.policyId)
   ]
 );
 

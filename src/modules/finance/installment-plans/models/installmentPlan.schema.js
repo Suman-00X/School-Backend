@@ -1,5 +1,5 @@
 import { relations, sql } from "drizzle-orm";
-import { check, date, integer, numeric, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, date, integer, numeric, pgTable, text, uniqueIndex, uuid, index } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
 import { academicYears } from "../../../academics/academic-years/models/index.js";
 import { users } from "../../../users/accounts/models/index.js";
@@ -61,7 +61,12 @@ export const studentInstallmentPlans = pgTable(
     installmentPlanId: uuid("installment_plan_id").references(() => installmentPlans.id),
     assignedBy: uuid("assigned_by").references(() => users.id)
   },
-  t => [uniqueIndex("student_installment_plans_student_year_uq").on(t.tenantId, t.studentId, t.academicYearId)]
+  t => [
+    uniqueIndex("student_installment_plans_student_year_uq").on(t.tenantId, t.studentId, t.academicYearId),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("student_installment_plans_academic_year_idx").on(t.academicYearId),
+    index("student_installment_plans_installment_plan_idx").on(t.installmentPlanId)
+  ]
 );
 
 export const installmentPlansRelations = relations(installmentPlans, ({ many }) => ({

@@ -1,5 +1,5 @@
 import { relations, sql } from "drizzle-orm";
-import { pgEnum, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { pgEnum, pgTable, text, uniqueIndex, uuid, index } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
 import { users } from "../../../users/accounts/models/index.js";
 import { RESIDENT_GENDERS } from "../../shared/constants/hostel.constants.js";
@@ -24,7 +24,9 @@ export const hostels = pgTable(
     uniqueIndex("hostels_tenant_name_uq")
       .on(t.tenantId, sql`lower(${t.name})`)
       .where(activeRows(t)),
-    uniqueIndex("hostels_tenant_code_uq").on(t.tenantId, t.code).where(activeRows(t))
+    uniqueIndex("hostels_tenant_code_uq").on(t.tenantId, t.code).where(activeRows(t)),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("hostels_warden_user_idx").on(t.wardenUserId)
   ]
 );
 

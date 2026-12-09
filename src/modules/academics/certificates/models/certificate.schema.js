@@ -65,7 +65,10 @@ export const certificates = pgTable(
     index("certificates_issued_at_idx").on(t.tenantId, t.issuedAt),
     index("certificates_student_idx").on(t.studentId),
     /* ?search= by part of the certificate number (AUD-086) */
-    trigramIndex("certificates_serial_number_trgm_idx", t.serialNumber)
+    trigramIndex("certificates_serial_number_trgm_idx", t.serialNumber),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("certificates_academic_year_idx").on(t.academicYearId),
+    index("certificates_format_version_idx").on(t.formatVersionId)
   ]
 );
 

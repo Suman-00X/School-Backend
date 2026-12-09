@@ -51,7 +51,10 @@ export const studentCreditEntries = pgTable(
     check(
       "student_credit_entries_chk",
       sql`${t.amount} > 0 AND (${t.entryType} <> 'OVERPAYMENT' OR ${t.paymentId} IS NOT NULL) AND (${t.entryType} <> 'APPLIED' OR ${t.invoiceId} IS NOT NULL)`
-    )
+    ),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("student_credit_entries_invoice_idx").on(t.invoiceId),
+    index("student_credit_entries_payment_idx").on(t.paymentId)
   ]
 );
 

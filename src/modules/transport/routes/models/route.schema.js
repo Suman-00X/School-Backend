@@ -1,5 +1,5 @@
 import { relations, sql } from "drizzle-orm";
-import { check, integer, pgTable, text, time, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, integer, pgTable, text, time, uniqueIndex, uuid, index } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns, money } from "../../../../common/database/columns.js";
 import { transportFeeSlabs } from "../../fee-slabs/models/feeSlab.schema.js";
 import { transportVehicles } from "../../vehicles/models/vehicle.schema.js";
@@ -48,7 +48,9 @@ export const transportRouteStops = pgTable(
       .on(t.routeId, sql`lower(${t.name})`)
       .where(activeRows(t)),
     check("transport_route_stops_sequence_chk", sql`${t.sequence} > 0`),
-    check("transport_route_stops_fee_chk", sql`${t.monthlyFee} >= 0`)
+    check("transport_route_stops_fee_chk", sql`${t.monthlyFee} >= 0`),
+    /* Foreign keys and access paths (AUD-134, migration 0086) */
+    index("transport_route_stops_fee_slab_idx").on(t.feeSlabId)
   ]
 );
 
