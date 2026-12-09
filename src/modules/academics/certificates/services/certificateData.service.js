@@ -1,4 +1,5 @@
 import { logoBytes } from "../../../../common/export/branding.js";
+import { sectionLabel } from "../../shared/utils/section.util.js";
 import { getTenant, tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { accountService } from "../../../users/accounts/index.js";
 import { studentParentService, studentService } from "../../../users/students/index.js";
@@ -105,7 +106,7 @@ const classValues = async (ctx, studentId) => {
     values: {
       name: className,
       section: orEmpty(section?.sectionName),
-      classSection: section ? `${className} – ${section.sectionName}` : "",
+      classSection: section ? sectionLabel(section) : "",
       rollNumber: orEmpty(enrollment.rollNumber),
       academicYear: orEmpty(year?.yearName),
       admittedClass: orEmpty((firstSection ?? section)?.class?.className),

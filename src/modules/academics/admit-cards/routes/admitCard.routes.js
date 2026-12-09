@@ -11,6 +11,8 @@ const router = createRouter();
 
 router.post("/:examId/admit-cards", authorize(can.generate), validate(rules.generate), controller.generate);
 router.get("/:examId/admit-cards", authorize(can.read), validate(rules.list), controller.list);
+/* Which students of a section hold a card (no card details): marks entry and the class sheet */
+router.get("/:examId/admit-cards/holders", authorize(can.holders), validate(rules.holders), controller.holders);
 router.get("/:examId/admit-cards/pdf", authorize(can.read), validate(rules.sectionPdf), controller.sectionPdf);
 router.get("/:examId/admit-cards/:admitCardId/pdf", authorize(can.read), validate(rules.card), controller.pdf);
 

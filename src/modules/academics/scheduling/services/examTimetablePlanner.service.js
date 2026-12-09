@@ -1,5 +1,6 @@
 import { conflict, unprocessable } from "../../../../common/http/errors.js";
 import { academicYearService } from "../../academic-years/index.js";
+import { admitCardService } from "../../admit-cards/index.js";
 import { calendarService } from "../../calendar/index.js";
 import { examPaperService, examService } from "../../exams/index.js";
 import { sectionService } from "../../sections/index.js";
@@ -50,6 +51,13 @@ const gather = async (ctx, request) => {
   const papers = await examPaperService.findForExam(ctx, exam.id);
   if (!papers.length)
     throw unprocessable(`${exam.examName} has no papers yet. Add its papers on the exam's page first.`);
+
+  /* A new timetable would move papers whose dates families already hold printed (U25) */
+  if (await admitCardService.anyIssued(ctx, exam.id)) {
+    throw conflict(
+      `Admit cards for ${exam.examName} are issued with the papers' dates on them. Change a paper's date on the exam's page instead; the cards follow.`
+    );
+  }
 
   const startDate = request.startDate ?? exam.startDate;
   const endDate = request.endDate ?? exam.endDate;

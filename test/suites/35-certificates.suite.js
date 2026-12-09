@@ -129,7 +129,7 @@ describe("certificate formats", () => {
         200
       )
     ).data.html;
-    assert.match(real, /Fstudent1 Lstudent1 Class 1 – A Fmother Lmother \d\d\/\d\d\/\d{4}/);
+    assert.match(real, /Fstudent1 Lstudent1 Class 1-A Fmother Lmother \d\d\/\d\d\/\d{4}/);
   });
 
   it("restores an old version as the next one", async () => {

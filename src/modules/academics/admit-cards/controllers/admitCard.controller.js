@@ -27,6 +27,17 @@ export const admitCardController = {
       "Admit cards retrieved successfully"
     ),
 
+  holders: async (req, res) => {
+    const result = await admitCardService.holders(req.context, req.params.examId, req.query.sectionId);
+    return ok(
+      res,
+      result,
+      result.cardsIssued
+        ? `${plural(result.students.filter(s => s.status === "ISSUED").length, "student")} of the section hold an admit card`
+        : "No admit cards have been issued for this exam"
+    );
+  },
+
   pdf: async (req, res) => {
     const card = await admitCardService.get(req.context, req.params.examId, req.params.admitCardId);
     const { buffer, fileName } = await admitCardPdfService.renderOne(req.context, card);

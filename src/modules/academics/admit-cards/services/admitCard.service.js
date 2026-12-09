@@ -5,6 +5,7 @@ import { notFound, unprocessable } from "../../../../common/http/errors.js";
 import { academicYearService } from "../../academic-years/index.js";
 import { examEligibilityService } from "../../exam-eligibility/index.js";
 import { examPaperService, examService } from "../../exams/index.js";
+import { teachingScope } from "../../teacher-assignments/index.js";
 import { admitCards } from "../models/admitCard.schema.js";
 import { admitCardRepository } from "../repositories/admitCard.repository.js";
 
@@ -205,6 +206,30 @@ export const admitCardService = {
     if (!card) throw notFound("Admit card");
     return cardView(card);
   },
+
+  /* Who in a section holds a card for the exam (U26), for marking and results: once an exam has
+     any card, a student without an issued one may not sit it. cardsIssued: false while the
+     exam uses no admit cards. -> { cardsIssued, students: [{ studentId, status, withdrawnReason }] }
+     (students with a card, issued or withdrawn; the rest have none) */
+  holders: async (ctx, examId, sectionId) => {
+    await examService.getById(ctx, examId);
+    await teachingScope.assertSection(ctx, sectionId);
+    const cards = await admitCardRepository.findMany(ctx.tenantId, { conditions: [eq(admitCards.examId, examId)] });
+    return {
+      cardsIssued: cards.some(card => card.status === "ISSUED"),
+      students: cards
+        .filter(card => card.sectionId === sectionId)
+        .map(card => ({ studentId: card.studentId, status: card.status, withdrawnReason: card.withdrawnReason ?? null }))
+    };
+  },
+
+  /* Has the exam any issued card (its papers' dates are printed on them)? */
+  anyIssued: async (ctx, examId) =>
+    (
+      await admitCardRepository.findMany(ctx.tenantId, {
+        conditions: [eq(admitCards.examId, examId), eq(admitCards.status, "ISSUED")]
+      })
+    ).length > 0,
 
   /* A section's issued cards, by roll number (printing them together) */
   issuedInSection: async (ctx, examId, sectionId) => {

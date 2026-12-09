@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { h, world, get, patch, post, settleJobs } from "../helpers/harness.js";
+import { h, world, get, patch, post, request, settleJobs } from "../helpers/harness.js";
 
 /* Admit cards (academics/admit-cards) follow the exam's papers after they are issued.
    Uses the Mid Term and its Class 1-A paper; removes the cards it issues. */
@@ -37,6 +37,23 @@ describe("admit cards", () => {
 
     if (original.room) await patch(`${papersUrl()}/${t.paper.id}`, { room: original.room });
     await settleJobs();
+  });
+
+  it("tells marks entry and the class sheet who holds a card (U26)", async () => {
+    const holders = await get(`${A}/exams/${world.exam.id}/admit-cards/holders?sectionId=${world.s1A.id}`, inYear());
+    assert.equal(holders.data.cardsIssued, true);
+    assert.deepEqual(
+      holders.data.students.find(s => s.studentId === world.s1.id),
+      { studentId: world.s1.id, status: "ISSUED", withdrawnReason: null }
+    );
+    assert.match(holders.message, /^\d+ students? of the section hold an admit card$/);
+    await get(`${A}/exams/${world.exam.id}/admit-cards/holders`, inYear(), 400);
+  });
+
+  it("refuses a new timetable once cards carry the papers' dates (U25)", async () => {
+    const refused = await request("POST", `${A}/scheduling/exam-timetable/runs`, { body: { examId: world.exam.id } });
+    assert.equal(refused.status, 409);
+    assert.match(refused.body.message, /^Admit cards for .+ are issued with the papers' dates on them/);
     await h.pool.query("DELETE FROM admit_cards WHERE tenant_id = $1", [h.tenant.id]);
   });
 });
