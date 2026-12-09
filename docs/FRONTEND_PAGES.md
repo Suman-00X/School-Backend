@@ -4026,6 +4026,7 @@ HR covers staff attendance, leave and payroll for every employee (accounts with 
 **Data shown**
 - **Daily register** for one `date`:
   - `closure` (`WEEKLY_OFF`, `HOLIDAY`, `VACATION` or null)
+  - `payrollFinalized`: the day's month has finalized payroll; show a banner and make the grid read-only (saving would be refused)
   - `summary` (`employees`, `marked`, `unmarked`, `counts` per status)
   - `employees[]`: `userId`, `name`, `employeeCode`, `designation`, `department`, `role`, `status` (`PRESENT`, `ABSENT`, `HALF_DAY`, `LEAVE`, `ON_DUTY`, or null), `checkIn`, `checkOut`, `remarks`, `leaveRequestId` (set when an approved leave wrote the mark)
 - **Summary** for a range (default: this month up to today): `from`, `to`, `workingDays`, `employees[]` with `counts` per status, `marked`, `daysPresent` (PRESENT + ON_DUTY + half of HALF_DAY)
@@ -4107,7 +4108,7 @@ HR covers staff attendance, leave and payroll for every employee (accounts with 
 **Route:** `/hr/payroll-runs`, detail `/hr/payroll-runs/:runId` · **Type:** Operations · **Who:** ADMIN, ACCOUNTANT, HR_MANAGER, and operators granted it. Opens with `hr.payrollRuns.read`. Running and recalculating need `hr.payrollRuns.run`. Finalizing needs `hr.payrollRuns.finalize` (owner-only: ADMIN, ACCOUNTANT, HR_MANAGER, HR owners by assignment; never an operator).
 
 **Data shown**
-- Runs: `month`, `monthLabel` (e.g. "September 2026"), `periodStart`, `periodEnd`, `status` (`DRAFT` | `FINALIZED`), `employeeCount`, `totalGross`, `totalDeductions`, `totalNet`, `computedAt`, `finalizedAt`, `notes`
+- Runs: `month`, `monthLabel` (e.g. "September 2026"), `periodStart`, `periodEnd`, `status` (`DRAFT` | `FINALIZED`), `employeeCount`, `totalGross`, `totalDeductions`, `totalNet`, `computedAt`, `finalizedAt`, `notes`; a single run also has `unmarked` (`workingDays`, `days`: working days its payslips have no attendance mark for, summed; `employees`: payslips with any). Unmarked days are paid, so a draft shows "N days unmarked" and the finalize question repeats it
 - After a run or a recalculation: `withoutSalary[]` (`userId`, `name`): active employees left out because they have no salary revision effective on the 1st of the month
 - Payslips of the run: `employeeName`, `employeeCode`, `designation`, `role`, `paidDays`, `lopDays`, `grossPay`, `totalDeductions`, `netPay`, `payslipNumber` (set at finalization, e.g. `PSL-202609-0001`)
 

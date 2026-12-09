@@ -73,12 +73,15 @@ export const staffAttendanceService = {
     return { date, created, updated: written.length - created, counts };
   },
 
-  /* Every active employee with their mark for the day (or null) */
+  /* Every active employee with their mark for the day (or null). payrollFinalized: the day's
+     month has finalized payroll, so its marks can no longer change (U16: the screen shows it
+     read-only instead of failing on save) */
   register: async (ctx, { date }) => {
-    const [employees, marks, closure] = await Promise.all([
+    const [employees, marks, closure, finalizedMonth] = await Promise.all([
       employeeDirectory.list(ctx),
       staffAttendanceRepository.findMany(ctx.tenantId, { conditions: [eq(staffAttendance.date, date)] }),
-      workCalendar.closureOn(ctx, date)
+      workCalendar.closureOn(ctx, date),
+      payrollLock.finalizedMonthOf(ctx, [date])
     ]);
     const byUser = new Map(marks.map(mark => [mark.userId, mark]));
     const counts = emptyCounts();
@@ -90,6 +93,7 @@ export const staffAttendanceService = {
     return {
       date,
       closure,
+      payrollFinalized: !!finalizedMonth,
       summary: { employees: employees.length, marked, unmarked: employees.length - marked, counts },
       employees: employees.map(employee => ({ ...employee, ...markView(byUser.get(employee.userId)) }))
     };

@@ -7,7 +7,9 @@ import { nextCode, pad } from "../../../../common/sequences/sequence.service.js"
 import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { leaveRequestService } from "../../leaves/index.js";
 import { staffAttendanceService } from "../../staff-attendance/index.js";
+import { STAFF_ATTENDANCE_STATUSES } from "../../shared/constants/hr.constants.js";
 import { employeeDirectory } from "../../shared/services/employeeDirectory.service.js";
+import { workCalendar } from "../../shared/services/workCalendar.service.js";
 import { maskSensitive } from "../../shared/utils/mask.util.js";
 import { lockKey } from "../../shared/utils/locks.util.js";
 import { arrearsLines, computeArrears, computePayslip } from "../../shared/utils/payrollMath.util.js";
@@ -139,6 +141,33 @@ const computeRun = async (ctx, run, tx) => {
   return { withoutSalary };
 };
 
+/* U17: working days of the run's month its payslips have no attendance mark for. A day with no
+   mark is paid, so finalizing pays for it. -> { workingDays, days, employees } (days: summed over
+   payslips; employees: payslips with at least one such day) */
+const unmarkedOf = async (ctx, run) => {
+  const month = monthBounds(run.month);
+  const [calendar, slips] = await Promise.all([
+    workCalendar.workingDays(ctx, month.start, month.end),
+    payslipRepository.attendanceInRun(ctx.tenantId, run.id)
+  ]);
+  const workingDays = calendar.days.length;
+  let days = 0;
+  let employees = 0;
+  for (const slip of slips) {
+    const marked = STAFF_ATTENDANCE_STATUSES.reduce((total, status) => total + Number(slip.attendance?.[status] ?? 0), 0);
+    const missing = Math.max(0, workingDays - marked);
+    days += missing;
+    if (missing) employees++;
+  }
+  return { workingDays, days, employees };
+};
+
+const findRun = async (ctx, runId) => {
+  const run = await payrollRunRepository.findById(ctx.tenantId, runId);
+  if (!run) throw notFound("Payroll run");
+  return run;
+};
+
 /* Lock a run that must still be a draft */
 const lockDraft = async (ctx, runId, tx, action) => {
   const run = await payrollRunRepository.lockForUpdate(ctx.tenantId, runId, { dbc: tx });
@@ -235,13 +264,12 @@ export const payrollRunService = {
     }),
 
   getById: async (ctx, runId) => {
-    const run = await payrollRunRepository.findById(ctx.tenantId, runId);
-    if (!run) throw notFound("Payroll run");
-    return { ...run, monthLabel: monthLabel(run.month) };
+    const run = await findRun(ctx, runId);
+    return { ...run, monthLabel: monthLabel(run.month), unmarked: await unmarkedOf(ctx, run) };
   },
 
   payslips: async (ctx, runId, { page, limit, search }) => {
-    await payrollRunService.getById(ctx, runId);
+    await findRun(ctx, runId);
     return payslipRepository.list(ctx.tenantId, {
       page,
       limit,

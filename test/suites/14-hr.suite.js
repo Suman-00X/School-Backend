@@ -598,6 +598,7 @@ describe("hr: payroll", () => {
     const halfDay = await get(`${HR}/staff-attendance/register?date=2026-09-09`);
     const sickMark = halfDay.data.employees.find(e => e.userId === teacher2Id());
     assert.deepEqual([sickMark.status, sickMark.remarks], ["HALF_DAY", "Sick Leave (half day)"]);
+    assert.equal(halfDay.data.payrollFinalized, false, "September is open until its payroll is finalized");
 
     const run = await post(`${P}/payroll-runs`, { month: "2026-09" }, { as: h.tokens.accountant });
     assert.equal(run.data.status, "DRAFT");
@@ -611,6 +612,16 @@ describe("hr: payroll", () => {
 
     const slips = await get(`${P}/payroll-runs/${world.run.id}/payslips`, { as: h.tokens.accountant });
     const slipOf = userId => slips.data.find(s => s.userId === userId);
+
+    /* U17: working days with no mark on each payslip (paid all the same), summed */
+    const { unmarked } = (await get(`${P}/payroll-runs/${world.run.id}`, { as: h.tokens.accountant })).data;
+    assert.ok(unmarked.workingDays > 0 && unmarked.workingDays <= 30);
+    const markedOn = slip => Object.values(slip.attendance).reduce((total, n) => total + n, 0);
+    const missing = slips.data.map(slip => Math.max(0, unmarked.workingDays - markedOn(slip)));
+    assert.deepEqual(
+      [unmarked.days, unmarked.employees],
+      [missing.reduce((a, b) => a + b, 0), missing.filter(Boolean).length]
+    );
 
     /* 43600 earnings; LOP 2.5 days (2 absent + half day; the 4th is paid leave) = 43600 / 30 × 2.5 */
     const t1 = slipOf(teacherId());
@@ -697,6 +708,9 @@ describe("hr: payroll", () => {
       late.body.message,
       "Payroll for September 2026 is finalized; attendance and leave in that month can no longer change"
     );
+    /* U16: the register says so before anyone tries to save */
+    const lockedDay = await get(`${HR}/staff-attendance/register?date=2026-09-11`);
+    assert.equal(lockedDay.data.payrollFinalized, true);
     await post(
       `${HR}/leave-requests`,
       { leaveTypeId: world.sl.id, fromDate: "2026-09-14", toDate: "2026-09-14", reason: "x" },

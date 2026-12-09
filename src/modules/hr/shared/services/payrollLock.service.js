@@ -19,18 +19,24 @@ export const payrollLock = {
     return row?.month ?? null;
   },
 
-  assertOpen: async (ctx, dates, { dbc = db } = {}) => {
+  /* The first of the dates' months whose payroll is finalized ("2026-11"), or null */
+  finalizedMonthOf: async (ctx, dates, { dbc = db } = {}) => {
     const months = [...new Set(dates.map(monthOf))];
-    if (!months.length) return;
+    if (!months.length) return null;
     const [closed] = await dbc
       .select({ month: payrollRuns.month })
       .from(payrollRuns)
       .where(scoped(payrollRuns, ctx.tenantId, inArray(payrollRuns.month, months), eq(payrollRuns.status, "FINALIZED")))
       .orderBy(payrollRuns.month)
       .limit(1);
+    return closed?.month ?? null;
+  },
+
+  assertOpen: async (ctx, dates, { dbc = db } = {}) => {
+    const closed = await payrollLock.finalizedMonthOf(ctx, dates, { dbc });
     if (closed) {
       throw unprocessable(
-        `Payroll for ${monthLabel(closed.month)} is finalized; attendance and leave in that month can no longer change`
+        `Payroll for ${monthLabel(closed)} is finalized; attendance and leave in that month can no longer change`
       );
     }
   }

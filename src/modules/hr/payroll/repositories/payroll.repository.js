@@ -175,7 +175,14 @@ export const payslipRepository = {
       .select({ id: payslips.id, userId: payslips.userId })
       .from(payslips)
       .where(scoped(payslips, tenantId, eq(payslips.runId, runId)))
-      .orderBy(asc(payslips.employeeName), asc(payslips.userId))
+      .orderBy(asc(payslips.employeeName), asc(payslips.userId)),
+
+  /* Each payslip's attendance counts as computed ({ PRESENT: 3, ... }) */
+  attendanceInRun: (tenantId, runId, { dbc = db } = {}) =>
+    dbc
+      .select({ userId: payslips.userId, attendance: payslips.attendance })
+      .from(payslips)
+      .where(scoped(payslips, tenantId, eq(payslips.runId, runId)))
 };
 
 export const salaryArrearsRepository = {
