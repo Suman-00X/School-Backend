@@ -1,0 +1,11 @@
+-- AUD-141: an anonymous ticket no longer names its raiser. raised_by is null on new anonymous tickets and the raiser follows them with a follow-up token (reporter_token_hash: its SHA-256); the raiser's replies on them have no author_id. Expand-only: existing rows are untouched (anonymous tickets raised before this keep raised_by until the raiser's next visit hands them a token, ticket.service.js). Every existing row passes the new checks (raised_by and author_id were NOT NULL); they are added NOT VALID and then validated. The migrator runs a migration in one transaction, so the ACCESS EXCLUSIVE lock of the first ALTER is held to COMMIT anyway: both tables are small (a school's tickets and replies), and the scans take milliseconds.
+-- migration-lint: allow index-not-concurrent -- reporter_token_hash is new and NULL on every existing ticket (the index is partial: WHERE NOT NULL), and helpdesk_tickets holds a school's few thousand tickets
+SET LOCAL lock_timeout = '5s';--> statement-breakpoint
+ALTER TABLE "helpdesk_ticket_messages" ALTER COLUMN "author_id" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "helpdesk_tickets" ALTER COLUMN "raised_by" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "helpdesk_tickets" ADD COLUMN IF NOT EXISTS "reporter_token_hash" text;--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "helpdesk_tickets_reporter_token_uq" ON "helpdesk_tickets" USING btree ("reporter_token_hash") WHERE "helpdesk_tickets"."reporter_token_hash" IS NOT NULL;--> statement-breakpoint
+ALTER TABLE "helpdesk_ticket_messages" ADD CONSTRAINT "helpdesk_ticket_messages_author_chk" CHECK ("helpdesk_ticket_messages"."author_id" IS NOT NULL OR "helpdesk_ticket_messages"."by_raiser") NOT VALID;--> statement-breakpoint
+ALTER TABLE "helpdesk_ticket_messages" VALIDATE CONSTRAINT "helpdesk_ticket_messages_author_chk";--> statement-breakpoint
+ALTER TABLE "helpdesk_tickets" ADD CONSTRAINT "helpdesk_tickets_raiser_chk" CHECK ("helpdesk_tickets"."raised_by" IS NOT NULL OR ("helpdesk_tickets"."is_anonymous" AND "helpdesk_tickets"."reporter_token_hash" IS NOT NULL)) NOT VALID;--> statement-breakpoint
+ALTER TABLE "helpdesk_tickets" VALIDATE CONSTRAINT "helpdesk_tickets_raiser_chk";

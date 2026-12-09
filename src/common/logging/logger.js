@@ -21,6 +21,7 @@ export const logger = pino({
     paths: [
       "req.headers.authorization",
       "req.headers.cookie",
+      'req.headers["x-helpdesk-follow-up"]',
       "*.password",
       "*.currentPassword",
       "*.newPassword",

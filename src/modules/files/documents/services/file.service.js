@@ -24,6 +24,8 @@ const safeName = name => {
 };
 
 const hidden = { storageKey: 0 };
+/* uploadedBy of a file whose uploader is not kept */
+export const ANONYMOUS_UPLOADER = "ANONYMOUS";
 const view = file => {
   if (!file) return file;
   const { storageKey: _key, ...rest } = file;
@@ -48,8 +50,10 @@ export const fileService = {
   },
 
   /* Validate and store an upload (multer file) -> metadata. The storage key carries no part of
-     the original file name (it may name the person or the paper: "aadhaar-asha.pdf") */
-  store: async (ctx, file, { ownerType, ownerId, category, description, documentType }) => {
+     the original file name (it may name the person or the paper: "aadhaar-asha.pdf").
+     anonymous: stored without the uploader (uploadedBy ANONYMOUS_UPLOADER), for an anonymous
+     helpdesk raiser (AUD-141) */
+  store: async (ctx, file, { ownerType, ownerId, category, description, documentType, anonymous = false }) => {
     fileService.check(file, category);
 
     const name = safeName(file.originalname ?? "file");
@@ -67,7 +71,7 @@ export const fileService = {
         size: file.size,
         checksum: createHash("sha256").update(file.buffer).digest("hex"),
         storageKey,
-        uploadedBy: ctx.userId,
+        uploadedBy: anonymous ? ANONYMOUS_UPLOADER : ctx.userId,
         description,
         documentType
       })
@@ -95,6 +99,19 @@ export const fileService = {
         ...(exclude && { $nor: [exclude] })
       }
     }),
+
+  /* The files of these owners that userId uploaded no longer say so (an anonymous helpdesk
+     raiser's, AUD-141). owners: [{ ownerType, ownerIds }] */
+  disown: async (ctx, userId, owners) => {
+    for (const { ownerType, ownerIds } of owners) {
+      if (!ownerIds.length) continue;
+      await storedFileRepository.updateMany(
+        ctx.tenantId,
+        { ownerType, ownerId: { $in: ownerIds }, uploadedBy: userId },
+        { $set: { uploadedBy: ANONYMOUS_UPLOADER } }
+      );
+    }
+  },
 
   forOwner: async (ctx, ownerType, ownerId) =>
     (await storedFileRepository.list(ctx.tenantId, { filter: { ownerType, ownerId }, limit: 100, projection: hidden }))

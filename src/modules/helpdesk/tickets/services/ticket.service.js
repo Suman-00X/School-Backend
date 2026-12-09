@@ -1,7 +1,8 @@
-import { desc, eq, ilike, or } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { ROLES } from "../../../../common/auth/roles.js";
 import { publish } from "../../../../common/events/events.js";
 import { transaction } from "../../../../common/database/postgres.js";
+import { fileService } from "../../../files/documents/index.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { nextCode, pad } from "../../../../common/sequences/sequence.service.js";
 import { studentService } from "../../../users/students/index.js";
@@ -9,10 +10,15 @@ import { categoryService } from "../../categories/index.js";
 import { AUTO_CLOSE_DAYS, TICKET_STATUS_LABELS } from "../../shared/constants/helpdesk.constants.js";
 import { raiserService } from "../../shared/services/raiser.service.js";
 /* SLA disabled (D-89): import { dueTimes, resumedDueTimes } from "../../shared/utils/sla.util.js"; */
+import { hashFollowUpToken, newFollowUpToken } from "../../shared/utils/followUp.util.js";
 import { addHours } from "../../shared/utils/time.util.js";
-import { helpdeskTickets as tickets } from "../models/ticket.schema.js";
+import {
+  helpdeskTicketEvents as events,
+  helpdeskTicketMessages as messages,
+  helpdeskTickets as tickets
+} from "../models/ticket.schema.js";
 import { eventRepository, messageRepository, ticketRepository } from "../repositories/ticket.repository.js";
-import { TICKET_WITH, raiserActions, raiserTicket, threadOf } from "./ticketView.service.js";
+import { OWNER, TICKET_WITH, raiserActions, raiserTicket, threadOf } from "./ticketView.service.js";
 
 export const HELPDESK_TICKET_RAISED = "helpdesk.ticket.raised";
 export const HELPDESK_TICKET_ASSIGNED = "helpdesk.ticket.assigned";
@@ -44,36 +50,80 @@ export const filterConditions = ({ status, type, categoryId, priority, q }) =>
     searchCondition(q)
   ].filter(Boolean);
 
-/* For both sides: one timeline entry */
+/* For both sides: one timeline entry. `anonymous`: the raiser of an anonymous ticket, stored
+   without an actor (AUD-141) */
 export const recordEvent = (
   ctx,
   ticketId,
-  { kind, isPublic = false, byRaiser = false, details = {}, system = false },
+  { kind, isPublic = false, byRaiser = false, details = {}, system = false, anonymous = false },
   { dbc } = {}
 ) =>
   eventRepository.create(
     ctx.tenantId,
-    { ticketId, kind, isPublic, byRaiser, actorId: system ? null : ctx.userId, details },
+    { ticketId, kind, isPublic, byRaiser, actorId: system || anonymous ? null : ctx.userId, details },
     { dbc }
   );
 
-/* The ticket as raised by the signed-in person, or 404 */
+/* The signed-in person's tickets: those they raised, and the anonymous ones whose follow-up
+   token they sent (ctx.followUp: the hashes, myTicket.controller.js) */
+const ownedBy = ctx =>
+  or(
+    ctx.userId ? eq(tickets.raisedBy, ctx.userId) : undefined,
+    ctx.followUp?.length ? inArray(tickets.reporterTokenHash, ctx.followUp) : undefined
+  ) ?? sql`false`;
+
+/* An anonymous ticket raised before migration 0082 still names its raiser. Once the raiser
+   sends its follow-up token back (so the web app kept it), the link goes: raised_by, the
+   author of their replies, the actor of their events and the uploader of their files. */
+const unlinkRaiser = async (ctx, ticket) => {
+  const userId = ticket.raisedBy;
+  await transaction(async tx => {
+    await ticketRepository.update(ctx.tenantId, ticket.id, { raisedBy: null }, { dbc: tx });
+    await tx
+      .update(messages)
+      .set({ authorId: null })
+      .where(and(eq(messages.tenantId, ctx.tenantId), eq(messages.ticketId, ticket.id), eq(messages.byRaiser, true)));
+    await tx
+      .update(events)
+      .set({ actorId: null })
+      .where(and(eq(events.tenantId, ctx.tenantId), eq(events.ticketId, ticket.id), eq(events.byRaiser, true)));
+  });
+  const replies = await messageRepository.findMany(ctx.tenantId, {
+    conditions: [eq(messages.ticketId, ticket.id), eq(messages.byRaiser, true)]
+  });
+  await fileService.disown(ctx, userId, [
+    { ownerType: OWNER.TICKET, ownerIds: [ticket.id] },
+    { ownerType: OWNER.MESSAGE, ownerIds: replies.map(reply => reply.id) }
+  ]);
+  ticket.raisedBy = null;
+};
+
+/* Still linked although the raiser sent its token: unlink it now */
+const linkedButHeld = (ctx, ticket) =>
+  ticket.isAnonymous && ticket.raisedBy && ticket.reporterTokenHash && ctx.followUp?.includes(ticket.reporterTokenHash);
+
+/* The ticket as raised by the signed-in person (or held by its follow-up token), or 404 */
 const loadOwn = async (ctx, ticketId, options = {}) => {
-  const ticket = await ticketRepository.findOne(
-    ctx.tenantId,
-    [eq(tickets.id, ticketId), eq(tickets.raisedBy, ctx.userId)],
-    {
-      with: TICKET_WITH,
-      ...options
-    }
-  );
+  const ticket = await ticketRepository.findOne(ctx.tenantId, [eq(tickets.id, ticketId), ownedBy(ctx)], {
+    with: TICKET_WITH,
+    ...options
+  });
   if (!ticket) throw notFound("Ticket");
+  if (linkedButHeld(ctx, ticket)) await unlinkRaiser(ctx, ticket);
   return ticket;
 };
 
 const ownDetail = async (ctx, ticketId) => {
   const ticket = await loadOwn(ctx, ticketId);
   return { ...raiserTicket(ticket), ...(await threadOf(ctx, ticket, { forRaiser: true })) };
+};
+
+/* A follow-up token for an anonymous ticket that still names its raiser (raised before
+   migration 0082): returned once in the list, and the link goes when it comes back */
+const handOver = async (ctx, ticket) => {
+  const token = newFollowUpToken();
+  await ticketRepository.update(ctx.tenantId, ticket.id, { reporterTokenHash: hashFollowUpToken(token) });
+  return token;
 };
 
 /* The student a ticket may name: a parent's own child; a student is their own; staff, a
@@ -117,6 +167,9 @@ export const ticketService = {
       throw unprocessable(`${category.name} does not take anonymous tickets`);
     }
     const student = await studentFor(ctx, { studentId, isAnonymous });
+    /* Anonymous (AUD-141): no raiser on the row; the raiser holds the follow-up token */
+    const reporterToken = isAnonymous ? newFollowUpToken() : null;
+    const reporterTokenHash = reporterToken && hashFollowUpToken(reporterToken);
 
     const ticketId = await transaction(async tx => {
       const ticket = await ticketRepository.create(
@@ -128,7 +181,8 @@ export const ticketService = {
           subject,
           description,
           priority,
-          raisedBy: ctx.userId,
+          raisedBy: isAnonymous ? null : ctx.userId,
+          reporterTokenHash,
           raiserGroup: raiserService.groupOf(ctx.role),
           isAnonymous,
           studentId: student
@@ -136,25 +190,44 @@ export const ticketService = {
         },
         { dbc: tx }
       );
-      await recordEvent(ctx, ticket.id, { kind: "CREATED", isPublic: true, byRaiser: true }, { dbc: tx });
+      await recordEvent(
+        ctx,
+        ticket.id,
+        { kind: "CREATED", isPublic: true, byRaiser: true, anonymous: isAnonymous },
+        { dbc: tx }
+      );
       return ticket.id;
     });
 
     await publish(HELPDESK_TICKET_RAISED, { tenantId: ctx.tenantId, ticketId });
-    return ownDetail(ctx, ticketId);
+    if (!reporterToken) return ownDetail(ctx, ticketId);
+    /* Shown once: the web app keeps it on the device and sends it back to follow the ticket */
+    const detail = await ownDetail({ ...ctx, followUp: [...(ctx.followUp ?? []), reporterTokenHash] }, ticketId);
+    return { ...detail, reporterToken };
   },
 
-  /* The tickets the signed-in person raised, newest first */
+  /* The tickets the signed-in person raised or holds the follow-up token of, newest first. An
+     anonymous one that still names them gets a token (reporterToken, once) or, when they sent
+     it back, loses the link. */
   listOwn: async (ctx, query) => {
     const result = await ticketRepository.list(ctx.tenantId, {
       page: query.page,
       limit: query.limit,
       with: TICKET_WITH,
       orderBy: [desc(tickets.createdAt)],
-      conditions: [eq(tickets.raisedBy, ctx.userId), ...filterConditions(query)]
+      conditions: [ownedBy(ctx), ...filterConditions(query)]
     });
     const now = new Date();
-    return { ...result, rows: result.rows.map(row => raiserTicket(row, now)) };
+    const rows = [];
+    for (const row of result.rows) {
+      const view = raiserTicket(row, now);
+      if (row.isAnonymous && row.raisedBy) {
+        if (linkedButHeld(ctx, row)) await unlinkRaiser(ctx, row);
+        else view.reporterToken = await handOver(ctx, row);
+      }
+      rows.push(view);
+    }
+    return { ...result, rows };
   },
 
   getOwn: ownDetail,
@@ -173,7 +246,7 @@ export const ticketService = {
     const messageId = await transaction(async tx => {
       const message = await messageRepository.create(
         ctx.tenantId,
-        { ticketId, authorId: ctx.userId, byRaiser: true, body },
+        { ticketId, authorId: ticket.isAnonymous ? null : ctx.userId, byRaiser: true, body },
         { dbc: tx }
       );
       if (ticket.status === "ON_HOLD") {
@@ -193,6 +266,7 @@ export const ticketService = {
             kind: "STATUS_CHANGED",
             isPublic: true,
             byRaiser: true,
+            anonymous: ticket.isAnonymous,
             details: { from: "ON_HOLD", to: "IN_PROGRESS", auto: true }
           },
           { dbc: tx }
@@ -240,10 +314,15 @@ export const ticketService = {
       if (!moved) throw conflict("This ticket changed a moment ago; refresh to see it");
       await messageRepository.create(
         ctx.tenantId,
-        { ticketId, authorId: ctx.userId, byRaiser: true, body: reason },
+        { ticketId, authorId: ticket.isAnonymous ? null : ctx.userId, byRaiser: true, body: reason },
         { dbc: tx }
       );
-      await recordEvent(ctx, ticketId, { kind: "REOPENED", isPublic: true, byRaiser: true }, { dbc: tx });
+      await recordEvent(
+        ctx,
+        ticketId,
+        { kind: "REOPENED", isPublic: true, byRaiser: true, anonymous: ticket.isAnonymous },
+        { dbc: tx }
+      );
     });
     await publish(HELPDESK_TICKET_REOPENED, { tenantId: ctx.tenantId, ticketId });
     return ownDetail(ctx, ticketId);
@@ -264,7 +343,7 @@ export const ticketService = {
       await recordEvent(
         ctx,
         ticketId,
-        { kind: "RATED", isPublic: true, byRaiser: true, details: { rating } },
+        { kind: "RATED", isPublic: true, byRaiser: true, anonymous: ticket.isAnonymous, details: { rating } },
         { dbc: tx }
       );
     });
@@ -294,7 +373,13 @@ export const ticketService = {
       await recordEvent(
         ctx,
         ticketId,
-        { kind: "WITHDRAWN", isPublic: true, byRaiser: true, details: reason ? { note: reason } : {} },
+        {
+          kind: "WITHDRAWN",
+          isPublic: true,
+          byRaiser: true,
+          anonymous: ticket.isAnonymous,
+          details: reason ? { note: reason } : {}
+        },
         { dbc: tx }
       );
     });

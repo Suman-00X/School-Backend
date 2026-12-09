@@ -108,7 +108,13 @@ export const HelpdeskMyTicket = named(
     canReopen: z.boolean(),
     /* While resolved: the end of the reopen window */
     reopenUntil: wire.dateTime().nullable(),
-    canRate: z.boolean()
+    canRate: z.boolean(),
+    reporterToken: z
+      .string()
+      .optional()
+      .describe(
+        "Anonymous tickets (AUD-141): the follow-up token, returned once (on the raise, or in the list for a ticket raised before it existed). Keep it and send it back in the X-Helpdesk-Follow-Up header: the ticket stores no raiser"
+      )
   })
 );
 

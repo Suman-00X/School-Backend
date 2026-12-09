@@ -575,6 +575,13 @@
       "when": 1796837955903,
       "tag": "0081_hostel_resource_no_cap",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1796838279688,
+      "tag": "0082_helpdesk_anonymous_raiser",
+      "breakpoints": true
     }
   ]
 }

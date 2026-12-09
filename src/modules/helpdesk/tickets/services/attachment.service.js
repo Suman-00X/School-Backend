@@ -18,7 +18,9 @@ import { OWNER } from "./ticketView.service.js";
 
 const fileView = ({ id, fileName, contentType, size, createdAt }) => ({ id, fileName, contentType, size, createdAt });
 
+/* An anonymous raiser's files are stored without their uploader (AUD-141) */
 const add = async (ctx, ticket, messageId, file, { byRaiser }) => {
+  const anonymous = byRaiser && ticket.isAnonymous;
   if (byRaiser && !ACTIVE_STATUSES.includes(ticket.status)) {
     throw conflict("Files can be added while the ticket is still open");
   }
@@ -32,23 +34,38 @@ const add = async (ctx, ticket, messageId, file, { byRaiser }) => {
       throw unprocessable(`A ticket can have at most ${MAX_TICKET_ATTACHMENTS} files of its own`);
     }
     return fileView(
-      await fileService.store(ctx, file, { ownerType: OWNER.TICKET, ownerId: ticket.id, category: "ATTACHMENT" })
+      await fileService.store(ctx, file, {
+        ownerType: OWNER.TICKET,
+        ownerId: ticket.id,
+        category: "ATTACHMENT",
+        anonymous
+      })
     );
   }
 
-  const message = await messageRepository.findOne(ctx.tenantId, [
-    eq(messages.id, messageId),
-    eq(messages.ticketId, ticket.id),
-    eq(messages.authorId, ctx.userId),
-    eq(messages.byRaiser, byRaiser)
-  ]);
+  /* The raiser's own replies (an anonymous raiser's have no author: the ticket is theirs), or
+     the handler's */
+  const message = await messageRepository.findOne(
+    ctx.tenantId,
+    [
+      eq(messages.id, messageId),
+      eq(messages.ticketId, ticket.id),
+      !byRaiser && eq(messages.authorId, ctx.userId),
+      eq(messages.byRaiser, byRaiser)
+    ].filter(Boolean)
+  );
   if (!message) throw notFound("Reply");
   const existing = await fileService.forOwner(ctx, OWNER.MESSAGE, message.id);
   if (existing.length >= MAX_MESSAGE_ATTACHMENTS) {
     throw unprocessable(`A reply can have at most ${MAX_MESSAGE_ATTACHMENTS} files`);
   }
   return fileView(
-    await fileService.store(ctx, file, { ownerType: OWNER.MESSAGE, ownerId: message.id, category: "ATTACHMENT" })
+    await fileService.store(ctx, file, {
+      ownerType: OWNER.MESSAGE,
+      ownerId: message.id,
+      category: "ATTACHMENT",
+      anonymous
+    })
   );
 };
 

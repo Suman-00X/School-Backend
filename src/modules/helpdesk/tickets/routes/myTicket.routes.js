@@ -9,18 +9,22 @@ import { myTicketValidators as rules } from "../validators/ticket.validator.js";
 import { ticketResponses as out } from "../validators/ticket.responses.js";
 
 /* Anonymous raisers stay out of the logs (AUD-141): the access and request logs leave out the
-   user id, role, IP and browser of an anonymous raise, and of every request on one ticket of
-   the raiser's (its id is in the path, and whether it is anonymous is not known before it is
-   read, failures included). The audit trail already skips their writes (the controller). */
+   user id, role, IP and browser of an anonymous raise, of every request on one ticket of the
+   raiser's (its id is in the path, and whether it is anonymous is not known before it is read,
+   failures included), and of the list (it may hand over or use a follow-up token, and a
+   logged time next to an updated ticket would say whose it is). The audit trail already
+   skips their writes (the controller). */
 export const hideRaiser = (req, res, next) => {
   /* Mounted at /tickets: req.path is "/" for the list and a raise, "/<ticketId>..." otherwise */
   const raise = req.path === "/" && req.method === "POST";
-  if ((raise && req.body?.isAnonymous === true) || (req.path !== "/" && req.path !== "")) res.locals.hideActor = true;
+  if (!raise || req.body?.isAnonymous === true) res.locals.hideActor = true;
   next();
 };
 
 /* The raiser's own tickets, under one permission (`can`): employees at /api/v1/helpdesk/me,
-   students and parents at /api/v1/me/helpdesk (portal/helpdesk) */
+   students and parents at /api/v1/me/helpdesk (portal/helpdesk). The ticket routes read the
+   X-Helpdesk-Follow-Up header: the follow-up tokens of the anonymous tickets the caller holds,
+   comma-separated (shared/utils/followUp.util.js). */
 export const myTicketRoutes = (can, { staff = false } = {}) => {
   const router = createRouter();
   router.use("/tickets", hideRaiser);

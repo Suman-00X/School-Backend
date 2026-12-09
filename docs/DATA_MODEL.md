@@ -264,8 +264,8 @@ Lock order in the library: borrower (advisory lock), then loan, then book, then 
 
 | Submodule | Table | Purpose | Key constraints |
 |---|---|---|---|
-| tickets | `helpdesk_tickets` | A query, request, complaint, grievance or suggestion: number `HD-0001`, category, priority, status (OPEN, IN_PROGRESS, ON_HOLD, RESOLVED, CLOSED, REOPENED, CANCELLED), raiser and their group, anonymous flag (the raiser is never shown to handlers), the student it is about, assignee, resolution, rating. Not tied to a year. The SLA columns are kept but unused (D-89) | Unique (tenant, number). Indexed by raiser, category, assignee and status |
-| tickets | `helpdesk_ticket_messages` | The conversation: public replies and internal notes (handlers only) | Indexed by (ticket, created) |
+| tickets | `helpdesk_tickets` | A query, request, complaint, grievance or suggestion: number `HD-0001`, category, priority, status (OPEN, IN_PROGRESS, ON_HOLD, RESOLVED, CLOSED, REOPENED, CANCELLED), raiser and their group, anonymous flag (an anonymous ticket stores no raiser: `raised_by` null and `reporter_token_hash`, the SHA-256 of the raiser's follow-up token, AUD-141), the student it is about, assignee, resolution, rating. Not tied to a year. The SLA columns are kept but unused (D-89) | Unique (tenant, number), unique reporter_token_hash. Indexed by raiser, category, assignee and status. CHECK a raiser, or anonymous with a token hash |
+| tickets | `helpdesk_ticket_messages` | The conversation: public replies and internal notes (handlers only); `author_id` null on an anonymous raiser's replies | Indexed by (ticket, created). CHECK an author, or the raiser's |
 | tickets | `helpdesk_ticket_events` | The activity timeline (created, assigned, status, transfer, priority, rating…), public or handlers only; no actor = the system | Indexed by (ticket, created) |
 | categories | `helpdesk_categories` | What a ticket is about: who may raise in it, whether anonymity is allowed, order, enabled | Partial unique lower(name) |
 | categories | `helpdesk_category_handlers` | The employees who work a category's tickets | Partial unique (category, user) |

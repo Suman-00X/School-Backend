@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
 import { h, world, request, get, post, patch, del, person, settleJobs, tokenFor, waitFor } from "../helpers/harness.js";
 
@@ -22,11 +23,14 @@ const raise = (body, token = h.tokens.mother, base = PORTAL) =>
     as: token,
     body: { type: "QUERY", subject: "A question", description: "Some details", ...body }
   });
-const upload = (url, { token, bytes = PDF, type = "application/pdf", name = "receipt.pdf", messageId } = {}) => {
+const upload = (
+  url,
+  { token, bytes = PDF, type = "application/pdf", name = "receipt.pdf", messageId, headers } = {}
+) => {
   const form = new FormData();
   form.append("file", new Blob([bytes], { type }), name);
   if (messageId) form.append("messageId", messageId);
-  return request("POST", url, { as: token, form });
+  return request("POST", url, { as: token, form, headers });
 };
 const category = name => t.categories.find(c => c.name === name);
 const staffView = (id, token = h.tokens.admin) => get(`${HD}/tickets/${id}`, as(token));
@@ -283,21 +287,54 @@ describe("Helpdesk", () => {
     });
     assert.equal(res.status, 201);
     t.anon = res.body.data;
-    /* The raiser follows it as their own */
     assert.equal(t.anon.isAnonymous, true);
-    assert.ok((await get(`${PORTAL}/tickets`, as(h.tokens.mother))).data.some(x => x.id === t.anon.id));
+    /* AUD-141: the row stores no raiser; the raiser follows it with the follow-up token, given once */
+    assert.match(t.anon.reporterToken, /^[A-Za-z0-9_-]{43}$/);
+    t.followUp = { "x-helpdesk-follow-up": t.anon.reporterToken };
+    const [row] = (
+      await h.pool.query("SELECT raised_by, reporter_token_hash FROM helpdesk_tickets WHERE id = $1", [t.anon.id])
+    ).rows;
+    assert.equal(row.raised_by, null);
+    assert.equal(row.reporter_token_hash, createHash("sha256").update(t.anon.reporterToken).digest("hex"));
+    const withToken = await get(`${PORTAL}/tickets`, { as: h.tokens.mother, headers: t.followUp });
+    const listed = withToken.data.find(x => x.id === t.anon.id);
+    assert.ok(listed, "listed with its token");
+    assert.equal(listed.reporterToken, undefined, "the token is given only once");
+    assert.ok(!(await get(`${PORTAL}/tickets`, as(h.tokens.mother))).data.some(x => x.id === t.anon.id));
+    assert.equal((await request("GET", `${PORTAL}/tickets/${t.anon.id}`, as(h.tokens.mother))).status, 404);
+    const badToken = { "x-helpdesk-follow-up": `${"A".repeat(43)}, not-a-token` };
+    assert.equal(
+      (await request("GET", `${PORTAL}/tickets/${t.anon.id}`, { as: h.tokens.mother, headers: badToken })).status,
+      404
+    );
 
     const reply = await request("POST", `${PORTAL}/tickets/${t.anon.id}/replies`, {
       as: h.tokens.mother,
+      headers: t.followUp,
       body: { body: "It happened again today." }
     });
     assert.equal(reply.status, 201);
     const file = await upload(`${PORTAL}/tickets/${t.anon.id}/attachments`, {
       token: h.tokens.mother,
+      headers: t.followUp,
       messageId: reply.body.data.messages.at(-1).id
     });
     assert.equal(file.status, 201, JSON.stringify(file.body));
     assert.equal(file.body.data.uploadedBy, undefined);
+    /* Nothing in the database links her to it: the ticket, her reply, the timeline, the file */
+    const linked = await h.pool.query(
+      `SELECT 'ticket' AS what FROM helpdesk_tickets WHERE id = $1 AND raised_by IS NOT NULL
+       UNION ALL SELECT 'reply' FROM helpdesk_ticket_messages WHERE ticket_id = $1 AND author_id = $2
+       UNION ALL SELECT 'event' FROM helpdesk_ticket_events WHERE ticket_id = $1 AND actor_id = $2`,
+      [t.anon.id, t.motherUserId]
+    );
+    assert.deepEqual(linked.rows, []);
+    assert.equal(
+      await h
+        .model("StoredFile")
+        .countDocuments({ ownerId: reply.body.data.messages.at(-1).id, uploadedBy: t.motherUserId }),
+      0
+    );
 
     /* The handler, the helpdesk manager and an admin: list, detail, search */
     for (const token of [h.tokens.teacher, h.tokens.helpdeskManager, h.tokens.admin]) {
@@ -854,5 +891,57 @@ describe("Helpdesk", () => {
     assert.equal(closed.status, 422);
     assert.match(closed.body.message, /not taking new tickets/);
     await patch(`${HD}/categories/${t.library.id}`, { isEnabled: true });
+  });
+
+  it("hands an anonymous ticket raised before follow-up tokens its token, and unlinks it when it comes back (AUD-141)", async () => {
+    const res = await raise({
+      categoryId: category("Staff conduct").id,
+      type: "COMPLAINT",
+      isAnonymous: true,
+      subject: "Raised before the tokens",
+      description: "As an older release stored it."
+    });
+    assert.equal(res.status, 201);
+    const id = res.body.data.id;
+    /* As stored before migration 0082: the raiser on the row, her reply and event with her id */
+    await h.pool.query("UPDATE helpdesk_tickets SET raised_by = $2, reporter_token_hash = NULL WHERE id = $1", [
+      id,
+      t.motherUserId
+    ]);
+    await h.pool.query(
+      `INSERT INTO helpdesk_ticket_messages (tenant_id, ticket_id, author_id, by_raiser, body)
+       SELECT tenant_id, id, raised_by, true, 'An older reply' FROM helpdesk_tickets WHERE id = $1`,
+      [id]
+    );
+    await h.pool.query("UPDATE helpdesk_ticket_events SET actor_id = $2 WHERE ticket_id = $1 AND by_raiser", [
+      id,
+      t.motherUserId
+    ]);
+
+    /* Her list hands over a token (each visit a new one, until one comes back) */
+    const first = (await get(`${PORTAL}/tickets`, as(h.tokens.mother))).data.find(x => x.id === id);
+    assert.match(first.reporterToken, /^[A-Za-z0-9_-]{43}$/);
+    const again = (await get(`${PORTAL}/tickets`, as(h.tokens.mother))).data.find(x => x.id === id);
+    assert.ok(again.reporterToken && again.reporterToken !== first.reporterToken);
+    assert.equal((await ownView(id)).data.id, id, "still hers by raised_by until a token comes back");
+
+    const headers = { "x-helpdesk-follow-up": [t.anon.reporterToken, again.reporterToken].join(",") };
+    const held = (await get(`${PORTAL}/tickets`, { as: h.tokens.mother, headers })).data.find(x => x.id === id);
+    assert.equal(held.reporterToken, undefined);
+    const linked = await h.pool.query(
+      `SELECT 'ticket' AS what FROM helpdesk_tickets WHERE id = $1 AND raised_by IS NOT NULL
+       UNION ALL SELECT 'reply' FROM helpdesk_ticket_messages WHERE ticket_id = $1 AND author_id IS NOT NULL
+       UNION ALL SELECT 'event' FROM helpdesk_ticket_events WHERE ticket_id = $1 AND by_raiser AND actor_id IS NOT NULL`,
+      [id]
+    );
+    assert.deepEqual(linked.rows, []);
+    assert.equal((await request("GET", `${PORTAL}/tickets/${id}`, as(h.tokens.mother))).status, 404);
+    const detail = await get(`${PORTAL}/tickets/${id}`, { as: h.tokens.mother, headers });
+    assert.deepEqual(
+      detail.data.messages.map(m => [m.body, m.byRaiser]),
+      [["An older reply", true]]
+    );
+    /* Another family holding nothing sees nothing */
+    assert.equal((await request("GET", `${PORTAL}/tickets/${id}`, as(h.tokens.student1))).status, 404);
   });
 });

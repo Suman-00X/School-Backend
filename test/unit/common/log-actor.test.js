@@ -41,10 +41,11 @@ describe("log lines of anonymous raisers (AUD-141)", () => {
     assert.deepEqual(fields, { userId: null, role: null, ip: null, userAgent: null, actorHidden: true });
   });
 
-  it("marks an anonymous raise and every request on one ticket, not the list or a named raise", () => {
+  it("marks an anonymous raise, the list and every request on one ticket, not a named raise", () => {
     assert.equal(marked(request({ method: "POST", body: { isAnonymous: true } })).locals.hideActor, true);
     assert.equal(marked(request({ method: "POST", body: { isAnonymous: false } })).locals.hideActor, undefined);
-    assert.equal(marked(request()).locals.hideActor, undefined);
+    /* The list may hand over or use a follow-up token */
+    assert.equal(marked(request()).locals.hideActor, true);
     assert.equal(marked(request({ path: "/0d6c.../replies", method: "POST" })).locals.hideActor, true);
     assert.equal(marked(request({ path: "/0d6c..." })).locals.hideActor, true);
   });

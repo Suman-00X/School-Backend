@@ -30,8 +30,11 @@ export const helpdeskRaiserGroup = pgEnum("helpdesk_raiser_group", RAISER_GROUPS
 
 /* A query, request, complaint, grievance or suggestion raised by anyone signed in, worked by
    its category's handlers. Not tied to an academic year. HD-0001 numbers run per school.
-   Anonymous: raised_by is kept (the raiser follows their ticket) but never shown to handlers
-   or admins, in any response or notification.
+   Anonymous (AUD-141): raised_by is null; the raiser follows the ticket with a follow-up token
+   only they hold (reporter_token_hash is its SHA-256), so the row does not say who raised it.
+   Anonymous tickets raised before migration 0082 keep raised_by until the raiser's next visit
+   to their tickets hands them a token (ticket.service.js listOwn). Never shown to handlers or
+   admins, in any response or notification.
    SLA disabled (D-89): the due-time, first-response and on-hold columns are kept (nullable)
    but no longer written or read; see shared/utils/sla.util.js to bring them back. */
 export const helpdeskTickets = pgTable(
@@ -47,9 +50,10 @@ export const helpdeskTickets = pgTable(
     description: text("description").notNull(),
     priority: helpdeskTicketPriority("priority").notNull().default("MEDIUM"),
     status: helpdeskTicketStatus("status").notNull().default("OPEN"),
-    raisedBy: uuid("raised_by")
-      .notNull()
-      .references(() => users.id),
+    /* null on anonymous tickets (AUD-141) */
+    raisedBy: uuid("raised_by").references(() => users.id),
+    /* Anonymous: SHA-256 (hex) of the raiser's follow-up token; the token itself is never stored */
+    reporterTokenHash: text("reporter_token_hash"),
     /* The raiser's group when raising (reports; hidden on anonymous tickets) */
     raiserGroup: helpdeskRaiserGroup("raiser_group").notNull(),
     isAnonymous: boolean("is_anonymous").notNull().default(false),
@@ -86,17 +90,26 @@ export const helpdeskTickets = pgTable(
     index("helpdesk_tickets_category_idx").on(t.tenantId, t.categoryId, t.status),
     index("helpdesk_tickets_assignee_idx").on(t.tenantId, t.assigneeId, t.status),
     index("helpdesk_tickets_resolved_idx").on(t.tenantId, t.status, t.resolvedAt),
+    uniqueIndex("helpdesk_tickets_reporter_token_uq")
+      .on(t.reporterTokenHash)
+      .where(sql`${t.reporterTokenHash} IS NOT NULL`),
     check("helpdesk_tickets_rating_chk", sql`${t.rating} IS NULL OR ${t.rating} BETWEEN 1 AND 5`),
     check(
       "helpdesk_tickets_resolution_chk",
       sql`${t.status} <> 'RESOLVED' OR (${t.resolvedAt} IS NOT NULL AND ${t.resolutionNote} IS NOT NULL)`
     ),
-    check("helpdesk_tickets_anonymous_student_chk", sql`NOT ${t.isAnonymous} OR ${t.studentId} IS NULL`)
+    check("helpdesk_tickets_anonymous_student_chk", sql`NOT ${t.isAnonymous} OR ${t.studentId} IS NULL`),
+    /* Someone can follow it: its raiser, or (anonymous) the holder of the follow-up token */
+    check(
+      "helpdesk_tickets_raiser_chk",
+      sql`${t.raisedBy} IS NOT NULL OR (${t.isAnonymous} AND ${t.reporterTokenHash} IS NOT NULL)`
+    )
   ]
 );
 
 /* The conversation: public replies (raiser <-> handlers) and internal notes (handlers only,
-   never returned to the raiser). by_raiser: written by the raiser (hidden author when anonymous). */
+   never returned to the raiser). by_raiser: written by the raiser; author_id is null when the
+   ticket is anonymous (AUD-141). */
 export const helpdeskTicketMessages = pgTable(
   "helpdesk_ticket_messages",
   {
@@ -104,16 +117,16 @@ export const helpdeskTicketMessages = pgTable(
     ticketId: uuid("ticket_id")
       .notNull()
       .references(() => helpdeskTickets.id),
-    authorId: uuid("author_id")
-      .notNull()
-      .references(() => users.id),
+    /* null: the raiser of an anonymous ticket */
+    authorId: uuid("author_id").references(() => users.id),
     byRaiser: boolean("by_raiser").notNull().default(false),
     isInternal: boolean("is_internal").notNull().default(false),
     body: text("body").notNull()
   },
   t => [
     index("helpdesk_ticket_messages_ticket_idx").on(t.tenantId, t.ticketId, t.createdAt),
-    check("helpdesk_ticket_messages_internal_chk", sql`NOT (${t.byRaiser} AND ${t.isInternal})`)
+    check("helpdesk_ticket_messages_internal_chk", sql`NOT (${t.byRaiser} AND ${t.isInternal})`),
+    check("helpdesk_ticket_messages_author_chk", sql`${t.authorId} IS NOT NULL OR ${t.byRaiser}`)
   ]
 );
 

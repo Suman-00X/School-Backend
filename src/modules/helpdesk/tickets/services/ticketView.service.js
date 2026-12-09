@@ -84,11 +84,13 @@ export const raiserTicket = (ticket, now = new Date()) => ({
 
 /* SLA disabled (D-89): columns kept in the table, never returned */
 const SLA_COLUMNS = ["firstResponseDueAt", "resolutionDueAt", "firstRespondedAt", "onHoldSince"];
+/* Never returned: the hash of an anonymous raiser's follow-up token (AUD-141) */
+const HIDDEN_COLUMNS = [...SLA_COLUMNS, "reporterTokenHash"];
 
 /* The handlers' view: everything but an anonymous raiser's identity */
 export const staffTicket = ticket => {
   const hidden = ticket.isAnonymous;
-  const shown = Object.fromEntries(Object.entries(ticket).filter(([key]) => !SLA_COLUMNS.includes(key)));
+  const shown = Object.fromEntries(Object.entries(ticket).filter(([key]) => !HIDDEN_COLUMNS.includes(key)));
   return {
     ...shown,
     raisedBy: hidden ? null : ticket.raisedBy,

@@ -18,7 +18,9 @@ import { messages } from "../shared/templates/messages.js";
 import { fullName } from "../../../common/utils/format.util.js";
 
 /* Helpdesk notices (in-app). Handlers are never told who raised an anonymous ticket: no name
-   in the text, no raiser id in the data. The raiser is never notified of their own actions. */
+   in the text, no raiser id in the data. The raiser is never notified of their own actions,
+   and the raiser of an anonymous ticket is not notified at all: the ticket stores no raiser
+   (AUD-141), and a notice would link them to it. */
 
 const nameOrSomeone = person => fullName(person) || "Someone";
 const ROLE_WORDS = { PARENT: "parent", STUDENT: "student", TEACHER: "teacher" };
@@ -47,6 +49,8 @@ const send = (ctx, ticket, userIds, message) =>
   });
 
 const toRaiser = (ctx, ticket, message) =>
+  ticket.raisedBy &&
+  !ticket.isAnonymous &&
   notificationService.notify(ctx, {
     userIds: [ticket.raisedBy],
     type: "HELPDESK",
@@ -137,7 +141,7 @@ subscribe(HELPDESK_TICKET_REPLIED, "communication.helpdeskTicketReplied", async 
     );
     return;
   }
-  if (message.authorId === ticket.raisedBy) return;
+  if (!message.authorId || message.authorId === ticket.raisedBy) return;
   const [author] = await accountService.findAnyByIds(ctx, [message.authorId]);
   await toRaiser(
     ctx,
