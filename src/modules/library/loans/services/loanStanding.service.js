@@ -2,7 +2,9 @@ import { desc, eq } from "drizzle-orm";
 import { sum, toMinor } from "../../../../common/money/money.js";
 import { schoolFormat, tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { daysBetween } from "../../../../common/utils/date.util.js";
+import { circulationRuleService } from "../../circulation-rules/index.js";
 import { libraryPolicyService } from "../../policy/index.js";
+import { BORROWER_ROLES, LOANABLE_ITEM_TYPES } from "../../shared/constants/library.constants.js";
 import { borrowers } from "../../shared/services/borrowers.service.js";
 import { libraryCreditEntries } from "../models/loan.schema.js";
 import { creditRepository, finePaymentRepository, loanRepository } from "../repositories/loan.repository.js";
@@ -50,7 +52,42 @@ const blocksOf = (name, standing, policy, today, format) => {
   return blocks;
 };
 
+/* Why a new loan of this item type would be refused outright, whatever the override: no
+   circulation rule covers the borrower, or a loan limit (the type's, or the overall one) is
+   reached. null: the rules allow it. `rules` is circulationRuleService.resolve's answer. */
+const ruleRefusal = async (ctx, borrower, { rule, overall }, itemType, { dbc } = {}) => {
+  if (!rule) {
+    return `No circulation rule covers ${borrower.name} borrowing ${itemType.toLowerCase()} items; add one under circulation rules`;
+  }
+  for (const limitRule of [rule, overall].filter(Boolean)) {
+    const active = await loanRepository.countOpenForBorrower(ctx.tenantId, borrower.id, limitRule.itemType, { dbc });
+    if (active >= limitRule.maxLoans) {
+      const appliesTo = await circulationRuleService.describe(ctx, limitRule);
+      return `${borrower.name} already has ${plural(active, "item")} on loan; the limit for ${appliesTo} is ${limitRule.maxLoans}`;
+    }
+  }
+  return null;
+};
+
+/* For the desk, before anything is scanned: each lendable item type the rules would refuse
+   this borrower now, with the issue's own message (U19). An account that cannot borrow at
+   all (not active, or a parent) has none: its status says so. */
+const refusalsOf = async (ctx, borrower) => {
+  if (borrower.status !== "ACTIVE" || !BORROWER_ROLES.includes(borrower.role)) return [];
+  const circulating = await borrowers.forCirculation(ctx, borrower.id);
+  const refusals = await Promise.all(
+    LOANABLE_ITEM_TYPES.map(async itemType => {
+      const rules = await circulationRuleService.resolve(ctx, circulating, itemType);
+      const message = await ruleRefusal(ctx, circulating, rules, itemType);
+      return message && { itemType, message };
+    })
+  );
+  return refusals.filter(Boolean);
+};
+
 export const loanStanding = {
+  ruleRefusal,
+
   /* For issue (inside its transaction, with the borrower locked) -> [{ reason, message }] */
   blocks: async (ctx, borrower, { dbc, today, policy }) =>
     blocksOf(
@@ -70,12 +107,13 @@ export const loanStanding = {
     ]);
     const standing = await standingOf(ctx, userId, { today, policy });
     const blocks = blocksOf(borrower.name, standing, policy, today, await schoolFormat(ctx.tenantId));
-    const [payments, credits] = await Promise.all([
+    const [payments, credits, refusals] = await Promise.all([
       finePaymentRepository.findForBorrower(ctx.tenantId, userId),
       creditRepository.findMany(ctx.tenantId, {
         conditions: [eq(libraryCreditEntries.borrowerUserId, userId)],
         orderBy: desc(libraryCreditEntries.createdAt)
-      })
+      }),
+      refusalsOf(ctx, borrower)
     ]);
     return {
       borrower,
@@ -85,6 +123,7 @@ export const loanStanding = {
       credit: standing.credit,
       canBorrow: blocks.length === 0,
       blocks,
+      refusals,
       loansWithFines: standing.loans
         .filter(loan => toMinor(loan.fineOutstanding) > 0)
         .map(loan => ({

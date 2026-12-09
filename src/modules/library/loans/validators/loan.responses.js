@@ -5,6 +5,7 @@ import {
   COPY_STATUSES,
   FINE_PAYMENT_METHODS,
   ITEM_TYPES,
+  LOANABLE_ITEM_TYPES,
   LOAN_STATUSES,
   RETURN_CONDITIONS
 } from "../../shared/constants/library.constants.js";
@@ -144,6 +145,9 @@ export const LibraryAccount = named(
     /* false: blocks lists why the policy refuses new loans */
     canBorrow: z.boolean(),
     blocks: z.array(LibraryBorrowerBlock),
+    /* Item types the circulation rules refuse now (no rule, or a loan limit reached), with the
+       message an issue would get; no override lifts these */
+    refusals: z.array(z.object({ itemType: z.enum(LOANABLE_ITEM_TYPES), message: z.string() })),
     loansWithFines: z.array(
       z.object({
         loanId: wire.id(),

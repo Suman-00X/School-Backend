@@ -86,19 +86,6 @@ const assertLendable = ({ book, copy }) => {
   }
 };
 
-/* The rule's loan limit, counted within its item type; and the overall limit */
-const checkLimits = async (ctx, borrower, { rule, overall }, dbc) => {
-  for (const limitRule of [rule, overall].filter(Boolean)) {
-    const active = await loanRepository.countOpenForBorrower(ctx.tenantId, borrower.id, limitRule.itemType, { dbc });
-    if (active >= limitRule.maxLoans) {
-      const appliesTo = await circulationRuleService.describe(ctx, limitRule);
-      throw unprocessable(
-        `${borrower.name} already has ${plural(active, "item")} on loan; the limit for ${appliesTo} is ${limitRule.maxLoans}`
-      );
-    }
-  }
-};
-
 const lockLoan = async (ctx, loanId, dbc) => {
   const loan = await loanRepository.lockForUpdate(ctx.tenantId, loanId, { dbc });
   if (!loan) throw notFound("Loan");
@@ -153,13 +140,10 @@ export const loanService = {
       }
 
       const itemType = itemTypeOf(copy, book);
+      /* No rule covers them, or a loan limit (the type's, then the overall one) is reached */
       const rules = await circulationRuleService.resolve(ctx, borrower, itemType, { dbc: tx });
-      if (!rules.rule) {
-        throw unprocessable(
-          `No circulation rule covers ${borrower.name} borrowing ${itemType.toLowerCase()} items; add one under circulation rules`
-        );
-      }
-      await checkLimits(ctx, borrower, rules, tx);
+      const refusal = await loanStanding.ruleRefusal(ctx, borrower, rules, itemType, { dbc: tx });
+      if (refusal) throw unprocessable(refusal);
       if (await loanRepository.hasOpenLoanOfBook(ctx.tenantId, borrower.id, book.id, { dbc: tx })) {
         throw unprocessable(`${borrower.name} already has a copy of this book on loan`);
       }
