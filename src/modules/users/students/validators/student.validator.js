@@ -57,6 +57,9 @@ const profileSchema = z.object({
   apaarConsentOn: clearable(date()),
   motherTongue: optionalText(50),
   description: optionalText(),
+  /* Why there is no parent or guardian on record (AUD-136): set at admission; the profile may
+     change or clear it (null), e.g. once a parent is linked */
+  noGuardianReason: optionalText(500),
   /* Own sign-in (AUD-013): CLASS (the class's setting), ALLOWED or NONE */
   studentLogin: z.enum(STUDENT_LOGIN_MODES).optional()
 });
@@ -84,12 +87,13 @@ const params = idParams("studentId");
 export const studentValidators = {
   /* At least one parent or guardian (AUD-136), unless noGuardianReason says why the student
      has none on record (a child in care, a guardian to follow); the reason is kept on the
-     student's record (description) */
+     student's record (no_guardian_reason) */
   admit: {
     body: z
       .object({
         user: studentPersonSchema,
-        profile: profileSchema.default({}),
+        /* The reason is the top-level noGuardianReason here */
+        profile: profileSchema.omit({ noGuardianReason: true }).default({}),
         parents: z.array(admissionParent).max(4).default([]),
         noGuardianReason: text(500).optional(),
         enrollment: z.object({

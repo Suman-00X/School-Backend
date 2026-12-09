@@ -25,6 +25,9 @@ export const StudentProfile = named(
     apaarConsentOn: sensitive(wire.date()).describe("When the parents consented to the APAAR id"),
     motherTongue: sensitive(z.string()),
     description: sensitive(z.string()),
+    noGuardianReason: sensitive(z.string()).describe(
+      "Why there is no parent or guardian on record (admitted without one, AUD-136)"
+    ),
     optionalDataPurgedAt: wire
       .dateTime()
       .nullable()

@@ -92,7 +92,7 @@ In every school's database.
 | staff | `staff_members` | ADMIN, PRINCIPAL, ACCOUNTANT and STAFF profile: employee code, designation, department | `user_id` unique. Code `STF<yy>-000001` |
 | teachers | `teachers` | Teacher profile | `user_id` unique. Code `TCHR<yy>-000001` |
 | parents | `parents` | Parent/guardian profile | `user_id` unique. Code `PRT<yy>-000001` |
-| students | `students` | Student profile. `admission_number` is generated on admission (`ADM<yy>-<serial>`, yy = the admitting academic year's start year, serial per school per year, 4 digits and more) and never changes; numbers given before it was generated are kept | `user_id` unique. Unique (tenant, admission number) and (tenant, student code) |
+| students | `students` | Student profile. `admission_number` is generated on admission (`ADM<yy>-<serial>`, yy = the admitting academic year's start year, serial per school per year, 4 digits and more) and never changes; numbers given before it was generated are kept. `no_guardian_reason`: why a student was admitted with no parent or guardian on record (AUD-136) | `user_id` unique. Unique (tenant, admission number) and (tenant, student code) |
 | students | `student_parents` | Which parents belong to which student (relation, primary contact) | Partial unique (`student_id`, `parent_id`). One parent can have several children |
 
 ### Academics module

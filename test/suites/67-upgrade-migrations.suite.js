@@ -106,7 +106,9 @@ const fillOldSchool = async (client, passwordHash) => {
     category: "OBC",
     religion: "Hindu",
     pen: "21345678901",
-    apaar_id: "123456789012"
+    apaar_id: "123456789012",
+    /* As the admission stored a missing guardian's reason before migration 0083 (AUD-136) */
+    description: "Joined mid-term\nNo parent or guardian on record: In the care of a children's home"
   });
   ids.parent = await insert("parents", {
     id: id(),
@@ -411,6 +413,9 @@ describe("upgrade: a school holding data at release 0050 is migrated to today's 
       assert.equal(student.pen, "21345678901");
       assert.equal(student.apaarId, "123456789012");
       assert.equal(student.category, "OBC");
+      /* Migration 0083 moved the reason out of the description */
+      assert.equal(student.noGuardianReason, "In the care of a children's home");
+      assert.equal(student.description, "Joined mid-term");
       const parent = await get(`/users/parents/${t.ids.parent}`);
       assert.equal(Number(parent.annualIncome), 850000);
       const year = await get("/academics/academic-years/current");

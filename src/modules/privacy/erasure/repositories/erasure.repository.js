@@ -215,7 +215,8 @@ export const erasureSql = {
         sql`
         UPDATE students SET blood_group = NULL, category = NULL, religion = NULL, pen = NULL, apaar_id = NULL,
                pen_digest = NULL, apaar_id_digest = NULL,
-               apaar_consent_on = NULL, mother_tongue = NULL, description = NULL, is_active = false, updated_at = now()
+               apaar_consent_on = NULL, mother_tongue = NULL, description = NULL, no_guardian_reason = NULL,
+               is_active = false, updated_at = now()
         WHERE id = ${studentId}`
       ),
       behaviourNotes: await run(

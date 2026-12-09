@@ -32370,6 +32370,13 @@
               "null"
             ]
           },
+          "noGuardianReason": {
+            "description": "Why there is no parent or guardian on record (admitted without one, AUD-136)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "optionalDataPurgedAt": {
             "anyOf": [
               {
@@ -32504,6 +32511,13 @@
             ]
           },
           "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "noGuardianReason": {
+            "description": "Why there is no parent or guardian on record (admitted without one, AUD-136)",
             "type": [
               "string",
               "null"
@@ -34063,6 +34077,13 @@
             ]
           },
           "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "noGuardianReason": {
+            "description": "Why there is no parent or guardian on record (admitted without one, AUD-136)",
             "type": [
               "string",
               "null"
@@ -42342,6 +42363,17 @@
                       {
                         "type": "string",
                         "maxLength": 1000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "noGuardianReason": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 500
                       },
                       {
                         "type": "null"

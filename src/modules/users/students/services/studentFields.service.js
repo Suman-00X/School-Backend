@@ -14,7 +14,8 @@ export const STUDENT_SENSITIVE_FIELDS = [
   "apaarId",
   "apaarConsentOn",
   "motherTongue",
-  "description"
+  "description",
+  "noGuardianReason"
 ];
 
 export const studentFields = {

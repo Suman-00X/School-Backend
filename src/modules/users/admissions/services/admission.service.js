@@ -64,16 +64,9 @@ export const admissionService = {
     { user, profile, parents, enrollment, consents, noGuardianReason },
     { source = "FORM", admissionNumber: kept } = {}
   ) => {
-    /* Admitted with no parent or guardian (AUD-136; the form must say why): the reason goes on
-       the student's record, and the audit trail shows the override was used */
-    if (noGuardianReason && !parents.length) {
-      profile = {
-        ...profile,
-        description: [profile.description, `No parent or guardian on record: ${noGuardianReason}`]
-          .filter(Boolean)
-          .join("\n")
-      };
-    }
+    /* Admitted with no parent or guardian (AUD-136; the form must say why): the reason is kept
+       on the student's record (no_guardian_reason), and the audit trail shows it was used */
+    if (noGuardianReason && !parents.length) profile = { ...profile, noGuardianReason };
     const placement = await sectionService.getPlacement(ctx, enrollment.academicYearId, enrollment.sectionId);
     await enrollmentService.assertAgeFits(ctx, { dob: user.dob, placement, field: "user.dob" });
 

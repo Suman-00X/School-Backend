@@ -22,7 +22,7 @@ export const subjectDataRepository = {
       SELECT id, user_id AS "userId", student_code AS "studentCode", admission_number AS "admissionNumber",
              admission_date::text AS "admissionDate", blood_group AS "bloodGroup", category, religion, pen,
              apaar_id AS "apaarId", apaar_consent_on::text AS "apaarConsentOn", mother_tongue AS "motherTongue",
-             description
+             description, no_guardian_reason AS "noGuardianReason"
       FROM students WHERE id = ${studentId}`),
 
   parentsOf: studentId =>

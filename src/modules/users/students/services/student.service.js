@@ -234,7 +234,9 @@ export const studentService = {
     studentIds.length
       ? studentRepository.findMany(ctx.tenantId, {
           conditions: [inArray(students.id, studentIds)],
-          with: { user: { columns: withMiddleName ? { ...USER_SUMMARY_COLUMNS, middleName: true } : USER_SUMMARY_COLUMNS } }
+          with: {
+            user: { columns: withMiddleName ? { ...USER_SUMMARY_COLUMNS, middleName: true } : USER_SUMMARY_COLUMNS }
+          }
         })
       : []
 };

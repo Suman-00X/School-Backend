@@ -191,7 +191,7 @@ export const purgeRepository = {
       await tx.execute(sql`DELETE FROM student_leave_requests WHERE student_id IN (${ids})`);
       await tx.execute(sql`UPDATE diary_signatures SET parent_note = NULL WHERE student_id IN (${ids})`);
       await tx.execute(sql`
-        UPDATE students SET blood_group = NULL, mother_tongue = NULL, description = NULL,
+        UPDATE students SET blood_group = NULL, mother_tongue = NULL, description = NULL, no_guardian_reason = NULL,
                optional_data_purged_at = now(), updated_at = now()
         WHERE tenant_id = ${tenantId} AND id IN (${ids})`);
     });

@@ -31,6 +31,8 @@ export const students = pgTable(
     apaarConsentOn: date("apaar_consent_on"),
     motherTongue: text("mother_tongue"),
     description: text("description"),
+    /* Admitted with no parent or guardian on record: why (AUD-136; required by the form then) */
+    noGuardianReason: text("no_guardian_reason"),
     /* When the retention purge cleared the optional data of a student who left (privacy) */
     optionalDataPurgedAt: timestamp("optional_data_purged_at", { withTimezone: true }),
     /* Own sign-in (AUD-013): CLASS follows the class's setting; ALLOWED or NONE decide for
