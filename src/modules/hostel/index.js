@@ -8,6 +8,7 @@ import rolloverRoutes from "./allocations/routes/rollover.routes.js";
 import resourceRoutes from "./resources/routes/resource.routes.js";
 import resourceAssignmentRoutes from "./resource-assignments/routes/resourceAssignment.routes.js";
 import myHostelRoutes from "./my-hostel/routes/myHostel.routes.js";
+import myWardenshipRoutes from "./my-wardenship/routes/myWardenship.routes.js";
 
 /* Hostel module, mounted at /api/v1/hostel */
 const router = createRouter();
@@ -23,5 +24,6 @@ router.use("/bed-availability", availabilityRoutes);
 router.use("/resources", resourceRoutes);
 router.use("/resource-assignments", resourceAssignmentRoutes);
 router.use("/my-hostel", myHostelRoutes);
+router.use("/my-wardenship", myWardenshipRoutes);
 
 export default router;

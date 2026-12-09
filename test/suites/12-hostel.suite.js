@@ -1170,6 +1170,36 @@ describe("hostel: self-service", () => {
     await get(`${HS}/my-hostel`, { as: h.tokens.teacher }, 403);
     await get(`${HS}/my-hostel`, {}, 403);
   });
+
+  it("shows a warden who sleeps where in their hostels, read-only (U37)", async () => {
+    /* The teacher is the Boys Hostel's warden but has no hostel permission of their own */
+    await get(`${HS}/allocations`, { as: h.tokens.teacher }, 403);
+    const mine = await get(`${HS}/my-wardenship`, { as: h.tokens.teacher });
+    assert.equal(mine.message, "Hostel residents retrieved successfully");
+    assert.deepEqual(
+      mine.data.map(x => x.hostel.name),
+      ["Boys Hostel"]
+    );
+    const [boys] = mine.data;
+    const s1 = boys.residents.find(r => r.student.id === world.s1.id);
+    assert.ok(s1, "today's residents");
+    assert.deepEqual(Object.keys(s1).sort(), ["allocationId", "bedNumber", "fromDate", "room", "student", "toDate"]);
+    assert.equal(s1.student.name, "Fstudent1 Lstudent1");
+    assert.ok(!("monthlyFee" in s1.room), "no fees");
+    const order = boys.residents.map(r => [r.room.roomNumber, r.bedNumber]);
+    assert.deepEqual(
+      order,
+      order.toSorted((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }) || a[1] - b[1]),
+      "by room, then bed"
+    );
+    assert.ok(boys.upcoming.some(r => r.student.id === t.winner.studentId && r.room.roomNumber === "103"));
+
+    /* Someone who could be a warden but is not one: nothing */
+    const none = await get(`${HS}/my-wardenship`, { as: h.tokens.hostelManager });
+    assert.deepEqual([none.data, none.message], [[], "You are not the warden of any hostel"]);
+    await get(`${HS}/my-wardenship`, { as: h.tokens.accountant }, 403);
+    await get(`${HS}/my-wardenship`, { as: h.tokens.student1 }, 403);
+  });
 });
 
 describe("hostel: changing and removing hostels", () => {

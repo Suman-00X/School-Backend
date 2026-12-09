@@ -181,7 +181,11 @@ export const hostelService = {
   /* For other submodules: an active hostel, or null */
   findById: (ctx, hostelId, options) => hostelRepository.findById(ctx.tenantId, hostelId, options),
 
-  exists: (ctx, hostelId) => hostelRepository.exists(ctx.tenantId, [eq(hostels.id, hostelId)])
+  exists: (ctx, hostelId) => hostelRepository.exists(ctx.tenantId, [eq(hostels.id, hostelId)]),
+
+  /* The active hostels this person is warden of, by name (hostel/my-wardenship) */
+  wardenedBy: (ctx, userId) =>
+    hostelRepository.findMany(ctx.tenantId, { conditions: [eq(hostels.wardenUserId, userId)], orderBy: hostels.name })
 };
 
 /* Handover (registered in src/routes.js): the hostels a departing warden looks after go to
