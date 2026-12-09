@@ -9,10 +9,15 @@ import { leaveRequestService } from "../../leaves/index.js";
 import { staffAttendanceService } from "../../staff-attendance/index.js";
 import { employeeDirectory } from "../../shared/services/employeeDirectory.service.js";
 import { maskSensitive } from "../../shared/utils/mask.util.js";
-import { computePayslip } from "../../shared/utils/payrollMath.util.js";
-import { monthBounds, monthLabel, monthOf } from "../../shared/utils/period.util.js";
+import { lockKey } from "../../shared/utils/locks.util.js";
+import { arrearsLines, computeArrears, computePayslip } from "../../shared/utils/payrollMath.util.js";
+import { monthBounds, monthLabel, monthOf, monthRangeLabel } from "../../shared/utils/period.util.js";
 import { payrollRuns, payslips } from "../models/payroll.schema.js";
-import { payrollRunRepository, payslipRepository } from "../repositories/payroll.repository.js";
+import {
+  payrollRunRepository,
+  payslipRepository,
+  salaryArrearsRepository
+} from "../repositories/payroll.repository.js";
 import { employeeSalaryService } from "./employeeSalary.service.js";
 import { groupBy } from "../../../../common/utils/collection.util.js";
 
@@ -28,6 +33,39 @@ const matchesSearch = search => {
   );
 };
 
+/* B13: arrears this run pays, taken for it (paid once: arrears another run holds, or already
+   paid, are left out). Recomputed from the finalized payslips on every calculation.
+   -> Map userId -> { earnings, deductions } lines for computePayslip */
+const takeArrears = async (ctx, run, month, userIds, tx) => {
+  await salaryArrearsRepository.release(ctx.tenantId, run.id, { dbc: tx });
+  const payable = await salaryArrearsRepository.payableBy(ctx.tenantId, run.id, month.start, userIds, { dbc: tx });
+  const revisions = new Map(
+    (
+      await employeeSalaryService.findManyByIds(
+        ctx,
+        payable.map(a => a.salaryId),
+        { dbc: tx }
+      )
+    ).map(revision => [revision.id, revision])
+  );
+  const byUser = new Map();
+  for (const due of payable) {
+    const slips = await payslipRepository.finalizedOf(ctx.tenantId, due.userId, due.fromMonth, due.toMonth, {
+      dbc: tx
+    });
+    const arrears = computeArrears(revisions.get(due.salaryId), slips);
+    if (arrears.amount <= 0) continue;
+    if (!(await salaryArrearsRepository.claim(ctx.tenantId, due.id, run.id, arrears.amount, { dbc: tx }))) continue;
+    const lines = arrearsLines({ ...due, label: monthRangeLabel(due.fromMonth, due.toMonth), arrears });
+    const held = byUser.get(due.userId) ?? { earnings: [], deductions: [] };
+    byUser.set(due.userId, {
+      earnings: [...held.earnings, ...lines.earnings],
+      deductions: [...held.deductions, ...lines.deductions]
+    });
+  }
+  return byUser;
+};
+
 /* Compute and store every payslip of a draft run, inside the caller's transaction.
    Paid: each active employee with a salary revision effective on the 1st of the month.
    -> { withoutSalary: [{ userId, name }] } (active employees left out) */
@@ -39,6 +77,14 @@ const computeRun = async (ctx, run, tx) => {
   const leaves = groupBy(
     await leaveRequestService.approvedInRange(ctx, month.start, month.end, { dbc: tx }),
     l => l.request.userId
+  );
+
+  const arrears = await takeArrears(
+    ctx,
+    run,
+    month,
+    employees.map(employee => employee.userId).filter(userId => salaries.has(userId)),
+    tx
   );
 
   const rows = [];
@@ -62,7 +108,8 @@ const computeRun = async (ctx, run, tx) => {
         salary,
         month,
         marks: marks.get(employee.userId) ?? [],
-        leaves: leaves.get(employee.userId) ?? []
+        leaves: leaves.get(employee.userId) ?? [],
+        arrears: arrears.get(employee.userId)
       }),
       bankAccountMasked: maskSensitive(salary.bankAccountNumber),
       bankIfsc: salary.bankIfsc,
@@ -131,9 +178,12 @@ export const payrollRunService = {
     return { ...(await payrollRunService.getById(ctx, runId)), withoutSalary };
   },
 
-  /* Lock the run: payslips get their numbers and become immutable; employees can see them */
+  /* Lock the run: payslips get their numbers and become immutable; employees can see them.
+     Arrears on its payslips are paid. */
   finalize: async (ctx, runId) => {
     await transaction(async tx => {
+      /* Serialized with salary revisions, which may not start in a finalized month */
+      await lockKey(tx, "payroll-close", ctx.tenantId);
       const run = await lockDraft(ctx, runId, tx, "finalized again");
       const slips = await payslipRepository.inRun(ctx.tenantId, runId, { dbc: tx });
       if (!slips.length) throw unprocessable(`Payroll for ${monthLabel(run.month)} has no payslips to finalize`);
@@ -145,6 +195,7 @@ export const payrollRunService = {
         });
         await payslipRepository.setNumber(ctx.tenantId, slip.id, number, { dbc: tx });
       }
+      await salaryArrearsRepository.markPaid(ctx.tenantId, runId, { dbc: tx });
       await payrollRunRepository.update(
         ctx.tenantId,
         runId,
@@ -156,13 +207,15 @@ export const payrollRunService = {
   },
 
   /* AUD-052: delete a draft run made by mistake (the wrong month), with its draft payslips.
-     A finalized run stays: its payslips are numbered and employees see them. */
+     Arrears it held are freed for the next run. A finalized run stays: its payslips are
+     numbered and employees see them. */
   remove: async (ctx, runId) => {
     let label = "This payroll run";
     try {
       return await transaction(async tx => {
         const run = await lockDraft(ctx, runId, tx, "deleted");
         label = `Payroll for ${monthLabel(run.month)}`;
+        await salaryArrearsRepository.release(ctx.tenantId, runId, { dbc: tx });
         const slips = await payslipRepository.inRun(ctx.tenantId, runId, { dbc: tx });
         for (const slip of slips) await assertUnreferenced(tx, "payslips", slip.id, { what: label });
         await assertUnreferenced(tx, "payroll_runs", runId, { what: label, except: ["payslips"] });

@@ -8,6 +8,7 @@ Only **open** items are here: things that need your decision, or that you may wa
 
 | | Item |
 |---|---|
+| 🟡 | B13 (E2E): a salary revision can no longer start in a month whose payroll is finalized; a raise for those months is paid as arrears by the next payroll run; choices to confirm |
 | 🟡 | D-89: the helpdesk (queries, requests, complaints, grievances, suggestions; HR case-management style) now has a Helpdesk manager role, FAQs and staff raising for a student, and no SLA, as you asked; choices to confirm |
 | 🟡 | D-88: behaviour log book upgrades (severity, the school's own categories, merit points, follow-ups, private notes, trends) are built; choices to confirm |
 | 🟡 | D-87: report cards now print from an HTML + CSS format in the certificates' style, editable and versioned like certificate formats; choices to confirm |
@@ -47,6 +48,14 @@ Only **open** items are here: things that need your decision, or that you may wa
 ---
 
 ## Worth a look
+
+### 🟡 B13: Salary revisions and finalized payroll: block, and pay arrears
+Found in E2E testing: HR could save a revision effective in a month whose payroll was already finalized (Nov 2026 issued at ₹42,000 basic, then a ₹45,000 revision effective November). The payslip kept its own figures, so the salary history and the issued payslip disagreed and the difference was never paid. Built as decided ("block + arrears"); migration 0079 (`salary_arrears`).
+- **Block:** `POST /hr/employee-salaries` refuses (422) a revision whose month is on or before the latest finalized payroll month: "Payroll for November 2026 is finalized: start the revision in December 2026 or later, and pay arrears for the finalized months". Revisions are never edited, and salary components already keep their kind and calculation once used, so this is the only way salary figures change. A revision and a finalization never interleave (one lock).
+- **Arrears:** a revision from the **first open month** may send `arrearsFrom` (a finalized month); the months covered run from it to the last finalized month. For each of those months with a finalized payslip: due = that payslip recomputed under the new salary with **its own days and LOP days** (same rounding); paid = the payslip as issued, less any arrears it carried for earlier months. The next payroll run that includes the revision adds an earning line "Arrears Sep 2026–Nov 2026" = Σ (due gross − paid gross), and, when the new salary deducts more (PF on the raise), a deduction line of the same name = Σ (due deductions − paid deductions); the employee gets Σ (due net − paid net). Arrears are **not** prorated again by the paying month's loss of pay. A smaller deduction under the new salary is paid back with the earning; a cut recovers nothing (arrears that come to nothing are refused).
+- **Paid once:** the draft run that computes them holds them (recalculating recomputes, never doubles; another run meanwhile leaves them out); deleting the draft frees them; finalizing marks them paid. A month's arrears can be set up only once per employee.
+- **Preview:** `dryRun: true` on the same POST runs every check and returns the arrears month by month without saving; the revision form shows it. Finalized months are greyed out there ("Payroll finalized"). The payslip (screen and PDF) shows the arrears line and its working.
+- *Options:* allow arrears on a revision that starts later than the first open month (the open months in between would need their own true-up); recover a pay cut as a deduction; let HR enter arrears by hand.
 
 ### 🟡 D-89: Helpdesk (queries, complaints, grievances): choices to confirm
 Built in the style of common HR case-management tools, and changed as you asked after the first review: a **Helpdesk manager** role, only admins remove categories (creating amended by the owner on 2026-12-05, AR-INT2-6), **no SLA**, **FAQs**, and staff can raise a case about a student. Anyone signed in raises a **ticket** (a query, request, complaint, grievance or suggestion) in a **category**; the category's **handlers** work it. Staff find it in the **Helpdesk** module (HD-01 to HD-08: My tickets, FAQs, Queue, Dashboard, Categories, Activity); students and parents in My school › **Helpdesk** (PO-16: their tickets and the FAQs). API: API.md › Helpdesk; migrations 0054 and 0055.

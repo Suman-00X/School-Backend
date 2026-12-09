@@ -172,12 +172,48 @@ export const payslips = pgTable(
   ]
 );
 
+/* Arrears for an employee's finalized months, owed by a salary revision that starts after
+   them ("pay arrears from October 2026" on a revision effective December 2026). The next
+   payroll run that includes the revision pays them once as an earning line: runId is the
+   run whose payslip carries them (cleared if that draft is deleted), paidAt is set when it
+   is finalized. */
+export const salaryArrears = pgTable(
+  "salary_arrears",
+  {
+    ...baseColumns(),
+    salaryId: uuid("salary_id")
+      .notNull()
+      .references(() => employeeSalaries.id),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    /* The months covered, "2026-10" to "2026-11": up to the month before the revision */
+    fromMonth: text("from_month").notNull(),
+    toMonth: text("to_month").notNull(),
+    runId: uuid("run_id").references(() => payrollRuns.id),
+    /* The arrears on that run's payslip (net of any extra deductions) */
+    amount: money("amount"),
+    paidAt: timestamp("paid_at", { withTimezone: true })
+  },
+  t => [
+    uniqueIndex("salary_arrears_salary_uq").on(t.salaryId),
+    index("salary_arrears_user_idx").on(t.tenantId, t.userId),
+    index("salary_arrears_run_idx").on(t.runId),
+    check(
+      "salary_arrears_months_chk",
+      sql`${t.fromMonth} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$' AND ${t.toMonth} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$' AND ${t.toMonth} >= ${t.fromMonth}`
+    ),
+    check("salary_arrears_paid_chk", sql`${t.paidAt} IS NULL OR ${t.runId} IS NOT NULL`)
+  ]
+);
+
 export const salaryComponentsRelations = relations(salaryComponents, ({ many }) => ({
   lines: many(employeeSalaryLines)
 }));
 
 export const employeeSalariesRelations = relations(employeeSalaries, ({ many, one }) => ({
   lines: many(employeeSalaryLines),
+  arrears: one(salaryArrears, { fields: [employeeSalaries.id], references: [salaryArrears.salaryId] }),
   user: one(users, { fields: [employeeSalaries.userId], references: [users.id] })
 }));
 
@@ -192,4 +228,9 @@ export const payrollRunsRelations = relations(payrollRuns, ({ many }) => ({
 
 export const payslipsRelations = relations(payslips, ({ one }) => ({
   run: one(payrollRuns, { fields: [payslips.runId], references: [payrollRuns.id] })
+}));
+
+export const salaryArrearsRelations = relations(salaryArrears, ({ one }) => ({
+  salary: one(employeeSalaries, { fields: [salaryArrears.salaryId], references: [employeeSalaries.id] }),
+  run: one(payrollRuns, { fields: [salaryArrears.runId], references: [payrollRuns.id] })
 }));

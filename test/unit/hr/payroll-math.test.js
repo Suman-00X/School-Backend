@@ -7,6 +7,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  arrearsLines,
+  computeArrears,
   computePayslip,
   leaveCoverage,
   lineAmount,
@@ -193,5 +195,89 @@ describe("payroll: payslips", () => {
     /* 18000.50 x 0.5 / 28 = 321.4375 -> 321.44 */
     assert.equal(slip.lopAmount, 321.44);
     assert.equal(slip.netPay, 17679.06);
+  });
+});
+
+describe("payroll: arrears for finalized months (B13)", () => {
+  /* September as issued under basic 30,000 with 3 LOP days of 30: earnings 43,600, LOP 4,360,
+     gross 39,240, deductions 3,800; and October (no LOP) carrying 1,000 of earlier arrears */
+  const issued = [
+    {
+      month: "2026-10",
+      payslipNumber: "PSL-202610-0001",
+      daysInMonth: 31,
+      lopDays: 0,
+      grossPay: 44600,
+      totalDeductions: 3900,
+      earnings: [
+        { code: "BASIC", amount: 30000 },
+        { code: "ARREARS", amount: 1000 }
+      ],
+      deductions: [
+        { code: "PF", amount: 3600 },
+        { code: "ARREARS", amount: 100 }
+      ]
+    },
+    {
+      month: "2026-09",
+      payslipNumber: "PSL-202609-0001",
+      daysInMonth: 30,
+      lopDays: 3,
+      grossPay: 39240,
+      totalDeductions: 3800,
+      earnings: [],
+      deductions: []
+    }
+  ];
+  const raised = { ...salary, monthlyBasic: 36000 };
+
+  it("pays each month's gross under the new salary, prorated by its own LOP, less what it paid", () => {
+    const arrears = computeArrears(raised, issued);
+    /* Under 36,000: earnings 52,000 and deductions 4,520. September: LOP 52,000 / 30 × 3 = 5,200,
+       gross 46,800. October: gross 52,000 against 43,600 paid on its own (44,600 less 1,000 arrears) */
+    assert.deepEqual(
+      arrears.months.map(m => [m.month, m.dueGross, m.paidGross, m.dueDeductions, m.paidDeductions]),
+      [
+        ["2026-09", 46800, 39240, 4520, 3800],
+        ["2026-10", 52000, 43600, 4520, 3800]
+      ]
+    );
+    assert.deepEqual([arrears.earning, arrears.deduction, arrears.amount], [15960, 1440, 14520]);
+  });
+
+  it("pays a smaller deduction back with the earning and never recovers a cut", () => {
+    const noDeductions = { monthlyBasic: 30000, lines: salary.lines.filter(l => l.component.kind === "EARNING") };
+    const lower = computeArrears(noDeductions, [issued[1]]);
+    /* Same gross (39,240), 3,800 less deducted: all of it paid as earning */
+    assert.deepEqual([lower.earning, lower.deduction, lower.amount], [3800, 0, 3800]);
+    const cut = computeArrears({ ...salary, monthlyBasic: 20000 }, [issued[1]]);
+    assert.ok(cut.amount < 0, "nothing to pay");
+  });
+
+  it("puts arrears on top of the month's pay, outside its loss of pay", () => {
+    const arrears = computeArrears(raised, [issued[1]]);
+    const lines = arrearsLines({ salaryId: "s", fromMonth: "2026-09", toMonth: "2026-09", label: "Sep 2026", arrears });
+    assert.deepEqual(
+      [...lines.earnings, ...lines.deductions].map(l => [l.code, l.name, l.kind, l.amount]),
+      [
+        ["ARREARS", "Arrears Sep 2026", "EARNING", 7560],
+        ["ARREARS", "Arrears Sep 2026", "DEDUCTION", 720]
+      ]
+    );
+    /* A month with 15 LOP days: loss of pay is on the month's 43,600 only */
+    const slip = computePayslip({
+      salary,
+      month: september,
+      marks: Array.from({ length: 15 }, (_, d) => ({
+        date: `2026-09-${String(d + 1).padStart(2, "0")}`,
+        status: "ABSENT"
+      })),
+      leaves: [],
+      arrears: lines
+    });
+    assert.deepEqual(
+      [slip.lopDays, slip.totalEarnings, slip.lopAmount, slip.grossPay, slip.totalDeductions, slip.netPay],
+      [15, 51160, 21800, 29360, 4520, 24840]
+    );
   });
 });

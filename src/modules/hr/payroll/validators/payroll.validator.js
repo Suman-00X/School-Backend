@@ -49,24 +49,33 @@ export const salaryComponentValidators = {
 
 export const employeeSalaryValidators = {
   create: {
-    body: z.object({
-      userId: id(),
-      effectiveFrom: date().refine(value => value.endsWith("-01"), "must be the first day of a month"),
-      monthlyBasic: amount(),
-      lines: z
-        .array(z.object({ componentId: id(), value: amount().optional() }))
-        .max(30)
-        .refine(list => new Set(list.map(l => l.componentId)).size === list.length, "must not repeat a component")
-        .default([]),
-      bankAccountNumber: z
-        .string()
-        .trim()
-        .regex(/^[0-9]{6,20}$/, "must be 6-20 digits")
-        .optional(),
-      bankIfsc: upper(/^[A-Z]{4}0[A-Z0-9]{6}$/, "must be a valid IFSC (e.g. HDFC0001234)").optional(),
-      panNumber: upper(/^[A-Z]{5}[0-9]{4}[A-Z]$/, "must be a valid PAN (e.g. ABCDE1234F)").optional(),
-      notes: optionalText(500)
-    })
+    body: z
+      .object({
+        userId: id(),
+        effectiveFrom: date().refine(value => value.endsWith("-01"), "must be the first day of a month"),
+        monthlyBasic: amount(),
+        lines: z
+          .array(z.object({ componentId: id(), value: amount().optional() }))
+          .max(30)
+          .refine(list => new Set(list.map(l => l.componentId)).size === list.length, "must not repeat a component")
+          .default([]),
+        bankAccountNumber: z
+          .string()
+          .trim()
+          .regex(/^[0-9]{6,20}$/, "must be 6-20 digits")
+          .optional(),
+        bankIfsc: upper(/^[A-Z]{4}0[A-Z0-9]{6}$/, "must be a valid IFSC (e.g. HDFC0001234)").optional(),
+        panNumber: upper(/^[A-Z]{5}[0-9]{4}[A-Z]$/, "must be a valid PAN (e.g. ABCDE1234F)").optional(),
+        notes: optionalText(500),
+        /* "2026-09": also pay arrears for the finalized months from then (B13) */
+        arrearsFrom: month().optional(),
+        /* true: check and preview (arrears included); nothing is saved */
+        dryRun: z.boolean().optional()
+      })
+      .refine(body => !body.arrearsFrom || body.arrearsFrom < body.effectiveFrom.slice(0, 7), {
+        path: ["arrearsFrom"],
+        message: "must be a month before the revision takes effect"
+      })
   },
   list: {
     query: listQuery({

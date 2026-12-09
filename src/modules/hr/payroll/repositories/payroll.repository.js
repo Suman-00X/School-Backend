@@ -1,5 +1,5 @@
 import { describeDuplicates } from "../../../../common/database/duplicates.js";
-import { and, asc, desc, eq, inArray, lte, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte, notInArray, or, sql } from "drizzle-orm";
 import { createRepository, scoped } from "../../../../common/database/repository.js";
 import { db } from "../../../../common/database/postgres.js";
 import {
@@ -7,6 +7,7 @@ import {
   employeeSalaryLines,
   payrollRuns,
   payslips,
+  salaryArrears,
   salaryComponents
 } from "../models/payroll.schema.js";
 import { excluded } from "../../../../common/database/sql.js";
@@ -145,12 +146,118 @@ export const payslipRepository = {
       .set({ payslipNumber })
       .where(and(eq(payslips.tenantId, tenantId), eq(payslips.id, payslipId))),
 
+  /* An employee's payslips of finalized runs from one month to another, oldest first */
+  finalizedOf: (tenantId, userId, fromMonth, toMonth, { dbc = db } = {}) =>
+    dbc
+      .select({
+        month: payslips.month,
+        payslipNumber: payslips.payslipNumber,
+        daysInMonth: payslips.daysInMonth,
+        lopDays: payslips.lopDays,
+        grossPay: payslips.grossPay,
+        totalDeductions: payslips.totalDeductions,
+        earnings: payslips.earnings,
+        deductions: payslips.deductions
+      })
+      .from(payslips)
+      .innerJoin(payrollRuns, eq(payrollRuns.id, payslips.runId))
+      .where(
+        and(
+          scoped(payslips, tenantId, eq(payslips.userId, userId), gte(payslips.month, fromMonth)),
+          lte(payslips.month, toMonth),
+          eq(payrollRuns.status, "FINALIZED")
+        )
+      )
+      .orderBy(asc(payslips.month)),
+
   inRun: (tenantId, runId, { dbc = db } = {}) =>
     dbc
       .select({ id: payslips.id, userId: payslips.userId })
       .from(payslips)
       .where(scoped(payslips, tenantId, eq(payslips.runId, runId)))
       .orderBy(asc(payslips.employeeName), asc(payslips.userId))
+};
+
+export const salaryArrearsRepository = {
+  ...createRepository({ table: salaryArrears, queryKey: "salaryArrears", orderBy: asc(salaryArrears.fromMonth) }),
+
+  /* An employee's arrears covering any month from `fromMonth` to `toMonth` */
+  overlapping: (tenantId, userId, fromMonth, toMonth, { dbc = db } = {}) =>
+    dbc
+      .select({ fromMonth: salaryArrears.fromMonth, toMonth: salaryArrears.toMonth })
+      .from(salaryArrears)
+      .where(
+        scoped(
+          salaryArrears,
+          tenantId,
+          eq(salaryArrears.userId, userId),
+          lte(salaryArrears.fromMonth, toMonth),
+          gte(salaryArrears.toMonth, fromMonth)
+        )
+      )
+      .limit(1),
+
+  /* Unpaid arrears a run for a month starting `monthStart` may pay: of revisions in force by
+     then, not held by another run. A query on ids only: the caller loads the revisions. */
+  payableBy: (tenantId, runId, monthStart, userIds, { dbc }) =>
+    userIds.length
+      ? dbc
+          .select({
+            id: salaryArrears.id,
+            salaryId: salaryArrears.salaryId,
+            userId: salaryArrears.userId,
+            fromMonth: salaryArrears.fromMonth,
+            toMonth: salaryArrears.toMonth
+          })
+          .from(salaryArrears)
+          .innerJoin(employeeSalaries, eq(employeeSalaries.id, salaryArrears.salaryId))
+          .where(
+            and(
+              scoped(
+                salaryArrears,
+                tenantId,
+                isNull(salaryArrears.paidAt),
+                or(isNull(salaryArrears.runId), eq(salaryArrears.runId, runId)),
+                inArray(salaryArrears.userId, userIds)
+              ),
+              eq(employeeSalaries.isActive, true),
+              lte(employeeSalaries.effectiveFrom, monthStart)
+            )
+          )
+          .orderBy(asc(salaryArrears.fromMonth))
+      : [],
+
+  /* Take arrears for a run. One UPDATE that re-checks the row under its lock, so two runs
+     computed at once cannot both take the same arrears. -> claimed or not */
+  claim: async (tenantId, arrearsId, runId, amount, { dbc }) => {
+    const rows = await dbc
+      .update(salaryArrears)
+      .set({ runId, amount, updatedAt: new Date() })
+      .where(
+        scoped(
+          salaryArrears,
+          tenantId,
+          eq(salaryArrears.id, arrearsId),
+          isNull(salaryArrears.paidAt),
+          or(isNull(salaryArrears.runId), eq(salaryArrears.runId, runId))
+        )
+      )
+      .returning({ id: salaryArrears.id });
+    return rows.length > 0;
+  },
+
+  /* A draft run lets go of its arrears (recalculation re-takes them; a deleted draft frees them) */
+  release: (tenantId, runId, { dbc }) =>
+    dbc
+      .update(salaryArrears)
+      .set({ runId: null, amount: null, updatedAt: new Date() })
+      .where(and(eq(salaryArrears.tenantId, tenantId), eq(salaryArrears.runId, runId), isNull(salaryArrears.paidAt))),
+
+  markPaid: (tenantId, runId, { dbc }) =>
+    dbc
+      .update(salaryArrears)
+      .set({ paidAt: new Date(), updatedAt: new Date() })
+      .where(and(eq(salaryArrears.tenantId, tenantId), eq(salaryArrears.runId, runId), isNull(salaryArrears.paidAt)))
 };
 
 describeDuplicates({

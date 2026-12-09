@@ -189,6 +189,7 @@ Lock order in the library: borrower (advisory lock), then loan, then book, then 
 | leaves | `leave_requests` | Requests with days (fixed at request time), half day, decision and cancellation trail | CHECK dates in order, days > 0, half day = one date and 0.5 |
 | payroll | `salary_components` | Earnings and deductions: fixed or percent of basic | Partial unique code. CHECK percent ≤ 100 |
 | payroll | `employee_salaries`, `employee_salary_lines` | Salary revisions effective from the 1st of a month, with component values. **Bank account and PAN are encrypted at rest** (AES-256-GCM) | Partial unique (user, effective from) |
+| payroll | `salary_arrears` | Arrears a revision owes for months whose payroll is finalized (from, to), the run that pays them and when it was finalized (B13) | Unique per revision |
 | payroll | `payroll_runs` | One run per month: DRAFT → FINALIZED | Unique (tenant, month) |
 | payroll | `payslips` | Snapshot per employee: earnings and deductions (jsonb), loss of pay, net pay, masked bank details. Numbered `PSL-202609-0001` at finalization | Unique (run, user) and payslip number. CHECK amounts ≥ 0 |
 

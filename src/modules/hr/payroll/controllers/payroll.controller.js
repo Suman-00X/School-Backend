@@ -30,10 +30,17 @@ export const salaryComponentController = createCrudController(salaryComponentSer
 export const employeeSalaryController = {
   create: async (req, res) => {
     const salary = await employeeSalaryService.create(req.context, req.body);
+    const money = await moneyFor(req.context);
+    /* A preview's arrears, or those the new revision owes */
+    const arrears = salary.dryRun ? salary.arrears : salary.arrearsDue;
+    const owed = arrears
+      ? `; arrears of ${money(arrears.amount)} for ${arrears.label} go with the next payroll run`
+      : "";
+    if (salary.dryRun) return ok(res, salary, `The revision can be saved${owed}`);
     return created(
       res,
       salary,
-      `Salary revision for ${fullName(salary.user)} effective ${salary.effectiveFrom}: basic ${(await moneyFor(req.context))(salary.monthlyBasic)}`
+      `Salary revision for ${fullName(salary.user)} effective ${salary.effectiveFrom}: basic ${money(salary.monthlyBasic)}${owed}`
     );
   },
 

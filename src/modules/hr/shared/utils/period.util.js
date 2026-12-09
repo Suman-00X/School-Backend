@@ -18,5 +18,21 @@ export const monthLabel = month =>
     new Date(`${month}-01T00:00:00Z`)
   );
 
+/* "2026-11", +1 -> "2026-12"; "2026-01", -1 -> "2025-12" */
+export const addMonths = (month, count) => {
+  const [year, monthNumber] = month.split("-").map(Number);
+  const index = year * 12 + monthNumber - 1 + count;
+  return `${Math.floor(index / 12)}-${pad2((index % 12) + 1)}`;
+};
+
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/* "2026-09" -> "Sep 2026" */
+export const shortMonthLabel = month => `${SHORT_MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+
+/* "2026-09", "2026-11" -> "Sep 2026–Nov 2026"; one month: "Sep 2026" */
+export const monthRangeLabel = (from, to) =>
+  from === to ? shortMonthLabel(from) : `${shortMonthLabel(from)}–${shortMonthLabel(to)}`;
+
 /* Inclusive number of calendar days in [from, to] */
 export const spanDays = (from, to) => daysBetween(from, to) + 1;

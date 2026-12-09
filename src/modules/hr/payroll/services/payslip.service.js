@@ -2,7 +2,9 @@ import { desc, eq, inArray } from "drizzle-orm";
 import { renderPdf } from "../../../../common/export/exporters.js";
 import { notFound } from "../../../../common/http/errors.js";
 import { getTenant } from "../../../../common/tenancy/tenant.service.js";
-import { monthLabel } from "../../shared/utils/period.util.js";
+import { subtract } from "../../../../common/money/money.js";
+import { ARREARS_CODE } from "../../shared/utils/payrollMath.util.js";
+import { monthLabel, shortMonthLabel } from "../../shared/utils/period.util.js";
 import { payslips } from "../models/payroll.schema.js";
 import { payslipRepository } from "../repositories/payroll.repository.js";
 import { formatMoney } from "../../../../common/utils/format.util.js";
@@ -72,6 +74,21 @@ const drawPayslip = (doc, payslip, tenant) => {
 
   doc.moveDown();
   row("Net pay", payslip.netPay, { bold: true });
+
+  /* How arrears were worked out: each finalized month under the revised salary, against what
+     its payslip paid (same days and loss of pay) */
+  const arrears = payslip.earnings.filter(line => line.code === ARREARS_CODE && line.arrears);
+  for (const line of arrears) {
+    section(line.name);
+    doc.fontSize(9).fillColor("#555").text("Gross pay due under the revised salary, less gross pay paid", left);
+    doc.fillColor("#000");
+    for (const m of line.arrears.months) {
+      row(
+        `${shortMonthLabel(m.month)} (${m.payslipNumber ?? "-"}): ${formatMoney(m.dueGross, currency)} - ${formatMoney(m.paidGross, currency)}`,
+        subtract(m.dueGross, m.paidGross)
+      );
+    }
+  }
   doc
     .moveDown(3)
     .fontSize(8)

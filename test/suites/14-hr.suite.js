@@ -712,8 +712,21 @@ describe("hr: payroll", () => {
     world.teacherSlip = slips.find(s => s.userId === teacherId());
     world.teacher2Slip = slips.find(s => s.userId === teacher2Id());
 
-    /* A later salary revision for September leaves the finalized payslip untouched */
-    await post(`${P}/employee-salaries`, { userId: teacherId(), effectiveFrom: "2026-09-01", monthlyBasic: 50000 });
+    /* B13: no salary revision may start in a finalized month (its payslips are issued) */
+    const late2 = await request("POST", `${P}/employee-salaries`, {
+      body: { userId: teacherId(), effectiveFrom: "2026-09-01", monthlyBasic: 50000 }
+    });
+    assert.equal(late2.status, 422);
+    assert.equal(
+      late2.body.message,
+      "Payroll for September 2026 is finalized: start the revision in October 2026 or later, and pay arrears for the finalized months"
+    );
+    await post(
+      `${P}/employee-salaries`,
+      { userId: teacherId(), effectiveFrom: "2026-07-01", monthlyBasic: 1 },
+      {},
+      422
+    );
     const snapshot = await get(`${P}/payslips/${world.teacherSlip.id}`, { as: h.tokens.accountant });
     assert.equal(snapshot.data.monthlyBasic, 30000);
     assert.equal(snapshot.data.netPay, 34713.33);
@@ -750,9 +763,9 @@ describe("hr: payroll", () => {
     assert.ok(current.data.every(s => s.isCurrent && s.effectiveFrom <= today));
     const people = current.data.map(s => s.userId);
     assert.equal(new Set(people).size, people.length, "one per employee");
-    /* The teacher's September revision replaced June's */
+    /* The September revision was refused (finalized month): June's is still current */
     const teacher = current.data.find(s => s.userId === teacherId());
-    assert.deepEqual([teacher.effectiveFrom, teacher.monthlyBasic], ["2026-09-01", 50000]);
+    assert.deepEqual([teacher.effectiveFrom, teacher.monthlyBasic], ["2026-06-01", 30000]);
     const one = await get(`${P}/employee-salaries?userId=${teacher2Id()}&current=true`);
     assert.deepEqual(
       one.data.map(s => s.effectiveFrom),
@@ -795,6 +808,205 @@ describe("hr: payroll", () => {
     assert.deepEqual(
       runs.data.map(r => r.month),
       ["2026-09"]
+    );
+  });
+
+  /* B13: a raise for finalized months is a revision from the next open month with arrears */
+  it("previews and refuses arrears that cannot be paid", async () => {
+    const lines = [
+      { componentId: world.hra.id },
+      { componentId: world.ta.id },
+      { componentId: world.pf.id },
+      { componentId: world.pt.id }
+    ];
+    world.raiseLines = lines;
+    const revise = (body, expected) =>
+      request("POST", `${P}/employee-salaries`, {
+        as: h.tokens.accountant,
+        body: { userId: teacherId(), lines, ...body }
+      }).then(r => {
+        if (expected) assert.equal(r.status, expected, JSON.stringify(r.body));
+        return r.body;
+      });
+
+    /* September as paid: earnings 43600, LOP 3.5 days 5086.67, gross 38513.33, deductions 3800.
+       Under basic 36000: earnings 52000, LOP 52000 / 30 × 3.5 = 6066.67, gross 45933.33,
+       deductions 4320 + 200 = 4520 -> earning 7420, deduction 720, net 6700 */
+    const before = (await get(`${P}/employee-salaries?userId=${teacherId()}`)).meta.total;
+    const preview = await revise(
+      { effectiveFrom: "2026-10-01", monthlyBasic: 36000, arrearsFrom: "2026-09", dryRun: true },
+      200
+    );
+    assert.equal(
+      preview.message,
+      "The revision can be saved; arrears of ₹6,700.00 for Sep 2026 go with the next payroll run"
+    );
+    assert.deepEqual(preview.data.arrears, {
+      fromMonth: "2026-09",
+      toMonth: "2026-09",
+      label: "Sep 2026",
+      months: [
+        {
+          month: "2026-09",
+          payslipNumber: world.teacherSlip.payslipNumber,
+          dueGross: 45933.33,
+          paidGross: 38513.33,
+          dueDeductions: 4520,
+          paidDeductions: 3800
+        }
+      ],
+      earning: 7420,
+      deduction: 720,
+      amount: 6700
+    });
+    assert.equal(
+      (await get(`${P}/employee-salaries?userId=${teacherId()}`)).meta.total,
+      before,
+      "a dry run saves nothing"
+    );
+    /* A preview also refuses a finalized month */
+    await revise({ effectiveFrom: "2026-09-01", monthlyBasic: 36000, dryRun: true }, 422);
+
+    const refused = async (body, message) => assert.equal((await revise(body, 422)).message, message);
+    await refused(
+      { effectiveFrom: "2026-11-01", monthlyBasic: 36000, arrearsFrom: "2026-09" },
+      "Arrears are paid for finalized months: a revision with arrears starts in October 2026, the month after the last finalized payroll"
+    );
+    await refused(
+      { effectiveFrom: "2026-10-01", monthlyBasic: 36000, arrearsFrom: "2026-08" },
+      "This employee has no finalized payslip for August 2026: pay arrears from a month that has one"
+    );
+    await refused(
+      { effectiveFrom: "2026-10-01", monthlyBasic: 30000, arrearsFrom: "2026-09" },
+      "The new salary pays no more than the payslips of Sep 2026: there are no arrears to pay"
+    );
+    await revise({ effectiveFrom: "2026-10-01", monthlyBasic: 36000, arrearsFrom: "2026-10" }, 400);
+  });
+
+  it("pays arrears once with the next payroll run", async () => {
+    const created = await post(
+      `${P}/employee-salaries`,
+      {
+        userId: teacherId(),
+        effectiveFrom: "2026-10-01",
+        monthlyBasic: 36000,
+        lines: world.raiseLines,
+        arrearsFrom: "2026-09"
+      },
+      { as: h.tokens.accountant }
+    );
+    assert.equal(
+      created.message,
+      "Salary revision for Fteacher Lteacher effective 1 Oct 2026: basic ₹36,000.00; arrears of ₹6,700.00 for Sep 2026 go with the next payroll run"
+    );
+    assert.deepEqual(
+      [
+        created.data.arrears.fromMonth,
+        created.data.arrears.toMonth,
+        created.data.arrears.paidAt,
+        created.data.arrears.run
+      ],
+      ["2026-09", "2026-09", null, null]
+    );
+    world.raise = created.data;
+    const arrearsRow = async () =>
+      (await h.pool.query("SELECT run_id, amount, paid_at FROM salary_arrears WHERE salary_id = $1", [world.raise.id]))
+        .rows[0];
+    const teacherSlipIn = async runId =>
+      (await get(`${P}/payroll-runs/${runId}/payslips?limit=100`)).data.find(s => s.userId === teacherId());
+    const arrearsOf = slip => [
+      slip.earnings.filter(l => l.code === "ARREARS").map(l => [l.name, l.amount]),
+      slip.deductions.filter(l => l.code === "ARREARS").map(l => [l.name, l.amount])
+    ];
+
+    /* October: 52000 of the month (no loss of pay) + 7420 arrears; deductions 4520 + 720 */
+    let october = (await post(`${P}/payroll-runs`, { month: "2026-10" }, { as: h.tokens.accountant })).data;
+    let slip = await teacherSlipIn(october.id);
+    assert.deepEqual(arrearsOf(slip), [[["Arrears Sep 2026", 7420]], [["Arrears Sep 2026", 720]]]);
+    assert.deepEqual(
+      [slip.lopDays, slip.totalEarnings, slip.grossPay, slip.totalDeductions, slip.netPay],
+      [0, 59420, 59420, 5240, 54180]
+    );
+    assert.deepEqual(slip.earnings.find(l => l.code === "ARREARS").arrears.months[0].paidGross, 38513.33);
+    let row = await arrearsRow();
+    assert.deepEqual([row.run_id, Number(row.amount), row.paid_at], [october.id, 6700, null]);
+
+    /* Recalculating does not add them twice */
+    await post(`${P}/payroll-runs/${october.id}/recalculation`, {}, { as: h.tokens.accountant }, 200);
+    slip = await teacherSlipIn(october.id);
+    assert.deepEqual(arrearsOf(slip), [[["Arrears Sep 2026", 7420]], [["Arrears Sep 2026", 720]]]);
+    assert.equal(slip.netPay, 54180);
+
+    /* Deleting the draft frees them for the next run */
+    await request("DELETE", `${P}/payroll-runs/${october.id}`, { as: h.tokens.accountant });
+    row = await arrearsRow();
+    assert.deepEqual([row.run_id, row.amount], [null, null]);
+    october = (await post(`${P}/payroll-runs`, { month: "2026-10" }, { as: h.tokens.accountant })).data;
+    assert.equal((await teacherSlipIn(october.id)).netPay, 54180);
+
+    /* Another run while October holds them leaves them out */
+    const november = (await post(`${P}/payroll-runs`, { month: "2026-11" }, { as: h.tokens.accountant })).data;
+    assert.deepEqual(arrearsOf(await teacherSlipIn(november.id)), [[], []]);
+
+    /* Finalizing October pays them: later runs never see them again */
+    await post(`${P}/payroll-runs/${october.id}/finalization`, {}, { as: h.tokens.accountant }, 200);
+    row = await arrearsRow();
+    assert.equal(row.run_id, october.id);
+    assert.ok(row.paid_at, "marked paid");
+    await post(`${P}/payroll-runs/${november.id}/recalculation`, {}, { as: h.tokens.accountant }, 200);
+    assert.deepEqual(arrearsOf(await teacherSlipIn(november.id)), [[], []]);
+    await request("DELETE", `${P}/payroll-runs/${november.id}`, { as: h.tokens.accountant });
+
+    const revision = (await get(`${P}/employee-salaries/${world.raise.id}`)).data;
+    assert.deepEqual([revision.arrears.amount, revision.arrears.run.month], [6700, "2026-10"]);
+    assert.ok(revision.arrears.paidAt);
+
+    const finalSlip = await teacherSlipIn(october.id);
+    const pdf = await request("GET", `${P}/payslips/${finalSlip.id}/pdf`, { as: h.tokens.accountant });
+    assert.equal(pdf.status, 200);
+    assert.equal(pdf.buffer.subarray(0, 4).toString(), "%PDF");
+
+    /* October is closed now; months already paid arrears are not paid again */
+    const blocked = await request("POST", `${P}/employee-salaries`, {
+      body: { userId: officeId(), effectiveFrom: "2026-10-01", monthlyBasic: 1 }
+    });
+    assert.equal(
+      blocked.body.message,
+      "Payroll for October 2026 is finalized: start the revision in November 2026 or later, and pay arrears for the finalized months"
+    );
+    const again = await request("POST", `${P}/employee-salaries`, {
+      body: {
+        userId: teacherId(),
+        effectiveFrom: "2026-11-01",
+        monthlyBasic: 40000,
+        lines: world.raiseLines,
+        arrearsFrom: "2026-09",
+        dryRun: true
+      }
+    });
+    assert.equal(again.status, 422);
+    assert.equal(
+      again.body.message,
+      "Arrears for Sep 2026 are already set up with an earlier revision; pay arrears from October 2026 or later"
+    );
+    /* October's own pay (52000 gross, 4520 deductions; its Sep arrears left out) against
+       basic 40000: 57600 gross, 5000 deductions -> 5600 - 480 = 5120 */
+    const next = await post(
+      `${P}/employee-salaries`,
+      {
+        userId: teacherId(),
+        effectiveFrom: "2026-11-01",
+        monthlyBasic: 40000,
+        lines: world.raiseLines,
+        arrearsFrom: "2026-10",
+        dryRun: true
+      },
+      { as: h.tokens.accountant },
+      200
+    );
+    assert.deepEqual(
+      [next.data.arrears.earning, next.data.arrears.deduction, next.data.arrears.amount],
+      [5600, 480, 5120]
     );
   });
 });
