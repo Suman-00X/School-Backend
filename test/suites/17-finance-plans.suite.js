@@ -3,7 +3,7 @@ import { formatMoney } from "../../src/common/utils/format.util.js";
 import { describe, it } from "node:test";
 import { todayIn } from "../../src/common/utils/date.util.js";
 import { annualFees, lateFeeFor, splitByShares } from "../../src/modules/finance/shared/utils/invoiceMath.util.js";
-import { h, world, request, call, get, post, patch, del, person, settleJobs, tokenFor } from "../helpers/harness.js";
+import { h, world, request, call, get, post, patch, del, person, settleJobs, tokenFor, count } from "../helpers/harness.js";
 import { pdfText } from "../helpers/pdf.js";
 
 /* Installment plans (D-17), concessions (D-18), late-fee slabs and waivers (D-19),
@@ -412,6 +412,32 @@ describe("finance: concessions on invoices (D-18)", () => {
   });
 
   it("schedules each student's invoices by their own plan, with gross, concession and net", async () => {
+    /* U7: a dry run counts what would be issued and writes nothing */
+    const invoicesBefore = await count("invoices");
+    const preview = await post(
+      `${F}/invoices/generation`,
+      { feeStructureId: t.structure.id, throughDate: "2026-09-30", dryRun: true },
+      {},
+      200
+    );
+    assert.equal(await count("invoices"), invoicesBefore);
+    assert.equal(preview.data.dryRun, true);
+    assert.deepEqual(
+      [preview.data.students, preview.data.studentsBilled, preview.data.invoices, preview.data.skipped],
+      [4, 4, 9, 0]
+    );
+    /* 1, 2, 4 and 2 invoices: not the same for every student */
+    assert.equal(preview.data.installmentsEach, null);
+    assert.deepEqual(
+      preview.data.byPlan.map(p => [p.name, p.invoices]),
+      [
+        ["Quarterly", 4],
+        ["Annual", 1],
+        ["Monthly", 4]
+      ]
+    );
+    assert.match(preview.message, /^Dry run: 9 invoices for 4 students, ₹[\d,]+\.\d\d in all, would be issued$/);
+
     const issued = await post(`${F}/invoices/generation`, {
       feeStructureId: t.structure.id,
       throughDate: "2026-09-30"

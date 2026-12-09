@@ -132,17 +132,9 @@ export const studentsCovered = async (ctx, structure, { sectionId, studentIds },
   return studentIds;
 };
 
-/* Issue some students' installments due by `through`, inside the caller's transaction,
-   set-based: a handful of statements per batch however many invoices (invoice numbers, the
-   invoices, their lines, their concessions, the ledger entries and their lines each in one
-   statement or a few). Plans and concessions are read under the students' locks, so a
-   concurrent plan change or grant either sees these invoices or is seen by them. Installments
-   already invoiced are skipped (and the database's unique index refuses a duplicate). A
-   TRANSPORT or HOSTEL structure prices each installment from the batch's assignments or
-   allocations, read in this transaction (usageCharges.service.js); an installment whose period
-   a student did not use is not invoiced.
-   -> { created: [{ id, invoiceNumber, studentId, installmentPlanId, installment, dueDate, total }], skipped } */
-export const issueBatch = async (ctx, { structure, academicYear, students, through, issueDate, notes }, tx) => {
+/* What a batch would issue, read inside the caller's transaction (with the students' plan rows
+   locked): -> { planned: [{ studentId, plan, installment, lines, subtotal, discount, net }], skipped } */
+export const planBatch = async (ctx, { structure, academicYear, students, through }, tx) => {
   const locked = await installmentPlanService.lockStudents(ctx, academicYear.id, students, { dbc: tx });
   const assigned = new Map(locked.map(row => [row.studentId, row.installmentPlanId]));
   const liveOf = Map.groupBy(
@@ -171,6 +163,21 @@ export const issueBatch = async (ctx, { structure, academicYear, students, throu
       planned.push({ studentId, plan, installment, lines, ...amountsOf(lines) });
     }
   }
+  return { planned, skipped };
+};
+
+/* Issue some students' installments due by `through`, inside the caller's transaction,
+   set-based: a handful of statements per batch however many invoices (invoice numbers, the
+   invoices, their lines, their concessions, the ledger entries and their lines each in one
+   statement or a few). Plans and concessions are read under the students' locks, so a
+   concurrent plan change or grant either sees these invoices or is seen by them. Installments
+   already invoiced are skipped (and the database's unique index refuses a duplicate). A
+   TRANSPORT or HOSTEL structure prices each installment from the batch's assignments or
+   allocations, read in this transaction (usageCharges.service.js); an installment whose period
+   a student did not use is not invoiced.
+   -> { created: [{ id, invoiceNumber, studentId, installmentPlanId, installment, dueDate, total }], skipped } */
+export const issueBatch = async (ctx, { structure, academicYear, students, through, issueDate, notes }, tx) => {
+  const { planned, skipped } = await planBatch(ctx, { structure, academicYear, students, through }, tx);
   if (!planned.length) return { created: [], skipped };
 
   /* The numbers one by one would have been: the same, in the same order */

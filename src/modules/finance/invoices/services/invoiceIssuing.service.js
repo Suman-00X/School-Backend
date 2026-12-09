@@ -13,7 +13,8 @@ import {
   invoiceGenerationRunSummaryRepository
 } from "../repositories/invoiceGenerationRun.repository.js";
 import { INVOICES_ISSUED } from "./invoice.service.js";
-import { issueBatch, studentsCovered } from "./invoiceBatch.service.js";
+import { sum } from "../../../../common/money/money.js";
+import { issueBatch, planBatch, studentsCovered } from "./invoiceBatch.service.js";
 import { recalculateUnpaid, rescheduleForPlanChange } from "./invoiceRebuild.service.js";
 import { usageBasis } from "./usageCharges.service.js";
 
@@ -38,6 +39,23 @@ const byPlanOf = (structure, counts) =>
   structure.installmentPlans
     .map(plan => ({ installmentPlanId: plan.id, name: plan.name, invoices: counts[plan.id] ?? 0 }))
     .filter(entry => entry.invoices);
+
+/* A dry run's answer: how many students and invoices, and the total, of what would be issued */
+const previewOf = (structure, students, { planned, skipped }, through) => {
+  const perStudent = Map.groupBy(planned, entry => entry.studentId);
+  const counts = new Set([...perStudent.values()].map(list => list.length));
+  return {
+    dryRun: true,
+    students: students.length,
+    studentsBilled: perStudent.size,
+    invoices: planned.length,
+    installmentsEach: counts.size === 1 ? [...counts][0] : null,
+    skipped,
+    total: sum(planned.map(entry => entry.net)),
+    throughDate: through,
+    byPlan: byPlanOf(structure, countByPlan(planned.map(entry => ({ installmentPlanId: entry.plan.id }))))
+  };
+};
 
 const runView = (run, structure) => ({
   id: run.id,
@@ -76,10 +94,11 @@ export const invoiceIssuingService = {
      structure were issued under; changing it goes through plan assignment.
      Up to generationLimits.inlineMaxStudents students (and not `background`): issued now, in one
      transaction -> { queued: false, runId, created, skipped, throughDate, byPlan, invoices }.
-     More: a run is queued for the background job -> { queued: true, run } (AUD-021). */
+     More: a run is queued for the background job -> { queued: true, run } (AUD-021).
+     dryRun: only the counts and total of what would be issued, nothing written (U7). */
   generate: async (
     ctx,
-    { feeStructureId, sectionId, studentIds, throughDate, issueDate, notes, background = false }
+    { feeStructureId, sectionId, studentIds, throughDate, issueDate, notes, background = false, dryRun = false }
   ) => {
     const structure = await feeStructureService.getById(ctx, feeStructureId);
     const academicYear = await academicYearService.findById(ctx, structure.academicYearId);
@@ -103,6 +122,12 @@ export const invoiceIssuingService = {
       studentsTotal: students.length,
       createdBy: ctx.userId ?? null
     };
+
+    if (dryRun) {
+      /* Read the way a batch reads (its locks end with this transaction); nothing is written */
+      const plan = await transaction(tx => planBatch(ctx, { structure, academicYear, students, through }, tx));
+      return previewOf(structure, students, plan, through);
+    }
 
     if (background || students.length > generationLimits.inlineMaxStudents) {
       try {

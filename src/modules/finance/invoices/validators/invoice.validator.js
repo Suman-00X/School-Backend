@@ -23,7 +23,9 @@ export const invoiceValidators = {
         issueDate: date().optional(),
         notes: optionalText(500),
         /* Queue it as a background run even when it is small (larger ones always are) */
-        background: z.boolean().optional()
+        background: z.boolean().optional(),
+        /* Only count what would be issued (students, invoices, total); nothing is written */
+        dryRun: z.boolean().optional()
       })
       .refine(body => !(body.sectionId && body.studentIds), {
         path: ["studentIds"],

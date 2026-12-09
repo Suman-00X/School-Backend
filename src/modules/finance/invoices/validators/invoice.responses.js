@@ -235,6 +235,26 @@ const carriedInvoice = z.object({
 });
 
 /* Year end: what was (or, dry run, would be) carried into the later year */
+/* POST /finance/invoices/generation with dryRun: what would be issued, nothing written (U7) */
+export const InvoiceGenerationPreview = named(
+  "InvoiceGenerationPreview",
+  z.object({
+    dryRun: z.literal(true),
+    /* The students the structure covers for this request */
+    students: z.number().int(),
+    /* Of them, those with at least one invoice to issue */
+    studentsBilled: z.number().int(),
+    invoices: z.number().int(),
+    /* Invoices per billed student when it is the same for all of them, else null */
+    installmentsEach: z.number().int().nullable(),
+    /* Installments already invoiced */
+    skipped: z.number().int(),
+    total: wire.money(),
+    throughDate: wire.date(),
+    byPlan: z.array(planCount)
+  })
+);
+
 export const InvoiceCarryForwardResult = named(
   "InvoiceCarryForwardResult",
   z.object({
@@ -413,7 +433,7 @@ export const invoiceResponses = {
   many: z.array(Invoice),
   cancelled: CancelledInvoice,
   /* 201 issued in the request, or 202 with the run when queued */
-  generation: z.union([InvoiceGenerationResult, InvoiceGenerationRun]),
+  generation: z.union([InvoiceGenerationResult, InvoiceGenerationRun, InvoiceGenerationPreview]),
   run: InvoiceGenerationRun,
   runs: z.array(InvoiceGenerationRun),
   charge: InvoiceChargeResult,

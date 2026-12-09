@@ -12,9 +12,18 @@ const moneyOf = async req => (await schoolFormat(req.context.tenantId)).money;
 
 export const invoiceController = {
   /* 201 with the invoices when issued in the request; 202 with the run when queued (large
-     generations, or background: true): poll GET /generation-runs/:runId (AUD-021) */
+     generations, or background: true): poll GET /generation-runs/:runId (AUD-021); 200 with
+     the counts and total on a dry run (dryRun: true, U7) */
   generate: async (req, res) => {
     const result = await invoiceIssuingService.generate(req.context, req.body);
+    if (result.dryRun) {
+      const money = await moneyOf(req);
+      return ok(
+        res,
+        result,
+        `Dry run: ${plural(result.invoices, "invoice")} for ${plural(result.studentsBilled, "student")}, ${money(result.total)} in all, would be issued`
+      );
+    }
     if (result.queued) {
       res.location(`${req.baseUrl}/generation-runs/${result.run.id}`);
       return accepted(
