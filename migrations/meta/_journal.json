@@ -610,6 +610,13 @@
       "when": 1796839479118,
       "tag": "0086_foreign_key_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1796839716513,
+      "tag": "0087_reference_foreign_keys",
+      "breakpoints": true
     }
   ]
 }

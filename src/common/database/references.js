@@ -6,6 +6,10 @@ import { conflict } from "../http/errors.js";
    key, read from the catalogue so every module's tables are covered, new ones included:
    [{ table, column, count }] (every row counts, removed ones too, because the row is then
    deleted for good). `except`: tables whose rows go with the record (deleted by the caller). */
+/* References held in uuid[] columns, which can't be foreign keys (triggers stand in: AUD-135,
+   migration 0087) */
+const ARRAY_REFERENCES = { classes: [{ table: "calendar_events", column: "class_ids" }] };
+
 export const referencesTo = async (dbc, table, id, { except = [] } = {}) => {
   const { rows: keys } = await dbc.execute(sql`
     SELECT referencing.relname AS "table", attribute.attname AS "column"
@@ -21,6 +25,15 @@ export const referencesTo = async (dbc, table, id, { except = [] } = {}) => {
       rows: [{ count }]
     } = await dbc.execute(
       sql`SELECT count(*)::int AS count FROM ${sql.identifier(key.table)} WHERE ${sql.identifier(key.column)} = ${id}`
+    );
+    if (count) found.push({ ...key, count });
+  }
+  for (const key of ARRAY_REFERENCES[table] ?? []) {
+    if (except.includes(key.table)) continue;
+    const {
+      rows: [{ count }]
+    } = await dbc.execute(
+      sql`SELECT count(*)::int AS count FROM ${sql.identifier(key.table)} WHERE ${sql.identifier(key.column)} @> ARRAY[${id}]::uuid[]`
     );
     if (count) found.push({ ...key, count });
   }

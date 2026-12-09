@@ -34,7 +34,7 @@ export const transportAssignments = pgTable(
     status: transportAssignmentStatus("status").notNull().default("ACTIVE"),
     endedAt: timestamp("ended_at", { withTimezone: true }),
     /* The assignment this one replaced (route/stop change) */
-    previousAssignmentId: uuid("previous_assignment_id"),
+    previousAssignmentId: uuid("previous_assignment_id").references(() => transportAssignments.id),
     notes: text("notes")
   },
   t => [
@@ -45,6 +45,7 @@ export const transportAssignments = pgTable(
     index("transport_assignments_route_idx").on(t.routeId, t.academicYearId, t.status),
     index("transport_assignments_stop_idx").on(t.stopId, t.status),
     index("transport_assignments_student_idx").on(t.studentId),
+    index("transport_assignments_previous_assignment_idx").on(t.previousAssignmentId),
     check("transport_assignments_dates_chk", sql`${t.endDate} IS NULL OR ${t.endDate} >= ${t.startDate}`),
     check(
       "transport_assignments_ended_chk",

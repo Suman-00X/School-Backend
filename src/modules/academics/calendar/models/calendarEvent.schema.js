@@ -30,7 +30,9 @@ export const calendarEvents = pgTable(
     startTime: time("start_time"),
     endTime: time("end_time"),
     venue: text("venue"),
-    /* Events and parent meetings: the classes taking part; null for the whole school */
+    /* Events and parent meetings: the classes taking part; null for the whole school. Each id
+       must be a class: triggers stand in for the foreign key an array can't have (AUD-135,
+       migration 0087), and a class in use here can't be deleted */
     classIds: uuid("class_ids").array(),
     description: text("description")
   },

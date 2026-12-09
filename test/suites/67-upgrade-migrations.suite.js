@@ -261,6 +261,56 @@ const fillOldSchool = async (client, passwordHash) => {
   });
   await insert("finance_settings", { id: id(), tenant_id: tenant, refund_approval_limit: "1000.00" });
 
+  /* References without a foreign key before 0087 (AUD-135), some pointing nowhere */
+  const route = await insert("transport_routes", { id: id(), tenant_id: tenant, name: "North", code: "N1" });
+  const stop = await insert("transport_route_stops", {
+    id: id(),
+    tenant_id: tenant,
+    route_id: route,
+    name: "Gate",
+    sequence: 1
+  });
+  const ride = row =>
+    insert("transport_assignments", {
+      id: id(),
+      tenant_id: tenant,
+      academic_year_id: ids.lastYear,
+      student_id: ids.student,
+      route_id: route,
+      stop_id: stop,
+      ...row
+    });
+  /* Last year (archived below): an ended ride whose earlier one is gone, and the ride that replaced it */
+  ids.endedRide = await ride({
+    start_date: "2025-04-01",
+    end_date: "2025-09-30",
+    status: "ENDED",
+    ended_at: "2025-09-30T10:00:00Z",
+    previous_assignment_id: id()
+  });
+  ids.laterRide = await ride({ start_date: "2025-10-01", previous_assignment_id: ids.endedRide });
+  ids.missingJournalEntry = id();
+  ids.settlement = await insert("gateway_settlements", {
+    id: id(),
+    tenant_id: tenant,
+    provider: "razorpay",
+    settlement_id: "setl_upgrade_1",
+    amount: "1000.00",
+    settled_at: "2026-05-02T10:00:00Z",
+    journal_entry_id: ids.missingJournalEntry
+  });
+  ids.missingClass = id();
+  ids.fair = await insert("calendar_events", {
+    id: id(),
+    tenant_id: tenant,
+    academic_year_id: ids.year,
+    title: "Science fair",
+    event_type: "EVENT",
+    start_date: "2026-07-10",
+    end_date: "2026-07-10",
+    class_ids: [ids.class, ids.missingClass]
+  });
+
   /* Last year is closed: read-only from now on (0004's archive guard) */
   await client.query("UPDATE academic_years SET archived_at = now() WHERE id = $1", [ids.lastYear]);
 };
@@ -389,6 +439,63 @@ describe("upgrade: a school holding data at release 0050 is migrated to today's 
       ]),
       /archived/i
     );
+  });
+
+  it("gives the references without a foreign key one, clearing or reporting what points nowhere (0087, AUD-135)", async () => {
+    const one = async (sql, params) => (await t.client.query(sql, params)).rows;
+    /* A replaced ride's missing predecessor is cleared, in an archived year too; real links stay */
+    const rides = Object.fromEntries(
+      (await one("SELECT id, previous_assignment_id FROM transport_assignments")).map(r => [
+        r.id,
+        r.previous_assignment_id
+      ])
+    );
+    assert.deepEqual(rides, { [t.ids.endedRide]: null, [t.ids.laterRide]: t.ids.endedRide });
+    /* A settlement's ledger entry is never cleared: its key waits, NOT VALID, until it is fixed */
+    const keys = Object.fromEntries(
+      (
+        await one(
+          `SELECT conname, convalidated FROM pg_constraint
+            WHERE conname IN ('transport_assignments_previous_assignment_id_transport_assignments_id_fk',
+                              'gateway_settlements_journal_entry_id_journal_entries_id_fk')`
+        )
+      ).map(r => [r.conname.split("_")[0], r.convalidated])
+    );
+    assert.deepEqual(keys, { transport: true, gateway: false });
+    assert.equal(
+      (await one("SELECT journal_entry_id FROM gateway_settlements"))[0].journal_entry_id,
+      t.ids.missingJournalEntry
+    );
+    /* New rows are checked by both keys */
+    await assert.rejects(
+      t.client.query("UPDATE transport_assignments SET previous_assignment_id = gen_random_uuid() WHERE id = $1", [
+        t.ids.laterRide
+      ]),
+      /archived|foreign key/i
+    );
+    await assert.rejects(
+      t.client.query("UPDATE gateway_settlements SET journal_entry_id = gen_random_uuid() WHERE id = $1", [
+        t.ids.settlement
+      ]),
+      { code: "23503" }
+    );
+    /* An event naming a missing class is left as it was, still editable; its classes are checked when they change */
+    await t.client.query("UPDATE calendar_events SET title = 'Science fair 2026' WHERE id = $1", [t.ids.fair]);
+    assert.deepEqual((await one("SELECT class_ids FROM calendar_events"))[0].class_ids, [
+      t.ids.class,
+      t.ids.missingClass
+    ]);
+    await assert.rejects(
+      t.client.query("UPDATE calendar_events SET class_ids = ARRAY[$2::uuid, gen_random_uuid()] WHERE id = $1", [
+        t.ids.fair,
+        t.ids.class
+      ]),
+      { code: "23503" }
+    );
+    await t.client.query("UPDATE calendar_events SET class_ids = ARRAY[$2::uuid] WHERE id = $1", [
+      t.ids.fair,
+      t.ids.class
+    ]);
   });
 
   describe("today's API serves the upgraded school", () => {

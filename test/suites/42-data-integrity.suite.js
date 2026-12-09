@@ -708,6 +708,28 @@ describe("AUD-052 deleting records created by mistake", () => {
     /* A level nobody created yet: created by mistake, then deleted */
     const free = (await get(`${A}/classes/levels`)).data.find(level => !level.created);
     const klass = (await post(`${A}/classes`, { className: free.className })).data;
+    /* An event naming it holds it (calendar_events.class_ids, AUD-135) */
+    const event = (
+      await post(`${A}/calendar/events`, {
+        title: "E1 Mistake fair",
+        eventType: "EVENT",
+        category: "CULTURAL",
+        startDate: "2026-07-14",
+        classIds: [klass.id]
+      })
+    ).data;
+    const heldByEvent = await request("DELETE", `${A}/classes/${klass.id}`);
+    assert.equal(heldByEvent.status, 409);
+    assert.match(heldByEvent.body.message, /cannot be deleted: it is used by 1 calendar events/);
+    /* The database refuses it too (the trigger standing in for a foreign key), and an event
+       naming a class that doesn't exist */
+    await assert.rejects(h.pool.query("DELETE FROM classes WHERE id = $1", [klass.id]), { code: "23503" });
+    await assert.rejects(
+      h.pool.query("UPDATE calendar_events SET class_ids = ARRAY[gen_random_uuid()] WHERE id = $1", [event.id]),
+      { code: "23503" }
+    );
+    /* A removed event still names it, as a removed row still holds a foreign key: gone for good, the class can go */
+    await h.pool.query("DELETE FROM calendar_events WHERE id = $1", [event.id]);
     await del(`${A}/classes/${klass.id}`);
 
     const year = (await post(`${A}/academic-years`, { startDate: "2016-06-01", endDate: "2017-03-31" })).data;

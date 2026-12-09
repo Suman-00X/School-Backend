@@ -17,13 +17,14 @@ export const gatewaySettlements = pgTable(
     tax: money("tax").notNull().default(0),
     utr: text("utr"),
     settledAt: timestamp("settled_at", { withTimezone: true }).notNull(),
-    /* No foreign key: the journal is append-only and must stay truncate-guarded by its own
-       trigger; the entry is also found by its source (SETTLEMENT, this row's id) */
-    journalEntryId: uuid("journal_entry_id")
+    /* Its ledger entry (also found by its source: SETTLEMENT, this row's id). A foreign key
+       since migration 0087 (AUD-135); the journal's own guards still refuse TRUNCATE */
+    journalEntryId: uuid("journal_entry_id").references(() => journalEntries.id)
   },
   t => [
     uniqueIndex("gateway_settlements_tenant_settlement_uq").on(t.tenantId, t.provider, t.settlementId),
     index("gateway_settlements_settled_idx").on(t.tenantId, t.settledAt),
+    index("gateway_settlements_journal_entry_idx").on(t.journalEntryId),
     check(
       "gateway_settlements_amount_chk",
       sql`${t.amount} >= 0 AND ${t.fees} >= 0 AND ${t.tax} >= 0 AND ${t.tax} <= ${t.fees} AND ${t.amount} + ${t.fees} > 0`

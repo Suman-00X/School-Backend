@@ -240,7 +240,10 @@ describe("finance: general ledger, integrity in the database", () => {
     await assert.rejects(h.pool.query("UPDATE journal_lines SET debit = debit + 1"), { code: "ZA409" });
     await assert.rejects(h.pool.query("DELETE FROM journal_lines"), { code: "ZA409" });
     await assert.rejects(h.pool.query("DELETE FROM journal_entries"), { code: "ZA409" });
-    await assert.rejects(h.pool.query("TRUNCATE journal_lines, journal_entries"), { code: "ZA409" });
+    /* Settlements point at their entries (0087), so a plain TRUNCATE is refused by that key;
+       with CASCADE it reaches the journal's own guard */
+    await assert.rejects(h.pool.query("TRUNCATE journal_lines, journal_entries"), { code: "0A000" });
+    await assert.rejects(h.pool.query("TRUNCATE journal_lines, journal_entries CASCADE"), { code: "ZA409" });
   });
 
   it("refuses at commit an entry whose debits and credits differ", async () => {
