@@ -32,11 +32,14 @@ export const presentedRefreshToken = req => {
   return fromCookie;
 };
 
-/* The tenant id a refresh names (rate limits): the part before the first dot */
-export const refreshTokenSchool = req =>
+/* The session a refresh names (rate limits): "<tenantId>.<sessionId>" of "<tenantId>.<sessionId>.<secret>",
+   so each session has its own bucket and one school's sessions don't share (or exhaust) one */
+export const refreshTokenSession = req =>
   String(req.body?.refreshToken ?? readCookie(req, REFRESH_COOKIE) ?? "")
-    .split(".")[0]
-    .slice(0, 40);
+    .split(".")
+    .slice(0, 2)
+    .map(part => part.slice(0, 40))
+    .join(".");
 
 /* A session answer for this client: in cookie mode the refresh token moves to the cookie */
 export const deliverSession = (req, res, session) => {

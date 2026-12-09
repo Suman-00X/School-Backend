@@ -1,7 +1,7 @@
 import env from "../../../../common/config/env.config.js";
 import { ipKeyGenerator, strictRateLimit } from "../../../../common/http/security.js";
 import { phoneDigits } from "../../../../common/messaging/phone.js";
-import { refreshTokenSchool } from "../utils/refreshCookie.util.js";
+import { refreshTokenSession } from "../utils/refreshCookie.util.js";
 
 const { rateLimitWindowMs: windowMs, rateLimitMax: limit } = env.auth;
 const ip = req => ipKeyGenerator(req.ip ?? "");
@@ -21,11 +21,12 @@ export const loginRateLimit = [
   strictRateLimit({ windowMs, limit: limit * 10, key: ip })
 ];
 
-/* Refresh: per school (the id before the first dot of the body token or the cookie) */
+/* Refresh: per session (school and session id of the body token or the cookie), so a whole
+   school never shares one bucket and nobody can exhaust it for others with a school id */
 export const refreshRateLimit = strictRateLimit({
   windowMs,
   limit: limit * 6,
-  key: req => `session:${refreshTokenSchool(req)}`
+  key: req => `session:${refreshTokenSession(req)}`
 });
 
 /* Reset requests: per IP + email, and per IP overall */
