@@ -18,8 +18,8 @@ invoiceRoutes.post(
   authorize(can.issue),
   validate(rules.generate),
   responds(out.generation, {
-    status: 201,
-    description: "Issued in the request (201), or queued as a run (202, the run)"
+    status: [201, 202, 200],
+    description: "Issued in the request (201), queued as a run (202, the run), or a dry run (200, the preview)"
   }),
   controller.generate
 );
@@ -53,7 +53,7 @@ invoiceRoutes.post(
   authorize(can.issue),
   validate(rules.carryForward),
   idempotent("finance.invoices.carryForward"),
-  responds(out.carryForward, { status: 201, description: "Carried forward (201), or a dry run (200)" }),
+  responds(out.carryForward, { status: [201, 200], description: "Carried forward (201), or a dry run (200)" }),
   controller.carryForward
 );
 invoiceRoutes.get(
