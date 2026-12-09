@@ -245,9 +245,9 @@ describe("installmentLines", () => {
     const annual = annualFees([{ feeHeadId: "t", amount: 100 }], [tiny]);
     assert.deepEqual(installmentLines(annual, [50, 50], 0)[0], {
       feeHeadId: "t",
-      amount: 49.99,
+      amount: 50,
       discount: 0,
-      netAmount: 49.99,
+      netAmount: 50,
       concessions: []
     });
     assert.deepEqual(installmentLines(annual, [50, 50], 1)[0].concessions, [{ concession: tiny, amount: 0.01 }]);
@@ -263,6 +263,35 @@ describe("installmentLines", () => {
       netAmount: 0,
       concessions: [{ concession: free, amount: 3000 }]
     });
+  });
+
+  it("keeps each installment's gross to the structure's split when concessions change mid-year (AUD-139)", () => {
+    const fees = [{ feeHeadId: "tuition", amount: 11000.01 }];
+    const before = annualFees(fees, [percent("merit", 12.5)]);
+    const after = annualFees(fees, [percent("merit", 12.5), fixed("aid", 777.77), percent("sibling", 3.33)]);
+    for (const shares of [QUARTERS, THIRDS, [40, 30, 30]]) {
+      /* the first installment billed before the change, the rest after it */
+      const lines = shares.map((_, i) => installmentLines(i === 0 ? before : after, shares, i)[0]);
+      assert.equal(total(lines.map(l => Math.round(l.amount * 100))), 1100001, `${shares}`);
+      assert.deepEqual(
+        lines.map(l => Math.round(l.amount * 100)),
+        splitByShares(1100001, shares),
+        "the gross follows the plan's shares alone"
+      );
+    }
+  });
+
+  it("never bills a negative net when several concessions cover an item", () => {
+    const concessions = [fixed("a", 0.01), fixed("b", 0.01), fixed("c", 0.01)];
+    const annual = annualFees([{ feeHeadId: "t", amount: 0.03 }], concessions);
+    const lines = [0, 1].map(i => installmentLines(annual, [50, 50], i)[0]);
+    assert.deepEqual(
+      lines.map(l => [l.amount, l.discount, l.netAmount]),
+      [
+        [0.01, 0.01, 0],
+        [0.02, 0.02, 0]
+      ]
+    );
   });
 
   it("returns one line per fee head in the structure's order", () => {

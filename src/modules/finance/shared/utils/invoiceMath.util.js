@@ -62,22 +62,51 @@ export const annualFees = (items, concessions) => {
   return rows;
 };
 
-/* The lines of installment number `index` (0-based) for a student's annual fees.
-   Each concession and the net amount are split by the plan's shares; the line's gross
-   is net + concessions, so gross, concession and net always agree.
+/* One fee head's year over the installments: the gross split by the plan's shares first, then
+   each concession split the same way within what each installment's gross has left (a part
+   that does not fit goes to the installments with room, from the last backwards).
+   The gross of an installment depends only on the structure and the plan, never on the
+   concessions, so the installments' gross adds up to the structure's amount even when the
+   concessions change mid-year and only the later installments are billed with the new ones
+   (AUD-139). Net is gross minus the concessions, so the three always agree.
+   -> { gross: [minor], concessions: [[minor per installment] per allocation] } */
+const installmentSplit = (row, shares) => {
+  const gross = splitByShares(row.grossMinor, shares);
+  const room = [...gross];
+  const concessions = row.allocations.map(allocation => {
+    const parts = splitByShares(allocation.minor, shares).map((part, index) => {
+      const taken = Math.min(part, room[index]);
+      room[index] -= taken;
+      return taken;
+    });
+    let rest = allocation.minor - total(parts);
+    for (let index = parts.length - 1; index >= 0 && rest > 0; index--) {
+      const extra = Math.min(rest, room[index]);
+      parts[index] += extra;
+      room[index] -= extra;
+      rest -= extra;
+    }
+    return parts;
+  });
+  return { gross, concessions };
+};
+
+/* The lines of installment number `index` (0-based) for a student's annual fees (see
+   installmentSplit): gross by the plan's shares, the concessions within it, net the rest.
    -> [{ feeHeadId, amount, discount, netAmount, concessions: [{ concession, amount }] }] */
 export const installmentLines = (annual, shares, index) =>
   annual.map(row => {
-    const netMinor = splitByShares(row.grossMinor - total(row.allocations.map(a => a.minor)), shares)[index];
+    const split = installmentSplit(row, shares);
+    const grossMinor = split.gross[index];
     const concessions = row.allocations
-      .map(a => ({ concession: a.concession, minor: splitByShares(a.minor, shares)[index] }))
+      .map((a, k) => ({ concession: a.concession, minor: split.concessions[k][index] }))
       .filter(a => a.minor > 0);
     const discountMinor = total(concessions.map(a => a.minor));
     return {
       feeHeadId: row.feeHeadId,
-      amount: fromMinor(netMinor + discountMinor),
+      amount: fromMinor(grossMinor),
       discount: fromMinor(discountMinor),
-      netAmount: fromMinor(netMinor),
+      netAmount: fromMinor(grossMinor - discountMinor),
       concessions: concessions.map(a => ({ concession: a.concession, amount: fromMinor(a.minor) }))
     };
   });
