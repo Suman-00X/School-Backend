@@ -32,35 +32,42 @@ export const learningService = {
 
     return Promise.all(
       students.map(async student => {
-        const enrollment = year ? await enrollmentService.findForStudent(ctx, student.id, year.id) : null;
-        const section = enrollment ? await sectionService.findById(ctx, enrollment.sectionId) : null;
-        const enrollments = await enrollmentService.findAllForStudent(ctx, student.id);
-        const years = (
-          await Promise.all(
-            enrollments.map(async e => {
-              const [y, inSection] = await Promise.all([
-                yearOf(e.academicYearId),
-                sectionService.findById(ctx, e.sectionId)
-              ]);
-              return (
-                y && {
-                  academicYearId: y.id,
-                  yearName: y.yearName,
-                  startDate: y.startDate,
-                  endDate: y.endDate,
-                  isCurrent: Boolean(y.isCurrent),
-                  archived: Boolean(y.archivedAt),
-                  sectionId: e.sectionId,
-                  section: sectionName(inSection),
-                  rollNumber: e.rollNumber,
-                  status: e.status
-                }
-              );
-            })
+        /* O2: the reads of one child run side by side (each is a round trip) */
+        const [enrollment, enrollments] = await Promise.all([
+          year ? enrollmentService.findForStudent(ctx, student.id, year.id) : null,
+          enrollmentService.findAllForStudent(ctx, student.id)
+        ]);
+        const yearsOf = async () =>
+          (
+            await Promise.all(
+              enrollments.map(async e => {
+                const [y, inSection] = await Promise.all([
+                  yearOf(e.academicYearId),
+                  sectionService.findById(ctx, e.sectionId)
+                ]);
+                return (
+                  y && {
+                    academicYearId: y.id,
+                    yearName: y.yearName,
+                    startDate: y.startDate,
+                    endDate: y.endDate,
+                    isCurrent: Boolean(y.isCurrent),
+                    archived: Boolean(y.archivedAt),
+                    sectionId: e.sectionId,
+                    section: sectionName(inSection),
+                    rollNumber: e.rollNumber,
+                    status: e.status
+                  }
+                );
+              })
+            )
           )
-        )
-          .filter(Boolean)
-          .sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)));
+            .filter(Boolean)
+            .sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)));
+        const [section, years] = await Promise.all([
+          enrollment ? sectionService.findById(ctx, enrollment.sectionId) : null,
+          yearsOf()
+        ]);
         return {
           id: student.id,
           userId: student.userId,

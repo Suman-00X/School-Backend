@@ -92,27 +92,33 @@ const collect = async (ctx, academicYear, { from, to, sectionId }) => {
   const range = await calendarService.workingDays(ctx, academicYear, from, minDate(to, today));
   if (!range.workingDays.length) return { from: range.from, to: range.to, rows: [], free: [] };
 
-  const [allSections, withStudents, modeOn, lessons, assignments] = await Promise.all([
+  /* O3: every read starts as soon as what it needs is known (each round trip to a remote
+     database costs), and the lessons are read once, for the cover plans too */
+  const lessonsRead = timetableService.lessonsInYear(ctx, academicYear.id);
+  const sectionsRead = Promise.all([
     sectionService.findAllInYear(ctx, academicYear.id),
-    enrollmentService.sectionIdsWithStudents(ctx, academicYear.id),
+    enrollmentService.sectionIdsWithStudents(ctx, academicYear.id)
+  ]).then(([allSections, withStudents]) =>
+    allSections
+      .filter(section => withStudents.has(section.id) && (!sectionId || section.id === sectionId))
+      .sort((a, b) => a.class.classOrder - b.class.classOrder || a.sectionName.localeCompare(b.sectionName))
+  );
+  const registersRead = sectionsRead.then(chosen => {
+    const inRange = { sectionIds: chosen.map(section => section.id), from: range.from, to: range.to };
+    return Promise.all([
+      attendanceSessionRepository.findInRange(ctx.tenantId, inRange),
+      attendanceFreePeriodRepository.findInRange(ctx.tenantId, inRange)
+    ]);
+  });
+  const [sections, [sessions, freePeriods], modeOn, lessons, assignments, coverage, policy] = await Promise.all([
+    sectionsRead,
+    registersRead,
     attendanceModeService.timeline(ctx),
-    timetableService.lessonsInYear(ctx, academicYear.id),
-    teacherAssignmentService.findInYear(ctx, academicYear.id)
-  ]);
-  const sections = allSections
-    .filter(section => withStudents.has(section.id) && (!sectionId || section.id === sectionId))
-    .sort((a, b) => a.class.classOrder - b.class.classOrder || a.sectionName.localeCompare(b.sectionName));
-  const inRange = { sectionIds: sections.map(section => section.id), from: range.from, to: range.to };
-  const [sessions, freePeriods, coverage, policy] = await Promise.all([
-    attendanceSessionRepository.findInRange(ctx.tenantId, inRange),
-    attendanceFreePeriodRepository.findInRange(ctx.tenantId, inRange),
-    substitutionService.coverage(ctx, academicYear, range.from, range.to),
+    lessonsRead,
+    teacherAssignmentService.findInYear(ctx, academicYear.id),
+    substitutionService.coverage(ctx, academicYear, range.from, range.to, { lessons: lessonsRead }),
     attendancePolicyRepository.ensure(ctx.tenantId)
   ]);
-  const markers = await namesOf(
-    ctx,
-    freePeriods.map(row => row.markedBy)
-  );
   /* How an away teacher's lesson was covered: { away, plan } (a plan for a teacher who
      was not away after all is ignored) */
   const coverOf = (slot, date) => {
@@ -139,7 +145,14 @@ const collect = async (ctx, academicYear, { from, to, sectionId }) => {
       ...[...coverage.values()].map(cover => cover.plan?.substituteTeacherId)
     ])
   ].filter(Boolean);
-  const teachers = new Map((await teacherService.findActiveByIds(ctx, teacherIds)).map(t => [t.id, t]));
+  const [markers, activeTeachers] = await Promise.all([
+    namesOf(
+      ctx,
+      freePeriods.map(row => row.markedBy)
+    ),
+    teacherService.findActiveByIds(ctx, teacherIds)
+  ]);
+  const teachers = new Map(activeTeachers.map(t => [t.id, t]));
 
   const rows = [];
   const free = [];

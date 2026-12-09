@@ -121,9 +121,10 @@ export const substitutionCoverService = {
 
   /* For attendance: how the year's lessons in [from, to] are covered
      -> Map("slotId|date" -> { away: the timetabled teacher is away then, plan | null }) */
-  coverage: async (ctx, academicYear, from, to) => {
+  coverage: async (ctx, academicYear, from, to, { lessons: known } = {}) => {
     const [lessons, absence, plans] = await Promise.all([
-      timetableService.lessonsInYear(ctx, academicYear.id),
+      /* A caller that already reads the year's lessons hands them over, or the promise of them (O3) */
+      known ?? timetableService.lessonsInYear(ctx, academicYear.id),
       absenceService.inRange(ctx, from, to),
       substitutionRepository.findInRange(ctx.tenantId, { from, to })
     ]);

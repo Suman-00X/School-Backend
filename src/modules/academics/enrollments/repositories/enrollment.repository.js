@@ -15,6 +15,23 @@ const base = createRepository({
 export const enrollmentRepository = {
   ...base,
 
+  /* The sections of a year with at least one active enrollment: their ids only (O3: the
+     missing-registers page read every enrollment row of the school to learn this) */
+  sectionIdsWithActive: async (tenantId, academicYearId) =>
+    (
+      await db
+        .selectDistinct({ sectionId: studentEnrollments.sectionId })
+        .from(studentEnrollments)
+        .where(
+          scoped(
+            studentEnrollments,
+            tenantId,
+            eq(studentEnrollments.academicYearId, academicYearId),
+            eq(studentEnrollments.status, "ACTIVE")
+          )
+        )
+    ).map(row => row.sectionId),
+
   /* Every row of some sections that holds a roll number (LEFT and removed rows too: the
      numbers are unique per section across all of them), with the names roll numbers are
      ordered by. `forUpdate` locks the rows for a renumbering. */

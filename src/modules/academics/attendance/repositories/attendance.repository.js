@@ -300,14 +300,19 @@ export const attendanceRecordRepository = {
 export const attendancePolicyRepository = {
   ...createRepository({ table: attendancePolicies, queryKey: "attendancePolicies" }),
 
-  /* The school's policy, created with defaults the first time (safe under concurrency) */
+  /* The school's policy, created with defaults the first time (safe under concurrency).
+     Read first: once it exists (always, after the first day) a read costs one query, not an
+     insert and a read (O2, O3) */
   ensure: async tenantId => {
+    const read = async () =>
+      (await db.select().from(attendancePolicies).where(eq(attendancePolicies.tenantId, tenantId)))[0];
+    const existing = await read();
+    if (existing) return existing;
     await db
       .insert(attendancePolicies)
       .values({ tenantId })
       .onConflictDoNothing({ target: attendancePolicies.tenantId });
-    const [policy] = await db.select().from(attendancePolicies).where(eq(attendancePolicies.tenantId, tenantId));
-    return policy;
+    return read();
   },
 
   /* Mode changes take it FOR UPDATE, and so do concurrent policy edits. A mode change
