@@ -240,7 +240,9 @@ describe("handover: a new operator takes over completely", () => {
     assert.equal(await status("GET", `${HS}/rooms`, t.from.token), 403);
     assert.equal(await status("GET", `${HS}/hostels`, t.to.token), 200);
     const from = await get(`${AC}/users/${t.from.userId}/access?module=hostel`, as(h.tokens.hostelManager));
-    assert.deepEqual([from.data.modules, from.data.assignments], [[], []]);
+    /* Only the STAFF role's own "my wardenship" read is left (empty unless they are a warden) */
+    const leftKeys = from.data.modules.flatMap(m => m.resources.flatMap(r => r.permissions.map(p => [p.key, p.sources])));
+    assert.deepEqual([leftKeys, from.data.assignments], [[["hostel.myWardenship.read", [{ type: "ROLE", role: "STAFF" }]]], []]);
     const to = await get(`${AC}/me/access?module=hostel`, as(t.to.token));
     assert.deepEqual(to.data.assignments.map(a => [a.operatorRole.name, a.status]).sort(), [
       ["Hostel desk", "ACTIVE"],
