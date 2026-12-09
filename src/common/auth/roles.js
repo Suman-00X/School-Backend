@@ -18,6 +18,23 @@ export const ROLES = Object.freeze({
 
 export const ALL_ROLES = Object.values(ROLES);
 
+/* A role in words, as the app writes it (exports, P6) */
+export const ROLE_LABELS = Object.freeze({
+  ADMIN: "Admin",
+  PRINCIPAL: "Principal",
+  ACCOUNTANT: "Accountant",
+  STAFF: "Office staff",
+  HR_MANAGER: "HR manager",
+  LIBRARIAN: "Librarian",
+  TRANSPORT_MANAGER: "Transport manager",
+  HOSTEL_MANAGER: "Hostel manager",
+  INVENTORY_MANAGER: "Inventory manager",
+  HELPDESK_MANAGER: "Helpdesk manager",
+  TEACHER: "Teacher",
+  STUDENT: "Student",
+  PARENT: "Parent"
+});
+
 const MODULE_MANAGERS = [
   ROLES.HR_MANAGER,
   ROLES.LIBRARIAN,

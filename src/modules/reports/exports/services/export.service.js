@@ -12,6 +12,7 @@ import { reportCardService } from "../../../academics/report-cards/index.js";
 import { sectionService } from "../../../academics/sections/index.js";
 import { timetableService } from "../../../academics/timetable/index.js";
 import { studentFields } from "../../../users/students/index.js";
+import { PAYMENT_METHOD_LABELS } from "../../../finance/shared/index.js";
 import { analyticsQueries } from "../../dashboards/index.js";
 import { exportQueries } from "../repositories/export.queries.js";
 
@@ -45,7 +46,7 @@ export const exportService = {
         { key: "lastName", header: "Last name" },
         ...(access.sensitive
           ? [
-              { key: "gender", header: "Gender" },
+              { key: "gender", header: "Gender", labels: true },
               { key: "dob", header: "Date of birth" }
             ]
           : []),
@@ -55,7 +56,7 @@ export const exportService = {
               { key: "phone", header: "Phone", width: 16 }
             ]
           : []),
-        { key: "status", header: "Status" },
+        { key: "status", header: "Status", labels: true },
         ...(access.parents
           ? [
               { key: "parentName", header: "Parent", width: 22 },
@@ -151,7 +152,7 @@ export const exportService = {
         { key: "invoiceNumber", header: "Invoice", width: 16 },
         { key: "admissionNumber", header: "Admission no.", width: 16 },
         { key: "studentName", header: "Student", width: 24 },
-        { key: "method", header: "Method" },
+        { key: "method", header: "Method", labels: PAYMENT_METHOD_LABELS },
         { key: "reference", header: "Reference", width: 18 },
         { key: "amount", header: "Amount" },
         { key: "keptAsCredit", header: "Kept as credit", width: 14 },
@@ -206,6 +207,8 @@ export const exportService = {
     ].filter(Boolean);
     return {
       fileName: `results-${sheet.exam.examName}-${sheet.section.name}`,
+      /* The section first: a long exam name must not cut it off (31 characters at most) */
+      sheetName: `${sheet.section.name} ${sheet.exam.examName}`,
       title: `${sheet.exam.examName}: ${sheet.section.name} (${sheet.policy.name})`,
       rows: sheet.students.map(s => {
         const lines = new Map([...s.subjects, ...s.coScholastic].map(line => [line.subject.id, line]));
@@ -234,7 +237,7 @@ export const exportService = {
         { key: "total", header: "Total" },
         { key: "percentage", header: "%" },
         { key: "grade", header: "Grade" },
-        { key: "result", header: "Result" },
+        { key: "result", header: "Result", labels: true },
         { key: "rank", header: "Rank" },
         ...extra
       ]

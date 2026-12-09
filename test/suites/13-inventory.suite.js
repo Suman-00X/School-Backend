@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import ExcelJS from "exceljs";
 import { readableDates } from "../../src/common/utils/format.util.js";
 import { before, describe, it } from "node:test";
 import { addDays, todayIn } from "../../src/common/utils/date.util.js";
@@ -482,6 +483,18 @@ describe("inventory: reports", () => {
     const xlsx = await request("GET", `${I}/reports/low-stock?format=xlsx`);
     assert.equal(xlsx.status, 200);
     assert.equal(xlsx.buffer.subarray(0, 2).toString(), "PK");
+    /* P6: a short sheet name, "Last received" as a real date cell */
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(xlsx.buffer);
+    const [sheet] = workbook.worksheets;
+    assert.equal(sheet.name, "Low stock");
+    const headers = sheet.getRow(3).values;
+    const column = headers.indexOf("Last received");
+    assert.ok(column > 0, "the Last received column");
+    const paper = sheet.getRow(5).getCell(column);
+    assert.ok(paper.value instanceof Date, "a date cell, not ISO text");
+    assert.equal(paper.value.toISOString().slice(0, 10), report.data.items[1].lastReceivedOn);
+    assert.equal(paper.numFmt, "dd mmm yyyy");
   });
 
   it("values stock by category", async () => {

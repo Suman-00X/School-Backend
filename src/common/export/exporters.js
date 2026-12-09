@@ -4,11 +4,51 @@ import { csvQuote } from "./csv.js";
 import { useUnicodeFonts } from "./fonts.js";
 import { readableDates } from "../utils/format.util.js";
 
-/* Tabular exports. `columns` = [{ key, header, width? , value?(row) }] */
+/* Tabular exports. `columns` = [{ key, header, width?, value?(row), labels?, type? }]
+   labels: a code column ("STUDENT", "PICKUP_ONLY") written as words: the map's label, else
+     the code in sentence case ("Pickup only"); `true` for sentence case only (P6)
+   type: "text" keeps an ISO date ("2026-12-09") as text in a spreadsheet; otherwise such a
+     value becomes a real date cell there (CSV keeps ISO dates, which spreadsheets read) */
+
+const CODE = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/;
+export const codeLabel = (value, labels = {}) =>
+  labels[value] ??
+  (typeof value === "string" && CODE.test(value)
+    ? value.charAt(0) + value.slice(1).toLowerCase().replace(/_/g, " ")
+    : value);
 
 const cellValue = (row, column) => {
   const value = column.value ? column.value(row) : row[column.key];
-  return value === null || value === undefined ? "" : value;
+  if (value === null || value === undefined) return "";
+  return column.labels ? codeLabel(value, column.labels === true ? {} : column.labels) : value;
+};
+
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+/* "2026-12-09" -> that calendar day as a spreadsheet date (midnight UTC, which is how the
+   spreadsheet library writes date serials, so no time zone shifts the day) */
+const dateCell = value => {
+  const match = typeof value === "string" ? DATE_ONLY.exec(value) : null;
+  return match ? new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))) : null;
+};
+
+/* A worksheet name from a file name: at most 31 characters, none of \ / ? * [ ] :, cut at a
+   word rather than mid-word, without the dates the file name carries (they are in the title).
+   "fee-collections-2026-04-01-to-2026-12-09" -> "Fee collections" */
+export const sheetNameOf = name => {
+  const words = String(name ?? "")
+    .replace(/\d{4}-\d{2}-\d{2}(-to-\d{4}-\d{2}-\d{2})?/g, " ")
+    .replace(/[\\/?*[\]:]/g, " ")
+    /* a dash joining words is a space; one inside "2026-27" or "10-A" stays */
+    .replace(/(?<=[a-z])-|-(?=[a-z])|_/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s-]+|[\s-]+$/g, "");
+  if (!words) return "Sheet1";
+  let short = words;
+  if (short.length > 31) {
+    const cut = short.slice(0, 31);
+    short = short[31] === " " || !cut.includes(" ") ? cut : cut.slice(0, cut.lastIndexOf(" "));
+  }
+  return short.charAt(0).toUpperCase() + short.slice(1);
 };
 
 /* A plain negative number (-500, -12.50): a spreadsheet reads it as a number, not a formula */
@@ -30,7 +70,7 @@ export const toCsv = (rows, columns) => {
 export const toXlsx = async (rows, columns, { sheetName = "Sheet1", title } = {}) => {
   const workbook = new ExcelJS.Workbook();
   workbook.created = new Date();
-  const sheet = workbook.addWorksheet(sheetName.slice(0, 31));
+  const sheet = workbook.addWorksheet(sheetNameOf(sheetName));
   if (title) {
     /* The title reads like the app ("as of 9 Dec 2026"); cells keep their machine values */
     sheet.addRow([readableDates(title)]).font = { bold: true, size: 14 };
@@ -40,7 +80,14 @@ export const toXlsx = async (rows, columns, { sheetName = "Sheet1", title } = {}
   header.font = { bold: true };
   header.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE8EEF7" } };
   header.alignment = { wrapText: true, vertical: "top" };
-  for (const row of rows) sheet.addRow(columns.map(c => cellValue(row, c)));
+  for (const row of rows) {
+    const values = columns.map(c => cellValue(row, c));
+    const dates = values.map((value, index) => (columns[index].type === "text" ? null : dateCell(value)));
+    const added = sheet.addRow(values.map((value, index) => dates[index] ?? value));
+    dates.forEach((date, index) => {
+      if (date) added.getCell(index + 1).numFmt = "dd mmm yyyy";
+    });
+  }
   columns.forEach((c, index) => {
     sheet.getColumn(index + 1).width = c.width ?? Math.min(30, Math.max(12, String(c.header).length + 4));
   });
@@ -85,13 +132,13 @@ export const sendFile = (res, { buffer, fileName, format }) => {
 };
 
 /* rows + columns + format -> download (recorded with its row count, see sendFile) */
-export const sendTable = async (res, { rows, columns, format, fileName, title }) => {
+export const sendTable = async (res, { rows, columns, format, fileName, title, sheetName = fileName }) => {
   res.locals.auditRead ??= {
     access: "EXPORT",
     summary: `${fileName}.${format === "xlsx" ? "xlsx" : "csv"}`,
     count: rows.length
   };
   const buffer =
-    format === "xlsx" ? await toXlsx(rows, columns, { sheetName: fileName, title }) : Buffer.from(toCsv(rows, columns));
+    format === "xlsx" ? await toXlsx(rows, columns, { sheetName, title }) : Buffer.from(toCsv(rows, columns));
   return sendFile(res, { buffer, fileName, format: format === "xlsx" ? "xlsx" : "csv" });
 };

@@ -641,7 +641,7 @@ describe("transport: roster and self-service", () => {
     assert.equal(lines[0], "Stop #,Stop,Pickup,Drop,Student,Class-Section,Roll No,Direction,Parent,Parent Phone");
     assert.equal(
       lines[1],
-      "1,Market Road,07:10,15:40,Fstudent1 Lstudent1,Class 1-A,1A-001,BOTH,Fmother Lmother,9000011111"
+      "1,Market Road,07:10,15:40,Fstudent1 Lstudent1,Class 1-A,1A-001,Both ways,Fmother Lmother,9000011111"
     );
     assert.equal(lines.length, 3);
     assert.match(lines[2], /^2,School Gate,07:20,,/);

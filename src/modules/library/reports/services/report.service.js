@@ -1,4 +1,4 @@
-import { ROLES } from "../../../../common/auth/roles.js";
+import { ROLE_LABELS, ROLES } from "../../../../common/auth/roles.js";
 import { sum } from "../../../../common/money/money.js";
 import { getTenant, tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { accountService } from "../../../users/accounts/index.js";
@@ -41,7 +41,7 @@ const loanColumns = [
   { key: "title", header: "Title", width: 30 },
   { key: "accessionNumber", header: "Accession no.", width: 14 },
   { key: "borrower", header: "Borrower", width: 24 },
-  { key: "role", header: "Role" },
+  { key: "role", header: "Role", labels: ROLE_LABELS },
   { key: "className", header: "Class" },
   { key: "issuedOn", header: "Issued on" },
   { key: "dueDate", header: "Due" },
@@ -121,7 +121,7 @@ export const reportService = {
           { key: "className", header: "Class" },
           { key: "title", header: "Title", width: 30 },
           { key: "accessionNumber", header: "Accession no.", width: 14 },
-          { key: "method", header: "Method", width: 16 },
+          { key: "method", header: "Method", width: 16, labels: { UPI: "UPI" } },
           { key: "amount", header: "Amount" }
         ]
       }
@@ -159,7 +159,7 @@ export const reportService = {
         rows: items,
         columns: [
           { key: "borrower", header: "Borrower", width: 24 },
-          { key: "role", header: "Role" },
+          { key: "role", header: "Role", labels: ROLE_LABELS },
           { key: "className", header: "Class" },
           { key: "loans", header: "Loans" },
           { key: "outstanding", header: "Outstanding", width: 14 }
@@ -216,7 +216,7 @@ export const reportService = {
         rows: items,
         columns: [
           { key: "name", header: "Name", width: 24 },
-          { key: "role", header: "Role" },
+          { key: "role", header: "Role", labels: ROLE_LABELS },
           { key: "className", header: "Class" },
           { key: "lastIssuedOn", header: "Last loan", width: 14 },
           { key: "loansEver", header: "Loans ever", width: 12 }
@@ -238,10 +238,10 @@ export const reportService = {
           { key: "accessionNumber", header: "Accession no.", width: 14 },
           { key: "title", header: "Title", width: 30 },
           { key: "authors", header: "Authors", width: 24 },
-          { key: "itemType", header: "Type" },
+          { key: "itemType", header: "Type", labels: true },
           { key: "source", header: "Source", width: 20 },
           { key: "price", header: "Price" },
-          { key: "status", header: "Status" }
+          { key: "status", header: "Status", labels: true }
         ]
       }
     };

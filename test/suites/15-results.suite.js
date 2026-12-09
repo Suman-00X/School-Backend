@@ -900,7 +900,7 @@ describe("results: publication and report snapshots", () => {
       header,
       "Roll no.,Student,AR,BI (/100),CH (/100),CS (/100),PH (/100),Total,%,Grade,Result,Rank,GPA,Grace,Class rank"
     );
-    assert.ok(rows.some(r => r.endsWith("Frbo Lrbo,B,64,70,34,46+2,182,60.7,C1,PASS,4,6.27,2,5")));
+    assert.ok(rows.some(r => r.endsWith("Frbo Lrbo,B,64,70,34,46+2,182,60.7,C1,Pass,4,6.27,2,5")));
   });
 });
 

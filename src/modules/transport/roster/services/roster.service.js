@@ -10,6 +10,9 @@ import { classSection, routeLabel } from "../../shared/utils/format.util.js";
 import { fullName } from "../../../../common/utils/format.util.js";
 import { hhmm } from "../../../../common/utils/date.util.js";
 
+/* How a student rides, in words (P6: the export wrote "BOTH") */
+const DIRECTION_LABELS = { BOTH: "Both ways", PICKUP_ONLY: "Pickup only", DROP_ONLY: "Drop only" };
+
 const byId = rows => new Map(rows.map(row => [row.id, row]));
 
 /* studentId -> { name, phone } of the primary contact (or the first linked parent) */
@@ -41,7 +44,7 @@ const CSV_COLUMNS = [
   { key: "studentName", header: "Student", width: 24 },
   { key: "classSection", header: "Class-Section", width: 14 },
   { key: "rollNumber", header: "Roll No", width: 10 },
-  { key: "direction", header: "Direction", width: 12 },
+  { key: "direction", header: "Direction", width: 12, labels: DIRECTION_LABELS },
   { key: "parentName", header: "Parent", width: 24 },
   { key: "parentPhone", header: "Parent Phone", width: 16 }
 ];

@@ -23,6 +23,7 @@ export const reportService = {
           { key: "shortfall", header: "Shortfall" },
           { key: "lastVendor", header: "Last vendor", width: 24 },
           { key: "lastUnitCost", header: "Last unit cost", width: 14 },
+          { key: "lastReceivedOn", header: "Last received", width: 14 },
           { key: "location", header: "Location", width: 16 }
         ]
       }

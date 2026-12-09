@@ -30,6 +30,15 @@ export const OPEN_INVOICE_STATUSES = ["ISSUED", "PARTIALLY_PAID"];
    issued and is skipped) */
 export const INVOICE_RUN_STATUSES = ["QUEUED", "RUNNING", "COMPLETED", "FAILED"];
 export const PAYMENT_METHODS = ["CASH", "CHEQUE", "UPI", "CARD", "BANK_TRANSFER", "ONLINE"];
+/* In words, as the app writes them (exports, P6) */
+export const PAYMENT_METHOD_LABELS = Object.freeze({
+  CASH: "Cash",
+  CHEQUE: "Cheque",
+  UPI: "UPI",
+  CARD: "Card",
+  BANK_TRANSFER: "Bank transfer",
+  ONLINE: "Online"
+});
 export const OFFLINE_PAYMENT_METHODS = ["CASH", "CHEQUE", "UPI", "CARD", "BANK_TRANSFER"];
 /* VOIDED: a counter payment recorded by mistake (never received), reversed by an
    administrator with a reason; its receipt number stays, marked VOID.
