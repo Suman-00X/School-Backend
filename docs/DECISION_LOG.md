@@ -42,10 +42,10 @@ You asked for it after the overnight review. Sign-in is `POST /api/v1/auth/login
   - Should invitations go out automatically on admission? Today the office sends them, in bulk of up to 500.
   - Is phone-number + OTP sign-in needed for parents? It would need an SMS provider.
 
-### 🟡 D-02: Redis is optional
-BullMQ (jobs) and the cache both use Redis when `REDIS_URL` is set. Without it they fall back to in-process drivers, so `npm run dev`, tests and single-instance deployments need nothing extra.
+### ✅ D-02: Redis: optional in development, required in production
+BullMQ (jobs) and the cache both use Redis when `REDIS_URL` is set. Without it they fall back to in-process drivers, so `npm run dev` and the tests need nothing extra.
 
-**Production with more than one API instance must set `REDIS_URL`**, and run `npm run worker`. Sign-out and token revocation also rely on the shared cache.
+**Production always sets `REDIS_URL`**, and runs `npm run worker`. This was first "only with more than one API instance"; since AR-A2-1 (AUD-011, docs/DECISIONS.md) the API and worker refuse to start with `NODE_ENV=production` and no `REDIS_URL`, even on one server: the in-process driver loses queued jobs on a restart. Sign-out and token revocation also rely on the shared cache.
 
 **Your answer:** you will provide the Redis URL. Set it as `REDIS_URL`; nothing else changes.
 
@@ -310,7 +310,7 @@ A trigger can raise SQLSTATE `ZA` + HTTP status (for example `ZA409`). The error
 - **Cached:** the school profile (already) and the current academic year, read on nearly every academic request. Each is cached for 5 minutes and dropped on every change.
 - **Not cached:** lists of classes, subjects and so on. They are small indexed queries, and stale lists cause subtle bugs.
 - The in-process cache now stores JSON like Redis does, so dev and production behave the same.
-- With more than one API instance, Redis is required (D-02); otherwise one instance could serve a stale year for up to 5 minutes.
+- Production requires Redis (D-02); with in-process caches, a second instance could serve a stale year for up to 5 minutes.
 - **Known narrow race:** a request that read the old year just before a switch can write it back to the cache just after. The current year can then be stale for up to 5 minutes. Switching the current year happens once a year; if that matters, do it outside school hours or flush the key. A versioned key would close the race.
 
 ### 🟢 D-41: Metrics without a dependency

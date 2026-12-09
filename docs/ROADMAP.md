@@ -1,6 +1,6 @@
 # Roadmap
 
-Backend only. **The frontend (web and mobile) is out of scope for now** and will be planned separately.
+Backend phases. The web app is built in School-Frontend from [FRONTEND_PAGES.md](FRONTEND_PAGES.md); a mobile app is not started.
 
 **Legend:** ✅ done · 🟡 partly done · ⬜ not started
 
@@ -124,12 +124,12 @@ Status as of 2026-10-16: **156 end-to-end tests** pass on embedded PostgreSQL 18
 
 ## Suggested next steps
 
-1. **Row-level security** (D-45), before real schools' data goes in.
+1. ~~**Row-level security** (D-45)~~: replaced by a database per school ([OPERATIONS.md › Design note: why not row-level security](OPERATIONS.md#design-note-why-not-row-level-security)).
 2. Go-live checks:
    - test Razorpay with real test keys (D-20)
    - run a restore drill (D-44)
    - choose a host and registry (D-42)
-3. **Frontend** (web portals, then mobile).
+3. **Frontend:** the web app is built (School-Frontend); mobile next.
 4. Product extensions:
    - push notifications (mobile app)
    - transport and hostel fees on invoices

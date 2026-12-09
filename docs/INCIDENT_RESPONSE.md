@@ -56,7 +56,7 @@ Raise the level when in doubt; lower it later and say why in the timeline.
 - External uptime checks and the synthetic sign-in (OPERATIONS.md › Uptime checks).
 - Logs: `Unhandled error`, `Report snapshot seal mismatch` (a published report card changed outside the application), `Login directory not updated`, `School database schema is behind the code`; access-log patterns: many 401/429 on `/auth/login` from one address or for many accounts, unusual export volumes by one user, an admin from a new country or network, list endpoints paged far beyond normal.
 - Error tracking (`SENTRY_DSN`, when set).
-- Reports from schools (helpdesk, support email, phone), parents, and security researchers (publish a `security.txt` with the contact).
+- Reports from schools (helpdesk, support email, phone), parents, and security researchers (private vulnerability reports on GitHub, as [SECURITY.md](../SECURITY.md) asks; for the live service, also publish a `security.txt` with the contact).
 - Provider notices (database, hosting, email/SMS gateway, Razorpay), CERT-In advisories, GitHub Dependabot and secret-scanning alerts.
 
 ## The response, step by step

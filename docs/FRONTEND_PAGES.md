@@ -2,7 +2,7 @@
 
 Every page the product needs, built on the existing backend (`/api/v1`). For each page: the data it shows, the actions on it, the APIs behind it, and how the data is laid out.
 
-**Status:** proposal. The backend is done; the frontend has not been planned yet ([ROADMAP.md](ROADMAP.md)). Page names, routes and grouping are suggestions to change freely. The APIs, permission keys and field names are taken from the code. Where a page needs something the backend does not have, the page says **Gap**.
+**Status:** the spec the web app (School-Frontend) is built from; its code comments cite these page ids. Page names, routes and grouping may still change with the app. The APIs, permission keys and field names are taken from the code. Where a page needs something the backend does not have, the page says **Gap**.
 
 **Related:** [API.md](API.md) (conventions, workflows), [ENDPOINTS.md](ENDPOINTS.md) (every route with its roles), `/api/docs` (request and response schemas).
 

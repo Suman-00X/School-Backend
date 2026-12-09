@@ -2,16 +2,19 @@
 
 Multi-tenant school management API: Express 5, **PostgreSQL** (Drizzle ORM) for relational data, **MongoDB** (Mongoose) for document data. Each school has its own PostgreSQL and MongoDB databases, reached from one connection string per server (Neon and MongoDB Atlas work as-is).
 
-Covers academics (attendance, timetable, exams, report cards, homework), fees with online payments, communication, reports, a student and parent portal, library, transport, hostel, HR and payroll, and inventory. There are 300+ endpoints, all role-checked and tenant-isolated, verified by an end-to-end suite against real databases.
+Covers academics (attendance, timetable, exams, report cards, certificates, homework, daily diary, behaviour log, substitutions, student leave, NEP holistic progress cards), fees with online payments, communication (announcements, email, SMS, WhatsApp), reports and government exports (UDISE+, APAAR), a student and parent portal, library, transport, hostel, HR and payroll, inventory, a helpdesk, privacy (consents, notices, erasure, retention) and an admin console for the platform's system admins. There are 300+ endpoints, all role-checked and tenant-isolated, verified by an end-to-end suite against real databases.
 
 - [API guide (v1)](docs/API.md): conventions, roles, response and error formats, workflows
-- [Endpoints](docs/ENDPOINTS.md): every endpoint with its roles (generated), plus live docs at `/api/docs`
+- [Endpoints](docs/ENDPOINTS.md): every endpoint with its roles (generated), plus live docs at `/api/docs` (development; off in production unless `API_DOCS=on`) and the [API changelog](docs/API_CHANGELOG.md)
+- [Frontend pages](docs/FRONTEND_PAGES.md): the web app's page specs (page ids such as AD-06) and [who reads what about people](docs/ROLE_PERMISSIONS.md)
 - [Data model](docs/DATA_MODEL.md): what lives in PostgreSQL and what lives in MongoDB
-- [Operations](docs/OPERATIONS.md): deploy, observe, back up and restore
+- [Operations](docs/OPERATIONS.md): deploy, configure, observe, back up and restore; [performance budget](docs/PERFORMANCE.md)
+- [Admin console](docs/ONBOARDING.md): system admins, onboarding and the school lifecycle (suspend, export, delete, re-code)
 - [Hosting](docs/HOSTING.md): the production architecture for India, the three environments, the region move
 - [Release process](docs/RELEASE.md): CI gate, branch protection, versions, changelog, migrations, rollback
 - [Incident response](docs/INCIDENT_RESPONSE.md): severities, on-call, containment, evidence, CERT-In and DPDP notification
 - [Decisions for review](docs/DECISIONS.md) (open items), the [Decision log](docs/DECISION_LOG.md) (settled, with reasoning) and the [Roadmap](docs/ROADMAP.md)
+- [Security policy](SECURITY.md): how to report a vulnerability
 
 ## Run
 
@@ -74,7 +77,7 @@ docker compose run --rm api node scripts/create-school.js --name "Demo School" -
 | `npm run db:migrate` | Applies pending migrations to the platform database and every school |
 | `npm run db:studio` | Browse PostgreSQL in Drizzle Studio (set `DATABASE_URL` to a school's database) |
 | `npm run mongo:sync-indexes` | Builds MongoDB indexes in every school's database (production) |
-| `npm run worker` | Background job worker (with `REDIS_URL`) |
+| `npm run worker` | Background job worker (BullMQ with `REDIS_URL`; required in production) |
 | `npm run school:create -- …` | Creates a school's databases, migrates them, and invites its first admin |
 | `npm run dev:demo`, `npm run school:seed-demo -- …` | A demo school full of linked data: in memory, or on the configured databases |
 | `npm run backup`, `npm run restore -- <dir> [CODE]` | Portable backups of every school with a manifest; verified restore (see OPERATIONS.md) |
@@ -83,8 +86,34 @@ docker compose run --rm api node scripts/create-school.js --name "Demo School" -
 | `node scripts/smoke-test.js <url>` | Post-deploy smoke test (health, readiness, web headers, a synthetic sign-in) |
 | `node scripts/lint-migrations.js` | Migration safety linter (CI) |
 | `node scripts/db-roles.js --create/--check` | The API's least-privilege PostgreSQL role |
-| `npm run docs:endpoints` | Regenerates docs/ENDPOINTS.md |
+| `npm run docs:endpoints`, `npm run docs:openapi` | Regenerate docs/ENDPOINTS.md and docs/openapi.json (the web app's API types come from it); CI fails when either is stale (suite 97 also checks openapi.json) |
+| `npm run check:cycles` | Fails on an import cycle across modules (CI) |
+| `npm run platform:admin -- --email … --name …` | Creates a system admin for the admin console (also `--reset-2fa`, `--disable`, `--enable`; [ONBOARDING.md](docs/ONBOARDING.md)) |
+| `npm run school:suspend`, `school:export`, `school:delete`, `school:recode` | The school lifecycle from the command line, as in the admin console ([ONBOARDING.md](docs/ONBOARDING.md)) |
+| `npm run directory:rebuild [-- --code GVS]` | Rebuilds the sign-in-by-email directory (after a restore, a move or a new `DATA_ENCRYPTION_KEY`) |
+| `npm run messaging:usage`, `npm run messaging:limit -- …` | SMS and WhatsApp counts per school and month; a school's monthly limits (OPERATIONS.md › SMS and WhatsApp) |
+| `npm run mongo:app-role -- …` | The API's least-privilege MongoDB role |
 | `node scripts/encrypt-sensitive-fields.js`, `node scripts/redact-audit-payloads.js` | One-off privacy migrations after deploying them (OPERATIONS.md › Privacy) |
+
+## Configuration
+
+Environment variables only, validated at start-up (a typo such as `RATE_LIMIT_MAX=3OO` stops the process). `.env.example` lists every setting with a comment and its default; [OPERATIONS.md › Environments](docs/OPERATIONS.md#environments) has what production must set and the start-up checks. Always required: `DATABASE_URL`, `MONGO_URI`, `JWT_SECRET`. Production also refuses to start without, among others, `REDIS_URL`, `PLATFORM_JWT_SECRET` (32+ bytes, not `JWT_SECRET`) and `DATA_ENCRYPTION_KEY`.
+
+Settings a deployment usually sizes or reviews (defaults in brackets; the same list is in OPERATIONS.md):
+
+| Area | Settings (default) |
+|---|---|
+| Jobs and cache | `REDIS_URL`: required in production; unset in development, where jobs and the cache run in the API process |
+| Database connections, per process | `PG_POOL_MAX` (10), `TENANT_MAX_OPEN` (30), `TENANT_POOL_MAX` (3), `PG_CONNECTION_CEILING` (100) |
+| Sign-in sessions | `SESSION_IDLE_MINUTES_STAFF` (30), `SESSION_IDLE_MINUTES_FAMILY` (0 = off) |
+| Password hashing | `PASSWORD_HASH_CONCURRENCY` (`UV_THREADPOOL_SIZE` − 1, so 3); `UV_THREADPOOL_SIZE` goes in the process environment, not `.env` |
+| Admin console | `PLATFORM_JWT_SECRET`, `PLATFORM_SESSION_IDLE_MINUTES` (30), `PLATFORM_SESSION_HOURS` (8) |
+| Messaging, per process | `SMTP_MAX_CONNECTIONS` (3), `EMAIL_RATE_PER_SECOND` (10), `SMS_RATE_PER_SECOND` (20), `WHATSAPP_RATE_PER_SECOND` (20); 0 = no limit |
+| PDF printing, per process | `PDF_MAX_PAGES` (3) at once, `PDF_MAX_WAITING` (30) waiting, then 503 "busy"; `PDF_TIMEOUT_MS` (20000) |
+| Access log | `ACCESS_LOG_SYNC` (false: lines are written in the background and flushed at exit) |
+| API documentation | `API_DOCS`: `off` with `NODE_ENV=production`, `on` elsewhere (`/api/v1/openapi.json`, `/api/docs`) |
+
+Tests never read `.env` (`test/helpers/test-env.js`).
 
 ## Project structure
 
@@ -93,10 +122,13 @@ src/
   server.js              API start-up and graceful shutdown
   worker.js              background job worker (BullMQ, needs REDIS_URL)
   app.js                 Express app: logging, metrics, security, /health, /ready, docs, /api/v1, errors
-  routes.js              API v1: public webhooks, then authenticate + audit, then each module
+  routes.js              API v1: public webhooks, sign-in, the admin console (/platform), then
+                         authenticate + school context + audit, then each module
   bootstrap.js           connects PostgreSQL, MongoDB, cache, jobs, error reporting
   jobs.js                registry of job and event-subscriber files
   database.schema.js     registry of every module's tables (for the ORM)
+  apiDocument.js         the OpenAPI document (served in development, written to docs/openapi.json)
+  agentTools.js          registry of the modules' agent tools (REST and MCP, common/agent-tools)
 
   common/                FRAMEWORK ONLY: no school/business logic
     config/              environment
@@ -115,35 +147,49 @@ src/
     openapi/             OpenAPI 3.1 generated from the route table
     observability/       Prometheus metrics, error reporting
     crypto/              field encryption for sensitive values
-    tenancy/  logging/
+    tenancy/             a database per school: registry, pools, provisioning, migrator, schema gate
+    logging/             application log, access log, redaction
+    agent-tools/         tool registry served as REST and MCP (defineTool)
+    workers/             worker-thread pool (timetable solver)
     utils/               display formatting (names, amounts, counts), list/number/date/text helpers
 
-  modules/
-    users/
-      index.js           module entry: mounts the submodules' routes files (and exports routers mounted elsewhere)
-      shared/            code only the users module needs (constants, validators, services, utils, models)
-      accounts/  staff/  teachers/  parents/  students/
-    academics/           academic-years classes subjects sections section-subjects teacher-assignments
-                         enrollments calendar attendance timetable grading exams marks result-policies
-                         report-cards assessment-schemes homework
-    portal/              /me: profile, learning, fees, homework (students, parents, teachers)
+  modules/               every module has index.js (mounts its submodules' routes) and shared/
+                         (code only that module needs: constants, validators, services, utils…)
+    auth/                sessions (sign-in, refresh), credentials (passwords, invitations), otp
+                         (mobile codes), slips (first sign-in slips)
+    users/               accounts admissions students parents teachers staff
+    academics/           academic-years classes sections subjects subject-codes class-subjects
+                         section-subjects teacher-assignments enrollments calendar attendance
+                         timetable scheduling (timetable generator) substitutions grading
+                         assessment-schemes assessments exams marks result-policies exam-eligibility
+                         admit-cards report-cards certificates homework diary behaviour-remarks
+                         student-leaves nep-policy holistic-progress
+    portal/              /me: profile, learning, fees, homework, diary, behaviour, certificates,
+                         leave-requests, helpdesk, privacy (students, parents, teachers)
     administration/      settings, imports, audit-logs, access (permission catalogue, owners, operator roles, handovers)
     finance/             fee-heads installment-plans late-fee-rules fee-structures concessions invoices
-                         payments credits payment-settings ledger
-    communication/       notifications announcements subscribers (event → message)
-    reports/             dashboards exports
+                         payments past-payments credits payment-settings settlements settings ledger
+    communication/       notifications announcements messaging (SMS/WhatsApp senders, templates,
+                         usage) subscribers (event → message)
+    reports/             dashboards exports government-exports (UDISE+, APAAR)
     files/               documents
-    library/             policy circulation-rules books copies loans holds stock-checks reports
-    transport/           vehicles routes assignments
-    hostel/              hostels rooms allocations
+    library/             policy circulation-rules closures books copies loans holds stock-checks reports
+    transport/           vehicles routes assignments fee-slabs roster my-transport
+    hostel/              hostels rooms allocations resources resource-assignments my-hostel my-wardenship
     hr/                  staff-attendance leaves payroll
-    inventory/           categories vendors items stock
+    inventory/           categories vendors items stock reports
+    helpdesk/            tickets (queries, complaints, grievances) categories faqs reports
+    privacy/             consents notices subject-data erasure retention settings
+    platform/            the admin console (/platform, system admins only): schools lifecycle
+                         system-admins catalogue audit
 
-migrations/              SQL migrations (generated, plus triggers for database-enforced rules)
-scripts/                 migrate, dev-memory, Mongo index sync, create-school, backup/restore, docs
+migrations/              SQL migrations of every school's database (generated, plus triggers for database-enforced rules)
+migrations-platform/     SQL migrations of the platform database (registry, login directory, admin console)
+scripts/                 migrate, dev-memory, Mongo index sync, create-school and the school:* lifecycle,
+                         backup/restore and the drill, docs generators; data-migrations/ (dev/demo data)
 test/                    unit/ (pure logic, no databases); e2e.test.js + suites/ (one per area, listed in suites/index.js) + helpers/harness.js, helpers/fixtures.js
-ops/                     Prometheus alert rules
-Dockerfile, docker-compose.yml, .github/workflows/ci.yml
+ops/                     Prometheus alert rules and scrape example, Grafana dashboard, Caddy and nginx proxies
+Dockerfile, docker-compose.yml (development), docker-compose.prod.yml (one server), .github/ (CI, Dependabot)
 ```
 
 ### Inside a submodule
