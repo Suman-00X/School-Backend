@@ -1,4 +1,5 @@
 import { hasPermission } from "../../../../common/auth/grants.js";
+import { transaction } from "../../../../common/database/postgres.js";
 import { publish } from "../../../../common/events/events.js";
 import { conflict, forbidden, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { safeErrorMessage } from "../../../../common/http/errorHandler.middleware.js";
@@ -17,7 +18,9 @@ export const IMPORT_COMPLETED = "administration.import.completed";
 
 const MAX_ROWS = 5000;
 const FINISHED = ["COMPLETED", "FAILED", "CANCELLED"];
-const PROGRESS_EVERY = 25;
+/* Rows written in one transaction (AUD-084), each in its own savepoint so a bad row is rolled
+   back alone; progress is saved after each commit */
+const ROWS_PER_TRANSACTION = 25;
 const INVITE_BATCH = 500;
 
 /* A row error as the import keeps it: what went wrong, never the row's values (emails, phone
@@ -317,16 +320,20 @@ export const importService = {
       const createdUserIds = [];
       const applied = [];
 
-      for (const entry of parsed) {
+      /* One row, checked and written in a savepoint of the batch's transaction */
+      const runRow = async entry => {
         try {
           if (entry.error) throw unprocessable(entry.error);
-          const plan = await definition.check(ctx, entry.row, context, job.options, { rowNumber: entry.rowNumber });
-          if (plan.action === "SKIP") {
+          const outcome = await transaction(async () => {
+            const plan = await definition.check(ctx, entry.row, context, job.options, { rowNumber: entry.rowNumber });
+            if (plan.action === "SKIP") return { skipped: true };
+            return { result: await definition.apply(ctx, entry.row, plan, context, job.options) };
+          });
+          if (outcome.skipped) {
             progress.skipped++;
           } else {
-            const result = await definition.apply(ctx, entry.row, plan, context, job.options);
-            if (result?.userId) createdUserIds.push(result.userId);
-            applied.push({ row: entry.row, result });
+            if (outcome.result?.userId) createdUserIds.push(outcome.result.userId);
+            applied.push({ row: entry.row, result: outcome.result });
             progress.succeeded++;
           }
         } catch (error) {
@@ -335,9 +342,13 @@ export const importService = {
             rowErrors.push({ row: entry.rowNumber, message: withoutRowData(safeErrorMessage(error)) });
         }
         progress.processedRows++;
-        if (progress.processedRows % PROGRESS_EVERY === 0) {
-          await importJobRepository.update(tenantId, importId, { ...progress, rowErrors });
-        }
+      };
+
+      for (let i = 0; i < parsed.length; i += ROWS_PER_TRANSACTION) {
+        await transaction(async () => {
+          for (const entry of parsed.slice(i, i + ROWS_PER_TRANSACTION)) await runRow(entry);
+        });
+        await importJobRepository.update(tenantId, importId, { ...progress, rowErrors });
       }
 
       const finished = definition.finish ? await definition.finish(ctx, job.options, context, applied) : undefined;

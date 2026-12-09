@@ -144,9 +144,12 @@ export const libraryBooksImport = {
     return { action: "CREATE", bookId: bookId ?? null, key: bookKey(row) };
   },
 
+  /* The context learns what the row created only once all of it is written: a row that fails
+     half-way is rolled back whole (the import runs each row in a savepoint) */
   apply: async (ctx, row, plan, context) => {
     let bookId = plan.bookId ?? context.known.get(plan.key);
-    if (!bookId) {
+    const newBook = !bookId;
+    if (newBook) {
       const book = await bookService.create(ctx, {
         title: row.title,
         authors: row.authors,
@@ -160,9 +163,6 @@ export const libraryBooksImport = {
         shelfLocation: row.shelfLocation
       });
       bookId = book.id;
-      context.known.set(plan.key, bookId);
-      context.known.set(`title:${titleKey(row)}`, bookId);
-      context.created.books++;
     }
     const { copies } = await copyService.addCopies(ctx, bookId, {
       count: 1,
@@ -171,6 +171,11 @@ export const libraryBooksImport = {
       acquiredOn: row.acquiredOn,
       source: row.source
     });
+    if (newBook) {
+      context.known.set(plan.key, bookId);
+      context.known.set(`title:${titleKey(row)}`, bookId);
+      context.created.books++;
+    }
     context.held.set(row.accessionNumber, copies[0].accessionNumber);
     context.created.copies++;
     return {};

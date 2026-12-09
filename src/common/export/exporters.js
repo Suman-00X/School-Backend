@@ -1,3 +1,4 @@
+import { PassThrough } from "node:stream";
 import ExcelJS from "exceljs";
 import PDFDocument from "pdfkit";
 import { csvQuote } from "./csv.js";
@@ -54,45 +55,100 @@ export const sheetNameOf = name => {
 /* A plain negative number (-500, -12.50): a spreadsheet reads it as a number, not a formula */
 const PLAIN_NEGATIVE = /^-\d+(\.\d+)?$/;
 
-/* RFC 4180 CSV; formula-like cells are prefixed to prevent spreadsheet injection. Plain
-   negative numbers (a refund, an adjustment) stay numbers (AR-INT3-1). */
-export const toCsv = (rows, columns) => {
-  const escape = value => {
-    let text = String(value);
-    if (/^[=+\-@\t\r]/.test(text) && !PLAIN_NEGATIVE.test(text)) text = `'${text}`;
-    return csvQuote(text);
-  };
-  const lines = [columns.map(c => escape(c.header)).join(",")];
-  for (const row of rows) lines.push(columns.map(c => escape(cellValue(row, c))).join(","));
-  return `\uFEFF${lines.join("\r\n")}\r\n`;
+/* Rows written between pauses (AUD-084): a long export lets other requests run in between */
+const CHUNK_ROWS = 500;
+const pause = () => new Promise(resolve => setImmediate(resolve));
+
+/* Formula-like cells are prefixed to prevent spreadsheet injection. Plain negative numbers
+   (a refund, an adjustment) stay numbers (AR-INT3-1). */
+const csvCell = value => {
+  let text = String(value);
+  if (/^[=+\-@\t\r]/.test(text) && !PLAIN_NEGATIVE.test(text)) text = `'${text}`;
+  return csvQuote(text);
+};
+const csvLine = values => `${values.map(csvCell).join(",")}\r\n`;
+const csvRow = (row, columns) => csvLine(columns.map(c => cellValue(row, c)));
+
+/* RFC 4180 CSV, as one string */
+export const toCsv = (rows, columns) =>
+  `\uFEFF${csvLine(columns.map(c => c.header))}${rows.map(row => csvRow(row, columns)).join("")}`;
+
+/* -> false once the stream is closed (the client went away): stop writing */
+const writeOrWait = async (stream, text) => {
+  if (stream.destroyed || stream.writableEnded) return false;
+  if (stream.write(text)) return true;
+  await new Promise(resolve => {
+    const done = () => {
+      stream.off("drain", done);
+      stream.off("close", done);
+      resolve();
+    };
+    stream.on("drain", done);
+    stream.on("close", done);
+  });
+  return !stream.destroyed;
 };
 
-export const toXlsx = async (rows, columns, { sheetName = "Sheet1", title } = {}) => {
-  const workbook = new ExcelJS.Workbook();
-  workbook.created = new Date();
-  const sheet = workbook.addWorksheet(sheetNameOf(sheetName));
+/* CSV written to a stream (an HTTP response) a chunk of rows at a time, waiting while the
+   client reads, instead of building the whole file first */
+export const writeCsv = async (stream, rows, columns) => {
+  if (!(await writeOrWait(stream, `\uFEFF${csvLine(columns.map(c => c.header))}`))) return;
+  for (let i = 0; i < rows.length; i += CHUNK_ROWS) {
+    const text = rows
+      .slice(i, i + CHUNK_ROWS)
+      .map(row => csvRow(row, columns))
+      .join("");
+    if (!(await writeOrWait(stream, text))) return;
+    await pause();
+  }
+  stream.end();
+};
+
+/* A spreadsheet written to a stream (an HTTP response) a chunk of rows at a time (AUD-084) */
+export const writeXlsx = async (stream, rows, columns, { sheetName = "Sheet1", title } = {}) => {
+  const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({ stream, useStyles: true, created: new Date() });
+  /* Columns and the frozen header are written before the first row */
+  const sheet = workbook.addWorksheet(sheetNameOf(sheetName), {
+    views: [{ state: "frozen", ySplit: title ? 3 : 1 }]
+  });
+  sheet.columns = columns.map(c => ({ width: c.width ?? Math.min(30, Math.max(12, String(c.header).length + 4)) }));
   if (title) {
     /* The title reads like the app ("as of 9 Dec 2026"); cells keep their machine values */
-    sheet.addRow([readableDates(title)]).font = { bold: true, size: 14 };
-    sheet.addRow([]);
+    const titleRow = sheet.addRow([readableDates(title)]);
+    titleRow.font = { bold: true, size: 14 };
+    titleRow.commit();
+    sheet.addRow([]).commit();
   }
   const header = sheet.addRow(columns.map(c => c.header));
   header.font = { bold: true };
   header.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE8EEF7" } };
   header.alignment = { wrapText: true, vertical: "top" };
-  for (const row of rows) {
-    const values = columns.map(c => cellValue(row, c));
-    const dates = values.map((value, index) => (columns[index].type === "text" ? null : dateCell(value)));
-    const added = sheet.addRow(values.map((value, index) => dates[index] ?? value));
-    dates.forEach((date, index) => {
-      if (date) added.getCell(index + 1).numFmt = "dd mmm yyyy";
-    });
+  header.commit();
+  for (let i = 0; i < rows.length; i += CHUNK_ROWS) {
+    if (stream.destroyed) return;
+    for (const row of rows.slice(i, i + CHUNK_ROWS)) {
+      const values = columns.map(c => cellValue(row, c));
+      const dates = values.map((value, index) => (columns[index].type === "text" ? null : dateCell(value)));
+      const added = sheet.addRow(values.map((value, index) => dates[index] ?? value));
+      dates.forEach((date, index) => {
+        if (date) added.getCell(index + 1).numFmt = "dd mmm yyyy";
+      });
+      added.commit();
+    }
+    await pause();
   }
-  columns.forEach((c, index) => {
-    sheet.getColumn(index + 1).width = c.width ?? Math.min(30, Math.max(12, String(c.header).length + 4));
-  });
-  sheet.views = [{ state: "frozen", ySplit: title ? 3 : 1 }];
-  return Buffer.from(await workbook.xlsx.writeBuffer());
+  sheet.commit();
+  /* Done when the stream has taken everything, or the client went away */
+  await Promise.race([workbook.commit(), new Promise(resolve => stream.once("close", resolve))]);
+};
+
+/* The same spreadsheet as one Buffer */
+export const toXlsx = async (rows, columns, options = {}) => {
+  const out = new PassThrough();
+  const chunks = [];
+  out.on("data", chunk => chunks.push(chunk));
+  await writeXlsx(out, rows, columns, options);
+  return Buffer.concat(chunks);
 };
 
 /* Build a PDF with pdfkit: renderPdf(doc => { doc.text("Hello") }) -> Buffer.
@@ -122,23 +178,26 @@ export const EXPORT_FORMATS = {
    cards, payslips, receipts, certificates, government files) is recorded in the audit trail:
    who, which file with the request's filters, how many rows for a table; never the content
    (AR-C2A-5). A handler that recorded the read more precisely keeps its own entry. */
-export const sendFile = (res, { buffer, fileName, format }) => {
-  res.locals.auditRead ??= { access: "EXPORT", summary: `${fileName}.${format}` };
+const downloadHeaders = (res, fileName, format) => {
   const { contentType, extension } = EXPORT_FORMATS[format];
+  res.status(200);
   res.setHeader("Content-Type", contentType);
   res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(`${fileName}.${extension}`)}"`);
   res.setHeader("Cache-Control", "no-store");
-  return res.status(200).send(buffer);
 };
 
-/* rows + columns + format -> download (recorded with its row count, see sendFile) */
+export const sendFile = (res, { buffer, fileName, format }) => {
+  res.locals.auditRead ??= { access: "EXPORT", summary: `${fileName}.${format}` };
+  downloadHeaders(res, fileName, format);
+  return res.send(buffer);
+};
+
+/* rows + columns + format -> download (recorded with its row count, see sendFile), streamed
+   to the client a chunk of rows at a time (AUD-084) */
 export const sendTable = async (res, { rows, columns, format, fileName, title, sheetName = fileName }) => {
-  res.locals.auditRead ??= {
-    access: "EXPORT",
-    summary: `${fileName}.${format === "xlsx" ? "xlsx" : "csv"}`,
-    count: rows.length
-  };
-  const buffer =
-    format === "xlsx" ? await toXlsx(rows, columns, { sheetName, title }) : Buffer.from(toCsv(rows, columns));
-  return sendFile(res, { buffer, fileName, format: format === "xlsx" ? "xlsx" : "csv" });
+  const kind = format === "xlsx" ? "xlsx" : "csv";
+  res.locals.auditRead ??= { access: "EXPORT", summary: `${fileName}.${kind}`, count: rows.length };
+  downloadHeaders(res, fileName, kind);
+  if (kind === "xlsx") await writeXlsx(res, rows, columns, { sheetName, title });
+  else await writeCsv(res, rows, columns);
 };

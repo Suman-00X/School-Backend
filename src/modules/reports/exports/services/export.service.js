@@ -17,6 +17,15 @@ import { analyticsQueries } from "../../dashboards/index.js";
 import { exportQueries } from "../repositories/export.queries.js";
 
 const MAX_ATTENDANCE_DAYS = 62;
+/* Rows one spreadsheet export may hold (AUD-084); a larger one is refused with what to narrow */
+export const MAX_EXPORT_ROWS = 50_000;
+const capped = (rows, narrow) => {
+  if (rows.length > MAX_EXPORT_ROWS) {
+    throw unprocessable(`This export has more than ${MAX_EXPORT_ROWS.toLocaleString("en-IN")} rows. ${narrow}`);
+  }
+  return rows;
+};
+const ROW_LIMIT = { limit: MAX_EXPORT_ROWS + 1 };
 const CODES = { PRESENT: "P", ABSENT: "A", LATE: "L", HALF_DAY: "H", EXCUSED: "E" };
 
 const yearOf = ctx => {
@@ -35,7 +44,10 @@ export const exportService = {
     return {
       fileName: `students-${year.yearName}`,
       title: `Students ${year.yearName}`,
-      rows: await exportQueries.studentRoster(ctx.tenantId, year.id),
+      rows: capped(
+        await exportQueries.studentRoster(ctx.tenantId, year.id, ROW_LIMIT),
+        "Please ask your platform administrator for a full data export."
+      ),
       columns: [
         { key: "className", header: "Class" },
         { key: "sectionName", header: "Section" },
@@ -144,7 +156,10 @@ export const exportService = {
     return {
       fileName: `fee-collections-${from}-to-${to}`,
       title: `Fee collections recorded ${from} to ${to}`,
-      rows: await exportQueries.feeCollections(ctx.tenantId, from, to, timezone),
+      rows: capped(
+        await exportQueries.feeCollections(ctx.tenantId, from, to, timezone, ROW_LIMIT),
+        "Choose a shorter period."
+      ),
       columns: [
         { key: "recordedOn", header: "Recorded on", width: 12 },
         { key: "paidOn", header: "Paid on", width: 12 },

@@ -140,18 +140,19 @@ export const inventoryStockImport = {
     return { action: "CREATE" };
   },
 
+  /* The context learns what the row created only once all of it is written: a row that fails
+     half-way is rolled back whole (the import runs each row in a savepoint) */
   apply: async (ctx, row, _plan, context, options) => {
     const key = row.category.toLowerCase();
-    if (!context.categories.has(key)) context.categories.set(key, (await categoryService.ensure(ctx, row.category)).id);
+    const categoryId = context.categories.get(key) ?? (await categoryService.ensure(ctx, row.category)).id;
     const item = await itemService.create(ctx, {
       sku: row.sku,
       name: row.name,
-      categoryId: context.categories.get(key),
+      categoryId,
       unit: row.unit,
       reorderLevel: row.reorderLevel ?? 0,
       location: row.location
     });
-    context.known.add(row.sku);
     if (row.quantity) {
       await stockService.record(ctx, item.id, {
         type: "RECEIPT",
@@ -162,6 +163,8 @@ export const inventoryStockImport = {
         movementDate: options.asOfDate
       });
     }
+    context.categories.set(key, categoryId);
+    context.known.add(row.sku);
     return { value: Math.round((row.quantity ?? 0) * (row.unitCost ?? 0) * 100) / 100 };
   },
 
