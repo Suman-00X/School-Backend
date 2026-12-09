@@ -739,6 +739,7 @@ describe("transport: students who leave", () => {
       await post("/api/v1/users/students", {
         user: person("leaver"),
         parents: [],
+        noGuardianReason: "Test pupil",
         enrollment: { academicYearId: world.y1.id, sectionId: world.s2A.id }
       })
     ).data;

@@ -144,6 +144,7 @@ describe("migration imports: students with their old numbers (AUD-031)", () => {
     const next = await post(`${U}/students`, {
       user: { firstName: "Farah", lastName: "Qureshi", email: "farah.q@test.school" },
       parents: [],
+      noGuardianReason: "Test pupil",
       enrollment: { academicYearId: world.y1.id, sectionId: world.s1A.id }
     });
     assert.equal(next.data.admissionNumber, "2019/0462");

@@ -52,6 +52,7 @@ const admit = async (section, { year = world.y1, profile = {}, user = {}, ...ext
       },
       profile,
       parents: [],
+      noGuardianReason: "Test pupil",
       enrollment: { academicYearId: year.id, sectionId: section.id },
       ...extra
     }
@@ -399,6 +400,7 @@ describe("AUD-053 section capacity", () => {
           body: {
             user: { firstName: `Cap${i}`, lastName: "Acity", email: `e1-cap-${i}@integrity.test.school` },
             parents: [],
+            noGuardianReason: "Test pupil",
             enrollment: { academicYearId: world.y1.id, sectionId: t.full.id }
           }
         })
@@ -430,6 +432,7 @@ describe("AUD-053 section capacity", () => {
         email: `e1-over-${reason ? "r" : "x"}@integrity.test.school`
       },
       parents: [],
+      noGuardianReason: "Test pupil",
       enrollment: {
         academicYearId: world.y1.id,
         sectionId: t.full.id,

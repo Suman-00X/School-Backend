@@ -56,12 +56,24 @@ export const admissionService = {
      The admission number (ADM26-0001, the admitting year's start year) and the student
      code are generated; the roll number is the next one in the section unless
      enrollment.rollNumber gives one. Only an import moving a school's records in may keep
-     the student's old admission number (options.admissionNumber, AUD-031): forms never can. */
+     the student's old admission number (options.admissionNumber, AUD-031): forms never can.
+     The form needs a parent or noGuardianReason (validator); an import may admit a student
+     without parents (old records often have none) and link them later. */
   admit: async (
     ctx,
-    { user, profile, parents, enrollment, consents },
+    { user, profile, parents, enrollment, consents, noGuardianReason },
     { source = "FORM", admissionNumber: kept } = {}
   ) => {
+    /* Admitted with no parent or guardian (AUD-136; the form must say why): the reason goes on
+       the student's record, and the audit trail shows the override was used */
+    if (noGuardianReason && !parents.length) {
+      profile = {
+        ...profile,
+        description: [profile.description, `No parent or guardian on record: ${noGuardianReason}`]
+          .filter(Boolean)
+          .join("\n")
+      };
+    }
     const placement = await sectionService.getPlacement(ctx, enrollment.academicYearId, enrollment.sectionId);
     await enrollmentService.assertAgeFits(ctx, { dob: user.dob, placement, field: "user.dob" });
 

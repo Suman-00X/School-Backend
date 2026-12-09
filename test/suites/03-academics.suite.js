@@ -166,6 +166,7 @@ describe("students: admission and parents", () => {
   const admission = (key, parents, sectionId = world.s1A.id) => ({
     user: person(`student${key}`),
     parents,
+    ...(!parents.length && { noGuardianReason: "Lives with a guardian to be named" }),
     enrollment: { academicYearId: world.y1.id, sectionId }
   });
 
@@ -205,10 +206,28 @@ describe("students: admission and parents", () => {
 
     await post(`${U}/students`, admission(4, [{ parentId: uuid(), relation: "FATHER" }]), {}, 422);
 
+    /* AUD-136: a parent or guardian, or a recorded reason why there is none */
+    const orphan = { user: person("noguardian"), parents: [], enrollment: admission(0, []).enrollment };
+    const none = await request("POST", `${U}/students`, { body: orphan });
+    assert.equal(none.status, 400);
+    assert.deepEqual(
+      none.body.error.details.map(d => d.field),
+      ["parents"]
+    );
+    const both = await request("POST", `${U}/students`, {
+      body: { ...admission(0, [{ user: person("both"), relation: "MOTHER" }]), noGuardianReason: "x" }
+    });
+    assert.deepEqual(
+      [both.status, both.body.error.details.map(d => d.field)],
+      [400, ["noGuardianReason"]]
+    );
+
     /* A third student in Class 2-A for later suites */
     world.s3 = (await post(`${U}/students`, admission(5, [], world.s2A.id))).data;
     /* The failed admission took no number */
     assert.equal(world.s3.admissionNumber, "ADM26-0003");
+    assert.equal(world.s3.description, "No parent or guardian on record: Lives with a guardian to be named");
+    assert.equal(world.s3.parents.length, 0);
   });
 
   it("links and unlinks parents as a nested resource", async () => {

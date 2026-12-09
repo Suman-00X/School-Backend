@@ -148,6 +148,7 @@ describe("finance: installment plans (D-17)", () => {
         await post("/api/v1/users/students", {
           user: person(key),
           parents,
+          ...(!parents.length && { noGuardianReason: "Test pupil" }),
           enrollment: { academicYearId: world.y1.id, sectionId: t.s3A.id }
         })
       ).data;

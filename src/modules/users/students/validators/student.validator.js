@@ -57,24 +57,37 @@ const admissionConsent = z.object({
 const params = idParams("studentId");
 
 export const studentValidators = {
+  /* At least one parent or guardian (AUD-136), unless noGuardianReason says why the student
+     has none on record (a child in care, a guardian to follow); the reason is kept on the
+     student's record (description) */
   admit: {
-    body: z.object({
-      user: studentPersonSchema,
-      profile: profileSchema.default({}),
-      parents: z.array(admissionParent).max(4).default([]),
-      enrollment: z.object({
-        academicYearId: id(),
-        sectionId: id(),
-        admissionType: z.enum(ADMISSION_TYPES).default("NEW"),
-        /* A full section: an administrator admits over its capacity with a reason (AUD-053) */
-        capacityOverrideReason: text(500).optional()
-      }),
-      consents: z
-        .array(admissionConsent)
-        .max(CONSENT_PURPOSES.length)
-        .refine(list => new Set(list.map(c => c.purpose)).size === list.length, "one decision per purpose")
-        .optional()
-    })
+    body: z
+      .object({
+        user: studentPersonSchema,
+        profile: profileSchema.default({}),
+        parents: z.array(admissionParent).max(4).default([]),
+        noGuardianReason: text(500).optional(),
+        enrollment: z.object({
+          academicYearId: id(),
+          sectionId: id(),
+          admissionType: z.enum(ADMISSION_TYPES).default("NEW"),
+          /* A full section: an administrator admits over its capacity with a reason (AUD-053) */
+          capacityOverrideReason: text(500).optional()
+        }),
+        consents: z
+          .array(admissionConsent)
+          .max(CONSENT_PURPOSES.length)
+          .refine(list => new Set(list.map(c => c.purpose)).size === list.length, "one decision per purpose")
+          .optional()
+      })
+      .refine(body => body.parents.length > 0 || body.noGuardianReason, {
+        path: ["parents"],
+        message: "must name at least one parent or guardian, or send noGuardianReason saying why there is none"
+      })
+      .refine(body => !(body.parents.length > 0 && body.noGuardianReason), {
+        path: ["noGuardianReason"],
+        message: "is only for a student admitted with no parent or guardian"
+      })
   },
   /* search: name, admission number, student code, email, phone or current roll number */
   list: {

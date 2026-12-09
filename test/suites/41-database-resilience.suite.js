@@ -70,6 +70,7 @@ describe("database: concurrent payments and refreshes in one school (AUD-001)", 
       const admitted = await post("/api/v1/users/students", {
         user: person(key),
         parents: [],
+        noGuardianReason: "Test pupil",
         enrollment: { academicYearId: world.y1.id, sectionId: section.id }
       });
       studentIds.push(admitted.data.id);

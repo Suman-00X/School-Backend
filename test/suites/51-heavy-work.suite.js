@@ -254,6 +254,7 @@ describe("heavy work: school-wide pages in a fixed number of queries (AUD-020)",
           await post("/api/v1/users/students", {
             user: person(`hw${n++}`),
             parents: [],
+            noGuardianReason: "Test pupil",
             enrollment: { academicYearId: t.year.id, sectionId: section.id }
           })
         ).data;

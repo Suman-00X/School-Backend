@@ -61,7 +61,7 @@ const admit = (key, { student = {}, parents, profile = {} } = {}) =>
     body: {
       user: { firstName: `Fam${key}`, lastName: "Kid", dob: "2020-04-12", ...student },
       profile,
-      parents: parents ?? [],
+      ...(parents?.length ? { parents } : { parents: [], noGuardianReason: "Test pupil" }),
       enrollment: { academicYearId: world.y1.id, sectionId: world.s1A.id }
     }
   });

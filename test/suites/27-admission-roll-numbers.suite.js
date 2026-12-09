@@ -20,6 +20,7 @@ const admit = async (key, { firstName, middleName, lastName }, section, year = w
       user: { firstName, middleName, lastName, email: `${key}@rolls.test.school` },
       profile,
       parents: [],
+      noGuardianReason: "Test pupil",
       enrollment: { academicYearId: year.id, sectionId: section.id }
     })
   ).data;

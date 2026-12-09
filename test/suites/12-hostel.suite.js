@@ -972,6 +972,7 @@ describe("hostel: year-end roll-over", () => {
       await post(`${U}/students`, {
         user: person("hostelRoller"),
         parents: [],
+        noGuardianReason: "Test pupil",
         enrollment: { academicYearId: world.y1.id, sectionId: world.s2A.id }
       })
     ).data;
@@ -1043,6 +1044,7 @@ describe("hostel: students who leave", () => {
       await post(`${U}/students`, {
         user: person("hostelLeaver"),
         parents: [],
+        noGuardianReason: "Test pupil",
         enrollment: { academicYearId: world.y1.id, sectionId: world.s2A.id }
       })
     ).data;

@@ -186,11 +186,21 @@ describe("admission body", () => {
     enrollment: { academicYearId: UUID, sectionId: UUID }
   };
 
-  it("fills defaults: empty profile, no parents, a NEW admission", () => {
-    const body = ok(admit, minimal);
+  it("fills defaults: empty profile, no parents (with a reason), a NEW admission", () => {
+    const body = ok(admit, { ...minimal, noGuardianReason: "In the care of a children's home" });
     assert.deepEqual(body.profile, {});
     assert.deepEqual(body.parents, []);
     assert.equal(body.enrollment.admissionType, "NEW");
+  });
+
+  it("needs a parent or guardian, or a reason why there is none, never both (AUD-136)", () => {
+    assert.deepEqual(errors(admit, minimal), [
+      "parents: must name at least one parent or guardian, or send noGuardianReason saying why there is none"
+    ]);
+    const parents = [{ parentId: UUID, relation: "GUARDIAN" }];
+    assert.deepEqual(errors(admit, { ...minimal, parents, noGuardianReason: "x" }), [
+      "noGuardianReason: is only for a student admitted with no parent or guardian"
+    ]);
   });
 
   it("allows at most four parents", () => {
@@ -213,8 +223,9 @@ describe("admission body", () => {
       { purpose: "GOV_APAAR", status: "GIVEN" },
       { purpose: "GOV_APAAR", status: "REFUSED" }
     ];
-    assert.deepEqual(errors(admit, { ...minimal, consents }), ["consents: one decision per purpose"]);
-    ok(admit, { ...minimal, consents: [{ purpose: "GOV_APAAR", status: "GIVEN", givenByParentIndex: 0 }] });
+    const parents = [{ parentId: UUID, relation: "MOTHER" }];
+    assert.deepEqual(errors(admit, { ...minimal, parents, consents }), ["consents: one decision per purpose"]);
+    ok(admit, { ...minimal, parents, consents: [{ purpose: "GOV_APAAR", status: "GIVEN", givenByParentIndex: 0 }] });
   });
 });
 

@@ -242,6 +242,7 @@ describe("Privacy: retention schedule and purge (AUD-016b)", () => {
       await post(`${U}/students`, {
         user: person("privleaver"),
         profile: { bloodGroup: "O+", motherTongue: "Tulu", description: "Needs a front seat" },
+        noGuardianReason: "Test pupil",
         enrollment: { academicYearId: world.y1.id, sectionId: world.s1A.id }
       })
     ).data;
@@ -669,6 +670,7 @@ describe("Privacy: notice and consents (AUD-034)", () => {
     const bad = await request("POST", `${U}/students`, {
       body: {
         user: person("privconsent-bad"),
+        noGuardianReason: "Test pupil",
         enrollment: { academicYearId: world.y1.id, sectionId: world.s1A.id },
         consents: [{ purpose: "CORE_EDUCATION", status: "GIVEN", givenByParentIndex: 2 }]
       }
@@ -680,7 +682,11 @@ describe("Privacy: notice and consents (AUD-034)", () => {
   it("with the school's rule on, an admission needs the core consent", async () => {
     await patch(`${P}/settings`, { requireAdmissionConsent: true });
     const refused = await request("POST", `${U}/students`, {
-      body: { user: person("privconsent-none"), enrollment: { academicYearId: world.y1.id, sectionId: world.s1A.id } }
+      body: {
+        user: person("privconsent-none"),
+        noGuardianReason: "Test pupil",
+        enrollment: { academicYearId: world.y1.id, sectionId: world.s1A.id }
+      }
     });
     assert.equal(refused.status, 422);
     assert.match(refused.body.message, /core consent/);

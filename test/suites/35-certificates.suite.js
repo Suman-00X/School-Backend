@@ -313,6 +313,7 @@ describe("transfer certificates and promotion", () => {
       await post("/api/v1/users/students", {
         user: person(key),
         parents: [],
+        noGuardianReason: "Test pupil",
         enrollment: { academicYearId: world.y1.id, sectionId: t.sectionT.id }
       })
     ).data;

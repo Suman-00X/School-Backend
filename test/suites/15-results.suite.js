@@ -73,6 +73,7 @@ describe("results: setup for Class 10", () => {
         await post("/api/v1/users/students", {
           user: person(`r${key}`),
           parents: [],
+          noGuardianReason: "Test pupil",
           enrollment: { academicYearId: world.y1.id, sectionId: section.id }
         })
       ).data;

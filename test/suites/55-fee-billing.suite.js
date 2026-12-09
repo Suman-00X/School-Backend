@@ -140,6 +140,7 @@ describe("fee billing: transport and hostel from assignments and allocations (AU
         await post("/api/v1/users/students", {
           user: { firstName: `Rider${key}`, lastName: "Billing", email: `rider${key}@test.school` },
           parents: [],
+          noGuardianReason: "Test pupil",
           enrollment: { academicYearId: world.y1.id, sectionId: world.s1A.id }
         })
       ).data;
@@ -283,6 +284,7 @@ describe("fee billing: transport and hostel from assignments and allocations (AU
       await post("/api/v1/users/students", {
         user: { firstName: "Rider4", lastName: "Billing", email: "rider4@test.school" },
         parents: [],
+        noGuardianReason: "Test pupil",
         enrollment: { academicYearId: world.y1.id, sectionId: world.s1A.id }
       })
     ).data;
@@ -399,6 +401,7 @@ describe("fee billing: transport and hostel from assignments and allocations (AU
           await post("/api/v1/users/students", {
             user: { firstName: `Runner${key}`, lastName: "Billing", email: `runner${key}@test.school` },
             parents: [],
+            noGuardianReason: "Test pupil",
             enrollment: { academicYearId: world.y1.id, sectionId: world.s1A.id }
           })
         ).data;

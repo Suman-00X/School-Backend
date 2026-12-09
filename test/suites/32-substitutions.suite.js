@@ -101,6 +101,7 @@ describe("substitutions: setup", () => {
       await post("/api/v1/users/students", {
         user: person("subs-student"),
         parents: [],
+        noGuardianReason: "Test pupil",
         enrollment: { academicYearId: world.y1.id, sectionId: t.s9S.id }
       })
     ).data;
