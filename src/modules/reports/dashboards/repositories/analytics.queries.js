@@ -10,6 +10,7 @@ const num = value => (value === null || value === undefined ? 0 : Number(value))
 const PAID_AT = sql.raw("paid_at");
 
 /* When a refund's money went out: executed (approved), else reported by the gateway */
+/* Indexed as payment_refunds_refunded_at_idx (migration 0085): keep the expression the same */
 const REFUNDED_AT = sql.raw("coalesce(approved_at, processed_at, created_at)");
 
 /* Attended weight per status (same rule as academics: LATE = 1, HALF_DAY = 0.5, EXCUSED not counted) */

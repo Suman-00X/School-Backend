@@ -4,6 +4,7 @@ import { onLocalDays, queryRows } from "../../../../common/database/sql.js";
 /* Flat rows for spreadsheet exports (read model, tenant-filtered) */
 
 /* When a payment's receipt was issued: entered at the counter, or confirmed by the gateway */
+/* Indexed as payments_recorded_at_idx (migration 0085): keep the expression the same */
 const RECORDED_AT = sql.raw("CASE WHEN p.method = 'ONLINE' THEN p.paid_at ELSE p.created_at END");
 
 export const exportQueries = {

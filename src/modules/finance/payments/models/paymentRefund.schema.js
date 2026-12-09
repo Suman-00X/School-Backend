@@ -69,6 +69,11 @@ export const paymentRefunds = pgTable(
     index("payment_refunds_payment_idx").on(t.paymentId),
     index("payment_refunds_student_idx").on(t.tenantId, t.studentId, t.createdAt),
     index("payment_refunds_status_idx").on(t.tenantId, t.status, t.createdAt),
+    /* When the money went out (AUD-086, reports/dashboards REFUNDED_AT; the expression must stay the same) */
+    index("payment_refunds_refunded_at_idx").on(
+      t.tenantId,
+      sql`coalesce(${t.approvedAt}, ${t.processedAt}, ${t.createdAt})`
+    ),
     check(
       "payment_refunds_amount_chk",
       sql`${t.amount} > 0 AND ${t.fromInvoice} >= 0 AND ${t.fromCredit} >= 0 AND ${t.unallocated} >= 0

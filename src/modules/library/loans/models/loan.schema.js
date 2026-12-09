@@ -136,6 +136,8 @@ export const libraryFineWaivers = pgTable(
   },
   t => [
     index("library_fine_waivers_loan_idx").on(t.loanId),
+    /* The fines report by date (AUD-086) */
+    index("library_fine_waivers_waived_idx").on(t.tenantId, t.waivedAt),
     check("library_fine_waivers_amount_chk", sql`${t.amount} > 0`)
   ]
 );

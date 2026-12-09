@@ -1,0 +1,7 @@
+-- AUD-086: indexes for the date filters made sargable on 2026-12-09 (onLocalDays / inLocalMonth): the fee-collections export's recorded date of a payment, a refund's date (approved, processed or created), fine waivers and helpdesk tickets by day. Fine payments already had (tenant_id, paid_at). The expressions are the queries' own (reports/exports RECORDED_AT, reports/dashboards REFUNDED_AT). Plain CREATE INDEX (the migrator runs in one transaction, so not CONCURRENTLY): a SHARE lock on each table, writes wait for the build; payments is the largest of them, a few thousand rows a year per school, well under a second.
+-- migration-lint: allow index-not-concurrent -- payments, refunds, fine waivers and tickets hold a few thousand rows a year per school: each build takes well under a second
+SET LOCAL lock_timeout = '5s';--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "payments_recorded_at_idx" ON "payments" USING btree ("tenant_id",(CASE WHEN "method" = 'ONLINE' THEN "paid_at" ELSE "created_at" END)) WHERE "payments"."status" = 'SUCCEEDED' AND "payments"."is_active";--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "payment_refunds_refunded_at_idx" ON "payment_refunds" USING btree ("tenant_id",coalesce("approved_at", "processed_at", "created_at"));--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "helpdesk_tickets_created_idx" ON "helpdesk_tickets" USING btree ("tenant_id","created_at");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "library_fine_waivers_waived_idx" ON "library_fine_waivers" USING btree ("tenant_id","waived_at");

@@ -57,6 +57,11 @@ export const payments = pgTable(
     uniqueIndex("payments_gateway_payment_uq").on(t.tenantId, t.gatewayProvider, t.gatewayPaymentId),
     index("payments_invoice_idx").on(t.invoiceId),
     index("payments_paid_at_idx").on(t.tenantId, t.status, t.paidAt),
+    /* The fee-collections export's date: when the money was recorded (AUD-086,
+       reports/exports RECORDED_AT; the expression must stay the same) */
+    index("payments_recorded_at_idx")
+      .on(t.tenantId, sql`(CASE WHEN ${t.method} = 'ONLINE' THEN ${t.paidAt} ELSE ${t.createdAt} END)`)
+      .where(sql`${t.status} = 'SUCCEEDED' AND ${t.isActive}`),
     check("payments_amount_chk", sql`${t.amount} > 0 AND ${t.excessAmount} >= 0 AND ${t.excessAmount} <= ${t.amount}`),
     check("payments_refunded_chk", sql`${t.refundedAmount} >= 0 AND ${t.refundedAmount} <= ${t.amount}`),
     /* Status compared as text: a new enum value cannot be used in the migration that adds it */

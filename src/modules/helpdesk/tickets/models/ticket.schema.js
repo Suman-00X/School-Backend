@@ -90,6 +90,8 @@ export const helpdeskTickets = pgTable(
     index("helpdesk_tickets_category_idx").on(t.tenantId, t.categoryId, t.status),
     index("helpdesk_tickets_assignee_idx").on(t.tenantId, t.assigneeId, t.status),
     index("helpdesk_tickets_resolved_idx").on(t.tenantId, t.status, t.resolvedAt),
+    /* Reports by the day raised (AUD-086) */
+    index("helpdesk_tickets_created_idx").on(t.tenantId, t.createdAt),
     uniqueIndex("helpdesk_tickets_reporter_token_uq")
       .on(t.reporterTokenHash)
       .where(sql`${t.reporterTokenHash} IS NOT NULL`),
