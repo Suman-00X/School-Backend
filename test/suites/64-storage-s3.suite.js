@@ -68,6 +68,15 @@ describe("storage: the S3 driver against an S3-compatible server (AUD-026)", () 
     assert.equal(Buffer.from(await res.arrayBuffer()).toString(), "%PDF-1.4 hello");
     assert.equal(res.headers.get("content-disposition"), 'attachment; filename="Report%20card.pdf"');
 
+    /* Without a file name: an attachment all the same, unless a PDF or an image (AUD-130) */
+    const disposition = async options =>
+      new URL(await t.driver.signedUrl("tenant-a/student/s1/report.pdf", options)).searchParams.get(
+        "response-content-disposition"
+      );
+    assert.equal(await disposition({ contentType: "text/html" }), "attachment");
+    assert.equal(await disposition({}), "attachment");
+    assert.equal(await disposition({ contentType: "image/png" }), null);
+
     const shortLived = await t.driver.signedUrl("tenant-a/student/s1/report.pdf", { expiresInSeconds: 1 });
     await new Promise(resolve => setTimeout(resolve, 1300));
     assert.equal((await fetch(shortLived)).status, 403, "an expired link is refused");

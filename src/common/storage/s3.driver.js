@@ -8,6 +8,7 @@ import {
   S3Client
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { dispositionFor } from "./disposition.js";
 
 /* AWS S3 or any S3-compatible store (MinIO, R2, Spaces) via S3_ENDPOINT.
    Credentials come from the standard AWS environment/role chain. */
@@ -89,16 +90,15 @@ export const createS3Driver = options => {
       return objects.length;
     },
 
-    signedUrl: (key, { fileName, expiresInSeconds = 900 } = {}) =>
-      getSignedUrl(
+    /* An attachment unless it is a PDF or image without a file name (disposition.js, AUD-130) */
+    signedUrl: (key, { fileName, contentType, expiresInSeconds = 900 } = {}) => {
+      const { disposition, inline } = dispositionFor({ fileName, contentType });
+      return getSignedUrl(
         client,
-        new GetObjectCommand({
-          Bucket: s3Bucket,
-          Key: key,
-          ...(fileName && { ResponseContentDisposition: `attachment; filename="${encodeURIComponent(fileName)}"` })
-        }),
+        new GetObjectCommand({ Bucket: s3Bucket, Key: key, ...(!inline && { ResponseContentDisposition: disposition }) }),
         { expiresIn: expiresInSeconds }
-      )
+      );
+    }
   };
   return driver;
 };

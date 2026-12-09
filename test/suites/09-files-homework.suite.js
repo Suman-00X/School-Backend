@@ -100,6 +100,10 @@ describe("files", () => {
     assert.equal(file.status, 200);
     assert.deepEqual(file.buffer, PDF);
     assert.match(file.headers.get("content-disposition"), /attachment; filename=/);
+    /* Never sniffed, never cached (AUD-130) */
+    assert.equal(file.headers.get("content-type"), "application/pdf");
+    assert.equal(file.headers.get("x-content-type-options"), "nosniff");
+    assert.match(file.headers.get("cache-control"), /no-store/);
 
     const tampered = await request("GET", `${new URL(link.data.url).pathname}x`, { as: null });
     assert.equal(tampered.status, 404);
@@ -118,7 +122,26 @@ describe("files", () => {
     });
     assert.equal(res.status, 200, JSON.stringify(res.body));
     assert.ok(res.body.data.logoUrl);
-    assert.deepEqual((await fetchSigned(res.body.data.logoUrl)).buffer, PNG);
+    const logo = await fetchSigned(res.body.data.logoUrl);
+    assert.deepEqual(logo.buffer, PNG);
+    /* An image without a file name may be shown inline (an <img>), nothing else (AUD-130) */
+    assert.equal(logo.headers.get("content-type"), "image/png");
+    assert.equal(logo.headers.get("content-disposition"), "inline");
+
+    /* A suspended school's links stop working at once, not when they expire (AUD-168) */
+    const setStatus = async status => {
+      await h.platformPool.query("UPDATE platform_tenants SET status = $1 WHERE id = $2", [status, h.tenant.id]);
+      await h.modules.tenancy.refreshTenantRecord(h.tenant.id);
+    };
+    await setStatus("SUSPENDED");
+    try {
+      const refused = await fetchSigned(res.body.data.logoUrl);
+      assert.equal(refused.status, 403);
+      assert.equal(refused.body.error.code, "SCHOOL_SUSPENDED");
+    } finally {
+      await setStatus("ACTIVE");
+    }
+    assert.equal((await fetchSigned(res.body.data.logoUrl)).status, 200, "back once the school is active");
 
     const card = await request("GET", `${A}/report-cards/students/${world.s1.id}/pdf?examId=${world.exam.id}`);
     assert.equal(card.status, 200);

@@ -15,6 +15,7 @@ import { Writable } from "node:stream";
 import pino from "pino";
 import { errSerializer, safePath, withoutParams, withoutQuery } from "../../../src/common/logging/redact.js";
 import { toJson } from "../../../src/common/http/json.js";
+import { dispositionFor, plainType, schoolOfKey } from "../../../src/common/storage/disposition.js";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 
@@ -109,5 +110,38 @@ describe("JSON bodies (http/json.js)", () => {
     const plain = { data: [{ name: "Asha", note: 'says "passwordHash": no' }] };
     assert.equal(toJson(plain), JSON.stringify(plain));
     assert.equal(toJson(undefined), undefined);
+  });
+});
+
+describe("signed downloads (AUD-130, AUD-168)", () => {
+  it("serves an attachment unless it is a PDF or image without a file name", () => {
+    assert.deepEqual(dispositionFor({ contentType: "image/png" }), {
+      contentType: "image/png",
+      disposition: "inline",
+      inline: true
+    });
+    assert.equal(dispositionFor({ contentType: "application/pdf" }).disposition, "inline");
+    assert.equal(dispositionFor({ contentType: "text/html" }).disposition, "attachment");
+    assert.equal(dispositionFor({ contentType: "image/svg+xml" }).disposition, "attachment");
+    assert.equal(
+      dispositionFor({ contentType: "application/pdf", fileName: "Report card.pdf" }).disposition,
+      'attachment; filename="Report%20card.pdf"'
+    );
+    assert.equal(dispositionFor({}).contentType, "application/octet-stream");
+  });
+
+  it("keeps only a plain media type", () => {
+    assert.equal(plainType("Image/PNG; charset=binary"), "image/png");
+    assert.equal(plainType("text/html\r\nX-Injected: 1"), "application/octet-stream");
+    assert.equal(plainType(""), "application/octet-stream");
+  });
+
+  it("finds the school from the storage key", () => {
+    assert.equal(
+      schoolOfKey("9F0C5C1E-8D2B-4C4B-9C3A-2B1D4E5F6A7B/student/s1/x.pdf"),
+      "9f0c5c1e-8d2b-4c4b-9c3a-2b1d4e5f6a7b"
+    );
+    assert.equal(schoolOfKey("platform-exports/abc.tar.gz"), null);
+    assert.equal(schoolOfKey(undefined), null);
   });
 });
