@@ -228,16 +228,18 @@ export const attendanceSummaryService = {
           admissionNumber, rollNumber, firstName, lastName, ...totals }]) } (roster order) */
   sectionsTotals: async (ctx, { academicYear, sectionIds, from, to }) => {
     const { workingDays, from: rangeFrom, to: rangeTo } = await rangeOf(ctx, academicYear, { from, to });
-    const [rosters, modeOn, policy] = await Promise.all([
+    /* The totals start as soon as the threshold is known, alongside the rosters */
+    const [rosters, modeOn, totals] = await Promise.all([
       enrollmentService.findRosters(ctx, sectionIds),
       attendanceModeService.timeline(ctx),
-      attendancePolicyRepository.ensure(ctx.tenantId)
+      attendancePolicyRepository.ensure(ctx.tenantId).then(policy =>
+        attendanceRecordRepository.totalsBySectionStudent(ctx.tenantId, {
+          sectionIds,
+          days: workingDays,
+          threshold: policy.periodPresenceThreshold
+        })
+      )
     ]);
-    const totals = await attendanceRecordRepository.totalsBySectionStudent(ctx.tenantId, {
-      sectionIds,
-      days: workingDays,
-      threshold: policy.periodPresenceThreshold
-    });
     const totalsOf = new Map(totals.map(row => [`${row.sectionId}|${row.studentId}`, row]));
     const periodWise = workingDays.length > 0 && workingDays.every(day => modeOn(day) === "PERIOD_WISE");
     const sections = new Map(

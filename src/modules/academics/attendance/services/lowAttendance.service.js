@@ -131,13 +131,16 @@ export const lowAttendanceService = {
   },
 
   /* For the portal: these students (the caller's children, or themselves) under the threshold.
-     A student not enrolled this year is skipped. */
-  forStudents: async (ctx, students) => {
+     A student not enrolled this year is skipped. attendanceOf: their year's attendance
+     (studentAttendance) already read, by student id (the family overview reads it once) */
+  forStudents: async (ctx, students, { attendanceOf } = {}) => {
     const [rule, today] = await Promise.all([lowAttendanceService.rule(ctx), tenantToday(ctx.tenantId)]);
     const flagged = await Promise.all(
       students.map(async student => {
         if (!student.current) return null;
-        const marked = markedTotals(await attendanceService.studentAttendance(ctx, student.id, {}));
+        const marked = markedTotals(
+          attendanceOf?.get(student.id) ?? (await attendanceService.studentAttendance(ctx, student.id, {}))
+        );
         return isLow(rule, marked)
           ? {
               studentId: student.id,

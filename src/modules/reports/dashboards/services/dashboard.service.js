@@ -69,10 +69,9 @@ export const dashboardService = {
   attendance: async (ctx, query) => {
     const year = yearOf(ctx);
     const { from, to } = await rangeOf(ctx, query);
-    const [bySection, trend, low, modes] = await Promise.all([
-      q.attendanceBySection(ctx.tenantId, year.id, from, to),
-      q.attendanceTrend(ctx.tenantId, year.id, from, to),
-      q.lowAttendance(ctx.tenantId, year.id, from, to, { threshold: query.threshold, minDays: query.minDays }),
+    /* One query for the three lists: a view holds one of the school's connections, not all of them */
+    const [{ bySection, trend, lowAttendance: low }, modes] = await Promise.all([
+      q.attendanceReport(ctx.tenantId, year.id, from, to, { threshold: query.threshold, minDays: query.minDays }),
       attendanceModeService.segments(ctx, from, to)
     ]);
     return {

@@ -17,33 +17,64 @@ const WEIGHT = sql.raw("CASE r.status WHEN 'PRESENT' THEN 1 WHEN 'LATE' THEN 1 W
 const percent = (attended, countable) =>
   num(countable) > 0 ? Math.round((num(attended) / num(countable)) * 1000) / 10 : null;
 
-/* One row per student and day over the registers taken, in day units for every mode
-   (academics/attendance): a DAY mark counts 1; a FORENOON or AFTERNOON mark 0.5; a
-   period-wise day 1, present when the school's threshold of its marked periods was
-   attended. EXCUSED is left out. periodsAttended/periodsCountable keep the period detail. */
-const studentDays = (tenantId, academicYearId, from, to) => sql`
+/* The registers of [from, to] fall into two kinds of section day (academics/attendance):
+   - a plain day, with only the day register: each mark is the student's day (one per
+     student and section: a mark always belongs to a register, and a register with no mark
+     left is closed), so its marks are totalled as they are, with no grouping by day;
+   - a mixed day, with a forenoon/afternoon or period register: the student's marks are
+     grouped into one day first (a period-wise day counts 1, present when the school's
+     threshold of its marked periods was attended).
+   In day units for every mode: a DAY mark counts 1; a FORENOON or AFTERNOON mark 0.5.
+   EXCUSED is left out. periodsAttended/periodsCountable keep the period detail.
+   Load test (docs/PERFORMANCE.md): most schools take one register a day, and grouping a
+   year of marks by student and day (324,000 at 1,500 students) took most of the time. */
+const recordsIn = (tenantId, academicYearId, from, to) => sql`
+  r.tenant_id = ${tenantId} AND r.academic_year_id = ${academicYearId} AND r.is_active
+  AND r.date BETWEEN ${from}::date AND ${to}::date`;
+
+const IN_MIXED_DAY = sql.raw("EXISTS (SELECT 1 FROM mixed m WHERE m.section_id = r.section_id AND m.date = r.date)");
+
+/* WITH threshold, mixed (the mixed section days), plain (one row per plain day mark: credit,
+   countable) and mixed_days (one row per student and mixed day) */
+const dayParts = (tenantId, academicYearId, from, to) => sql`
   WITH threshold AS (
     SELECT coalesce((SELECT period_presence_threshold FROM attendance_policies
                      WHERE tenant_id = ${tenantId} AND is_active), 50) AS pct
-  ), marks AS (
-    SELECT r.student_id, r.section_id, r.date,
-           coalesce(sum(${WEIGHT}) FILTER (WHERE r.kind = 'DAY'), 0)
-             + 0.5 * coalesce(sum(${WEIGHT}) FILTER (WHERE r.kind IN ('FORENOON', 'AFTERNOON')), 0) AS session_credit,
-           count(*) FILTER (WHERE r.kind = 'DAY' AND r.status <> 'EXCUSED')
-             + 0.5 * count(*) FILTER (WHERE r.kind IN ('FORENOON', 'AFTERNOON') AND r.status <> 'EXCUSED') AS session_countable,
-           coalesce(sum(${WEIGHT}) FILTER (WHERE r.kind = 'PERIOD'), 0) AS periods_attended,
-           count(*) FILTER (WHERE r.kind = 'PERIOD' AND r.status <> 'EXCUSED') AS periods_countable
+  ), mixed AS (
+    SELECT DISTINCT section_id, date FROM attendance_sessions
+    WHERE tenant_id = ${tenantId} AND academic_year_id = ${academicYearId} AND is_active
+      AND date BETWEEN ${from}::date AND ${to}::date AND kind <> 'DAY'
+  ), plain AS NOT MATERIALIZED (
+    SELECT r.student_id, r.section_id, r.date, ${WEIGHT} AS credit,
+           CASE WHEN r.status <> 'EXCUSED' THEN 1 ELSE 0 END AS countable
     FROM attendance_records r
-    WHERE r.tenant_id = ${tenantId} AND r.academic_year_id = ${academicYearId} AND r.is_active
-      AND r.date BETWEEN ${from}::date AND ${to}::date
-    GROUP BY r.student_id, r.section_id, r.date
-  ), student_days AS (
+    WHERE ${recordsIn(tenantId, academicYearId, from, to)} AND NOT ${IN_MIXED_DAY}
+  ), mixed_days AS (
     SELECT m.student_id, m.section_id, m.date, m.periods_attended, m.periods_countable,
            m.session_credit + CASE WHEN m.periods_countable > 0
                                     AND 100 * m.periods_attended >= (SELECT pct FROM threshold) * m.periods_countable
                                THEN 1 ELSE 0 END AS credit,
            m.session_countable + CASE WHEN m.periods_countable > 0 THEN 1 ELSE 0 END AS countable
-    FROM marks m
+    FROM (
+      SELECT r.student_id, r.section_id, r.date,
+             coalesce(sum(${WEIGHT}) FILTER (WHERE r.kind = 'DAY'), 0)
+               + 0.5 * coalesce(sum(${WEIGHT}) FILTER (WHERE r.kind IN ('FORENOON', 'AFTERNOON')), 0) AS session_credit,
+             count(*) FILTER (WHERE r.kind = 'DAY' AND r.status <> 'EXCUSED')
+               + 0.5 * count(*) FILTER (WHERE r.kind IN ('FORENOON', 'AFTERNOON') AND r.status <> 'EXCUSED') AS session_countable,
+             coalesce(sum(${WEIGHT}) FILTER (WHERE r.kind = 'PERIOD'), 0) AS periods_attended,
+             count(*) FILTER (WHERE r.kind = 'PERIOD' AND r.status <> 'EXCUSED') AS periods_countable
+      FROM attendance_records r
+      WHERE ${recordsIn(tenantId, academicYearId, from, to)} AND ${IN_MIXED_DAY}
+      GROUP BY r.student_id, r.section_id, r.date
+    ) m
+  )`;
+
+/* One row per student and day over the registers taken: dayParts, then student_days */
+const studentDays = (tenantId, academicYearId, from, to) => sql`
+  ${dayParts(tenantId, academicYearId, from, to)}, student_days AS (
+    SELECT student_id, section_id, date, 0 AS periods_attended, 0 AS periods_countable, credit, countable FROM plain
+    UNION ALL
+    SELECT student_id, section_id, date, periods_attended, periods_countable, credit, countable FROM mixed_days
   )`;
 
 export const analyticsQueries = {
@@ -125,64 +156,83 @@ export const analyticsQueries = {
       ).n
     ),
 
-  /* Attendance % per section over [from, to] (of registers taken, in days), plus the
-     period percentage of period-wise registers */
-  attendanceBySection: async (tenantId, academicYearId, from, to) =>
-    (
-      await queryRows(sql`
-        ${studentDays(tenantId, academicYearId, from, to)}
-        SELECT s.id AS "sectionId", c.class_name || '-' || s.section_name AS section,
-               sum(d.credit) AS attended, sum(d.countable) AS countable, count(DISTINCT d.date) AS days,
-               sum(d.periods_attended) AS "periodsAttended", sum(d.periods_countable) AS "periodsCountable"
-        FROM sections s
-        JOIN classes c ON c.id = s.class_id
-        LEFT JOIN student_days d ON d.section_id = s.id
-        WHERE s.tenant_id = ${tenantId} AND s.academic_year_id = ${academicYearId} AND s.is_active
-        GROUP BY s.id, c.class_name, c.class_order, s.section_name
-        ORDER BY c.class_order, s.section_name`)
-    ).map(r => ({
-      sectionId: r.sectionId,
-      section: r.section,
-      daysRecorded: num(r.days),
-      percentage: percent(r.attended, r.countable),
-      periodPercentage: percent(r.periodsAttended, r.periodsCountable)
-    })),
-
-  attendanceTrend: async (tenantId, academicYearId, from, to) =>
-    (
-      await queryRows(sql`
-        ${studentDays(tenantId, academicYearId, from, to)}
-        SELECT date::text AS date, sum(credit) AS attended, sum(countable) AS countable,
-               count(*) FILTER (WHERE countable > 0 AND credit = 0) AS absent
-        FROM student_days
-        GROUP BY date ORDER BY date`)
-    ).map(r => ({ date: r.date, absent: num(r.absent), percentage: percent(r.attended, r.countable) })),
-
-  /* Students under `threshold` % with at least `minDays` countable days of registers */
-  lowAttendance: async (tenantId, academicYearId, from, to, { threshold, minDays }) =>
-    (
-      await queryRows(sql`
-        ${studentDays(tenantId, academicYearId, from, to)}
-        SELECT d.student_id AS "studentId", u.first_name AS "firstName", u.last_name AS "lastName",
-               c.class_name || '-' || s.section_name AS section,
-               sum(d.credit) AS attended, sum(d.countable) AS countable
-        FROM student_days d
-        JOIN students st ON st.id = d.student_id
-        JOIN users u ON u.id = st.user_id
-        JOIN sections s ON s.id = d.section_id
-        JOIN classes c ON c.id = s.class_id
-        GROUP BY d.student_id, u.first_name, u.last_name, c.class_name, s.section_name
-        HAVING sum(d.countable) >= ${minDays}`)
-    )
-      .map(r => ({
-        studentId: r.studentId,
-        firstName: r.firstName,
-        lastName: r.lastName,
+  /* The attendance dashboard over [from, to] in one query, reading the year's marks once
+     per total instead of once per list (the three lists used to hold three of the school's
+     connections for the whole request: docs/PERFORMANCE.md):
+     - bySection: attendance % per section (of registers taken, in days), plus the period
+       percentage of period-wise registers;
+     - trend: per day, the % and the students absent the whole day;
+     - low: students under `threshold` % with at least `minDays` countable days.
+     Totals are taken from the plain marks directly and from the mixed days' rows. */
+  attendanceReport: async (tenantId, academicYearId, from, to, { threshold, minDays }) => {
+    const [row] = await queryRows(sql`
+      ${dayParts(tenantId, academicYearId, from, to)}, section_days AS (
+        SELECT section_id, date, sum(credit) AS attended, sum(countable) AS countable,
+               count(*) FILTER (WHERE countable > 0 AND credit = 0) AS absent,
+               0 AS periods_attended, 0 AS periods_countable
+        FROM plain GROUP BY section_id, date
+        UNION ALL
+        SELECT section_id, date, sum(credit), sum(countable), count(*) FILTER (WHERE countable > 0 AND credit = 0),
+               sum(periods_attended), sum(periods_countable)
+        FROM mixed_days GROUP BY section_id, date
+      ), student_totals AS (
+        SELECT section_id, student_id, sum(attended) AS attended, sum(countable) AS countable FROM (
+          SELECT section_id, student_id, sum(credit) AS attended, sum(countable) AS countable
+          FROM plain GROUP BY section_id, student_id
+          UNION ALL
+          SELECT section_id, student_id, sum(credit), sum(countable)
+          FROM mixed_days GROUP BY section_id, student_id
+        ) t GROUP BY section_id, student_id
+      )
+      SELECT
+        (SELECT coalesce(json_agg(x ORDER BY x.class_order, x.section_name), '[]') FROM (
+           SELECT s.id AS "sectionId", c.class_name || '-' || s.section_name AS section, c.class_order, s.section_name,
+                  sum(d.attended) AS attended, sum(d.countable) AS countable, count(d.date) AS days,
+                  sum(d.periods_attended) AS "periodsAttended", sum(d.periods_countable) AS "periodsCountable"
+           FROM sections s
+           JOIN classes c ON c.id = s.class_id
+           LEFT JOIN section_days d ON d.section_id = s.id
+           WHERE s.tenant_id = ${tenantId} AND s.academic_year_id = ${academicYearId} AND s.is_active
+           GROUP BY s.id, c.class_name, c.class_order, s.section_name) x) AS "bySection",
+        (SELECT coalesce(json_agg(x ORDER BY x.date), '[]') FROM (
+           SELECT date::text AS date, sum(attended) AS attended, sum(countable) AS countable, sum(absent) AS absent
+           FROM section_days GROUP BY date) x) AS trend,
+        (SELECT coalesce(json_agg(x), '[]') FROM (
+           SELECT t.student_id AS "studentId", u.first_name AS "firstName", u.last_name AS "lastName",
+                  c.class_name || '-' || s.section_name AS section,
+                  sum(t.attended) AS attended, sum(t.countable) AS countable
+           FROM student_totals t
+           JOIN students st ON st.id = t.student_id
+           JOIN users u ON u.id = st.user_id
+           JOIN sections s ON s.id = t.section_id
+           JOIN classes c ON c.id = s.class_id
+           GROUP BY t.student_id, u.first_name, u.last_name, c.class_name, s.section_name
+           HAVING sum(t.countable) >= ${minDays}) x) AS low`);
+    return {
+      bySection: row.bySection.map(r => ({
+        sectionId: r.sectionId,
         section: r.section,
+        daysRecorded: num(r.days),
+        percentage: percent(r.attended, r.countable),
+        periodPercentage: percent(r.periodsAttended, r.periodsCountable)
+      })),
+      trend: row.trend.map(r => ({
+        date: r.date,
+        absent: num(r.absent),
         percentage: percent(r.attended, r.countable)
-      }))
-      .filter(r => r.percentage !== null && r.percentage < threshold)
-      .sort((a, b) => a.percentage - b.percentage),
+      })),
+      lowAttendance: row.low
+        .map(r => ({
+          studentId: r.studentId,
+          firstName: r.firstName,
+          lastName: r.lastName,
+          section: r.section,
+          percentage: percent(r.attended, r.countable)
+        }))
+        .filter(r => r.percentage !== null && r.percentage < threshold)
+        .sort((a, b) => a.percentage - b.percentage)
+    };
+  },
 
   /* Per month: receipts (gross) and money paid back that month; net = received - refunded.
      amount is received (kept for older clients). */

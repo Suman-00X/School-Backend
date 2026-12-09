@@ -188,31 +188,46 @@ export const attendanceRecordRepository = {
       sql`, `
     );
     const dayList = sql`${`{${days.join(",")}}`}::date[]`;
+    /* The rows of these sections and days (`t`: the table's alias) */
+    const inRange = t => {
+      const col = name => sql.raw(`${t}.${name}`);
+      return sql`${col("tenant_id")} = ${tenantId} AND ${col("is_active")} AND ${col("section_id")} IN (${sectionList})
+        AND ${col("date")} BETWEEN ${days[0]} AND ${days.at(-1)} AND ${col("date")} = ANY(${dayList})`;
+    };
     const { rows } = await db.execute(sql`
-      WITH entries AS (
-        /* The section's registers (no student) and the students' marks, in one stream: each
-           day's registers reach its marks through a window, not a join, so the plan stays a
-           scan and a sort whatever the planner estimates */
-        SELECT section_id, date, NULL::uuid AS student_id, kind, NULL::attendance_status AS status
-        FROM attendance_sessions
-        WHERE tenant_id = ${tenantId} AND is_active AND section_id IN (${sectionList})
-          AND date BETWEEN ${days[0]} AND ${days.at(-1)} AND date = ANY(${dayList})
-        UNION ALL
-        SELECT r.section_id, r.date, r.student_id, r.kind, r.status
+      WITH mixed AS (
+        /* Section days with a period or forenoon/afternoon register: the day's kind, read from
+           its registers. Every other day has only the day register, and its marks need no
+           grouping by day: each is the student's day (a mark belongs to a register, and a
+           register with no mark left is closed), so they are totalled as they are. Grouping
+           a year of marks by student and day was most of this query's time (load test,
+           docs/PERFORMANCE.md). */
+        SELECT section_id, date,
+               count(*) FILTER (WHERE kind = 'PERIOD')::int AS periods,
+               bool_or(kind IN ('FORENOON', 'AFTERNOON')) AS sessions
+        FROM attendance_sessions s
+        WHERE ${inRange("s")}
+        GROUP BY section_id, date
+        HAVING bool_or(kind <> 'DAY')
+      ), plain AS (
+        SELECT r.section_id, r.student_id,
+               count(*) AS marked,
+               sum(${WEIGHT}) AS credit,
+               count(*) FILTER (WHERE r.status <> 'EXCUSED') AS countable,
+               count(*) FILTER (WHERE r.status = 'PRESENT') AS present,
+               count(*) FILTER (WHERE r.status = 'ABSENT') AS absent,
+               count(*) FILTER (WHERE r.status = 'LATE') AS late,
+               count(*) FILTER (WHERE r.status = 'HALF_DAY') AS half_day,
+               count(*) FILTER (WHERE r.status = 'EXCUSED') AS excused,
+               0 AS period_days, 0 AS periods_held, 0 AS periods_attended, 0 AS periods_excused
         FROM attendance_records r
-        WHERE r.tenant_id = ${tenantId} AND r.is_active AND r.section_id IN (${sectionList})
-          AND r.date BETWEEN ${days[0]} AND ${days.at(-1)} AND r.date = ANY(${dayList})
-      ), dated AS (
-        SELECT e.*,
-               count(*) FILTER (WHERE e.student_id IS NULL AND e.kind = 'PERIOD') OVER day AS day_periods,
-               coalesce(bool_or(e.kind IN ('FORENOON', 'AFTERNOON')) FILTER (WHERE e.student_id IS NULL) OVER day, false)
-                 AS day_sessions
-        FROM entries e
-        WINDOW day AS (PARTITION BY e.section_id, e.date)
+        WHERE ${inRange("r")}
+          AND NOT EXISTS (SELECT 1 FROM mixed m WHERE m.section_id = r.section_id AND m.date = r.date)
+        GROUP BY r.section_id, r.student_id
       ), marks AS (
         SELECT r.section_id, r.student_id, r.date,
-               max(r.day_periods)::int AS periods,
-               bool_or(r.day_sessions) AS sessions,
+               max(d.periods) AS periods,
+               bool_or(d.sessions) AS sessions,
                coalesce(sum(${WEIGHT}) FILTER (WHERE r.kind = 'PERIOD'), 0) AS p_attended,
                count(*) FILTER (WHERE r.kind = 'PERIOD' AND r.status = 'EXCUSED')::int AS p_excused,
                coalesce(sum(${WEIGHT} / 2.0) FILTER (WHERE r.kind IN ('FORENOON', 'AFTERNOON')), 0) AS s_credit,
@@ -220,8 +235,9 @@ export const attendanceRecordRepository = {
                coalesce(bool_or(r.status = 'LATE') FILTER (WHERE r.kind IN ('FORENOON', 'AFTERNOON')), false) AS s_late,
                max(r.status::text) FILTER (WHERE r.kind = 'DAY') AS d_status,
                max(${WEIGHT}) FILTER (WHERE r.kind = 'DAY') AS d_weight
-        FROM dated r
-        WHERE r.student_id IS NOT NULL
+        FROM attendance_records r
+        JOIN mixed d ON d.section_id = r.section_id AND d.date = r.date
+        WHERE ${inRange("r")}
         GROUP BY r.section_id, r.student_id, r.date
       ), judged AS (
         SELECT m.section_id, m.student_id, m.periods, m.p_attended, m.p_excused,
@@ -250,21 +266,35 @@ export const attendanceRecordRepository = {
                  ELSE CASE WHEN m.d_status = 'EXCUSED' THEN 0 ELSE 1 END
                END AS countable
         FROM marks m
+      ), mixed_totals AS (
+        SELECT section_id, student_id,
+               count(*) AS marked, sum(credit) AS credit, sum(countable) AS countable,
+               count(*) FILTER (WHERE status = 'PRESENT') AS present,
+               count(*) FILTER (WHERE status = 'ABSENT') AS absent,
+               count(*) FILTER (WHERE status = 'LATE') AS late,
+               count(*) FILTER (WHERE status = 'HALF_DAY') AS half_day,
+               count(*) FILTER (WHERE status = 'EXCUSED') AS excused,
+               count(*) FILTER (WHERE periods > 0) AS period_days,
+               coalesce(sum(periods) FILTER (WHERE periods > 0), 0) AS periods_held,
+               coalesce(sum(p_attended) FILTER (WHERE periods > 0), 0) AS periods_attended,
+               coalesce(sum(p_excused) FILTER (WHERE periods > 0), 0) AS periods_excused
+        FROM judged
+        GROUP BY section_id, student_id
       )
       SELECT section_id AS "sectionId", student_id AS "studentId",
-             count(*)::int AS marked,
+             sum(marked)::int AS marked,
              sum(credit)::float AS credit,
              sum(countable)::float AS countable,
-             count(*) FILTER (WHERE status = 'PRESENT')::int AS present,
-             count(*) FILTER (WHERE status = 'ABSENT')::int AS absent,
-             count(*) FILTER (WHERE status = 'LATE')::int AS late,
-             count(*) FILTER (WHERE status = 'HALF_DAY')::int AS "halfDay",
-             count(*) FILTER (WHERE status = 'EXCUSED')::int AS excused,
-             count(*) FILTER (WHERE periods > 0)::int AS "periodDays",
-             coalesce(sum(periods) FILTER (WHERE periods > 0), 0)::int AS "periodsHeld",
-             coalesce(sum(p_attended) FILTER (WHERE periods > 0), 0)::float AS "periodsAttended",
-             coalesce(sum(p_excused) FILTER (WHERE periods > 0), 0)::int AS "periodsExcused"
-      FROM judged
+             sum(present)::int AS present,
+             sum(absent)::int AS absent,
+             sum(late)::int AS late,
+             sum(half_day)::int AS "halfDay",
+             sum(excused)::int AS excused,
+             sum(period_days)::int AS "periodDays",
+             sum(periods_held)::int AS "periodsHeld",
+             sum(periods_attended)::float AS "periodsAttended",
+             sum(periods_excused)::int AS "periodsExcused"
+      FROM (SELECT * FROM plain UNION ALL SELECT * FROM mixed_totals) t
       GROUP BY section_id, student_id
     `);
     return rows;
