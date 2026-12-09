@@ -10,7 +10,11 @@ const AUTH = "/api/v1/auth";
 const PASSWORD = "Lifecycle2026";
 
 const lastEmailTo = address => h.modules.outbox.email.filter(m => m.to === address).at(-1);
-const tokenIn = message => new URL(/https?:\/\/\S+/.exec(message.text)[0]).searchParams.get("token");
+/* Links carry the token in the fragment (#token=, AUD-125) */
+const tokenIn = message => {
+  const url = new URL(/https?:\/\/\S+/.exec(message.text)[0]);
+  return new URLSearchParams(url.hash.slice(1)).get("token");
+};
 const login = email => request("POST", `${AUTH}/login`, { as: null, body: { email, password: PASSWORD } });
 const as = token => ({ as: token });
 const put = (url, body, options = {}, status = 200) => call("PUT", url, { ...options, body }, status);
