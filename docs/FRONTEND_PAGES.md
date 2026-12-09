@@ -3977,7 +3977,7 @@ HR covers staff attendance, leave and payroll for every employee (accounts with 
 **Route:** `/hr/salary` (tabs `/hr/salary-components`, `/hr/employee-salaries`) · **Type:** Setup · **Who:** ADMIN, ACCOUNTANT, HR_MANAGER, and operators granted it. The components tab opens with `hr.salaryComponents.read`, the employee salaries tab with `hr.employeeSalaries.read`.
 
 **Data shown**
-- **Components tab:** `code`, `name`, `kind` (`EARNING` | `DEDUCTION`), `calculation` (`FIXED` | `PERCENT_OF_BASIC`), `defaultValue` (an amount, or a percent of basic), `description`
+- **Components tab:** `code`, `name`, `kind` (`EARNING` | `DEDUCTION`), `calculation` (`FIXED` | `PERCENT_OF_BASIC`), `defaultValue` (an amount, or a percent of basic), `description`, `usedInRevisions` (salary revisions using it: one in use can't be removed, so Remove is disabled with the reason)
 - **Employee salaries tab** (salary revisions): `user` (`firstName`, `lastName`, `role`), `effectiveFrom` (always the 1st of a month), `monthlyBasic`, `lines[]` (`component.code`, `component.name`, `component.kind`, `component.calculation`, `value`), `bankAccountNumber` and `panNumber` (always masked, e.g. `XXXXXXXX9012`), `bankIfsc`, `notes`, `createdAt`
 
 **Actions**

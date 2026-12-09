@@ -433,6 +433,11 @@ describe("hr: payroll", () => {
       earnings.data.map(c => c.code),
       ["HRA", "TA"]
     );
+    assert.deepEqual(
+      earnings.data.map(c => c.usedInRevisions),
+      [0, 0],
+      "nothing uses them yet"
+    );
   });
 
   it("stores salary revisions and returns bank account and PAN masked", async () => {
@@ -547,7 +552,11 @@ describe("hr: payroll", () => {
     await patch(`${P}/salary-components/${world.hra.id}`, { calculation: "FIXED" }, {}, 409);
     const removal = await request("DELETE", `${P}/salary-components/${world.pt.id}`);
     assert.equal(removal.status, 409);
-    assert.equal(removal.body.message, "Professional Tax is used in 3 salary revision(s); it cannot be removed");
+    assert.equal(removal.body.message, "Professional Tax is used in 3 salary revisions; it cannot be removed");
+    /* U22: the list says so first, so the screen can withhold Remove */
+    const inUse = (await get(`${P}/salary-components?limit=100`)).data.find(c => c.id === world.pt.id);
+    assert.equal(inUse.usedInRevisions, 3);
+    assert.equal((await get(`${P}/salary-components/${world.pt.id}`)).data.usedInRevisions, 3);
     await patch(`${P}/salary-components/${world.hra.id}`, { name: "House Rent Allowance" });
   });
 

@@ -57,6 +57,26 @@ export const employeeSalaryRepository = {
         )
       );
     return row?.revisions ?? 0;
+  },
+
+  /* Revisions using each of the components -> Map componentId -> count (absent: 0) */
+  countsUsingComponents: async (tenantId, componentIds) => {
+    if (!componentIds.length) return new Map();
+    const rows = await db
+      .select({
+        componentId: employeeSalaryLines.componentId,
+        revisions: sql`count(distinct ${employeeSalaryLines.salaryId})`.mapWith(Number)
+      })
+      .from(employeeSalaryLines)
+      .innerJoin(employeeSalaries, eq(employeeSalaries.id, employeeSalaryLines.salaryId))
+      .where(
+        and(
+          scoped(employeeSalaryLines, tenantId, inArray(employeeSalaryLines.componentId, componentIds)),
+          eq(employeeSalaries.isActive, true)
+        )
+      )
+      .groupBy(employeeSalaryLines.componentId);
+    return new Map(rows.map(row => [row.componentId, row.revisions]));
   }
 };
 

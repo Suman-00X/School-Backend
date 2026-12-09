@@ -21,8 +21,24 @@ const assertUnused = async (ctx, component, change) => {
 export const salaryComponentService = {
   ...base,
 
-  list: (ctx, { page, limit, kind }) =>
-    base.list(ctx, { page, limit }, [kind && eq(salaryComponents.kind, kind)].filter(Boolean)),
+  /* usedInRevisions: salary revisions using it (U22: one in use can't be removed, and its kind
+     and calculation can't change, so the screen says so before anyone tries) */
+  list: async (ctx, { page, limit, kind }) => {
+    const result = await base.list(ctx, { page, limit }, [kind && eq(salaryComponents.kind, kind)].filter(Boolean));
+    const counts = await employeeSalaryRepository.countsUsingComponents(
+      ctx.tenantId,
+      result.rows.map(row => row.id)
+    );
+    return { ...result, rows: result.rows.map(row => ({ ...row, usedInRevisions: counts.get(row.id) ?? 0 })) };
+  },
+
+  getById: async (ctx, componentId) => {
+    const component = await base.getById(ctx, componentId);
+    return {
+      ...component,
+      usedInRevisions: await employeeSalaryRepository.countUsingComponent(ctx.tenantId, component.id)
+    };
+  },
 
   create: (ctx, data) => {
     assertPercent(data);
