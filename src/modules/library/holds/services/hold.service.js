@@ -8,6 +8,7 @@ import { buildPageMeta } from "../../../../common/utils/pagination.util.js";
 import { bookService } from "../../books/index.js";
 import { circulationRuleService } from "../../circulation-rules/index.js";
 import { copyService } from "../../copies/index.js";
+import { loanStanding } from "../../loans/services/loanStanding.service.js";
 import { libraryPolicyService } from "../../policy/index.js";
 import { sendNotices } from "../../shared/jobs/notice.job.js";
 import { borrowers } from "../../shared/services/borrowers.service.js";
@@ -146,8 +147,11 @@ export const holdService = {
   countWaitingOthers: (ctx, bookId, userId, options) =>
     holdRepository.countWaitingOthers(ctx.tenantId, bookId, userId, options),
 
-  /* Reserve a title for a borrower. When a copy is on the shelf it is held at once. */
-  place: async (ctx, { bookId, borrowerUserId, notNeededAfter }) => {
+  /* Reserve a title for a borrower. When a copy is on the shelf it is held at once.
+     selfService: placed by the borrower or their parent, refused while the policy pauses
+     their borrowing (overdue items, fines), as a self-service renewal is; the desk may
+     still reserve for them. */
+  place: async (ctx, { bookId, borrowerUserId, notNeededAfter }, { selfService = false } = {}) => {
     const borrower = await borrowers.forCirculation(ctx, borrowerUserId);
     const today = await tenantToday(ctx.tenantId);
     if (notNeededAfter && notNeededAfter < today) throw unprocessable("notNeededAfter must not be in the past");
@@ -171,6 +175,14 @@ export const holdService = {
         throw unprocessable(`${borrower.name} already has ${book.title} on loan`);
       }
       const policy = await libraryPolicyService.get(ctx, { dbc: tx });
+      if (selfService) {
+        const blocks = await loanStanding.blocks(ctx, borrower, { dbc: tx, today, policy });
+        if (blocks.length) {
+          throw unprocessable(
+            `${blocks.map(b => b.message).join(". ")}. Borrowing is paused, so books can't be reserved until then`
+          );
+        }
+      }
       const open = await holdRepository.countOpenForBorrower(ctx.tenantId, borrower.id, { dbc: tx });
       if (open >= policy.maxHoldsPerBorrower) {
         throw unprocessable(
@@ -254,7 +266,7 @@ export const holdService = {
     }
     borrowerUserId ??= ctx.userId;
     await borrowers.assertVisible(ctx, borrowerUserId);
-    return holdService.place(ctx, { ...data, borrowerUserId });
+    return holdService.place(ctx, { ...data, borrowerUserId }, { selfService: true });
   },
 
   cancelMine: async (ctx, holdId) => {
