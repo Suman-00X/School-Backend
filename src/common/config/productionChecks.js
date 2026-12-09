@@ -63,6 +63,14 @@ export const productionChecks = (config, allowed) => {
     if (Buffer.byteLength(config.jwtSecret ?? "") < 32) {
       add("JWT_SECRET must be at least 32 bytes (e.g. openssl rand -hex 32)");
     }
+    /* The admin console signs its sessions with its own key (AUD-165) */
+    if (!config.platform.platformJwtSecretSet) {
+      add("PLATFORM_JWT_SECRET is required (the admin console's own signing key, e.g. openssl rand -hex 32)");
+    } else if (Buffer.byteLength(config.platform.jwtSecret) < 32) {
+      add("PLATFORM_JWT_SECRET must be at least 32 bytes (e.g. openssl rand -hex 32)");
+    } else if (config.platform.jwtSecret === config.jwtSecret) {
+      add("PLATFORM_JWT_SECRET must differ from JWT_SECRET");
+    }
     add(encryptionKeyProblem(config.dataEncryptionKey));
     if (config.storage.driver === "local" && !allowed.localStorage) {
       add(

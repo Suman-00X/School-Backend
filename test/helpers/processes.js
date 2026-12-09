@@ -15,6 +15,7 @@ export const productionEnv = (overrides = {}) => {
     MONGO_URI: "mongodb://127.0.0.1:1/x",
     REDIS_URL: "redis://127.0.0.1:1",
     JWT_SECRET: "a".repeat(64),
+    PLATFORM_JWT_SECRET: "p".repeat(64),
     DATA_ENCRYPTION_KEY: "b".repeat(64),
     APP_URL: "https://api.school.example",
     WEB_APP_URL: "https://app.school.example",

@@ -174,3 +174,89 @@ describe("platform: system admin sign-in has a lockout and a second factor", () 
     await resetCounters();
   });
 });
+
+/* AUD-165, AUD-166, AUD-167: the console's session has its own signing key, an idle limit
+   and rotation; the CLI never quietly switches a disabled admin back on */
+describe("platform: the console session's key, lifetime and the admin CLI", () => {
+  const email = "keeper@platform.test";
+  const password = "Keeper-Pass-123";
+  const state = {};
+  const sessionOf = async () => {
+    const jwt = (await import("jsonwebtoken")).default;
+    const env = (await import("../../src/common/config/env.config.js")).default;
+    return { jwt, env };
+  };
+
+  it("sets an httpOnly, SameSite=Strict cookie for /api/v1/platform, signed with its own key", async () => {
+    const signed = await signInSystemAdmin({ email, password, name: "Key Keeper" });
+    Object.assign(state, signed);
+    const { jwt, env } = await sessionOf();
+    assert.notEqual(env.platform.jwtSecret, env.jwtSecret, "never the school key");
+    const token = decodeURIComponent(state.cookie.split("=")[1]);
+    assert.throws(() => jwt.verify(token, env.jwtSecret), "a school key cannot read it");
+    assert.equal(jwt.verify(token, env.platform.jwtSecret).typ, "platform");
+
+    /* A token signed with the school key opens nothing here */
+    const now = Date.now();
+    const forged = jwt.sign(
+      { systemAdminId: state.admin.id, typ: "platform", iatMs: now, seenMs: now },
+      env.jwtSecret,
+      { algorithm: "HS256", expiresIn: 3600 }
+    );
+    const refused = await consoleCall("GET", "/auth/me", { cookie: `system_admin_session=${forged}` });
+    assert.equal(refused.status, 401);
+  });
+
+  it("signs out after the idle limit, and renews the cookie while in use", async () => {
+    const { jwt, env } = await sessionOf();
+    const issued = (seenAgoMs, startedAgoMs = seenAgoMs) =>
+      `system_admin_session=${jwt.sign(
+        {
+          systemAdminId: state.admin.id,
+          typ: "platform",
+          iatMs: Date.now() - startedAgoMs,
+          seenMs: Date.now() - seenAgoMs
+        },
+        env.platform.jwtSecret,
+        { algorithm: "HS256", expiresIn: 3600 }
+      )}`;
+
+    const idle = await consoleCall("GET", "/auth/me", { cookie: issued(31 * 60_000) });
+    assert.equal(idle.status, 401);
+    assert.equal(idle.body.message, "You were signed out after 30 minutes without activity. Please sign in again.");
+
+    /* Two minutes since the last token: a new one, the same session (start time kept) */
+    const used = await consoleCall("GET", "/auth/me", { cookie: issued(2 * 60_000, 60 * 60_000) });
+    assert.equal(used.status, 200);
+    const renewed = used.headers.get("set-cookie");
+    assert.match(renewed, /^system_admin_session=/);
+    assert.match(renewed, /HttpOnly/i);
+    assert.match(renewed, /SameSite=Strict/i);
+    assert.match(renewed, /Path=\/api\/v1\/platform/);
+    const payload = jwt.verify(decodeURIComponent(renewed.split(";")[0].split("=")[1]), env.platform.jwtSecret);
+    assert.ok(Date.now() - payload.seenMs < 5_000);
+    assert.ok(Math.abs(Date.now() - 60 * 60_000 - payload.iatMs) < 5_000, "the session's start is kept");
+
+    /* A fresh token is not renewed on every request */
+    const fresh = await consoleCall("GET", "/auth/me", { cookie: state.cookie });
+    assert.equal(fresh.status, 200);
+    assert.equal(fresh.headers.get("set-cookie"), null);
+  });
+
+  it("refuses to give a disabled admin a new password unless asked to enable them", async () => {
+    const { systemAdminService } = await import("../../src/modules/platform/system-admins/index.js");
+    await systemAdminService.disable(email);
+    await assert.rejects(systemAdminService.setPassword(email, "Another-Pass-123"), error => {
+      assert.equal(error.status, 422);
+      assert.match(error.message, /disabled\. Run again with --enable/);
+      return true;
+    });
+    const { rows } = await h.platformPool.query("SELECT status FROM platform_admins WHERE email = $1", [email]);
+    assert.equal(rows[0].status, "DISABLED", "still disabled");
+
+    const enabled = await systemAdminService.setPassword(email, "Another-Pass-123", { enable: true });
+    assert.equal(enabled.reEnabled, true);
+    const again = await systemAdminService.setPassword(email, "Third-Pass-123");
+    assert.equal(again.reEnabled, false, "an active admin just gets the new password");
+  });
+});

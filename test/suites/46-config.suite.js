@@ -15,6 +15,12 @@ const refusals = [
     { JWT_SECRET: "only-twenty-chars-xx" },
     /JWT_SECRET must be at least 32 bytes/
   ],
+  ["no admin console signing key", { PLATFORM_JWT_SECRET: undefined }, /PLATFORM_JWT_SECRET is required/],
+  [
+    "the admin console signing key equal to the school one",
+    { PLATFORM_JWT_SECRET: "a".repeat(64) },
+    /PLATFORM_JWT_SECRET must differ from JWT_SECRET/
+  ],
   ["no data encryption key", { DATA_ENCRYPTION_KEY: undefined }, /DATA_ENCRYPTION_KEY is required/],
   ["a short data encryption key", { DATA_ENCRYPTION_KEY: "abcd" }, /DATA_ENCRYPTION_KEY must be 32 bytes/],
   ["files on the container's disk", { STORAGE_DRIVER: "local" }, /STORAGE_DRIVER=local keeps uploads/],

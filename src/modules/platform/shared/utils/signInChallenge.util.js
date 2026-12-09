@@ -5,13 +5,14 @@ import { CHALLENGE_MINUTES, CHALLENGE_TOKEN_TYPE } from "../constants/platform.c
 
 /* Between the password and the authenticator code: a short-lived signed token naming the
    system admin and what is left to do ("verify": a code from the app; "enrol": confirm a new
-   app). It opens nothing by itself: no school endpoint takes it (typ), and the console's
+   app), signed with the platform's own key (PLATFORM_JWT_SECRET). It opens nothing by itself:
+   no school endpoint takes it (typ, key), and the console's
    session cookie is only set once the second factor is checked. */
 export const signChallenge = (admin, purpose) => {
   const expiresAt = new Date(Date.now() + CHALLENGE_MINUTES * 60_000);
   const token = jwt.sign(
     { systemAdminId: admin.id, purpose, typ: CHALLENGE_TOKEN_TYPE, iatMs: Date.now() },
-    env.jwtSecret,
+    env.platform.jwtSecret,
     { algorithm: "HS256", expiresIn: CHALLENGE_MINUTES * 60 }
   );
   return { challenge: token, expiresAt };
@@ -23,7 +24,7 @@ const EXPIRED = "This sign-in took too long. Please enter your email and passwor
 export const readChallenge = (token, purpose) => {
   let payload;
   try {
-    payload = jwt.verify(String(token ?? ""), env.jwtSecret, { algorithms: ["HS256"] });
+    payload = jwt.verify(String(token ?? ""), env.platform.jwtSecret, { algorithms: ["HS256"] });
   } catch {
     throw unauthorized(EXPIRED);
   }

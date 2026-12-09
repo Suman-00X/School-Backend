@@ -15,7 +15,7 @@
 #        WEB_IMAGE=<registry>/school-frontend:<version>      (School-Frontend's Dockerfile)
 #        POSTGRES_PASSWORD (owner), POSTGRES_APP_PASSWORD (the API's role school_app),
 #        MONGO_ROOT_PASSWORD, REDIS_PASSWORD                    (URL-safe: openssl rand -hex 24)
-#        JWT_SECRET, DATA_ENCRYPTION_KEY                        (openssl rand -hex 32)
+#        JWT_SECRET, PLATFORM_JWT_SECRET, DATA_ENCRYPTION_KEY   (openssl rand -hex 32, each different)
 #        APP_URL=https://school.example.in  WEB_APP_URL=https://school.example.in  ALLOWED_ORIGINS=https://school.example.in
 #        BACKUP_UPLOAD_COMMAND (off-site copy), BACKUP_HEARTBEAT_URL …
 #   3. docker compose -f docker-compose.prod.yml up -d --build
@@ -39,6 +39,7 @@ x-app-env: &app-env
   MONGO_URI: mongodb://school:${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD}@mongo:27017/school_platform?authSource=admin
   REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379
   JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (openssl rand -hex 32)}
+  PLATFORM_JWT_SECRET: ${PLATFORM_JWT_SECRET:?set PLATFORM_JWT_SECRET (openssl rand -hex 32, not JWT_SECRET)}
   DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?set DATA_ENCRYPTION_KEY (openssl rand -hex 32)}
   APP_URL: ${APP_URL:?set APP_URL, e.g. https://school.example.in}
   WEB_APP_URL: ${WEB_APP_URL:?set WEB_APP_URL}

@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import dotenv from "dotenv";
 import { flag, list, nonNegative, num, oneOf, positive, prefixed, problems, ratio, str } from "./envReaders.js";
 import { productionChecks } from "./productionChecks.js";
@@ -246,6 +247,17 @@ const config = {
   },
   /* The admin console (system admins, modules/platform) */
   platform: {
+    /* Signs the admin console's session and sign-in challenge tokens (AUD-165), never the
+       school JWT_SECRET. Required in production; elsewhere, without it, a key derived from
+       JWT_SECRET for this use only (a school token still cannot pass as a platform one). */
+    jwtSecret:
+      str("PLATFORM_JWT_SECRET") ??
+      createHmac("sha256", str("JWT_SECRET")).update("platform-session-signing").digest("hex"),
+    platformJwtSecretSet: Boolean(str("PLATFORM_JWT_SECRET")),
+    /* The admin console's session (AUD-166): signed out after this many minutes without a
+       request, and never kept longer than PLATFORM_SESSION_HOURS from sign-in */
+    sessionIdleMinutes: positive("PLATFORM_SESSION_IDLE_MINUTES", 30),
+    sessionHours: positive("PLATFORM_SESSION_HOURS", 8),
     /* Wrong sign-ins (password or authenticator code) before an account is locked for
        AUTH_LOCKOUT_MINUTES: from one IP, and from anywhere (counted per account in the cache) */
     maxFailedLogins: positive("PLATFORM_MAX_FAILED_LOGINS", 5),

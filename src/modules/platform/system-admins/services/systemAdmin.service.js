@@ -200,16 +200,22 @@ export const systemAdminService = {
     });
   },
 
-  /* A new password also ends the admin's sessions, and re-enables a disabled admin */
-  setPassword: async (email, password) => {
+  /* A new password also ends the admin's sessions. A disabled admin stays disabled unless
+     { enable: true } says otherwise (AUD-167: re-running the CLI never re-enables quietly).
+     -> the admin (with reEnabled when it was switched back on), or null for an unknown email */
+  setPassword: async (email, password, { enable = false } = {}) => {
     const admin = await systemAdminRepository.findCredentials(normaliseEmail(email));
     if (!admin) return null;
+    const disabled = admin.status === "DISABLED";
+    if (disabled && !enable) {
+      throw unprocessable("That system admin is disabled. Run again with --enable to switch them back on.");
+    }
     await systemAdminRepository.update(admin.id, {
       passwordHash: await hashPassword(password),
-      status: "ACTIVE",
+      ...(disabled && { status: "ACTIVE" }),
       sessionsValidAfter: new Date()
     });
-    return summary(admin);
+    return { ...summary(admin), reEnabled: disabled };
   },
 
   /* A lost authenticator app (CLI): the admin sets up a new one at the next sign-in; the old

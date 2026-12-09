@@ -1,8 +1,9 @@
 import { plural } from "../../../../common/utils/format.util.js";
 /* System admins (the people who own the platform) sign in to the admin console with a
    session cookie: httpOnly (page scripts cannot read it), SameSite=Strict, sent only to
-   /api/v1/platform. It lasts a working day; signing out ends every session of that admin. */
-export const SESSION_HOURS = 8;
+   /api/v1/platform. It lasts at most a working day (PLATFORM_SESSION_HOURS, 8) and ends after
+   PLATFORM_SESSION_IDLE_MINUTES (30) without a request; signing out ends every session of
+   that admin (utils/systemAdminSession.util.js). */
 
 export const SESSION_COOKIE = "system_admin_session";
 
