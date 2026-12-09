@@ -1,11 +1,13 @@
 import { sql } from "drizzle-orm";
-import { queryRows } from "../../../../common/database/sql.js";
+import { inLocalMonth, onLocalDays, queryRows } from "../../../../common/database/sql.js";
 
 /* Read-only aggregate SQL for dashboards. Reads other modules' tables directly
    (read model): every query is filtered by tenant and active rows. */
 
 const first = async query => (await queryRows(query))[0] ?? {};
 const num = value => (value === null || value === undefined ? 0 : Number(value));
+
+const PAID_AT = sql.raw("paid_at");
 
 /* When a refund's money went out: executed (approved), else reported by the gateway */
 const REFUNDED_AT = sql.raw("coalesce(approved_at, processed_at, created_at)");
@@ -85,12 +87,10 @@ export const analyticsQueries = {
       SELECT
         (SELECT coalesce(sum(amount), 0) FROM payments
           WHERE tenant_id = ${tenantId} AND status = 'SUCCEEDED' AND is_active
-            AND (paid_at AT TIME ZONE ${timezone})::date >= ${monthStart}::date
-            AND (paid_at AT TIME ZONE ${timezone})::date < (${monthStart}::date + interval '1 month')) AS "receivedThisMonth",
+            AND ${inLocalMonth(PAID_AT, monthStart, timezone)}) AS "receivedThisMonth",
         (SELECT coalesce(sum(amount), 0) FROM payment_refunds
           WHERE tenant_id = ${tenantId} AND status IN ('PROCESSED', 'PENDING') AND is_active
-            AND (${REFUNDED_AT} AT TIME ZONE ${timezone})::date >= ${monthStart}::date
-            AND (${REFUNDED_AT} AT TIME ZONE ${timezone})::date < (${monthStart}::date + interval '1 month')) AS "refundedThisMonth",
+            AND ${inLocalMonth(REFUNDED_AT, monthStart, timezone)}) AS "refundedThisMonth",
         (SELECT coalesce(sum(p.amount), 0) FROM payments p JOIN invoices i ON i.id = p.invoice_id
           WHERE p.tenant_id = ${tenantId} AND p.status = 'SUCCEEDED' AND p.is_active AND i.academic_year_id = ${academicYearId}) AS "receivedThisYear",
         (SELECT coalesce(sum(r.amount), 0) FROM payment_refunds r LEFT JOIN invoices i ON i.id = r.invoice_id
@@ -98,7 +98,7 @@ export const analyticsQueries = {
             AND (i.academic_year_id = ${academicYearId}
               /* Credit paid back (no invoice): by when it was paid */
               OR (r.invoice_id IS NULL AND EXISTS (SELECT 1 FROM academic_years y WHERE y.id = ${academicYearId}
-                AND (r.processed_at AT TIME ZONE ${timezone})::date BETWEEN y.start_date AND y.end_date)))) AS "refundedThisYear",
+                AND ${onLocalDays(sql.raw("r.processed_at"), sql.raw("y.start_date"), sql.raw("y.end_date"), timezone)})))) AS "refundedThisYear",
         coalesce(sum(balance) FILTER (WHERE status IN ('ISSUED', 'PARTIALLY_PAID')), 0) AS outstanding,
         coalesce(sum(balance) FILTER (WHERE status IN ('ISSUED', 'PARTIALLY_PAID') AND due_date < ${today}::date), 0) AS overdue,
         count(*) FILTER (WHERE status IN ('ISSUED', 'PARTIALLY_PAID') AND due_date < ${today}::date) AS "overdueInvoices",
@@ -193,13 +193,13 @@ export const analyticsQueries = {
           SELECT to_char(paid_at AT TIME ZONE ${timezone}, 'YYYY-MM') AS month, sum(amount) AS amount, count(*) AS payments
           FROM payments
           WHERE tenant_id = ${tenantId} AND status = 'SUCCEEDED' AND is_active
-            AND (paid_at AT TIME ZONE ${timezone})::date BETWEEN ${from}::date AND ${to}::date
+            AND ${onLocalDays(PAID_AT, from, to, timezone)}
           GROUP BY 1
         ), refunded AS (
           SELECT to_char(${REFUNDED_AT} AT TIME ZONE ${timezone}, 'YYYY-MM') AS month, sum(amount) AS amount
           FROM payment_refunds
           WHERE tenant_id = ${tenantId} AND status IN ('PROCESSED', 'PENDING') AND is_active
-            AND (${REFUNDED_AT} AT TIME ZONE ${timezone})::date BETWEEN ${from}::date AND ${to}::date
+            AND ${onLocalDays(REFUNDED_AT, from, to, timezone)}
           GROUP BY 1
         )
         SELECT coalesce(received.month, refunded.month) AS month, received.amount AS received,
@@ -221,7 +221,7 @@ export const analyticsQueries = {
         SELECT method, sum(amount) AS amount, count(*) AS payments
         FROM payments
         WHERE tenant_id = ${tenantId} AND status = 'SUCCEEDED' AND is_active
-          AND (paid_at AT TIME ZONE ${timezone})::date BETWEEN ${from}::date AND ${to}::date
+          AND ${onLocalDays(PAID_AT, from, to, timezone)}
         GROUP BY method ORDER BY amount DESC`)
     ).map(r => ({ method: r.method, amount: num(r.amount), payments: num(r.payments) })),
 

@@ -269,18 +269,12 @@ export const notificationService = {
 
   /* Delivery report of everything sent for one source (e.g. an announcement) */
   deliveryReport: async (ctx, filter) => {
-    const { rows } = await notificationRepository.list(ctx.tenantId, {
-      filter,
-      limit: 100_000,
-      projection: { deliveries: 1 }
-    });
+    const { recipients, byStatus } = await notificationRepository.deliveryCounts(ctx.tenantId, filter);
     const report = {};
-    for (const { deliveries } of rows) {
-      for (const { channel, status } of deliveries) {
-        report[channel] ??= Object.fromEntries(DELIVERY_STATUSES.map(state => [state, 0]));
-        report[channel][status]++;
-      }
+    for (const { channel, status, n } of byStatus) {
+      report[channel] ??= Object.fromEntries(DELIVERY_STATUSES.map(state => [state, 0]));
+      report[channel][status] = (report[channel][status] ?? 0) + n;
     }
-    return { recipients: rows.length, channels: report };
+    return { recipients, channels: report };
   }
 };

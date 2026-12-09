@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { queryRows } from "../../../../common/database/sql.js";
+import { onLocalDays, queryRows } from "../../../../common/database/sql.js";
 
 /* Read model for library reports: library tables only, filtered by tenant_id and
    is_active; money sums are exact in SQL. Names of people come from the users module. */
@@ -16,7 +16,7 @@ export const reportQueries = {
       JOIN library_books b ON b.id = l.book_id
       JOIN library_copies c ON c.id = l.copy_id
       WHERE p.tenant_id = ${tenantId} AND p.is_active
-        AND (p.paid_at AT TIME ZONE ${timeZone})::date BETWEEN ${from}::date AND ${to}::date
+        AND ${onLocalDays(sql.raw("p.paid_at"), from, to, timeZone)}
       ORDER BY p.paid_at DESC`),
 
   /* Waivers granted between two dates */
@@ -26,7 +26,7 @@ export const reportQueries = {
         SELECT coalesce(sum(w.amount), 0)::float8 AS total, count(*)::int AS count
         FROM library_fine_waivers w
         WHERE w.tenant_id = ${tenantId} AND w.is_active
-          AND (w.waived_at AT TIME ZONE ${timeZone})::date BETWEEN ${from}::date AND ${to}::date`)
+          AND ${onLocalDays(sql.raw("w.waived_at"), from, to, timeZone)}`)
     )[0],
 
   /* Titles by loans issued between two dates */

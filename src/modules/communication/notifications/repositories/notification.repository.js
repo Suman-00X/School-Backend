@@ -34,6 +34,27 @@ export const notificationRepository = {
       ).map(n => n.userId)
     ),
 
+  /* Counted in the database (AUD-086), not read into memory: { recipients, byStatus:
+     [{ channel, status, n }] } of the notifications matching the filter */
+  deliveryCounts: async (tenantId, filter) => {
+    const [result] = await Notification.aggregate([
+      { $match: { tenantId, ...filter } },
+      {
+        $facet: {
+          recipients: [{ $count: "n" }],
+          byStatus: [
+            { $unwind: "$deliveries" },
+            { $group: { _id: { channel: "$deliveries.channel", status: "$deliveries.status" }, n: { $sum: 1 } } }
+          ]
+        }
+      }
+    ]);
+    return {
+      recipients: result?.recipients[0]?.n ?? 0,
+      byStatus: (result?.byStatus ?? []).map(({ _id, n }) => ({ channel: _id.channel, status: _id.status, n }))
+    };
+  },
+
   setDelivery: (notificationId, channel, changes) =>
     Notification.updateOne(
       { _id: notificationId, "deliveries.channel": channel },

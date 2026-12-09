@@ -1,10 +1,10 @@
 import { sql } from "drizzle-orm";
-import { queryRows } from "../../../../common/database/sql.js";
+import { onLocalDays, queryRows } from "../../../../common/database/sql.js";
 
 /* Read model for helpdesk reports (tenant- and is_active-filtered). Dates are the school's
    local dates (created_at in its time zone); "now" figures (open) ignore the range. */
 
-const inRange = (tz, from, to) => sql`(t.created_at AT TIME ZONE ${tz})::date BETWEEN ${from}::date AND ${to}::date`;
+const inRange = (tz, from, to) => onLocalDays(sql.raw("t.created_at"), from, to, tz);
 
 /* SLA disabled (D-89): the overdue, response-time and SLA-met figures used these
 const RUNNING = sql`t.status IN ('OPEN', 'IN_PROGRESS', 'REOPENED')`;
@@ -98,7 +98,7 @@ export const reportQueries = {
         SELECT to_char(t.resolved_at AT TIME ZONE ${tz}, 'YYYY-MM') AS month, count(*)::int AS n
         FROM helpdesk_tickets t
         WHERE t.tenant_id = ${tenantId} AND t.is_active AND t.resolved_at IS NOT NULL
-          AND (t.resolved_at AT TIME ZONE ${tz})::date BETWEEN ${from}::date AND ${to}::date
+          AND ${onLocalDays(sql.raw("t.resolved_at"), from, to, tz)}
         GROUP BY 1
       )
       SELECT months.month, coalesce(raised.n, 0)::int AS raised, coalesce(resolved.n, 0)::int AS resolved
