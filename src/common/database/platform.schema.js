@@ -28,6 +28,11 @@ export const tenants = pgTable("tenants", {
   /* ISO 4217 currency for fees and payroll */
   currency: text("currency").notNull().default("INR"),
   country: text("country").notNull().default("IN"),
+  /* How times and amounts read (D-90): "12_HOUR" (2:30 PM) or "24_HOUR" (14:30); "INDIAN"
+     (₹1,74,840.64) or "INTERNATIONAL" (₹174,840.64) grouping. New schools get their
+     country's (format.util.js defaultTimeFormat, defaultNumberGrouping). */
+  timeFormat: text("time_format").notNull().default("12_HOUR"),
+  numberGrouping: text("number_grouping").notNull().default("INDIAN"),
   logoKey: text("logo_key"),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

@@ -188,7 +188,7 @@ describe("year archiving", () => {
     assert.match(current.body.message, /is the current year/);
     const unfinished = await request("POST", `${A}/academic-years/${world.y1.id}/archival`);
     assert.equal(unfinished.status, 422);
-    assert.equal(unfinished.body.message, "2026-27 ends on 2027-03-31. Archive it after it has ended.");
+    assert.equal(unfinished.body.message, "2026-27 ends on 31 Mar 2027. Archive it after it has ended.");
     await post(`${A}/academic-years/${world.y0.id}/archival`, {}, { as: h.tokens.principal }, 403);
 
     const archived = await post(`${A}/academic-years/${world.y0.id}/archival`, {}, {}, 200);

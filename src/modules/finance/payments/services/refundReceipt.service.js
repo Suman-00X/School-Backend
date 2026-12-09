@@ -4,10 +4,9 @@ import { unprocessable } from "../../../../common/http/errors.js";
 import { toMinor } from "../../../../common/money/money.js";
 import { getTenant } from "../../../../common/tenancy/tenant.service.js";
 import { EXECUTED_REFUND_STATUSES } from "../../shared/constants/finance.constants.js";
-import { formatMoney } from "../../../../common/utils/format.util.js";
+import { schoolFormatter } from "../../../../common/utils/format.util.js";
 import { refundLabel, refundService } from "./refund.service.js";
 import { fullName } from "../../../../common/utils/format.util.js";
-import { dateIn } from "../../../../common/utils/date.util.js";
 
 const nameOf = person => fullName(person) || null;
 
@@ -26,18 +25,19 @@ const METHODS = {
 export const refundReceiptService = {
   pdf: async (ctx, refundId) => {
     const refund = await refundService.getById(ctx, refundId);
+    const tenant = await getTenant(ctx.tenantId);
+    /* Amounts and dates as the school writes them (D-90) */
+    const school = schoolFormatter(tenant);
+    const format = school.money;
     if (!EXECUTED_REFUND_STATUSES.includes(refund.status)) {
       throw unprocessable(
         refund.status === "REQUESTED"
-          ? `${refundLabel(refund)} is waiting for approval; its receipt is available once it is processed`
+          ? `${refundLabel(refund, format)} is waiting for approval; its receipt is available once it is processed`
           : refund.status === "SUBMITTING"
-            ? `${refundLabel(refund)} is waiting for the payment gateway's answer; its receipt is available once the gateway accepts it`
-            : `${refundLabel(refund)} was ${refund.status === "REJECTED" ? "rejected" : "reversed after the gateway failed to pay it"}; it has no receipt`
+            ? `${refundLabel(refund, format)} is waiting for the payment gateway's answer; its receipt is available once the gateway accepts it`
+            : `${refundLabel(refund, format)} was ${refund.status === "REJECTED" ? "rejected" : "reversed after the gateway failed to pay it"}; it has no receipt`
       );
     }
-    const tenant = await getTenant(ctx.tenantId);
-    const timezone = tenant?.timezone ?? "UTC";
-    const format = amount => formatMoney(amount, tenant?.currency ?? "INR");
     const pending = refund.status === "PENDING";
     const fromGateway = refund.source === "GATEWAY";
     const logo = await logoBytes(tenant);
@@ -63,14 +63,14 @@ export const refundReceiptService = {
         doc.y = Math.max(doc.y, labelBottom);
       };
       field("Refund number", refund.refundNumber);
-      field("Date", dateIn(timezone, refund.processedAt ?? refund.approvedAt ?? refund.createdAt));
+      field("Date", school.date(refund.processedAt ?? refund.approvedAt ?? refund.createdAt));
       field("Status", pending ? "PENDING - the payment gateway is completing it" : "PROCESSED");
       field("Student", nameOf(refund.student?.user));
       field("Admission number", refund.student?.admissionNumber);
       if (refund.payment) {
         field(
           "Original payment",
-          `Receipt ${refund.payment.receiptNumber} of ${format(refund.payment.amount)}, paid ${dateIn(timezone, refund.payment.paidAt)}`
+          `Receipt ${refund.payment.receiptNumber} of ${format(refund.payment.amount)}, paid ${school.date(refund.payment.paidAt)}`
         );
         field("Invoice", refund.invoice?.invoiceNumber);
       } else {

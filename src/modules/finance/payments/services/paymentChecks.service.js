@@ -2,14 +2,13 @@
 import { ROLES } from "../../../../common/auth/roles.js";
 import { AppError, ERROR_CODES, conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { toMinor } from "../../../../common/money/money.js";
-import { getTenant, tenantToday } from "../../../../common/tenancy/tenant.service.js";
+import { getTenant, schoolFormat, tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { addDays, noonIn } from "../../../../common/utils/date.util.js";
 import { academicYearService } from "../../../academics/academic-years/index.js";
 import { financeSettingsService } from "../../settings/index.js";
 import { nextReceiptNumber } from "../../shared/utils/codes.util.js";
 import { paymentRepository } from "../repositories/payment.repository.js";
 import { paymentRefundRepository } from "../repositories/paymentRefund.repository.js";
-import { amountText } from "../../../../common/utils/format.util.js";
 
 export const receiptNumberFor = async (tenantId, invoice, dbc) => {
   const year = await academicYearService.findById({ tenantId }, invoice.academicYearId, { dbc });
@@ -64,11 +63,12 @@ export const refuseLikelyDuplicate = async (ctx, tx, invoice, { amount, method, 
     { dbc: tx }
   );
   if (!earlier) return;
+  const { money } = await schoolFormat(ctx.tenantId);
   const minutes = Math.max(0, Math.round((Date.now() - new Date(earlier.createdAt).getTime()) / 60_000));
   const what =
     method !== "CASH" && reference
       ? `${method} ${reference} is already recorded on ${invoice.invoiceNumber}`
-      : `A ${method} payment of ${amountText(amount)} was recorded on ${invoice.invoiceNumber} ${minutes ? `${minutes} minute(s) ago` : "just now"}`;
+      : `A ${method} payment of ${money(amount)} was recorded on ${invoice.invoiceNumber} ${minutes ? `${minutes} minute(s) ago` : "just now"}`;
   throw new AppError(
     409,
     ERROR_CODES.CONFLICT,

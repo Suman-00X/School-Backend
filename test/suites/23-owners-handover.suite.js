@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { formatDay } from "../../src/common/utils/format.util.js";
 import { describe, it } from "node:test";
 import { addDays, todayIn } from "../../src/common/utils/date.util.js";
 import { h, world, request, get, post, del, person, tokenFor, uuid } from "../helpers/harness.js";
@@ -314,7 +315,7 @@ describe("handover: a new operator takes over completely", () => {
     assert.equal(overlap.status, 409);
     assert.equal(
       overlap.body.message,
-      `Fhothird Lhothird already holds Hostel desk (Hostel) until ${addDays(today, 5)}`
+      `Fhothird Lhothird already holds Hostel desk (Hostel) until ${formatDay(addDays(today, 5))}`
     );
     assert.equal(await status("GET", `${HS}/hostels`, t.to.token), 200, "nothing moved");
     assert.equal((await get(`${HS}/hostels/${t.hostel.id}`)).data.wardenUserId, t.to.userId);

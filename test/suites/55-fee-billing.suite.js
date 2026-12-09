@@ -533,7 +533,7 @@ describe("fee billing: arrears carried into the next year (AUD-032)", () => {
       {},
       200
     );
-    assert.equal(dry.message, "Dry run: 2 invoice(s) of 1 student(s), 11774.19 in all would be carried forward");
+    assert.equal(dry.message, "Dry run: 2 invoice(s) of 1 student(s), ₹11,774.19 in all would be carried forward");
     assert.equal(await statusOf(t.old[0].id), "PARTIALLY_PAID");
 
     const backwards = await request("POST", `${F}/invoices/carry-forward`, {
@@ -549,7 +549,7 @@ describe("fee billing: arrears carried into the next year (AUD-032)", () => {
     );
 
     const done = await carry({ studentIds: [rider.id], dueDate: "2027-06-30" });
-    assert.equal(done.message, "Carried forward 2 invoice(s) of 1 student(s), 11774.19 in all");
+    assert.equal(done.message, "Carried forward 2 invoice(s) of 1 student(s), ₹11,774.19 in all");
     t.arrears = done.data.carried[0].arrearsInvoice;
     const arrears = (await get(`${F}/invoices/${t.arrears.id}`)).data;
     assert.deepEqual(

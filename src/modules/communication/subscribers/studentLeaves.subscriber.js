@@ -13,6 +13,7 @@ import { teacherService } from "../../users/teachers/index.js";
 import { notificationService } from "../notifications/index.js";
 import { recipients } from "../shared/services/recipients.service.js";
 import { messages } from "../shared/templates/messages.js";
+import { formatDay } from "../../../common/utils/format.util.js";
 
 const studentName = leave => {
   const user = leave.student?.user;
@@ -21,8 +22,8 @@ const studentName = leave => {
 const sectionName = leave => `${leave.section?.class?.className}-${leave.section?.sectionName}`;
 const datesOf = leave =>
   leave.fromDate === leave.toDate
-    ? `${leave.fromDate}${leave.session === "FULL_DAY" ? "" : ` (${STUDENT_LEAVE_SESSION_LABELS[leave.session].toLowerCase()})`}`
-    : `${leave.fromDate} to ${leave.toDate}`;
+    ? `${formatDay(leave.fromDate)}${leave.session === "FULL_DAY" ? "" : ` (${STUDENT_LEAVE_SESSION_LABELS[leave.session].toLowerCase()})`}`
+    : `${formatDay(leave.fromDate)} to ${formatDay(leave.toDate)}`;
 
 /* Who decides: the section's class teacher and deputy, else the principal and admins */
 const decidersOf = async (ctx, leave) => {

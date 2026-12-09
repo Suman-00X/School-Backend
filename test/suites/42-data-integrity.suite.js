@@ -485,7 +485,7 @@ describe("AUD-059 dates", () => {
     assert.equal(young.error.details[0].field, "user.dob");
     assert.equal(
       young.message,
-      "user.dob makes the student 6 on 2026-06-01, when 2026-27 starts; Class 7 takes students aged 10 to 14 (the school's admission age rule). Check the date of birth, or the class."
+      "user.dob makes the student 6 on 1 Jun 2026, when 2026-27 starts; Class 7 takes students aged 10 to 14 (the school's admission age rule). Check the date of birth, or the class."
     );
     await admit(t.secA, { user: { dob: "2016-05-31" } });
     await admit(t.secA, { user: { dob: "2011-06-02" } });
@@ -507,7 +507,7 @@ describe("AUD-059 dates", () => {
     });
     assert.equal(outside.status, 422);
     assert.equal(field(outside), "startDate");
-    assert.match(outside.body.message, /must be within 2026-27 \(2026-06-01 to 2027-03-31\)/);
+    assert.match(outside.body.message, /must be within 2026-27 \(1 Jun 2026 to 31 Mar 2027\)/);
     const bulk = await request("POST", `${A}/exams/bulk`, {
       body: {
         exams: [{ examName: "E1 Fine" }, { examName: "E1 Late", startDate: "2027-03-30", endDate: "2027-04-02" }]
@@ -529,20 +529,20 @@ describe("AUD-059 dates", () => {
     assert.equal(field(paper), "examDate");
     assert.equal(
       paper.body.message,
-      "examDate must be within E1 Unit Test's dates (2026-11-23 to 2026-11-27); 2026-12-10 is outside them"
+      "examDate must be within E1 Unit Test's dates (23 Nov 2026 to 27 Nov 2026); 10 Dec 2026 is outside them"
     );
     await patch(`${A}/exams/${t.exam.id}/papers/${t.paper.id}`, { examDate: "2026-11-30" }, {}, 422);
     /* Moving the exam's dates past a paper is refused too */
     const shrink = await request("PATCH", `${A}/exams/${t.exam.id}`, { body: { startDate: "2026-11-24" } });
     assert.equal(shrink.status, 422);
-    assert.match(shrink.body.message, /leaves 1 paper\(s\) of this exam outside its dates \(sat on 2026-11-23\)/);
+    assert.match(shrink.body.message, /leaves 1 paper\(s\) of this exam outside its dates \(sat on 23 Nov 2026\)/);
   });
 
   it("keeps homework due within its academic year", async () => {
     const body = dueDate => ({ sectionId: t.secA.id, subjectId: world.math.id, title: `E1 ${dueDate}`, dueDate });
     const late = await request("POST", `${A}/homework`, { body: body("2027-09-01") });
     assert.equal(late.status, 422);
-    assert.equal(late.body.message, "dueDate must be on or before 2027-03-31, when 2026-27 ends");
+    assert.equal(late.body.message, "dueDate must be on or before 31 Mar 2027, when 2026-27 ends");
     const last = await post(`${A}/homework`, body("2027-03-31"));
     await patch(`${A}/homework/${last.data.id}`, { dueDate: "2027-04-01" }, {}, 422);
   });
@@ -573,7 +573,7 @@ describe("AUD-060 exam rooms", () => {
     assert.equal(clash.status, 409);
     assert.match(
       clash.body.message,
-      /^Room hall {2}1 is taken on 2026-11-24 from 09:30 to 11:30 by Class 7-E1B \(English, /
+      /^Room hall {2}1 is taken on 24 Nov 2026 from 09:30 to 11:30 by Class 7-E1B \(English, /
     );
 
     /* Back to back is fine; moving it into the taken time is not */
@@ -608,7 +608,7 @@ describe("AUD-061 promotion before the year ends", () => {
     assert.equal(unconfirmed.status, 422);
     assert.equal(
       unconfirmed.body.message,
-      "2026-27 runs until 2027-03-31. Promoting Class 8-E1P now enrols the students in 2027-28 and keeps them in Class 8-E1P (registers, marks, fees) until 2027-28 becomes the current year; it can be undone. Send confirmEarly: true to go ahead."
+      "2026-27 runs until 31 Mar 2027. Promoting Class 8-E1P now enrols the students in 2027-28 and keeps them in Class 8-E1P (registers, marks, fees) until 2027-28 becomes the current year; it can be undone. Send confirmEarly: true to go ahead."
     );
     assert.equal(unconfirmed.body.error.details[0].field, "confirmEarly");
 

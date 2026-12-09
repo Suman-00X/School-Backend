@@ -27,12 +27,12 @@ describe("hr: staff attendance", () => {
       { userId: teacher2Id(), status: "ABSENT", remarks: "No call" }
     ]);
     assert.equal(first.status, 201);
-    assert.equal(first.body.message, "Staff attendance for 2026-07-06: 2 recorded");
+    assert.equal(first.body.message, "Staff attendance for 6 Jul 2026: 2 recorded");
     assert.deepEqual(first.body.data.counts, { PRESENT: 1, ABSENT: 1, HALF_DAY: 0, LEAVE: 0, ON_DUTY: 0 });
 
     const again = await mark("2026-07-06", [{ userId: teacher2Id(), status: "ON_DUTY" }], h.tokens.principal);
     assert.equal(again.status, 200);
-    assert.equal(again.body.message, "Staff attendance for 2026-07-06: 1 updated");
+    assert.equal(again.body.message, "Staff attendance for 6 Jul 2026: 1 updated");
 
     /* Two clerks marking the same person at once still leave one row */
     const racing = await Promise.all(
@@ -46,7 +46,7 @@ describe("hr: staff attendance", () => {
     assert.equal(rows.rows.length, 3, "one row per (employee, date)");
 
     const register = await get(`${HR}/staff-attendance/register?date=2026-07-06`, { as: h.tokens.principal });
-    assert.equal(register.message, `Staff register for 2026-07-06: 2 of ${register.data.employees.length} marked`);
+    assert.equal(register.message, `Staff register for 6 Jul 2026: 2 of ${register.data.employees.length} marked`);
     const byUser = new Map(register.data.employees.map(e => [e.userId, e]));
     assert.equal(byUser.get(teacherId()).status, "PRESENT");
     assert.equal(byUser.get(teacherId()).checkIn, "08:55:00");
@@ -65,7 +65,7 @@ describe("hr: staff attendance", () => {
 
     const holiday = await mark("2026-07-08", [{ userId: teacherId(), status: "PRESENT" }]);
     assert.equal(holiday.status, 422);
-    assert.equal(holiday.body.message, "Staff attendance cannot be recorded on 2026-07-08: it is a holiday");
+    assert.equal(holiday.body.message, "Staff attendance cannot be recorded on 8 Jul 2026: it is a holiday");
     const sunday = await mark("2026-07-12", [{ userId: teacherId(), status: "PRESENT" }]);
     assert.match(sunday.body.message, /it is a weekly off day/);
 
@@ -175,7 +175,7 @@ describe("hr: leave", () => {
     assert.equal(first.status, 201);
     assert.equal(
       first.body.message,
-      "Leave request submitted for approval: Casual Leave, 2026-11-06 to 2026-11-09 (3 days)"
+      "Leave request submitted for approval: Casual Leave, 6 Nov 2026 to 9 Nov 2026 (3 days)"
     );
     assert.equal(first.body.data.days, 3);
     assert.equal(first.body.data.status, "PENDING");
@@ -190,7 +190,7 @@ describe("hr: leave", () => {
     assert.equal(overlap.status, 409);
     assert.equal(
       overlap.body.message,
-      "You already have a pending leave request from 2026-11-06 to 2026-11-09 that overlaps these dates"
+      "You already have a pending leave request from 6 Nov 2026 to 9 Nov 2026 that overlaps these dates"
     );
 
     const tooMuch = await apply({
@@ -207,7 +207,7 @@ describe("hr: leave", () => {
 
     const sunday = await apply({ leaveTypeId: world.sl.id, fromDate: "2026-11-15", toDate: "2026-11-15", reason: "x" });
     assert.equal(sunday.status, 422);
-    assert.match(sunday.body.message, /There are no working days between 2026-11-15 and 2026-11-15/);
+    assert.match(sunday.body.message, /There are no working days between 15 Nov 2026 and 15 Nov 2026/);
 
     const halfSpan = await apply({
       leaveTypeId: world.cl.id,
@@ -276,7 +276,7 @@ describe("hr: leave", () => {
     assert.equal(approved.status, 200);
     assert.equal(
       approved.body.message,
-      "Leave request approved: Casual Leave, 2026-11-06 to 2026-11-09 (3 days); 3 days marked on the register"
+      "Leave request approved: Casual Leave, 6 Nov 2026 to 9 Nov 2026 (3 days); 3 days marked on the register"
     );
     assert.deepEqual(approved.body.data.markedDates, ["2026-11-06", "2026-11-07", "2026-11-09"]);
     const register = await get(`${HR}/staff-attendance/register?date=2026-11-09`);
@@ -458,7 +458,7 @@ describe("hr: payroll", () => {
       },
       { as: h.tokens.accountant }
     );
-    assert.equal(teacher.message, "Salary revision for Fteacher Lteacher effective 2026-06-01: basic ₹30,000.00");
+    assert.equal(teacher.message, "Salary revision for Fteacher Lteacher effective 1 Jun 2026: basic ₹30,000.00");
     assert.equal(teacher.data.bankAccountNumber, "XXXXXXXX9012");
     assert.equal(teacher.data.panNumber, "XXXXXX234F");
     assert.equal(teacher.data.bankIfsc, "HDFC0001234");
@@ -595,7 +595,7 @@ describe("hr: payroll", () => {
       { leaveTypeId: world.sl.id, fromDate: "2026-09-09", toDate: "2026-09-09", halfDay: true, reason: "Dentist" },
       { as: h.tokens.teacher2 }
     );
-    assert.equal(sick.message, "Leave request approved: Sick Leave, 2026-09-09 (0.5 days)");
+    assert.equal(sick.message, "Leave request approved: Sick Leave, 9 Sep 2026 (0.5 days)");
     assert.equal(sick.data.days, 0.5);
     await mark("2026-09-10", [{ userId: teacher2Id(), status: "ABSENT" }]);
     const halfDay = await get(`${HR}/staff-attendance/register?date=2026-09-09`);

@@ -123,6 +123,8 @@ export const schoolService = {
       timezone: school.timezone,
       currency: school.currency,
       country: school.country,
+      timeFormat: school.timeFormat,
+      numberGrouping: school.numberGrouping,
       details: {
         address: school.address,
         contactEmail: school.contactEmail,

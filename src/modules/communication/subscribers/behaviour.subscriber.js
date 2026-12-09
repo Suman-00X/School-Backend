@@ -1,4 +1,5 @@
 import { subscribe } from "../../../common/events/events.js";
+import { schoolFormat } from "../../../common/tenancy/tenant.service.js";
 import {
   BEHAVIOUR_FOLLOW_UP_ASSIGNED,
   BEHAVIOUR_REMARK_ESCALATED,
@@ -29,6 +30,7 @@ subscribe(BEHAVIOUR_REMARK_RECORDED, "communication.behaviourRemark", async ({ t
     userIds: await recipients.forStudents(ctx, [remark.studentId]),
     type: "MESSAGE",
     ...messages.behaviourRemark({
+      format: await schoolFormat(tenantId),
       studentName: studentName(remark, "your child"),
       kind: remark.kind,
       kindLabel: REMARK_KIND_LABELS[remark.kind],
@@ -58,6 +60,7 @@ subscribe(BEHAVIOUR_REMARK_ESCALATED, "communication.behaviourEscalated", async 
     userIds,
     type: "MESSAGE",
     ...messages.behaviourEscalated({
+      format: await schoolFormat(tenantId),
       studentName: studentName(remark, "a student"),
       sectionName: section ? `${section.class?.className}-${section.sectionName}` : "",
       kindLabel: REMARK_KIND_LABELS[remark.kind],
@@ -78,6 +81,7 @@ subscribe(BEHAVIOUR_FOLLOW_UP_ASSIGNED, "communication.behaviourFollowUp", async
     userIds: [followUp.assignedTo],
     type: "MESSAGE",
     ...messages.behaviourFollowUpAssigned({
+      format: await schoolFormat(tenantId),
       studentName: studentName(followUp, "a student"),
       actionType: followUp.actionType,
       dueDate: followUp.dueDate

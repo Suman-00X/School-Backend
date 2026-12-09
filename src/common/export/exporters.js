@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import PDFDocument from "pdfkit";
 import { csvQuote } from "./csv.js";
 import { useUnicodeFonts } from "./fonts.js";
+import { readableDates } from "../utils/format.util.js";
 
 /* Tabular exports. `columns` = [{ key, header, width? , value?(row) }] */
 
@@ -31,7 +32,8 @@ export const toXlsx = async (rows, columns, { sheetName = "Sheet1", title } = {}
   workbook.created = new Date();
   const sheet = workbook.addWorksheet(sheetName.slice(0, 31));
   if (title) {
-    sheet.addRow([title]).font = { bold: true, size: 14 };
+    /* The title reads like the app ("as of 9 Dec 2026"); cells keep their machine values */
+    sheet.addRow([readableDates(title)]).font = { bold: true, size: 14 };
     sheet.addRow([]);
   }
   const header = sheet.addRow(columns.map(c => c.header));

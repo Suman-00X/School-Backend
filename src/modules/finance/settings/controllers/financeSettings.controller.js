@@ -1,9 +1,11 @@
 import { ok } from "../../../../common/http/responses.js";
+import { schoolFormat } from "../../../../common/tenancy/tenant.service.js";
 import { financeSettingsService } from "../services/financeSettings.service.js";
 
-const limitNote = limit =>
+/* money: the school's (D-90) */
+const limitNote = (limit, money) =>
   Number(limit) > 0
-    ? `accountants refund up to ${Number(limit).toFixed(2)} per payment without approval`
+    ? `accountants refund up to ${money(limit)} per payment without approval`
     : "every refund needs an administrator's approval";
 
 const backdateNote = days =>
@@ -18,7 +20,8 @@ export const financeSettingsController = {
   update: async (req, res) => {
     const settings = await financeSettingsService.update(req.context, req.body);
     const notes = [
-      req.body.refundApprovalLimit !== undefined && limitNote(settings.refundApprovalLimit),
+      req.body.refundApprovalLimit !== undefined &&
+        limitNote(settings.refundApprovalLimit, (await schoolFormat(req.context.tenantId)).money),
       req.body.paymentBackdateDays !== undefined && backdateNote(settings.paymentBackdateDays)
     ].filter(Boolean);
     return ok(res, settings, `Finance settings saved: ${notes.join("; ")}`);

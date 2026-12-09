@@ -37,7 +37,7 @@ describe("finance: structures, concessions, invoices", () => {
       body: { name: "Termly", installments: [{ name: "Term 1", dueDate: "2030-01-01", sharePercent: 100 }] }
     });
     assert.equal(outside.status, 422);
-    assert.equal(outside.body.message, "Term 1 is due 2030-01-01, outside the academic year 2026-27");
+    assert.equal(outside.body.message, "Term 1 is due 1 Jan 2030, outside the academic year 2026-27");
 
     const termly = await post(`${F}/installment-plans`, {
       name: "Termly",
@@ -144,7 +144,7 @@ describe("finance: structures, concessions, invoices", () => {
       throughDate: "2026-07-15"
     });
     assert.equal(issued.data.created, 4, "Term 1 for every active student of Class 1");
-    assert.equal(issued.message, "4 invoice(s) issued through 2026-07-15, 0 already invoiced");
+    assert.equal(issued.message, "4 invoice(s) issued through 15 Jul 2026, 0 already invoiced");
     assert.match(issued.data.invoices[0].invoiceNumber, /^INV26-0{5}\d$/);
 
     const again = await post(`${F}/invoices/generation`, {
@@ -244,7 +244,7 @@ describe("finance: payments", () => {
       body: { amount: 5000, method: "CASH" }
     });
     assert.equal(tooMuch.status, 422);
-    assert.equal(tooMuch.body.message, "The amount exceeds the invoice balance of 4400");
+    assert.equal(tooMuch.body.message, "The amount exceeds the invoice balance of ₹4,400.00");
     await post(
       `${F}/invoices/${world.inv2.id}/payments`,
       { amount: 10, method: "CHEQUE" },

@@ -9,6 +9,7 @@ import { unprocessable } from "../../../../common/http/errors.js";
 import { logger } from "../../../../common/logging/logger.js";
 import { runInTenant } from "../../../../common/tenancy/context.js";
 import { getTenant } from "../../../../common/tenancy/tenant.service.js";
+import { schoolFormatter } from "../../../../common/utils/format.util.js";
 import { accountService } from "../../../users/accounts/index.js";
 import { parentService } from "../../../users/parents/index.js";
 import { studentService } from "../../../users/students/index.js";
@@ -63,7 +64,8 @@ const proposeUsername = async (ctx, user) => {
   throw unprocessable(`No free username for ${user.firstName} ${user.lastName}: set one by hand`);
 };
 
-const audit = (ctx, user, username, expiresAt) =>
+/* The expiry as the school reads it (its time zone, D-90) */
+const audit = async (ctx, user, username, expiresAt) =>
   AuditLog.create({
     tenantId: ctx.tenantId,
     userId: ctx.userId,
@@ -73,7 +75,7 @@ const audit = (ctx, user, username, expiresAt) =>
     path: "/api/v1/auth/sign-in-slips",
     statusCode: 201,
     entityId: user.id,
-    summary: `First sign-in slip issued for ${user.firstName} ${user.lastName} (${user.role}), username ${username}, valid until ${expiresAt.toISOString().slice(0, 10)}`
+    summary: `First sign-in slip issued for ${user.firstName} ${user.lastName} (${user.role}), username ${username}, valid until ${schoolFormatter(await getTenant(ctx.tenantId)).date(expiresAt)}`
   }).catch(error => logger.warn({ err: error }, "Could not record the slip in the audit trail"));
 
 /* Spend a slip in one school -> { user } or null (not this school's) */

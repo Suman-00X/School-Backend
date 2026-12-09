@@ -261,7 +261,7 @@ describe("transport: assignments", () => {
       body: { ...body, stopId: world.lake.id, startDate: "2025-01-01" }
     });
     assert.equal(outside.status, 422);
-    assert.equal(outside.body.message, "startDate must fall within 2026-27 (2026-06-01 to 2027-03-31)");
+    assert.equal(outside.body.message, "startDate must fall within 2026-27 (1 Jun 2026 to 31 Mar 2027)");
 
     await post(`${T}/assignments`, { ...body, studentId: uuid() }, {}, 422);
     await post(`${T}/assignments`, { ...body, stopId: world.lake.id, direction: "SOMETIMES" }, {}, 400);
@@ -334,7 +334,7 @@ describe("transport: assignments", () => {
       { routeId: world.r2.id, stopId: world.busStand.id, effectiveDate: "2026-09-01" },
       asOffice()
     );
-    assert.match(moved.message, /^Transport changed from 2026-09-01\. F\S+ L\S+: Route RT-001, stop Bus Stand/);
+    assert.match(moved.message, /^Transport changed from 1 Sep 2026\. F\S+ L\S+: Route RT-001, stop Bus Stand/);
     assert.equal(moved.data.previousAssignmentId, world.winner.id);
     assert.equal(moved.data.direction, "PICKUP_ONLY", "direction carries over");
     assert.equal(moved.data.startDate, "2026-09-01");
@@ -390,15 +390,15 @@ describe("transport: assignments", () => {
   it("ends an assignment", async () => {
     const early = await request("POST", `${T}/assignments/${world.moved.id}/end`, { body: { endDate: "2026-08-01" } });
     assert.equal(early.status, 422);
-    assert.equal(early.body.message, "endDate must be on or after the start date (2026-09-01)");
+    assert.equal(early.body.message, "endDate must be on or after the start date (1 Sep 2026)");
 
     const ended = await post(`${T}/assignments/${world.moved.id}/end`, { endDate: "2026-12-20" }, asOffice(), 200);
-    assert.match(ended.message, /^Transport ended for F\S+ L\S+\. Last day 2026-12-20$/);
+    assert.match(ended.message, /^Transport ended for F\S+ L\S+\. Last day 20 Dec 2026$/);
     assert.deepEqual([ended.data.status, ended.data.endDate], ["ENDED", "2026-12-20"]);
 
     const again = await request("POST", `${T}/assignments/${world.moved.id}/end`, { body: {} });
     assert.equal(again.status, 409);
-    assert.equal(again.body.message, "This assignment already ended on 2026-12-20");
+    assert.equal(again.body.message, "This assignment already ended on 20 Dec 2026");
     await post(`${T}/assignments/${uuid()}/end`, {}, {}, 404);
     await post(`${T}/assignments/not-an-id/end`, {}, {}, 400);
 

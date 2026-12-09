@@ -10,7 +10,13 @@ import { isolateModules } from "./helpers/isolate.js";
 
 const SERVICE = "src/modules/academics/exam-eligibility/services/examEligibility.service.js";
 const load = isolateModules({
-  files: { [SERVICE]: ["../../../../common/money/money.js", "../../../../common/utils/date.util.js"] }
+  files: {
+    [SERVICE]: [
+      "../../../../common/money/money.js",
+      "../../../../common/utils/date.util.js",
+      "../../../../common/utils/format.util.js"
+    ]
+  }
 });
 const { judge, judgedOn } = await load(SERVICE);
 
@@ -64,7 +70,7 @@ describe("exam eligibility: overdue fees rule", () => {
   it("allows nothing overdue by default", () => {
     const result = verdict({ percentage: 90, overdue: 1 });
     assert.deepEqual(result.dues, { overdue: 1, allowed: "0.00", met: false });
-    assert.deepEqual(result.reasons, ["Overdue fees of 1 are above the allowed 0.00"]);
+    assert.deepEqual(result.reasons, ["Overdue fees of ₹1.00 are above the allowed ₹0.00"]);
   });
 
   it("allows up to the limit, compared in paise", () => {

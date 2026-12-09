@@ -1,6 +1,7 @@
 import { z } from "../../../../common/validation/zod.js";
 import { email, idParams, listQuery, name, optionalText, phone, text } from "../../../../common/validation/schemas.js";
 import { isTimeZone } from "../../../../common/tenancy/tenant.service.js";
+import { NUMBER_GROUPINGS, TIME_FORMATS } from "../../../../common/utils/format.util.js";
 import { SWITCHABLE_MODULE_KEYS } from "../../shared/constants/schoolModules.constants.js";
 
 /* The same rule as provisioning: 2-20 letters, digits or dashes */
@@ -44,7 +45,10 @@ const schoolFields = z.object({
     .trim()
     .toUpperCase()
     .regex(/^[A-Z]{2}$/, "must be an ISO 3166 code such as IN")
-    .default("IN")
+    .default("IN"),
+  /* Left out: the country's (12-hour and Indian grouping for India) */
+  timeFormat: z.enum(TIME_FORMATS).optional(),
+  numberGrouping: z.enum(NUMBER_GROUPINGS).optional()
 });
 
 const adminFields = z.object({

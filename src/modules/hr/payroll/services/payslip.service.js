@@ -7,7 +7,7 @@ import { ARREARS_CODE } from "../../shared/utils/payrollMath.util.js";
 import { monthLabel, shortMonthLabel } from "../../shared/utils/period.util.js";
 import { payslips } from "../models/payroll.schema.js";
 import { payslipRepository } from "../repositories/payroll.repository.js";
-import { formatMoney } from "../../../../common/utils/format.util.js";
+import { schoolFormatter } from "../../../../common/utils/format.util.js";
 
 const withRun = { run: { columns: { id: true, month: true, status: true, finalizedAt: true } } };
 
@@ -21,7 +21,8 @@ const describeLine = line =>
   line.calculation === "PERCENT_OF_BASIC" ? `${line.name} (${line.value}% of basic)` : line.name;
 
 const drawPayslip = (doc, payslip, tenant) => {
-  const currency = tenant?.currency;
+  /* Amounts in the school's currency and number grouping (D-90) */
+  const money = schoolFormatter(tenant).money;
   const left = doc.page.margins.left;
   const width = doc.page.width - left - doc.page.margins.right;
 
@@ -57,7 +58,7 @@ const drawPayslip = (doc, payslip, tenant) => {
     const y = doc.y;
     doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(10);
     doc.text(label, left, y, { width: width - 140 });
-    doc.text(formatMoney(amount, currency), left + width - 140, y, { width: 140, align: "right" });
+    doc.text(money(amount), left + width - 140, y, { width: 140, align: "right" });
     doc.font("Helvetica");
   };
   const section = title => doc.moveDown(0.5).font("Helvetica-Bold").fontSize(11).text(title, left).font("Helvetica");
@@ -84,7 +85,7 @@ const drawPayslip = (doc, payslip, tenant) => {
     doc.fillColor("#000");
     for (const m of line.arrears.months) {
       row(
-        `${shortMonthLabel(m.month)} (${m.payslipNumber ?? "-"}): ${formatMoney(m.dueGross, currency)} - ${formatMoney(m.paidGross, currency)}`,
+        `${shortMonthLabel(m.month)} (${m.payslipNumber ?? "-"}): ${money(m.dueGross)} - ${money(m.paidGross)}`,
         subtract(m.dueGross, m.paidGross)
       );
     }

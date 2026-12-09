@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { formatDay, readableDates } from "../../src/common/utils/format.util.js";
 import { describe, it } from "node:test";
 import { addDays, todayIn } from "../../src/common/utils/date.util.js";
 import { h, world, request, call, get, post, patch, person, settleJobs, tokenFor, uuid } from "../helpers/harness.js";
@@ -250,7 +251,7 @@ describe("attendance modes: policy", () => {
         body: { editWindowDays: 30, mode: "TWO_SESSIONS", modeEffectiveFrom: day }
       });
       assert.equal(res.status, 422, JSON.stringify(res.body));
-      assert.equal(res.body.message, refusal);
+      assert.equal(res.body.message, readableDates(refusal));
     }
     const unchanged = (await get(`${A}/attendance/policy`)).data;
     assert.deepEqual(
@@ -275,7 +276,7 @@ describe("attendance modes: policy", () => {
     const scheduled = await patch(`${A}/attendance/policy`, { mode: "DAILY", modeEffectiveFrom: later });
     assert.equal(
       scheduled.message,
-      `Attendance policy updated: registers lock after 365 day(s) after the date; from ${later} the school takes attendance once a day`
+      `Attendance policy updated: registers lock after 365 day(s) after the date; from ${formatDay(later)} the school takes attendance once a day`
     );
     assert.deepEqual(scheduled.data.change, { effectiveFrom: later, mode: "DAILY" });
     assert.deepEqual(scheduled.data.scheduled, [{ mode: "DAILY", effectiveFrom: later }]);
@@ -296,7 +297,7 @@ describe("attendance modes: policy", () => {
     /* Keeping today's mode from tomorrow cancels the later change, and adds nothing */
     const reset = await patch(`${A}/attendance/policy`, { mode: "PERIOD_WISE" });
     assert.deepEqual(reset.data.change, { effectiveFrom: addDays(today, 1), mode: "PERIOD_WISE" });
-    assert.match(reset.message, /; from \S+ the school takes attendance period by period$/);
+    assert.match(reset.message, /; from \d{1,2} \w{3} \d{4} the school takes attendance period by period$/);
     assert.deepEqual(reset.data.scheduled, []);
   });
 
@@ -329,7 +330,7 @@ describe("attendance modes: two sessions a day (Class 5)", () => {
     assert.equal(daily.status, 422);
     assert.equal(
       daily.body.message,
-      "On 2026-08-03 the school takes attendance twice a day (forenoon and afternoon): record a FORENOON or an AFTERNOON register"
+      "On 3 Aug 2026 the school takes attendance twice a day (forenoon and afternoon): record a FORENOON or an AFTERNOON register"
     );
     const period = await record({
       sectionId: t.s5A.id,
@@ -456,7 +457,7 @@ describe("attendance modes: period by period (Class 6)", () => {
   it("needs a period of the bell schedule, and the subject when none is timetabled", async () => {
     const expect = async (res, status, message) => {
       assert.equal(res.status, status, JSON.stringify(res.body));
-      if (message) assert.equal(res.body.message, message);
+      if (message) assert.equal(res.body.message, readableDates(message));
     };
     await expect(
       await record({ sectionId: t.s6A.id, date: "2026-08-06", records: marks(["a6"], ["PRESENT"]) }),
@@ -668,7 +669,7 @@ describe("attendance modes: lock, reports and races", () => {
       h.tokens.ct5
     );
     assert.equal(forenoon.status, 403);
-    assert.match(forenoon.body.message, /^The register for 2026-08-03 was locked after 2026-08-03/);
+    assert.match(forenoon.body.message, /^The register for 3 Aug 2026 was locked after 3 Aug 2026/);
     const period = await record(
       { sectionId: t.s6A.id, date: "2026-08-06", periodNumber: 1, records: marks(["b6"], ["ABSENT"]) },
       h.tokens.sci6
@@ -727,7 +728,7 @@ describe("attendance modes: lock, reports and races", () => {
 
     const removed = await remove("a5", h.tokens.ct5);
     assert.equal(removed.status, 200);
-    assert.equal(removed.body.message, `Mark removed from the day register of ${date}`);
+    assert.equal(removed.body.message, `Mark removed from the day register of ${formatDay(date)}`);
     assert.deepEqual([removed.body.data.registerRemoved, removed.body.data.overridden], [false, false]);
     let sheet = await day();
     assert.deepEqual([sheet.data.taken, statusOf(sheet, "a5"), statusOf(sheet, "b5")], [true, null, "PRESENT"]);
@@ -738,18 +739,18 @@ describe("attendance modes: lock, reports and races", () => {
     const locked = await remove("b5", h.tokens.ct5);
     assert.deepEqual(
       [locked.status, locked.body.message],
-      [403, `The register for ${date} was locked after ${date}. Only ADMIN can change it now.`]
+      [403, `The register for ${formatDay(date)} was locked after ${formatDay(date)}. Only ADMIN can change it now.`]
     );
     const noReason = await remove("b5");
     assert.deepEqual(
       [noReason.status, noReason.body.message],
-      [422, `The register for ${date} is locked: give an overrideReason to change it`]
+      [422, `The register for ${formatDay(date)} is locked: give an overrideReason to change it`]
     );
     const last = await remove("b5", h.tokens.admin, "&overrideReason=Marked%20in%20the%20wrong%20register");
     assert.equal(last.status, 200);
     assert.equal(
       last.body.message,
-      `Mark removed from the day register of ${date}: it was the last one, so the register is no longer taken (locked register changed by override)`
+      `Mark removed from the day register of ${formatDay(date)}: it was the last one, so the register is no longer taken (locked register changed by override)`
     );
     assert.deepEqual([last.body.data.registerRemoved, last.body.data.overridden], [true, true]);
     await patch(`${A}/attendance/policy`, { editWindowDays: 365 });
@@ -1139,7 +1140,7 @@ describe("attendance modes: registers nobody took", () => {
     /* 5-A, Mon 3 to Fri 7 August: both sessions taken on 3 and 4; the 5th lacks the afternoon;
        the 6th and 7th are period-wise days, and 5-A has nothing timetabled */
     const res = await missing(`from=2026-08-03&to=2026-08-07&sectionId=${t.s5A.id}`);
-    assert.equal(res.message, "1 register(s) not taken from 2026-08-03 to 2026-08-07");
+    assert.equal(res.message, "1 register(s) not taken from 3 Aug 2026 to 7 Aug 2026");
     assert.deepEqual(rows(res), [["2026-08-05", "Class 5-A", "Afternoon", "Fct5 Lct5", "CLASS_TEACHER"]]);
     assert.deepEqual(
       [res.data.registers[0].reason, res.data.registers[0].mode, res.data.registers[0].kind],
@@ -1256,10 +1257,10 @@ describe("attendance modes: registers nobody took", () => {
     await run("2026-08-27");
     const [sci6] = await reminders(h.tokens.sci6);
     assert.equal((await reminders(h.tokens.sci6)).length, 1, "once only");
-    assert.equal(sci6.title, "1 attendance register was not taken on 2026-08-27");
+    assert.equal(sci6.title, "1 attendance register was not taken on 27 Aug 2026");
     assert.equal(
       sci6.body,
-      "Nobody took this register you are responsible for on 2026-08-27: Class 6-A: Period 1 (Science). Please take it while the register is still open."
+      "Nobody took this register you are responsible for on 27 Aug 2026: Class 6-A: Period 1 (Science). Please take it while the register is still open."
     );
     assert.deepEqual(sci6.data, {
       date: "2026-08-27",
@@ -1271,9 +1272,9 @@ describe("attendance modes: registers nobody took", () => {
     /* A two-session day: the class teachers answer */
     await run("2026-08-05");
     const [ct6] = await reminders(h.tokens.ct6);
-    assert.equal(ct6.title, "2 attendance registers were not taken on 2026-08-05");
+    assert.equal(ct6.title, "2 attendance registers were not taken on 5 Aug 2026");
     const [ct5] = await reminders(h.tokens.ct5);
-    assert.equal(ct5.title, "1 attendance register was not taken on 2026-08-05");
+    assert.equal(ct5.title, "1 attendance register was not taken on 5 Aug 2026");
     assert.equal((await reminders(h.tokens.sci6)).length, 1);
 
     /* Closed days send nothing */
@@ -1292,7 +1293,7 @@ describe("attendance modes: free periods (Class 6)", () => {
     request("POST", FREE, { as, body: { sectionId: t.s6A.id, date: "2026-09-03", periodNumber: 1, ...body } });
   const expect = async (res, status, message) => {
     assert.equal(res.status, status, JSON.stringify(res.body));
-    if (message) assert.equal(res.body.message, message);
+    if (message) assert.equal(res.body.message, readableDates(message));
     return res.body;
   };
 
@@ -1300,7 +1301,7 @@ describe("attendance modes: free periods (Class 6)", () => {
     const marked = await expect(
       await free({ reason: "Science teacher on leave" }),
       201,
-      "Period 1 of Class 6-A on 2026-09-03 marked free"
+      "Period 1 of Class 6-A on 3 Sep 2026 marked free"
     );
     assert.deepEqual(
       [marked.data.section, marked.data.date, marked.data.periodNumber, marked.data.reason, marked.data.markedBy],
@@ -1311,7 +1312,7 @@ describe("attendance modes: free periods (Class 6)", () => {
     const again = await expect(
       await free({ reason: "Science teacher at a workshop" }, h.tokens.principal),
       200,
-      "Period 1 of Class 6-A on 2026-09-03 is free: reason updated"
+      "Period 1 of Class 6-A on 3 Sep 2026 is free: reason updated"
     );
     assert.deepEqual([again.data.id, again.data.reason], [t.freeP1.id, "Science teacher at a workshop"]);
     assert.deepEqual([marked.data.markedByName, again.data.markedByName], ["Fct6 Lct6", "Fprincipal Lprincipal"]);
@@ -1341,7 +1342,7 @@ describe("attendance modes: free periods (Class 6)", () => {
     await expect(
       await free({ date: "2026-09-06", reason: "x" }),
       422,
-      "Period 1 cannot be marked free on 2026-09-06: it is a weekly off day"
+      "Period 1 cannot be marked free on 6 Sep 2026: it is a weekly off day"
     );
     await expect(
       await free({ date: addDays(todayIn("Asia/Kolkata"), 1), reason: "x" }),
@@ -1351,7 +1352,7 @@ describe("attendance modes: free periods (Class 6)", () => {
     await expect(
       await free({ date: "2026-08-20", reason: "x" }),
       409,
-      "The Period 1 register of Class 6-A on 2026-08-20 was already taken: a period with a register cannot be marked free"
+      "The Period 1 register of Class 6-A on 20 Aug 2026 was already taken: a period with a register cannot be marked free"
     );
 
     /* …and no register is taken for a free period */
@@ -1361,7 +1362,7 @@ describe("attendance modes: free periods (Class 6)", () => {
         h.tokens.sci6
       ),
       409,
-      "Period 1 of Class 6-A on 2026-09-03 is a free period (Science teacher at a workshop): remove the free period first to take its register"
+      "Period 1 of Class 6-A on 3 Sep 2026 is a free period (Science teacher at a workshop): remove the free period first to take its register"
     );
 
     /* The database holds both lines for any other write path */
@@ -1474,17 +1475,17 @@ describe("attendance modes: free periods (Class 6)", () => {
       await expect(
         await request("DELETE", `${FREE}/${t.freeP1.id}`, { as: h.tokens.ct6 }),
         403,
-        "The register for 2026-09-03 was locked after 2026-09-03. Only ADMIN can change it now."
+        "The register for 3 Sep 2026 was locked after 3 Sep 2026. Only ADMIN can change it now."
       );
       await expect(
         await request("DELETE", `${FREE}/${t.freeP1.id}`),
         422,
-        "The register for 2026-09-03 is locked: give an overrideReason to change it"
+        "The register for 3 Sep 2026 is locked: give an overrideReason to change it"
       );
       const removed = await expect(
         await request("DELETE", `${FREE}/${t.freeP1.id}?overrideReason=${encodeURIComponent("Marked by mistake")}`),
         200,
-        "Period 1 of Class 6-A on 2026-09-03 is no longer free: its register can be taken"
+        "Period 1 of Class 6-A on 3 Sep 2026 is no longer free: its register can be taken"
       );
       assert.equal(removed.data.lockOverride.reason, "Marked by mistake");
       await expect(await request("DELETE", `${FREE}/${t.freeP1.id}`), 404, "Free period not found");
@@ -1494,7 +1495,7 @@ describe("attendance modes: free periods (Class 6)", () => {
       const again = await expect(
         await free({ reason: "Science teacher on leave", overrideReason: "Leave confirmed" }, h.tokens.admin),
         201,
-        "Period 1 of Class 6-A on 2026-09-03 marked free (locked date changed by override)"
+        "Period 1 of Class 6-A on 3 Sep 2026 marked free (locked date changed by override)"
       );
       assert.equal(again.data.id, t.freeP1.id, "the same row, marked again");
       await call("DELETE", `${FREE}/${again.data.id}?overrideReason=${encodeURIComponent("Teacher came back")}`);

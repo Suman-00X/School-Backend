@@ -14,6 +14,8 @@ const PUBLIC_FIELDS = [
   "timezone",
   "currency",
   "country",
+  "timeFormat",
+  "numberGrouping",
   "updatedAt"
 ];
 

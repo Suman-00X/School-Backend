@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { ROLES } from "../../../../common/auth/roles.js";
 import { transaction } from "../../../../common/database/postgres.js";
 import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
+import { readableDates } from "../../../../common/utils/format.util.js";
 import { accessService } from "../../../administration/access/index.js";
 import { notificationService } from "../../../communication/notifications/index.js";
 import { accountService } from "../../../users/accounts/index.js";
@@ -16,7 +17,7 @@ import { allocationInternals } from "./allocation.service.js";
 
 const { ending } = allocationInternals;
 
-/* "Released bed 1 in Room 101, Boys Hostel (last night 2026-10-16). Cancelled bed 2 in Room 103 from 2027-06-01." */
+/* "Released bed 1 in Room 101, Boys Hostel (last night 16 Oct 2026). Cancelled bed 2 in Room 103 from 1 Jun 2027." */
 const summary = (student, day, beds, resources) => {
   const lines = beds.map(({ allocation, change }) => {
     const bed = `bed ${allocation.bedNumber} in ${roomLabel(allocation.room, allocation.hostel)}`;
@@ -30,7 +31,7 @@ const summary = (student, day, beds, resources) => {
   if (cancelled.length) lines.push(`Cancelled upcoming: ${cancelled.join(", ")}.`);
   return {
     title: `Hostel: ${student.name} left the school`,
-    body: `${student.name} (${student.studentCode}) left the school on ${day}. ${lines.join(" ")}`
+    body: readableDates(`${student.name} (${student.studentCode}) left the school on ${day}. ${lines.join(" ")}`)
   };
 };
 

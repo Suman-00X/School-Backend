@@ -1,7 +1,11 @@
 /* The single success envelope:
    { success: true, message, data, meta? }
-   The message is also kept for the audit trail, as the entry's human summary. */
-const send = (res, status, message, data = null, meta) => {
+   The message is also kept for the audit trail, as the entry's human summary. Calendar dates
+   in it read as everywhere else, "9 Dec 2026", never "2026-12-09" (D-90). */
+import { readableDates } from "../utils/format.util.js";
+
+const send = (res, status, text, data = null, meta) => {
+  const message = readableDates(text);
   res.locals.summary = message;
   return res.status(status).json({ success: true, message, data, ...(meta && { meta }) });
 };

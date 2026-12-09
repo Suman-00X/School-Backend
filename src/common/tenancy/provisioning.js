@@ -9,6 +9,7 @@ import { modelsOn } from "../database/mongo.js";
 import { tenants } from "../database/platform.schema.js";
 import { conflict, unprocessable } from "../http/errors.js";
 import { logger } from "../logging/logger.js";
+import { defaultNumberGrouping, defaultTimeFormat } from "../utils/format.util.js";
 import { adminUrlFor, platformAdminUrl, schoolAdminUrl } from "./adminUrls.js";
 import {
   databaseUrlFor,
@@ -242,7 +243,10 @@ const assertMongoUsable = async ({ code, mongoUrl, name }, { adopt }) => {
 };
 
 /* The school's profile row in its own database, created unless an earlier attempt did */
-const ensureProfile = async (url, { code, name, timezone, currency, country, details = {} }) => {
+const ensureProfile = async (
+  url,
+  { code, name, timezone, currency, country, timeFormat, numberGrouping, details = {} }
+) => {
   const pool = new pg.Pool({ connectionString: url, max: 1 });
   try {
     const schoolDb = drizzle({ client: pool });
@@ -257,6 +261,9 @@ const ensureProfile = async (url, { code, name, timezone, currency, country, det
         ...(timezone && { timezone }),
         ...(currency && { currency: currency.toUpperCase() }),
         ...(country && { country: country.toUpperCase() }),
+        /* Unless given, the country's clock and grouping (India's when no country is given) */
+        timeFormat: timeFormat ?? defaultTimeFormat(country ?? "IN"),
+        numberGrouping: numberGrouping ?? defaultNumberGrouping(country ?? "IN"),
         address: details.address ?? null,
         contactEmail: details.contactEmail ?? null,
         contactPhone: details.contactPhone ?? null,
@@ -288,6 +295,8 @@ export const provisionTenant = async ({
   timezone,
   currency,
   country,
+  timeFormat,
+  numberGrouping,
   details = {},
   enabledModules,
   databaseUrl,
@@ -330,7 +339,16 @@ export const provisionTenant = async ({
 
   if (!databaseUrl) await createDatabase(databaseName);
   await migrateTenantDatabase(databaseUrl ?? adminUrlFor(databaseName));
-  const profile = await ensureProfile(url, { code: normalised, name, timezone, currency, country, details });
+  const profile = await ensureProfile(url, {
+    code: normalised,
+    name,
+    timezone,
+    currency,
+    country,
+    timeFormat,
+    numberGrouping,
+    details
+  });
 
   const [record] = await platformDb()
     .insert(platformTenants)

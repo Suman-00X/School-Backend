@@ -1,15 +1,16 @@
 /* Refund rules without side effects: amounts, the refund method, approval fields, labels and the detail columns */
 import { unprocessable } from "../../../../common/http/errors.js";
 import { fromMinor, toMinor } from "../../../../common/money/money.js";
-import { amountText } from "../../../../common/utils/format.util.js";
+import { formatMoney } from "../../../../common/utils/format.util.js";
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/* How a refund is named in messages: its number once executed, else what it is */
-export const refundLabel = refund =>
+/* How a refund is named in messages: its number once executed, else what it is. money: the
+   school's (format.money, D-90) */
+export const refundLabel = (refund, money = formatMoney) =>
   refund.refundNumber
     ? `Refund ${refund.refundNumber}`
-    : `The refund request of ${Number(refund.amount).toFixed(2)}${refund.paymentId ? "" : " from the student's credit"}`;
+    : `The refund request of ${money(refund.amount)}${refund.paymentId ? "" : " from the student's credit"}`;
 
 const person = { columns: { id: true, firstName: true, lastName: true, role: true } };
 
@@ -47,10 +48,11 @@ export const methodFor = (payment, method) => {
   return how;
 };
 
-export const coverable = (split, amountMinor) => {
+/* money: the school's (format.money, D-90) */
+export const coverable = (split, amountMinor, money) => {
   if (split.unallocated > 0) {
     throw unprocessable(
-      `Only ${amountText(fromMinor(amountMinor - split.unallocated))} can be refunded now: the rest of this payment's credit was already used on other invoices`
+      `Only ${money(fromMinor(amountMinor - split.unallocated))} can be refunded now: the rest of this payment's credit was already used on other invoices`
     );
   }
 };

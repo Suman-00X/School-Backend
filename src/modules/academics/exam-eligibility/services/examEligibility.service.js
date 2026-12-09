@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import { notFound, unprocessable } from "../../../../common/http/errors.js";
 import { toMinor } from "../../../../common/money/money.js";
-import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
+import { schoolFormat, tenantToday } from "../../../../common/tenancy/tenant.service.js";
+import { schoolFormatter } from "../../../../common/utils/format.util.js";
 import { addDays } from "../../../../common/utils/date.util.js";
 import { overdueByStudent } from "../../../finance/shared/index.js";
 import { academicYearService } from "../../academic-years/index.js";
@@ -27,6 +28,8 @@ const policyView = policy => ({
 
 const minDate = (a, b) => (a <= b ? a : b);
 
+const INDIA = schoolFormatter();
+
 /* The dates an exam is judged on. Attendance counts from the start of the year up to the
    day before the exam starts (or today, if earlier), so it stops changing once the exam
    begins. Dues are what is overdue today: fees paid since count straight away. */
@@ -42,15 +45,17 @@ const shortfallText = (percentage, exact, required) =>
 
 /* One student against the policy. attendance: the summary's percentage (null when no
    working day has passed yet, which never blocks), shown rounded to one decimal but compared
-   unrounded (exactPercentage, AR-INT3-1: 74.95% is below 75%); overdue: amount owed past due */
-export const judge = (policy, { percentage, exactPercentage = percentage, overdue, exemption }) => {
+   unrounded (exactPercentage, AR-INT3-1: 74.95% is below 75%); overdue: amount owed past due.
+   format: the school's formatter, for amounts in the reasons (D-90; India's when not given) */
+export const judge = (policy, { percentage, exactPercentage = percentage, overdue, exemption }, format = INDIA) => {
   const attendanceMet =
     !policy.attendanceRuleEnabled || exactPercentage === null || exactPercentage >= policy.minAttendancePercentage;
   const duesMet = !policy.duesRuleEnabled || toMinor(overdue) <= toMinor(policy.maxOverdueAmount);
   const reasons = [
     !attendanceMet &&
       `Attendance ${shortfallText(percentage, exactPercentage, policy.minAttendancePercentage)}% is below the required ${policy.minAttendancePercentage}%`,
-    !duesMet && `Overdue fees of ${overdue} are above the allowed ${policy.maxOverdueAmount}`
+    !duesMet &&
+      `Overdue fees of ${format.money(overdue)} are above the allowed ${format.money(policy.maxOverdueAmount)}`
   ].filter(Boolean);
   return {
     attendance: {
@@ -121,6 +126,7 @@ export const examEligibilityService = {
       { asOf: dates.duesAsOf }
     );
 
+    const format = await schoolFormat(ctx.tenantId);
     const result = perSection.map(({ section, students }) => ({
       section: { id: section.id, name: sectionLabel(section) },
       students: students.map(student => ({
@@ -130,12 +136,16 @@ export const examEligibilityService = {
         admissionNumber: student.admissionNumber,
         firstName: student.firstName,
         lastName: student.lastName,
-        ...judge(policy, {
-          percentage: student.percentage,
-          exactPercentage: exactPercentageOf(student),
-          overdue: overdueOf.get(student.studentId) ?? 0,
-          exemption: exemptionOf.get(student.studentId)
-        })
+        ...judge(
+          policy,
+          {
+            percentage: student.percentage,
+            exactPercentage: exactPercentageOf(student),
+            overdue: overdueOf.get(student.studentId) ?? 0,
+            exemption: exemptionOf.get(student.studentId)
+          },
+          format
+        )
       }))
     }));
     const students = result.flatMap(s => s.students);

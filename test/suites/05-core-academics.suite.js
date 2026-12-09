@@ -136,7 +136,7 @@ describe("attendance", () => {
   it("refuses closed days, future dates, strangers and other teachers", async () => {
     const holiday = await register("2026-07-08", [{ studentId: world.s1.id, status: "PRESENT" }]);
     assert.equal(holiday.status, 422);
-    assert.equal(holiday.body.message, "Attendance cannot be recorded on 2026-07-08: it is a holiday");
+    assert.equal(holiday.body.message, "Attendance cannot be recorded on 8 Jul 2026: it is a holiday");
 
     const sunday = await register("2026-07-12", [{ studentId: world.s1.id, status: "PRESENT" }]);
     assert.match(sunday.body.message, /weekly off day/);
@@ -174,13 +174,13 @@ describe("attendance", () => {
     assert.equal(teacher.status, 403);
     assert.equal(
       teacher.body.message,
-      "The register for 2026-07-06 was locked after 2026-07-06. Only ADMIN can change it now."
+      "The register for 6 Jul 2026 was locked after 6 Jul 2026. Only ADMIN can change it now."
     );
     assert.equal((await register("2026-07-06", marks, { as: h.tokens.principal })).status, 403);
 
     const noReason = await register("2026-07-06", marks);
     assert.equal(noReason.status, 422);
-    assert.equal(noReason.body.message, "The register for 2026-07-06 is locked: give an overrideReason to change it");
+    assert.equal(noReason.body.message, "The register for 6 Jul 2026 is locked: give an overrideReason to change it");
 
     const fixed = await request("POST", `${A}/attendance`, {
       body: {

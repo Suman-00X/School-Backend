@@ -1,4 +1,5 @@
 import { subscribe } from "../../../common/events/events.js";
+import { schoolFormat } from "../../../common/tenancy/tenant.service.js";
 import { sectionService } from "../../academics/sections/index.js";
 import {
   DIARY_ENTRY_WRITTEN,
@@ -29,6 +30,7 @@ subscribe(DIARY_ENTRY_WRITTEN, "communication.diaryEntry", async ({ tenantId, en
     userIds: await recipients.forStudents(ctx, await diaryService.readersOf(ctx, entry)),
     type: "MESSAGE",
     ...messages.diaryEntry({
+      format: await schoolFormat(tenantId),
       kindLabel: DIARY_KIND_LABELS[entry.kind],
       sectionName: sectionName(section),
       studentName: entry.studentId ? childName(entry.student?.user) : null,
@@ -57,6 +59,7 @@ subscribe(DIARY_PARENT_NOTE, "communication.diaryParentNote", async ({ tenantId,
     userIds,
     type: "MESSAGE",
     ...messages.diaryParentNote({
+      format: await schoolFormat(tenantId),
       studentName: childName(signature.student?.user),
       date: signature.entryDate,
       preview: preview(signature.parentNote)

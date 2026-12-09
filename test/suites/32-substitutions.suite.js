@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { formatDay } from "../../src/common/utils/format.util.js";
 import { describe, it } from "node:test";
 import { addDays, isoWeekday } from "../../src/common/utils/date.util.js";
 import { h, world, request, get, post, del, person, settleJobs, tokenFor } from "../helpers/harness.js";
@@ -173,7 +174,7 @@ describe("substitutions: planning", () => {
     assert.equal(first.body.data.status, "SUBSTITUTE");
     assert.equal(first.body.data.plan.substitute.id, t.tFree.id);
     const name = first.body.data.plan.substitute.name;
-    assert.equal(first.body.message, `${name} substitutes: Period 1 of Class 9-S on ${t.target}`);
+    assert.equal(first.body.message, `${name} substitutes: Period 1 of Class 9-S on ${formatDay(t.target)}`);
 
     const again = await put({
       date: t.target,
@@ -248,7 +249,7 @@ describe("substitutions: planning", () => {
   it("plans an activity, leisure, and refuses NOT_NEEDED for a whole-day leave", async () => {
     const activity = await put({ date: t.target, timetableSlotId: t.at.sP2.id, kind: "ACTIVITY", activity: "Library" });
     assert.equal(activity.status, 201);
-    assert.equal(activity.body.message, `Library: Period 2 of Class 9-S on ${t.target}`);
+    assert.equal(activity.body.message, `Library: Period 2 of Class 9-S on ${formatDay(t.target)}`);
     assert.equal(activity.body.data.plan.substitute, null);
 
     const notNeeded = await put({ date: t.target, timetableSlotId: t.at.sP2.id, kind: "NOT_NEEDED" });
@@ -315,7 +316,10 @@ describe("substitutions: planning", () => {
     const plan = await planOn(t.target);
     const p2 = absentees(plan, t.tAbs).periods[1];
     const cancelled = await del(`${SUB}/${p2.plan.id}`);
-    assert.equal(cancelled.message, `Plan cancelled: Period 2 of Class 9-S on ${t.target} needs cover again`);
+    assert.equal(
+      cancelled.message,
+      `Plan cancelled: Period 2 of Class 9-S on ${formatDay(t.target)} needs cover again`
+    );
     assert.equal(absentees(await planOn(t.target), t.tAbs).periods[1].status, "NEEDED");
     await del(`${SUB}/${p2.plan.id}`, {}, 404);
   });

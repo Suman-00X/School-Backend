@@ -2,6 +2,7 @@ import { subscribe } from "../../../common/events/events.js";
 import { claimOnce } from "../../../common/jobs/claims.js";
 import { defineJob, defineSchedule } from "../../../common/jobs/queue.js";
 import { getTenant } from "../../../common/tenancy/tenant.service.js";
+import { schoolFormatter } from "../../../common/utils/format.util.js";
 import { daysBetween, todayIn } from "../../../common/utils/date.util.js";
 import { studentService } from "../../users/students/index.js";
 import { INVOICES_ISSUED, invoiceService } from "../../finance/invoices/index.js";
@@ -39,7 +40,7 @@ subscribe(INVOICES_ISSUED, "communication.invoiceIssued", async ({ tenantId, inv
         invoiceNumber: invoice.invoiceNumber,
         total: invoice.total,
         dueDate: invoice.dueDate,
-        currency: tenant?.currency
+        format: schoolFormatter(tenant)
       }),
       data: { invoiceId: invoice.id, studentId: invoice.studentId },
       channels: ["IN_APP", "EMAIL"]
@@ -63,7 +64,7 @@ subscribe(REFUND_PROCESSED, "communication.refundProcessed", async ({ tenantId, 
       refundNumber: refund.refundNumber,
       receiptNumber: refund.payment?.receiptNumber,
       toOriginal: refund.method === "ORIGINAL",
-      currency: tenant?.currency
+      format: schoolFormatter(tenant)
     }),
     data: { refundId, paymentId: refund.paymentId, invoiceId: refund.invoiceId, studentId: refund.studentId },
     channels: ["IN_APP", "EMAIL"]
@@ -85,7 +86,7 @@ subscribe(REFUND_REQUESTED, "communication.refundRequested", async ({ tenantId, 
       studentName: nameOf(refund.student),
       requesterName: nameOf({ user: refund.requester }) || "A colleague",
       reason: refund.reason,
-      currency: tenant?.currency
+      format: schoolFormatter(tenant)
     }),
     data: { refundId, paymentId: refund.paymentId, studentId: refund.studentId }
   });
@@ -108,7 +109,7 @@ subscribe(REFUND_DECIDED, "communication.refundDecided", async ({ tenantId, refu
       pending: refund.status === "PENDING",
       deciderName: nameOf({ user: approved ? refund.approver : refund.rejecter }) || "An administrator",
       reason: refund.rejectionReason,
-      currency: tenant?.currency
+      format: schoolFormatter(tenant)
     }),
     data: { refundId, paymentId: refund.paymentId, studentId: refund.studentId, status: refund.status }
   });
@@ -127,7 +128,7 @@ subscribe(PAYMENT_RECEIVED, "communication.paymentReceived", async ({ tenantId, 
       amount: payment.amount,
       receiptNumber: payment.receiptNumber,
       credit: payment.excessAmount,
-      currency: tenant?.currency
+      format: schoolFormatter(tenant)
     }),
     data: { paymentId, invoiceId: payment.invoiceId, studentId: payment.studentId },
     channels: ["IN_APP", "EMAIL", "SMS"]
@@ -165,9 +166,9 @@ export const sendFeeReminders = async () => {
     const ctx = { tenantId, role: "SYSTEM" };
     if (!todayByTenant.has(tenantId)) {
       const tenant = await getTenant(tenantId);
-      todayByTenant.set(tenantId, { today: todayIn(tenant?.timezone ?? "UTC"), currency: tenant?.currency });
+      todayByTenant.set(tenantId, { today: todayIn(tenant?.timezone ?? "UTC"), format: schoolFormatter(tenant) });
     }
-    const { today, currency } = todayByTenant.get(tenantId);
+    const { today, format } = todayByTenant.get(tenantId);
     const daysUntilDue = daysBetween(today, invoice.dueDate);
     if (!shouldRemind(daysUntilDue)) continue;
 
@@ -183,7 +184,7 @@ export const sendFeeReminders = async () => {
         balance: invoice.balance,
         dueDate: invoice.dueDate,
         overdue: daysUntilDue < 0,
-        currency
+        format
       }),
       data: { invoiceId: invoice.id, studentId: invoice.studentId, on: today },
       channels: ["IN_APP", "SMS"]

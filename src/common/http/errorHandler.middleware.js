@@ -2,6 +2,7 @@ import { logger } from "../logging/logger.js";
 import { reportError } from "../observability/errorReporter.js";
 import { databaseFailure } from "../database/connectionErrors.js";
 import { duplicateMessage } from "../database/duplicates.js";
+import { readableDates } from "../utils/format.util.js";
 import { AppError, ERROR_CODES } from "./errors.js";
 
 /* PostgreSQL column -> API field name (class_order -> classOrder) */
@@ -202,7 +203,8 @@ export const errorHandler = (err, req, res, next) => {
   if (appError.retryAfterSeconds) res.set("Retry-After", String(appError.retryAfterSeconds));
   return res.status(appError.status).json({
     success: false,
-    message: appError.message,
+    /* Calendar dates read "9 Dec 2026", as in success messages (D-90) */
+    message: readableDates(appError.message),
     error: { code: appError.code, requestId, ...(appError.details && { details: appError.details }) }
   });
 };

@@ -1,5 +1,6 @@
 import { createCrudController } from "../../../../common/crud/crudController.js";
 import { created, ok, paginated } from "../../../../common/http/responses.js";
+import { schoolFormat } from "../../../../common/tenancy/tenant.service.js";
 import { concessionService } from "../services/concession.service.js";
 
 const crud = createCrudController(concessionService, {
@@ -8,11 +9,9 @@ const crud = createCrudController(concessionService, {
   idParam: "concessionId"
 });
 
-const number = value => new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2 }).format(value);
-
-/* "Sibling (10%)", "Merit (5,000.00 a year)" */
-const describe = ({ name, concessionType, value }) =>
-  `${name} (${concessionType === "PERCENT" ? `${value}%` : `${number(value)} a year`})`;
+/* "Sibling (10%)", "Merit (₹5,000.00 a year)"; money: the school's (D-90) */
+const describe = ({ name, concessionType, value }, money) =>
+  `${name} (${concessionType === "PERCENT" ? `${value}%` : `${money(value)} a year`})`;
 
 const recalculated = invoices =>
   invoices.length ? `. ${invoices.length} unpaid invoice(s) recalculated: ${invoices.join(", ")}` : "";
@@ -25,7 +24,7 @@ export const concessionController = {
     return created(
       res,
       grant,
-      `${describe(grant.concession)} granted to ${grant.studentName}${recalculated(grant.recalculatedInvoices)}`
+      `${describe(grant.concession, (await schoolFormat(req.context.tenantId)).money)} granted to ${grant.studentName}${recalculated(grant.recalculatedInvoices)}`
     );
   },
 

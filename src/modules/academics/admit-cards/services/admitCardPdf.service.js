@@ -1,8 +1,7 @@
 import { drawLetterhead, logoBytes } from "../../../../common/export/branding.js";
 import { renderPdf } from "../../../../common/export/exporters.js";
 import { getTenant } from "../../../../common/tenancy/tenant.service.js";
-import { dash, fullName } from "../../../../common/utils/format.util.js";
-import { hhmm } from "../../../../common/utils/date.util.js";
+import { dash, fullName, schoolFormatter } from "../../../../common/utils/format.util.js";
 
 const COMPONENT_LABEL = {
   THEORY: "Theory",
@@ -23,7 +22,12 @@ const longDate = iso => {
 
 const COLUMNS = [
   { header: "Date", width: 130, value: p => longDate(p.examDate) },
-  { header: "Time", width: 90, value: p => (p.startTime ? `${hhmm(p.startTime)}–${hhmm(p.endTime)}` : "-") },
+  /* On the school's clock (D-90): "9:30 AM–12:30 PM" or "09:30–12:30" */
+  {
+    header: "Time",
+    width: 90,
+    value: (p, format) => (p.startTime ? `${format.time(p.startTime)}–${format.time(p.endTime)}` : "-")
+  },
   {
     header: "Subject",
     width: 205,
@@ -34,6 +38,7 @@ const COLUMNS = [
 
 /* One card on its own page */
 const draw = (doc, { tenant, logo, card }) => {
+  const format = schoolFormatter(tenant);
   const left = doc.page.margins.left;
   const width = COLUMNS.reduce((sum, c) => sum + c.width, 0);
   drawLetterhead(doc, tenant, logo);
@@ -83,7 +88,7 @@ const draw = (doc, { tenant, logo, card }) => {
     COLUMNS.map(c => c.header),
     true
   );
-  for (const paper of card.papers) row(COLUMNS.map(c => c.value(paper)));
+  for (const paper of card.papers) row(COLUMNS.map(c => c.value(paper, format)));
 
   doc
     .font("Helvetica")
@@ -103,7 +108,7 @@ const draw = (doc, { tenant, logo, card }) => {
   doc
     .moveDown(1.5)
     .fontSize(7)
-    .text(`Issued ${new Date(card.issuedAt).toISOString().slice(0, 10)}`, left, doc.y, { width, align: "center" })
+    .text(`Issued ${format.date(card.issuedAt)}`, left, doc.y, { width, align: "center" })
     .fillColor("#000");
 };
 

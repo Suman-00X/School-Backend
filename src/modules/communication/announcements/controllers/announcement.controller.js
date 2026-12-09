@@ -1,4 +1,5 @@
 import { createCrudController } from "../../../../common/crud/crudController.js";
+import { schoolFormat } from "../../../../common/tenancy/tenant.service.js";
 import { ok } from "../../../../common/http/responses.js";
 import { announcementService } from "../services/announcement.service.js";
 
@@ -18,7 +19,7 @@ export const announcementController = {
       announcement.status === "PUBLISHED"
         ? "Announcement already sent"
         : scheduled
-          ? `Announcement scheduled for ${new Date(announcement.publishAt).toISOString()}`
+          ? `Announcement scheduled for ${(await schoolFormat(req.context.tenantId)).dateTime(announcement.publishAt)}`
           : "Announcement is being sent";
     return ok(res, announcement, message);
   }

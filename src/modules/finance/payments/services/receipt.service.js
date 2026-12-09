@@ -4,9 +4,8 @@ import { unprocessable } from "../../../../common/http/errors.js";
 import { toMinor } from "../../../../common/money/money.js";
 import { getTenant } from "../../../../common/tenancy/tenant.service.js";
 import { concessionSummary, invoiceService } from "../../invoices/index.js";
-import { formatMoney } from "../../../../common/utils/format.util.js";
+import { schoolFormatter } from "../../../../common/utils/format.util.js";
 import { paymentService } from "./payment.service.js";
-import { dateIn } from "../../../../common/utils/date.util.js";
 
 /* What an invoice bills, for its heading: the installment, or what kind of bill it is */
 const KIND_LABELS = { AD_HOC: "Charges", OPENING_BALANCE: "Opening balance", ARREARS: "Previous dues" };
@@ -77,7 +76,9 @@ export const receiptService = {
     const voided = payment.status === "VOIDED";
     const invoice = await invoiceService.findDetailed(ctx, payment.invoiceId);
     const tenant = await getTenant(ctx.tenantId);
-    const format = amount => formatMoney(amount, tenant?.currency ?? "INR");
+    /* Amounts, dates and times as the school writes them (D-90) */
+    const school = schoolFormatter(tenant);
+    const format = school.money;
     const student = payment.student;
     const concessions = concessionSummary(invoice.lines);
     const applied = Number(payment.amount) - Number(payment.excessAmount);
@@ -95,7 +96,7 @@ export const receiptService = {
           .text("VOID", { align: "center" })
           .fontSize(10)
           .text(
-            `This payment was voided on ${dateIn(tenant?.timezone, payment.voidedAt)}: ${payment.voidReason}. ` +
+            `This payment was voided on ${school.date(payment.voidedAt)}: ${payment.voidReason}. ` +
               "It does not count as paid.",
             { align: "center" }
           )
@@ -113,10 +114,10 @@ export const receiptService = {
       };
       field("Receipt number", payment.receiptNumber);
       /* The school's calendar date (an early-morning payment is not printed as the day before) */
-      field("Date", dateIn(tenant?.timezone, payment.paidAt));
+      field("Date", school.date(payment.paidAt));
       field("Student", `${student?.user?.firstName ?? ""} ${student?.user?.lastName ?? ""}`.trim());
       field("Admission number", student?.admissionNumber);
-      field("Invoice", `${invoice.invoiceNumber} (${invoiceLabel(invoice)}, due ${invoice.dueDate})`);
+      field("Invoice", `${invoice.invoiceNumber} (${invoiceLabel(invoice)}, due ${school.date(invoice.dueDate)})`);
       if (invoice.kind === "STRUCTURE" || !invoice.kind) field("Installment plan", invoice.plan?.name);
       field("Payment method", payment.method + (payment.reference ? ` (${payment.reference})` : ""));
 

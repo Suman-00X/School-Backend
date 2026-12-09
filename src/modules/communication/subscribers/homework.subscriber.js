@@ -1,4 +1,5 @@
 import { subscribe } from "../../../common/events/events.js";
+import { schoolFormat } from "../../../common/tenancy/tenant.service.js";
 import { HOMEWORK_ASSIGNED, HOMEWORK_GRADED, homeworkService } from "../../academics/homework/index.js";
 import { notificationService } from "../notifications/index.js";
 import { recipients } from "../shared/services/recipients.service.js";
@@ -14,6 +15,7 @@ subscribe(HOMEWORK_ASSIGNED, "communication.homeworkAssigned", async ({ tenantId
     userIds: await recipients.forStudents(ctx, studentIds),
     type: "MESSAGE",
     ...messages.homeworkAssigned({
+      format: await schoolFormat(tenantId),
       subjectName: homework.subject?.subjectName ?? "",
       title: homework.title,
       dueDate: homework.dueDate

@@ -2,7 +2,7 @@ import { drawLetterhead, logoBytes } from "../../../../common/export/branding.js
 import { renderPdf } from "../../../../common/export/exporters.js";
 import { getTenant } from "../../../../common/tenancy/tenant.service.js";
 import { holisticProgressService } from "./holisticProgress.service.js";
-import { dash } from "../../../../common/utils/format.util.js";
+import { dash, formatDay } from "../../../../common/utils/format.util.js";
 
 const GENDER = { MALE: "Male", FEMALE: "Female", OTHER: "Other" };
 const RESULT = { PASS: "Pass", FAIL: "Fail", COMPARTMENT: "Compartment", INCOMPLETE: "Marks pending" };
@@ -39,12 +39,12 @@ const draw = (doc, { tenant, logo, card }) => {
     `Class: ${dash(s.section?.name)}    Roll no.: ${dash(s.rollNumber)}    Admission no.: ${dash(s.admissionNumber)}`
   );
   doc.text(
-    `Date of birth: ${dash(s.dob)}    Gender: ${dash(GENDER[s.gender])}    Mother tongue: ${dash(s.motherTongue)}`
+    `Date of birth: ${s.dob ? formatDay(s.dob) : "-"}    Gender: ${dash(GENDER[s.gender])}    Mother tongue: ${dash(s.motherTongue)}`
   );
   doc.text(`APAAR id: ${dash(s.apaarId)}    PEN: ${dash(s.pen)}`);
   if (card.attendance)
     doc.text(
-      `Attendance (${card.attendance.from} to ${card.attendance.to}): ${card.attendance.attendedDays} of ${card.attendance.workingDays} working days${card.attendance.percentage === null ? "" : ` (${card.attendance.percentage}%)`}`
+      `Attendance (${formatDay(card.attendance.from)} to ${formatDay(card.attendance.to)}): ${card.attendance.attendedDays} of ${card.attendance.workingDays} working days${card.attendance.percentage === null ? "" : ` (${card.attendance.percentage}%)`}`
     );
   if (card.interests) doc.text(`My interests: ${card.interests}`);
 

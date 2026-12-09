@@ -3,6 +3,7 @@ import { cache } from "../cache/cache.js";
 import { db } from "../database/postgres.js";
 import { tenants } from "../database/platform.schema.js";
 import { timeIn, todayIn } from "../utils/date.util.js";
+import { schoolFormatter } from "../utils/format.util.js";
 import { platformDb, refreshTenantRecord, runInTenant, tenantRecord, tenantRecordByCode } from "./context.js";
 import { platformTenants } from "./registry.schema.js";
 
@@ -62,6 +63,10 @@ export const tenantNow = async tenantId => {
   const timeZone = (await getTenant(tenantId))?.timezone ?? "UTC";
   return { date: todayIn(timeZone), time: timeIn(timeZone) };
 };
+
+/* The school's formats (dates in its time zone, its currency, clock and number grouping):
+   const format = await schoolFormat(ctx.tenantId); format.money(36) -> "₹36.00" */
+export const schoolFormat = async tenantId => schoolFormatter((await getTenant(tenantId)) ?? {});
 
 /* Valid IANA time zone? */
 export const isTimeZone = value => {

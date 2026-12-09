@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { formatMoney } from "../../src/common/utils/format.util.js";
 import { describe, it } from "node:test";
 import { h, world, request, get, post, settleJobs, tokenFor } from "../helpers/harness.js";
 import { pdfText } from "../helpers/pdf.js";
@@ -84,10 +85,10 @@ describe("finance: refunds", () => {
       body: { amount: 1000.01, reason: "Overcharged" }
     });
     assert.equal(tooMuch.status, 422);
-    assert.equal(tooMuch.body.message, `At most 1000.00 of payment ${r.online.receiptNumber} can still be refunded`);
+    assert.equal(tooMuch.body.message, `At most ₹1,000.00 of payment ${r.online.receiptNumber} can still be refunded`);
 
     const refund = await refundNow(r.online.id, { amount: 400, reason: "Overcharged transport" });
-    assert.match(refund.message, /^Refund RFND26-\d{6} of 400\.00 processed for receipt RCPT26-\d{6}$/);
+    assert.match(refund.message, /^Refund RFND26-\d{6} of ₹400\.00 processed for receipt RCPT26-\d{6}$/);
     assert.equal(refund.data.method, "ORIGINAL");
     assert.equal(refund.data.status, "PROCESSED");
     assert.match(refund.data.gatewayRefundId, /^rfnd_mock_/);
@@ -321,7 +322,7 @@ describe("finance: refund approval (maker-checker)", () => {
     );
     assert.equal(
       requested.message,
-      `Refund of 300.00 requested for receipt ${r.cash.receiptNumber}. An administrator must approve it before any money is paid back`
+      `Refund of ₹300.00 requested for receipt ${r.cash.receiptNumber}. An administrator must approve it before any money is paid back`
     );
     assert.equal(requested.data.refundNumber, null, "numbered only when approved");
     assert.equal(requested.data.status, "REQUESTED");
@@ -340,7 +341,7 @@ describe("finance: refund approval (maker-checker)", () => {
     assert.equal(tooMuch.status, 422);
     assert.equal(
       tooMuch.body.message,
-      `At most 700.00 of payment ${r.cash.receiptNumber} can still be refunded (300.00 more is waiting for approval)`
+      `At most ₹700.00 of payment ${r.cash.receiptNumber} can still be refunded (₹300.00 more is waiting for approval)`
     );
 
     const waiting = await get(`${F}/refunds?status=REQUESTED`, asAccountant());
@@ -352,7 +353,7 @@ describe("finance: refund approval (maker-checker)", () => {
     assert.equal(noReceipt.status, 422);
     assert.equal(
       noReceipt.body.message,
-      "The refund request of 300.00 is waiting for approval; its receipt is available once it is processed"
+      "The refund request of ₹300.00 is waiting for approval; its receipt is available once it is processed"
     );
 
     await settleJobs();
@@ -376,7 +377,7 @@ describe("finance: refund approval (maker-checker)", () => {
     assert.match(r.request.refundNumber, /^RFND26-\d{6}$/);
     assert.equal(
       approved.message,
-      `Refund ${r.request.refundNumber} of 300.00 approved and processed for receipt ${r.cash.receiptNumber}`
+      `Refund ${r.request.refundNumber} of ₹300.00 approved and processed for receipt ${r.cash.receiptNumber}`
     );
     assert.equal(approved.data.status, "PROCESSED");
     assert.deepEqual([approved.data.approvedBy, approved.data.approver.lastName], [h.admin.id, "Admin"]);
@@ -417,7 +418,7 @@ describe("finance: refund approval (maker-checker)", () => {
     const rejected = await post(url, { reason: "The admission fee is not refundable" }, {}, 200);
     assert.equal(
       rejected.message,
-      "The refund request of 200.00 rejected: The admission fee is not refundable. No money was paid back"
+      "The refund request of ₹200.00 rejected: The admission fee is not refundable. No money was paid back"
     );
     assert.deepEqual(
       [rejected.data.status, rejected.data.rejecter.firstName, rejected.data.rejectionReason],
@@ -425,11 +426,11 @@ describe("finance: refund approval (maker-checker)", () => {
     );
     const after = await request("POST", `${F}/refunds/${requested.id}/approval`, { body: {} });
     assert.equal(after.status, 409);
-    assert.equal(after.body.message, "The refund request of 200.00 was rejected");
+    assert.equal(after.body.message, "The refund request of ₹200.00 was rejected");
     assert.equal(rejected.data.refundNumber, null, "a rejected request takes no number");
     const receipt = await request("GET", `${F}/refunds/${requested.id}/receipt`);
     assert.equal(receipt.status, 422);
-    assert.equal(receipt.body.message, "The refund request of 200.00 was rejected; it has no receipt");
+    assert.equal(receipt.body.message, "The refund request of ₹200.00 was rejected; it has no receipt");
 
     assert.equal((await get(`${F}/payments/${r.cash.id}`)).data.refundedAmount, 300);
     assert.equal((await invoiceOf(r.approvalInvoice.id)).amountPaid, 700);
@@ -491,7 +492,7 @@ describe("finance: refund approval (maker-checker)", () => {
     assert.equal(stale.status, 422);
     assert.equal(
       stale.body.message,
-      `Only 200.00 of payment ${r.online2.receiptNumber} can still be refunded; reject this request and request again if needed`
+      `Only ₹200.00 of payment ${r.online2.receiptNumber} can still be refunded; reject this request and request again if needed`
     );
     assert.equal((await get(`${F}/refunds/${requested.id}`)).data.status, "REQUESTED", "still waiting");
     await post(`${F}/refunds/${requested.id}/rejection`, { reason: "Partly refunded in the dashboard" }, {}, 200);
@@ -628,7 +629,7 @@ describe("finance: refund rules (D-63)", () => {
     });
     assert.match(
       refund.message,
-      new RegExp(`^Refund RFND26-\\d{6} of 100\\.00 processed for receipt ${q.cash.receiptNumber}$`)
+      new RegExp(`^Refund RFND26-\\d{6} of ₹100\\.00 processed for receipt ${q.cash.receiptNumber}$`)
     );
     assert.deepEqual(
       [refund.data.status, refund.data.requestedBy, refund.data.approvedBy, refund.data.autoApproved],
@@ -667,7 +668,7 @@ describe("finance: refund rules (D-63)", () => {
     assert.equal(set.status, 200);
     assert.equal(
       set.body.message,
-      "Finance settings saved: accountants refund up to 250.00 per payment without approval"
+      "Finance settings saved: accountants refund up to ₹250.00 per payment without approval"
     );
     assert.deepEqual([set.body.data.updatedBy, set.body.data.updatedByName], [h.admin.id, "Ada Admin"]);
 
@@ -679,7 +680,7 @@ describe("finance: refund rules (D-63)", () => {
     assert.match(
       small.message,
       new RegExp(
-        `^Refund RFND26-\\d{6} of 200\\.00 \\(within the approval limit\\) processed for receipt ${q.cash.receiptNumber}$`
+        `^Refund RFND26-\\d{6} of ₹200\\.00 \\(within the approval limit\\) processed for receipt ${q.cash.receiptNumber}$`
       )
     );
     assert.deepEqual(
@@ -723,7 +724,7 @@ describe("finance: refund rules (D-63)", () => {
     const requested = await post(url, { amount: 300, method: "CASH", reason: "Family keeps only 200" }, asAccountant());
     assert.equal(
       requested.message,
-      "Refund of 300.00 requested from the student's credit. An administrator must approve it before any money is paid back"
+      "Refund of ₹300.00 requested from the student's credit. An administrator must approve it before any money is paid back"
     );
     assert.deepEqual(
       [requested.data.status, requested.data.refundNumber, requested.data.paymentId, requested.data.fromCredit],
@@ -737,7 +738,7 @@ describe("finance: refund rules (D-63)", () => {
     assert.equal(tooMuch.status, 422);
     assert.equal(
       tooMuch.body.message,
-      `At most ${(credit - 300).toFixed(2)} of the student's credit can be paid back (300.00 more is waiting for approval)`
+      `At most ${formatMoney(credit - 300)} of the student's credit can be paid back (₹300.00 more is waiting for approval)`
     );
     const listed = await get(`${F}/refunds?creditOnly=true&status=REQUESTED`);
     assert.deepEqual(
@@ -746,7 +747,10 @@ describe("finance: refund rules (D-63)", () => {
     );
 
     const approved = await post(`${F}/refunds/${requested.data.id}/approval`, {}, {}, 200);
-    assert.match(approved.message, /^Refund RFND26-\d{6} of 300\.00 approved and processed from the student's credit$/);
+    assert.match(
+      approved.message,
+      /^Refund RFND26-\d{6} of ₹300\.00 approved and processed from the student's credit$/
+    );
     assert.equal(await creditOf(), credit - 300);
     const [entry] = await journalOf("REFUND", requested.data.id);
     assert.deepEqual(linesOf(entry), [
@@ -757,7 +761,7 @@ describe("finance: refund rules (D-63)", () => {
 
     /* An administrator pays credit back at once */
     const byAdmin = await post(url, { amount: 50, method: "CASH", reason: "Family asked" });
-    assert.match(byAdmin.message, /^Refund RFND26-\d{6} of 50\.00 processed from the student's credit$/);
+    assert.match(byAdmin.message, /^Refund RFND26-\d{6} of ₹50\.00 processed from the student's credit$/);
     assert.equal(await creditOf(), credit - 350);
 
     const receipt = pdfText((await request("GET", `${F}/refunds/${requested.data.id}/receipt`)).buffer);

@@ -28,7 +28,7 @@ describe("canonical names", () => {
     assert.equal(typed.status, 422);
     assert.equal(
       typed.body.message,
-      "yearName must be 2023-24 for 2023-06-01 to 2024-03-31: it is derived from the dates. Leave it out."
+      "yearName must be 2023-24 for 1 Jun 2023 to 31 Mar 2024: it is derived from the dates. Leave it out."
     );
 
     /* New dates re-derive the name; a typed name must agree */
@@ -39,7 +39,7 @@ describe("canonical names", () => {
       body: { yearName: "2021-2022" }
     });
     assert.equal(renamed.status, 422);
-    assert.match(renamed.body.message, /^yearName must be 2021-22 for 2021-04-01 to 2022-02-28/);
+    assert.match(renamed.body.message, /^yearName must be 2021-22 for 1 Apr 2021 to 28 Feb 2022/);
     world.otherYear2122 = longer.data;
   });
 
@@ -52,7 +52,7 @@ describe("canonical names", () => {
     assert.equal(tooLong.status, 422);
     assert.equal(
       tooLong.body.message,
-      "An academic year lasts at most 13 months: starting 2031-06-01, it must end by 2032-06-30"
+      "An academic year lasts at most 13 months: starting 1 Jun 2031, it must end by 30 Jun 2032"
     );
     /* 13 months to the day is fine */
     const longest = await post(`${A}/academic-years`, { startDate: "2031-06-01", endDate: "2032-06-30" }, { as });
@@ -65,7 +65,7 @@ describe("canonical names", () => {
     assert.equal(threeYears.status, 422);
     assert.equal(
       threeYears.body.message,
-      "An academic year spans at most two calendar years: 2033-12-15 to 2035-01-10 spans more"
+      "An academic year spans at most two calendar years: 15 Dec 2033 to 10 Jan 2035 spans more"
     );
 
     const backwards = await request("PATCH", `${A}/academic-years/${longest.data.id}`, {
@@ -85,7 +85,7 @@ describe("canonical names", () => {
     assert.equal(overlap.status, 409);
     assert.equal(
       overlap.body.message,
-      "2021-03-15 to 2021-03-31 overlaps academic year 2020-21 (2020-06-01 to 2021-03-31). Academic years cannot overlap."
+      "15 Mar 2021 to 31 Mar 2021 overlaps academic year 2020-21 (1 Jun 2020 to 31 Mar 2021). Academic years cannot overlap."
     );
 
     /* A year's own dates never clash with itself; another's do */

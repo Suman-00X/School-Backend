@@ -323,7 +323,7 @@ describe("homework", () => {
       as: tokenFor(world.s2.userId, "STUDENT")
     });
     assert.equal(late.status, 422);
-    assert.equal(late.body.message, "The due date (2026-07-01) has passed");
+    assert.equal(late.body.message, "The due date (1 Jul 2026) has passed");
 
     await patch(`${A}/homework/${world.homework.id}`, { allowLateSubmission: true }, { as: h.tokens.teacher });
     const allowed = await upload(`${ME}/homework/${world.homework.id}/submission`, {

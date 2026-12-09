@@ -1,4 +1,5 @@
 import { notFound } from "../../../../common/http/errors.js";
+import { schoolFormat } from "../../../../common/tenancy/tenant.service.js";
 import { studentService } from "../../../users/students/index.js";
 import { certificateFormatService, certificateRenderService } from "../../certificates/index.js";
 import { reportCardService } from "./reportCard.service.js";
@@ -47,13 +48,13 @@ export const reportCardPdfService = {
     });
   },
 
-  /* A published snapshot, exactly as it was published */
-  renderSnapshot: (ctx, snapshot) =>
+  /* A published snapshot, exactly as it was published (dated in the school's time zone) */
+  renderSnapshot: async (ctx, snapshot) =>
     reportCardPdfService.renderReport(ctx, {
       report: snapshot.report,
       student: snapshot.student,
       academicYearId: snapshot.academicYearId,
       publishedAt: snapshot.publishedAt,
-      footnote: `Published ${new Date(snapshot.publishedAt).toISOString().slice(0, 10)} (version ${snapshot.version})`
+      footnote: `Published ${(await schoolFormat(ctx.tenantId)).date(snapshot.publishedAt)} (version ${snapshot.version})`
     })
 };

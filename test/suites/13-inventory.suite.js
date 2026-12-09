@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readableDates } from "../../src/common/utils/format.util.js";
 import { before, describe, it } from "node:test";
 import { addDays, todayIn } from "../../src/common/utils/date.util.js";
 import { h, world, request, get, post, patch, del, count, settleJobs, uuid } from "../helpers/harness.js";
@@ -242,7 +243,7 @@ describe("inventory: stock movements", () => {
     const expect = async (body, status, message, as) => {
       const res = await move(world.marker.id, body, as);
       assert.equal(res.status, status, JSON.stringify(res.body));
-      if (message) assert.equal(res.body.message, message);
+      if (message) assert.equal(res.body.message, readableDates(message));
     };
     await expect({ type: "RECEIPT", quantity: 1 }, 400, "Invalid request: unitCost is required for a RECEIPT");
     await expect({ type: "RECEIPT", quantity: 0, unitCost: 1 }, 400);

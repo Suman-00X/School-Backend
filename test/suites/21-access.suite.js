@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { formatDay } from "../../src/common/utils/format.util.js";
 import { describe, it } from "node:test";
 import { addDays, todayIn } from "../../src/common/utils/date.util.js";
 import { h, world, request, get, post, patch, del, person, tokenFor, uuid } from "../helpers/harness.js";
@@ -483,7 +484,7 @@ describe("access: validity dates", () => {
     assert.equal(scheduled.data.status, "SCHEDULED");
     assert.equal(
       scheduled.message,
-      `Ftemp Ltemp now holds Roster printer (Transport) from ${tomorrow} until ${addDays(today, 30)} (scheduled)`
+      `Ftemp Ltemp now holds Roster printer (Transport) from ${formatDay(tomorrow)} until ${formatDay(addDays(today, 30))} (scheduled)`
     );
     assert.equal(await status("GET", roster, t.temp.token), 403, "not before validFrom");
 
@@ -494,7 +495,10 @@ describe("access: validity dates", () => {
       as(h.tokens.transportManager)
     );
     assert.equal(started.data.status, "ACTIVE");
-    assert.equal(started.message, `Ftemp Ltemp: Roster printer (Transport), from ${today} until ${addDays(today, 30)}`);
+    assert.equal(
+      started.message,
+      `Ftemp Ltemp: Roster printer (Transport), from ${formatDay(today)} until ${formatDay(addDays(today, 30))}`
+    );
     assert.equal(await status("GET", roster, t.temp.token), 200);
 
     /* A later, non-overlapping period of the same role is allowed; an overlapping one is not */
@@ -516,7 +520,7 @@ describe("access: validity dates", () => {
     assert.equal(overlap.status, 409);
     assert.equal(
       overlap.body.message,
-      `Ftemp Ltemp already holds Roster printer (Transport) from ${today} until ${addDays(today, 30)}`
+      `Ftemp Ltemp already holds Roster printer (Transport) from ${formatDay(today)} until ${formatDay(addDays(today, 30))}`
     );
     await patch(
       `${AC}/assignments/${later.data.id}`,
@@ -613,7 +617,7 @@ describe("access: module owners", () => {
     });
     assert.equal(
       made.message,
-      `Fhostelowner Lhostelowner is now an owner of the Hostel module until ${addDays(today, 365)}`
+      `Fhostelowner Lhostelowner is now an owner of the Hostel module until ${formatDay(addDays(today, 365))}`
     );
     assert.deepEqual([made.data.kind, made.data.operatorRoleId, made.data.status], ["OWNER", null, "ACTIVE"]);
     t.ownership = made.data;

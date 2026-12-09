@@ -1,4 +1,6 @@
 import { ROLES, ROLE_GROUPS } from "../../../../common/auth/roles.js";
+import { getTenant } from "../../../../common/tenancy/tenant.service.js";
+import { schoolFormatter } from "../../../../common/utils/format.util.js";
 import { accountService } from "../../../users/accounts/index.js";
 import { parentService } from "../../../users/parents/index.js";
 import { staffService } from "../../../users/staff/index.js";
@@ -14,11 +16,13 @@ const profileFinder = role => {
 };
 
 export const profileService = {
-  /* The signed-in account and the role profile behind it */
+  /* The signed-in account, the role profile behind it, and how the school writes dates,
+     times and amounts (every role formats with them; the settings themselves are staff-only) */
   me: async ctx => {
     const account = await accountService.getById(ctx, ctx.userId);
     const profile = (await profileFinder(ctx.role)?.findByUserId(ctx, ctx.userId)) ?? null;
     if (profile) delete profile.user;
-    return { role: ctx.role, account, profile };
+    const { timeZone, currency, timeFormat, numberGrouping } = schoolFormatter(await getTenant(ctx.tenantId));
+    return { role: ctx.role, account, profile, formats: { timezone: timeZone, currency, timeFormat, numberGrouping } };
   }
 };

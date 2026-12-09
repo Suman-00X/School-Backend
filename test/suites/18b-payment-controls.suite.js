@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { formatDay } from "../../src/common/utils/format.util.js";
 import { describe, it } from "node:test";
 import { addDays, todayIn } from "../../src/common/utils/date.util.js";
 import { h, world, request, get, post, settleJobs, uuid } from "../helpers/harness.js";
@@ -102,7 +103,7 @@ describe("finance: payment controls", () => {
     assert.equal(repeat.status, 409);
     assert.match(
       repeat.body.message,
-      new RegExp(`^Possible duplicate: A CASH payment of 500\\.00 was recorded on ${c.invoice.invoiceNumber} `)
+      new RegExp(`^Possible duplicate: A CASH payment of ₹500\\.00 was recorded on ${c.invoice.invoiceNumber} `)
     );
     assert.equal(repeat.body.error.details[0].duplicateOf.receiptNumber, c.cash.receiptNumber);
     /* A different amount is another payment */
@@ -190,7 +191,7 @@ describe("finance: payment controls", () => {
     const voided = await post(url, { reason: "Keyed twice" }, {}, 200);
     assert.equal(
       voided.message,
-      `Receipt ${c.confirmed.receiptNumber} voided. 500.00 is due on ${c.invoice.invoiceNumber} again`
+      `Receipt ${c.confirmed.receiptNumber} voided. ₹500.00 is due on ${c.invoice.invoiceNumber} again`
     );
     assert.equal(voided.data.status, "VOIDED");
     assert.equal(voided.data.voidReason, "Keyed twice");
@@ -293,7 +294,10 @@ describe("finance: counter payment dates", () => {
   it("refuses a payment dated in the future or before its invoice was issued", async () => {
     const future = await payWith(c.dated.id, { amount: 10, method: "CASH", paidAt: addDays(today, 1) });
     assert.equal(future.status, 422);
-    assert.equal(future.body.message, `The payment date cannot be in the future (it is ${today} at the school)`);
+    assert.equal(
+      future.body.message,
+      `The payment date cannot be in the future (it is ${formatDay(today)} at the school)`
+    );
     const early = await payWith(
       c.dated.id,
       { amount: 10, method: "CASH", paidAt: addDays(today, -31), backdateReason: "Old cheque" },
@@ -302,7 +306,7 @@ describe("finance: counter payment dates", () => {
     assert.equal(early.status, 422);
     assert.equal(
       early.body.message,
-      `The payment date cannot be before ${c.dated.invoiceNumber} was issued on ${addDays(today, -30)}`
+      `The payment date cannot be before ${c.dated.invoiceNumber} was issued on ${formatDay(addDays(today, -30))}`
     );
   });
 
@@ -316,7 +320,7 @@ describe("finance: counter payment dates", () => {
     assert.equal(entry.entryDate, addDays(today, -3));
     assert.match(
       pdfText((await request("GET", `${F}/payments/${c.backdated.id}/receipt`)).buffer),
-      new RegExp(`Date\\s*${addDays(today, -3)}`)
+      new RegExp(`Date\\s*${formatDay(addDays(today, -3))}`)
     );
 
     const old = await payWith(c.dated.id, { amount: 11, method: "CASH", paidAt: addDays(today, -10) });
@@ -328,7 +332,10 @@ describe("finance: counter payment dates", () => {
       { as: h.tokens.admin }
     );
     assert.equal(noReason.status, 422);
-    assert.equal(noReason.body.message, `${addDays(today, -10)} is more than 7 day(s) back: give a backdateReason`);
+    assert.equal(
+      noReason.body.message,
+      `${formatDay(addDays(today, -10))} is more than 7 day(s) back: give a backdateReason`
+    );
     const withReason = await payWith(
       c.dated.id,
       { amount: 11, method: "CASH", paidAt: addDays(today, -10), backdateReason: "Receipt book entry from the trip" },

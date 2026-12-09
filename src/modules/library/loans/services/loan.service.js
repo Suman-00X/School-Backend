@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gt, inArray, lt, or } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { fromMinor, toMinor } from "../../../../common/money/money.js";
-import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
+import { schoolFormat, tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { addDays, daysBetween } from "../../../../common/utils/date.util.js";
 import { buildPageMeta } from "../../../../common/utils/pagination.util.js";
 import { bookService } from "../../books/index.js";
@@ -256,7 +256,8 @@ export const loanService = {
             charged,
             outstanding: outstandingOf(closed),
             reason,
-            userIds: await fineRecipients(ctx, loan, policy)
+            userIds: await fineRecipients(ctx, loan, policy),
+            format: await schoolFormat(ctx.tenantId)
           })
         );
       }

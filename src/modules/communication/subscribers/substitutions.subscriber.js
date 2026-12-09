@@ -1,4 +1,5 @@
 import { subscribe } from "../../../common/events/events.js";
+import { schoolFormat } from "../../../common/tenancy/tenant.service.js";
 import {
   SUBSTITUTION_ASSIGNED,
   SUBSTITUTION_CANCELLED,
@@ -29,6 +30,7 @@ subscribe(SUBSTITUTION_ASSIGNED, "communication.substitutionAssigned", async ({ 
     userIds: [substitute.userId],
     type: "SUBSTITUTION",
     ...messages.substitutionAssigned({
+      format: await schoolFormat(tenantId),
       date: plan.date,
       periodName: plan.period.name,
       startTime: plan.period.startTime,
@@ -52,7 +54,12 @@ subscribe(
     await notificationService.notify(ctx, {
       userIds: [teacher.userId],
       type: "SUBSTITUTION",
-      ...messages.substitutionCancelled({ date, periodName, sectionName: section }),
+      ...messages.substitutionCancelled({
+        format: await schoolFormat(tenantId),
+        date,
+        periodName,
+        sectionName: section
+      }),
       data: { substitutionId, date, sectionId }
     });
   }

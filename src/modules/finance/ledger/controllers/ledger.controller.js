@@ -2,7 +2,10 @@ import { created, done, ok, paginated } from "../../../../common/http/responses.
 import { ledgerAccountService } from "../services/account.service.js";
 import { ledgerService } from "../services/ledger.service.js";
 import { ledgerReportService } from "../services/ledgerReport.service.js";
-import { amountText } from "../../../../common/utils/format.util.js";
+import { schoolFormat } from "../../../../common/tenancy/tenant.service.js";
+
+/* Amounts in messages as the school writes them, "₹1,500.00" (D-90) */
+const moneyOf = async req => (await schoolFormat(req.context.tenantId)).money;
 
 export const ledgerController = {
   listAccounts: async (req, res) =>
@@ -31,11 +34,12 @@ export const ledgerController = {
   },
 
   accountLedger: async (req, res) => {
+    const money = await moneyOf(req);
     const result = await ledgerReportService.accountLedger(req.context, req.params.accountId, req.query);
     return paginated(
       res,
       result,
-      `${result.meta.account.code} ${result.meta.account.name}: closing balance ${amountText(result.meta.closingBalance)}`
+      `${result.meta.account.code} ${result.meta.account.name}: closing balance ${money(result.meta.closingBalance)}`
     );
   },
 
@@ -46,8 +50,9 @@ export const ledgerController = {
     ok(res, await ledgerService.getById(req.context, req.params.entryId), "Journal entry retrieved successfully"),
 
   createEntry: async (req, res) => {
+    const money = await moneyOf(req);
     const entry = await ledgerService.postManual(req.context, req.body);
-    return created(res, entry, `Journal entry ${entry.entryNumber} of ${amountText(entry.total)} posted`);
+    return created(res, entry, `Journal entry ${entry.entryNumber} of ${money(entry.total)} posted`);
   },
 
   reverseEntry: async (req, res) => {
@@ -56,17 +61,19 @@ export const ledgerController = {
   },
 
   trialBalance: async (req, res) => {
+    const money = await moneyOf(req);
     const result = await ledgerReportService.trialBalance(req.context, req.query);
     return ok(
       res,
       result,
-      `Trial balance as of ${result.asOf}: debits ${amountText(result.totals.debit)}, credits ${amountText(result.totals.credit)}` +
+      `Trial balance as of ${result.asOf}: debits ${money(result.totals.debit)}, credits ${money(result.totals.credit)}` +
         (result.balanced ? "" : " (NOT BALANCED)")
     );
   },
 
   incomeSummary: async (req, res) => {
+    const money = await moneyOf(req);
     const result = await ledgerReportService.incomeSummary(req.context, req.query);
-    return ok(res, result, `Net income from ${result.from} to ${result.to}: ${amountText(result.netIncome)}`);
+    return ok(res, result, `Net income from ${result.from} to ${result.to}: ${money(result.netIncome)}`);
   }
 };

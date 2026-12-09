@@ -381,7 +381,7 @@ describe("finance: general ledger, manual entries and reports", () => {
     await post(`${L}/journal-entries`, settlement, { as: h.tokens.office }, 403);
 
     const posted = await post(`${L}/journal-entries`, settlement, asAccountant());
-    assert.match(posted.message, /^Journal entry JE-\d{6} of 1000\.00 posted$/);
+    assert.match(posted.message, /^Journal entry JE-\d{6} of ₹1,000\.00 posted$/);
     assert.deepEqual(linesOf(posted.data), [
       ["1010", 976.4, 0],
       ["1020", 0, 1000],
@@ -457,7 +457,7 @@ describe("finance: general ledger, manual entries and reports", () => {
   it("shows an account's ledger with a running balance", async () => {
     const cash = await byCode("1000");
     const all = await get(`${L}/accounts/${cash.id}/ledger?limit=100`, asAccountant());
-    assert.match(all.message, /^1000 Cash in hand: closing balance -?\d+\.\d{2}$/);
+    assert.match(all.message, /^1000 Cash in hand: closing balance -?₹[\d,]+\.\d{2}$/);
     assert.equal(all.meta.openingBalance, 0);
     let running = 0;
     for (const row of all.data) {
@@ -489,7 +489,7 @@ describe("finance: general ledger, manual entries and reports", () => {
   it("summarises income for a period: fee income by head, late fees, concessions", async () => {
     const summary = await get(`${L}/income-summary?from=2000-01-01&to=2099-12-31`, { as: h.tokens.principal });
     const { data } = summary;
-    assert.match(summary.message, /^Net income from 2000-01-01 to 2099-12-31: \d+\.\d{2}$/);
+    assert.match(summary.message, /^Net income from 1 Jan 2000 to 31 Dec 2099: -?₹[\d,]+\.\d{2}$/);
     const live = await h.pool.query(
       `SELECT coalesce(sum(subtotal), 0) AS gross, coalesce(sum(discount), 0) AS discount, coalesce(sum(late_fee), 0) AS late
        FROM invoices WHERE tenant_id = $1 AND is_active AND status <> 'CANCELLED'`,

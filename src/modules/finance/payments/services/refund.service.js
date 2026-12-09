@@ -1,4 +1,5 @@
 import { and, between, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { schoolFormat } from "../../../../common/tenancy/tenant.service.js";
 import { transaction } from "../../../../common/database/postgres.js";
 import { publish } from "../../../../common/events/events.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
@@ -26,7 +27,6 @@ import {
   submitToGateway
 } from "./refundExecution.service.js";
 import { afterCreate, afterSettle, announce, notice, REFUND_DECIDED } from "./refundNotices.service.js";
-import { amountText } from "../../../../common/utils/format.util.js";
 
 export { refundLabel } from "../utils/refund.util.js";
 export { REFUND_DECIDED, REFUND_PROCESSED, REFUND_REQUESTED } from "./refundNotices.service.js";
@@ -40,6 +40,7 @@ export const refundService = {
      already waiting on the same payment are set aside, so together they never exceed what
      it can refund. With an Idempotency-Key, a repeat returns the first refund. */
   create: async (ctx, paymentId, { amount, method, reason, reference }, { idempotency } = {}) => {
+    const { money } = await schoolFormat(ctx.tenantId);
     const refund = await transaction(async tx => {
       const claimed = await claimIdempotencyKey(ctx.tenantId, idempotency, tx);
       if (claimed && !claimed.fresh) return { replayOf: claimed.resourceId };
@@ -53,14 +54,14 @@ export const refundService = {
       const availableMinor = refundableMinor - waitingMinor;
       if (availableMinor <= 0) {
         throw conflict(
-          `The rest of payment ${payment.receiptNumber} (${amountText(fromMinor(waitingMinor))}) is already waiting for approval`
+          `The rest of payment ${payment.receiptNumber} (${money(fromMinor(waitingMinor))}) is already waiting for approval`
         );
       }
       const amountMinor = amount === undefined ? availableMinor : toMinor(amount);
       if (amountMinor > availableMinor) {
         throw unprocessable(
-          `At most ${amountText(fromMinor(availableMinor))} of payment ${payment.receiptNumber} can still be refunded` +
-            (waitingMinor > 0 ? ` (${amountText(fromMinor(waitingMinor))} more is waiting for approval)` : "")
+          `At most ${money(fromMinor(availableMinor))} of payment ${payment.receiptNumber} can still be refunded` +
+            (waitingMinor > 0 ? ` (${money(fromMinor(waitingMinor))} more is waiting for approval)` : "")
         );
       }
       const how = methodFor(payment, method);
@@ -68,7 +69,7 @@ export const refundService = {
       /* The planned split; the approval recomputes it */
       const invoice = await invoiceService.lockForUpdate(ctx.tenantId, payment.invoiceId, { dbc: tx });
       const split = await allocate(ctx, tx, payment, invoice, amountMinor);
-      coverable(split, amountMinor);
+      coverable(split, amountMinor, money);
 
       const requested = await refunds.create(
         ctx.tenantId,
@@ -105,6 +106,7 @@ export const refundService = {
      Credit the family keeps stays with the school for later fees. */
   requestCreditRefund: async (ctx, studentId, { amount, method, reason, reference }, { idempotency } = {}) => {
     if (!(await studentService.exists(ctx, studentId))) throw notFound("Student");
+    const { money } = await schoolFormat(ctx.tenantId);
     const refund = await transaction(async tx => {
       const claimed = await claimIdempotencyKey(ctx.tenantId, idempotency, tx);
       if (claimed && !claimed.fresh) return { replayOf: claimed.resourceId };
@@ -115,13 +117,13 @@ export const refundService = {
       if (balanceMinor <= 0) throw unprocessable("The student has no credit to pay back");
       if (availableMinor <= 0)
         throw conflict(
-          `All of the student's credit (${amountText(fromMinor(waitingMinor))}) is already waiting for approval`
+          `All of the student's credit (${money(fromMinor(waitingMinor))}) is already waiting for approval`
         );
       const amountMinor = amount === undefined ? availableMinor : toMinor(amount);
       if (amountMinor > availableMinor) {
         throw unprocessable(
-          `At most ${amountText(fromMinor(availableMinor))} of the student's credit can be paid back` +
-            (waitingMinor > 0 ? ` (${amountText(fromMinor(waitingMinor))} more is waiting for approval)` : "")
+          `At most ${money(fromMinor(availableMinor))} of the student's credit can be paid back` +
+            (waitingMinor > 0 ? ` (${money(fromMinor(waitingMinor))} more is waiting for approval)` : "")
         );
       }
       const requested = await refunds.create(

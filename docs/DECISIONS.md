@@ -8,6 +8,7 @@ Only **open** items are here: things that need your decision, or that you may wa
 
 | | Item |
 |---|---|
+| 🟡 | D-90: each school now has a time format (12-hour or 24-hour) and a number grouping (Indian ₹1,74,840.64 or international ₹174,840.64) in School settings; dates read "9 Dec 2026" everywhere, in the school's time zone; choices to confirm |
 | 🟡 | B13 (E2E): a salary revision can no longer start in a month whose payroll is finalized; a raise for those months is paid as arrears by the next payroll run; choices to confirm |
 | 🟡 | D-89: the helpdesk (queries, requests, complaints, grievances, suggestions; HR case-management style) now has a Helpdesk manager role, FAQs and staff raising for a student, and no SLA, as you asked; choices to confirm |
 | 🟡 | D-88: behaviour log book upgrades (severity, the school's own categories, merit points, follow-ups, private notes, trends) are built; choices to confirm |
@@ -48,6 +49,16 @@ Only **open** items are here: things that need your decision, or that you may wa
 ---
 
 ## Worth a look
+
+### 🟡 D-90: Time format, number grouping and readable dates: choices to confirm
+Amounts, dates and times now follow the school's settings, not the reader's browser. Migration 0080 (`school_formats`) adds two school settings; Admin › School settings shows them as two choices next to currency and country, and the platform onboarding form takes them too.
+- **Time format:** 12-hour ("2:30 PM") or 24-hour ("14:30"). **Number grouping:** Indian ("₹1,74,840.64") or international ("₹174,840.64"); the currency sign is the school's currency.
+- **Defaults:** Indian grouping for schools in India, international elsewhere; the 12-hour clock in India and the countries that usually use it (US, CA, AU, NZ, PH, PK, BD, NP, LK, EG, SA, AE, MY), the 24-hour clock elsewhere. Existing schools got the same rule from their country. Say if a country should start differently.
+- **Dates:** one format everywhere, day first: "9 Dec 2026" (months spelled Jan…Dec, so "Sep", never "Sept"), always the day **in the school's time zone**, whatever the browser's locale. API messages, toasts, notices, emails and PDFs (receipts, refund receipts, admit cards, report cards, payslips, holistic progress cards, sign-in slips) no longer show "2026-12-09". Date fields in forms, CSV exports and the API's data stay ISO (YYYY-MM-DD), as do the numeric dates certificates print (dd/mm/yyyy).
+- **Money in messages:** API messages and toasts now carry the currency sign and grouping ("The amount exceeds the invoice balance of ₹4,400.00", was "of 4400"). SMS stays plain ASCII ("Rs 1,500") but follows the grouping.
+- **Kept as recorded:** texts written into records when they happened (ledger narrations, gateway settlement review reasons, credit notes, import row messages) are not rewritten when the settings change.
+- **How:** the frontend reads the settings from GET /me (`formats`) at sign-in; every role gets them. A change in School settings shows at once for the person who saved it, and for others at their next sign-in or reload.
+- *Options:* other date orders (month first, numeric), a per-user choice, Excel date cells in XLSX exports (they are text for now).
 
 ### 🟡 B13: Salary revisions and finalized payroll: block, and pay arrears
 Found in E2E testing: HR could save a revision effective in a month whose payroll was already finalized (Nov 2026 issued at ₹42,000 basic, then a ₹45,000 revision effective November). The payslip kept its own figures, so the salary history and the issued payslip disagreed and the difference was never paid. Built as decided ("block + arrears"); migration 0079 (`salary_arrears`).

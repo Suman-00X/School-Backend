@@ -1,4 +1,5 @@
 import { subscribe } from "../../../common/events/events.js";
+import { schoolFormat } from "../../../common/tenancy/tenant.service.js";
 import { claimOnce } from "../../../common/jobs/claims.js";
 import { MESSAGING_LIMIT_REACHED } from "../messaging/index.js";
 import { notificationService } from "../notifications/index.js";
@@ -13,7 +14,7 @@ subscribe(MESSAGING_LIMIT_REACHED, "communication.messagingLimit", async ({ tena
   await notificationService.notify(ctx, {
     userIds: await recipients.forAudience(ctx, { roles: ["ADMIN"] }),
     type: "MESSAGING_LIMIT",
-    ...messages.messagingLimitReached({ channel, month, cap }),
+    ...messages.messagingLimitReached({ channel, month, cap, format: await schoolFormat(tenantId) }),
     data: { channel, month }
   });
 });

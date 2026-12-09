@@ -1,7 +1,7 @@
 import { transaction } from "../../../../common/database/postgres.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { fromMinor, toMinor } from "../../../../common/money/money.js";
-import { getTenant, tenantToday } from "../../../../common/tenancy/tenant.service.js";
+import { getTenant, schoolFormat, tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { todayIn } from "../../../../common/utils/date.util.js";
 import { feeStructureService } from "../../fee-structures/index.js";
 import { lateFeeRuleService } from "../../late-fee-rules/index.js";
@@ -86,8 +86,9 @@ export const lateFeeService = {
       if (invoice.lateFeeWaivedAt) throw conflict(`The late fee on ${invoice.invoiceNumber} is already waived`);
       const paidOfLateFee = toMinor(invoice.amountPaid) - netOf(invoice);
       if (paidOfLateFee > 0) {
+        const { money } = await schoolFormat(ctx.tenantId);
         throw unprocessable(
-          `${fromMinor(paidOfLateFee).toFixed(2)} of the late fee on ${invoice.invoiceNumber} is already paid; it can no longer be waived`
+          `${money(fromMinor(paidOfLateFee))} of the late fee on ${invoice.invoiceNumber} is already paid; it can no longer be waived`
         );
       }
       await setLateFee(

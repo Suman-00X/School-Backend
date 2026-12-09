@@ -1,19 +1,15 @@
 import { createCrudController } from "../../../../common/crud/crudController.js";
 import { sendFile } from "../../../../common/export/exporters.js";
 import { created, done, ok, paginated } from "../../../../common/http/responses.js";
-import { getTenant } from "../../../../common/tenancy/tenant.service.js";
-import { formatMoney } from "../../../../common/utils/format.util.js";
+import { schoolFormat } from "../../../../common/tenancy/tenant.service.js";
 import { employeeSalaryService } from "../services/employeeSalary.service.js";
 import { payrollRunService } from "../services/payrollRun.service.js";
 import { payslipService } from "../services/payslip.service.js";
 import { salaryComponentService } from "../services/salaryComponent.service.js";
 import { fullName } from "../../../../common/utils/format.util.js";
 
-/* Amounts in messages in the school's currency, as people read them ("₹11,66,900.00") */
-const moneyFor = async ctx => {
-  const currency = (await getTenant(ctx.tenantId))?.currency;
-  return amount => formatMoney(amount, currency);
-};
+/* Amounts in messages as the school writes them ("₹11,66,900.00", D-90) */
+const moneyFor = async ctx => (await schoolFormat(ctx.tenantId)).money;
 
 const runSummary = async (ctx, run) => {
   const money = await moneyFor(ctx);

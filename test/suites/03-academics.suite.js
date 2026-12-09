@@ -26,7 +26,7 @@ describe("academics: structure", () => {
     assert.equal(duplicate.status, 409);
     assert.equal(
       duplicate.body.message,
-      "2026-06-01 to 2027-03-31 overlaps academic year 2026-27 (2026-06-01 to 2027-03-31). Academic years cannot overlap."
+      "1 Jun 2026 to 31 Mar 2027 overlaps academic year 2026-27 (1 Jun 2026 to 31 Mar 2027). Academic years cannot overlap."
     );
 
     const backwards = await request("POST", `${A}/academic-years`, {

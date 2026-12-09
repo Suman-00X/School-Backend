@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { formatMoney } from "../../src/common/utils/format.util.js";
 import { describe, it } from "node:test";
 import { todayIn } from "../../src/common/utils/date.util.js";
 import { annualFees, lateFeeFor, splitByShares } from "../../src/modules/finance/shared/utils/invoiceMath.util.js";
@@ -155,7 +156,7 @@ describe("finance: installment plans (D-17)", () => {
       }
     });
     assert.equal(backwards.status, 422);
-    assert.equal(backwards.body.message, "Q2 must be due after Q1 (2026-09-20)");
+    assert.equal(backwards.body.message, "Q2 must be due after Q1 (20 Sep 2026)");
     await post(
       `${F}/installment-plans`,
       { name: "x", installments: [{ name: "a", dueDate: "2026-07-01", sharePercent: 100 }] },
@@ -392,7 +393,7 @@ describe("finance: concessions on invoices (D-18)", () => {
     await post(`${F}/concession-grants`, { studentId: t.st31.id, concessionId: t.sibling3.id });
     await post(`${F}/concession-grants`, { studentId: t.st33.id, concessionId: t.staffWard.id });
     const merit = await post(`${F}/concession-grants`, { studentId: t.st33.id, concessionId: t.merit.id });
-    assert.equal(merit.message, "Merit (1,200.00 a year) granted to Fst33 Lst33");
+    assert.equal(merit.message, "Merit (₹1,200.00 a year) granted to Fst33 Lst33");
     await post(
       `${F}/concession-grants`,
       { studentId: t.st34.id, concessionId: t.merit.id },
@@ -638,7 +639,7 @@ describe("finance: late-fee slabs and waivers (D-19)", () => {
     const waived = await post(url, { reason: "Hospitalised in July" }, asAccountant(), 200);
     assert.equal(
       waived.message,
-      `Late fee of 500.00 waived on ${t.st32Q1.invoiceNumber}; no late fee will be charged on it`
+      `Late fee of ₹500.00 waived on ${t.st32Q1.invoiceNumber}; no late fee will be charged on it`
     );
     assert.deepEqual([waived.data.lateFee, waived.data.total, waived.data.balance], [0, 4500, 3500]);
     assert.equal(waived.data.lateFeeWaiver.amount, 500);
@@ -652,7 +653,7 @@ describe("finance: late-fee slabs and waivers (D-19)", () => {
     assert.equal(twice.body.message, `The late fee on ${t.st32Q1.invoiceNumber} is already waived`);
 
     const undone = await del(url, asAccountant());
-    assert.equal(undone.message, `Late fee reinstated on ${t.st32Q1.invoiceNumber} (now 500.00)`);
+    assert.equal(undone.message, `Late fee reinstated on ${t.st32Q1.invoiceNumber} (now ₹500.00)`);
     assert.deepEqual([undone.data.lateFee, undone.data.lateFeeWaiver], [500, null]);
     await del(url, {}, 409);
   });
@@ -665,7 +666,7 @@ describe("finance: late-fee slabs and waivers (D-19)", () => {
     assert.equal(partly.status, 422);
     assert.equal(
       partly.body.message,
-      `100.00 of the late fee on ${t.st32Q1.invoiceNumber} is already paid; it can no longer be waived`
+      `₹100.00 of the late fee on ${t.st32Q1.invoiceNumber} is already paid; it can no longer be waived`
     );
     await post(`${url}/payments`, { amount: 400, method: "CASH" }, { as: h.tokens.office });
     const paid = await request("POST", `${url}/late-fee-waiver`, { body: { reason: "x" } });
@@ -818,17 +819,17 @@ describe("finance: partial online payments and overpayment (D-21)", () => {
 
     const tooMuch = await request("POST", orders, { as: t.parent, body: { amount: invoice.balance + 1 } });
     assert.equal(tooMuch.status, 422);
-    assert.equal(tooMuch.body.message, `The amount exceeds the invoice balance of ${invoice.balance}`);
+    assert.equal(tooMuch.body.message, `The amount exceeds the invoice balance of ${formatMoney(invoice.balance)}`);
     const tooLittle = await request("POST", orders, { as: t.parent, body: { amount: 50 } });
     assert.equal(tooLittle.status, 422);
     assert.equal(
       tooLittle.body.message,
-      `The minimum online payment is 100.00, or the full balance of ${invoice.balance.toFixed(2)}`
+      `The minimum online payment is ₹100.00, or the full balance of ${formatMoney(invoice.balance)}`
     );
     await post(orders, { amount: 10.005 }, { as: t.parent }, 400);
 
     const order = await post(orders, { amount: 5000 }, { as: t.parent });
-    assert.equal(order.message, `Payment order created for 5000.00 of ${invoice.invoiceNumber}`);
+    assert.equal(order.message, `Payment order created for ₹5,000.00 of ${invoice.invoiceNumber}`);
     assert.deepEqual([order.data.amount, order.data.amountMinor], [5000, 500000]);
     const confirmed = await post(
       `${ME}/payments/confirmations`,
@@ -908,7 +909,7 @@ describe("finance: partial online payments and overpayment (D-21)", () => {
     if (results[0].body.data.id === excess.id) {
       assert.equal(
         results[0].body.message,
-        `Payment confirmed. Receipt ${excess.receiptNumber}. ${balance.toFixed(2)} more than the balance is kept as credit`
+        `Payment confirmed. Receipt ${excess.receiptNumber}. ${formatMoney(balance)} more than the balance is kept as credit`
       );
     }
     await settleJobs();
@@ -960,12 +961,12 @@ describe("finance: partial online payments and overpayment (D-21)", () => {
     const left = t.credit - 7000;
     assert.equal(
       results.find(r => r.status === 422).body.message,
-      `The amount exceeds the available credit of ${left.toFixed(2)}`
+      `The amount exceeds the available credit of ${formatMoney(left)}`
     );
     const winner = results.find(r => r.status === 200).body;
     assert.match(
       winner.message,
-      new RegExp(`^Credit of 7000\\.00 applied to INV26-\\d+\\. Remaining credit ${left.toFixed(2)}$`)
+      new RegExp(`^Credit of ₹7,000\\.00 applied to INV26-\\d+\\. Remaining credit ${formatMoney(left)}$`)
     );
     assert.deepEqual([winner.data.invoice.amountPaid, winner.data.invoice.creditApplications.length], [7000, 1]);
 
@@ -983,7 +984,7 @@ describe("finance: partial online payments and overpayment (D-21)", () => {
     );
     assert.equal(
       refund.message,
-      "Refund of 200.00 requested from the student's credit. An administrator must approve it before any money is paid back"
+      "Refund of ₹200.00 requested from the student's credit. An administrator must approve it before any money is paid back"
     );
     const tooMuch = await request("POST", `${F}/students/${t.st31.id}/credit-refunds`, {
       as: h.tokens.accountant,
@@ -991,10 +992,13 @@ describe("finance: partial online payments and overpayment (D-21)", () => {
     });
     assert.equal(
       tooMuch.body.message,
-      `At most ${(left - 200).toFixed(2)} of the student's credit can be paid back (200.00 more is waiting for approval)`
+      `At most ${formatMoney(left - 200)} of the student's credit can be paid back (₹200.00 more is waiting for approval)`
     );
     const approved = await post(`${F}/refunds/${refund.data.id}/approval`, {}, {}, 200);
-    assert.match(approved.message, /^Refund RFND26-\d{6} of 200\.00 approved and processed from the student's credit$/);
+    assert.match(
+      approved.message,
+      /^Refund RFND26-\d{6} of ₹200\.00 approved and processed from the student's credit$/
+    );
 
     const loser = extras.find(i => i.id !== winner.data.invoice.id);
     const rest = await post(`${F}/invoices/${loser.id}/credit-application`, {}, asAccountant(), 200);
@@ -1024,7 +1028,7 @@ describe("finance: partial online payments and overpayment (D-21)", () => {
     );
     assert.equal(
       confirmed.message,
-      `Payment confirmed. Receipt ${confirmed.data.receiptNumber}. 300.00 more than the balance is kept as credit`
+      `Payment confirmed. Receipt ${confirmed.data.receiptNumber}. ₹300.00 more than the balance is kept as credit`
     );
     assert.deepEqual(
       [confirmed.data.excessAmount, confirmed.data.balanceAfter, confirmed.data.invoice.status],

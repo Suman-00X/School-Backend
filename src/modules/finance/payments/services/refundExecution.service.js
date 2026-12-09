@@ -6,7 +6,7 @@ import { conflict, notFound, unprocessable } from "../../../../common/http/error
 import { logger } from "../../../../common/logging/logger.js";
 import { fromMinor, toMinor } from "../../../../common/money/money.js";
 import { paymentGateway } from "../../../../common/payments/gateway.js";
-import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
+import { schoolFormat, tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { academicYearService } from "../../../academics/academic-years/index.js";
 import { creditService } from "../../credits/index.js";
 import { invoiceService } from "../../invoices/index.js";
@@ -16,7 +16,6 @@ import { financeSettingsService } from "../../settings/index.js";
 import { nextRefundNumber } from "../../shared/utils/codes.util.js";
 import { paymentRefundRepository as refunds } from "../repositories/paymentRefund.repository.js";
 import { approvalOf, coverable, refundableOf, refundLabel } from "../utils/refund.util.js";
-import { amountText } from "../../../../common/utils/format.util.js";
 
 /* The refund service reaches the invoices entry through here: a second import of it from this
    submodule would add an import cycle inside finance (npm run check:cycles counts them) */
@@ -64,16 +63,17 @@ export const execute = async (ctx, tx, { refund, payment }, approval) => {
     refundableOf(payment) -
     (await refunds.awaitingApproval(ctx.tenantId, payment.id, { dbc: tx, statuses: ["SUBMITTING"] }));
   if (amountMinor > refundableMinor) {
+    const { money } = await schoolFormat(ctx.tenantId);
     throw unprocessable(
       (refundableMinor > 0
-        ? `Only ${amountText(fromMinor(refundableMinor))} of payment ${payment.receiptNumber} can still be refunded`
+        ? `Only ${money(fromMinor(refundableMinor))} of payment ${payment.receiptNumber} can still be refunded`
         : `Payment ${payment.receiptNumber} has already been refunded in full`) +
         "; reject this request and request again if needed"
     );
   }
   const invoice = await invoiceService.lockForUpdate(ctx.tenantId, payment.invoiceId, { dbc: tx });
   const split = await allocate(ctx, tx, payment, invoice, amountMinor);
-  coverable(split, amountMinor);
+  coverable(split, amountMinor, (await schoolFormat(ctx.tenantId)).money);
   const now = new Date();
   if (refund.method === "ORIGINAL") {
     return refunds.update(
@@ -230,8 +230,9 @@ const executeCredit = async (ctx, tx, refund, approval) => {
   );
   if (remaining === null) {
     const left = await creditService.balance(ctx, refund.studentId, { dbc: tx });
+    const { money } = await schoolFormat(ctx.tenantId);
     throw unprocessable(
-      `Only ${Number(left).toFixed(2)} of the student's credit is left; reject this request and request again if needed`
+      `Only ${money(left)} of the student's credit is left; reject this request and request again if needed`
     );
   }
   const now = new Date();
@@ -313,12 +314,13 @@ export const lockRequest = async (ctx, refundId, tx) => {
   if (!found.paymentId) await refunds.lockStudentCredit(ctx.tenantId, found.studentId, { dbc: tx });
   const refund = await refunds.lockById(ctx.tenantId, refundId, { dbc: tx });
   if (refund.status !== "REQUESTED") {
+    const { money } = await schoolFormat(ctx.tenantId);
     throw conflict(
       refund.status === "REJECTED"
-        ? `${refundLabel(refund)} was rejected`
+        ? `${refundLabel(refund, money)} was rejected`
         : refund.status === "SUBMITTING"
-          ? `${refundLabel(refund)} was already approved and is waiting for the payment gateway's answer`
-          : `${refundLabel(refund)} was already approved (${refund.status.toLowerCase()})`
+          ? `${refundLabel(refund, money)} was already approved and is waiting for the payment gateway's answer`
+          : `${refundLabel(refund, money)} was already approved (${refund.status.toLowerCase()})`
     );
   }
   return { refund, payment };

@@ -1,6 +1,7 @@
 import { toMinor } from "../../../../common/money/money.js";
 import { getTenant } from "../../../../common/tenancy/tenant.service.js";
 import { daysBetween, todayIn } from "../../../../common/utils/date.util.js";
+import { schoolFormatter } from "../../../../common/utils/format.util.js";
 import { libraryPolicyService } from "../../policy/index.js";
 import { sendNotices } from "../../shared/jobs/notice.job.js";
 import { borrowers } from "../../shared/services/borrowers.service.js";
@@ -13,6 +14,7 @@ const runForSchool = async (tenantId, rows) => {
   const ctx = { tenantId, role: "SYSTEM" };
   const tenant = await getTenant(tenantId);
   const today = todayIn(tenant?.timezone ?? "UTC");
+  const format = schoolFormatter(tenant);
   const policy = await libraryPolicyService.get(ctx);
   const accrue = await loanView.accrualFor(
     ctx,
@@ -27,7 +29,7 @@ const runForSchool = async (tenantId, rows) => {
     const daysToDue = daysBetween(today, loan.dueDate);
     if (daysToDue > 0) {
       if (daysToDue <= policy.dueSoonDays)
-        notices.push(dueSoonNotice({ loan, title, accessionNumber, days: daysToDue }));
+        notices.push(dueSoonNotice({ loan, title, accessionNumber, days: daysToDue, format }));
       continue;
     }
     if (daysToDue === 0) continue;
@@ -55,7 +57,8 @@ const runForSchool = async (tenantId, rows) => {
         fine: lateFine,
         borrowerName: await borrowers.nameOf(ctx, loan.borrowerUserId),
         userIds: [loan.borrowerUserId, ...parents],
-        period: Math.floor((days - 1) / policy.overdueReminderEveryDays)
+        period: Math.floor((days - 1) / policy.overdueReminderEveryDays),
+        format
       })
     );
   }

@@ -6,7 +6,7 @@ import { fromMinor, toMinor } from "../../../../common/money/money.js";
 import { paymentGateway } from "../../../../common/payments/gateway.js";
 import { logger } from "../../../../common/logging/logger.js";
 import env from "../../../../common/config/env.config.js";
-import { getTenant } from "../../../../common/tenancy/tenant.service.js";
+import { getTenant, schoolFormat } from "../../../../common/tenancy/tenant.service.js";
 import { financePostings } from "../../ledger/index.js";
 import { paymentSettingsService } from "../../payment-settings/index.js";
 import { MIN_ONLINE_PAYMENT } from "../../shared/constants/finance.constants.js";
@@ -23,7 +23,6 @@ import {
   refuseLikelyDuplicate
 } from "./paymentChecks.service.js";
 import { assertPayable, NOT_CONFIRMED_YET, orderView, PAYMENT_SORTS, withDetails } from "../utils/payment.util.js";
-import { amountText } from "../../../../common/utils/format.util.js";
 
 export { PAYMENT_NEEDS_REVIEW, PAYMENT_RECEIVED } from "./gatewaySettlement.service.js";
 export { DUPLICATE_WINDOW_MINUTES } from "./paymentChecks.service.js";
@@ -43,7 +42,8 @@ export const paymentService = {
       const invoice = await invoiceService.lockForUpdate(ctx.tenantId, invoiceId, { dbc: tx });
       assertPayable(invoice);
       if (toMinor(amount) > toMinor(invoice.balance)) {
-        throw unprocessable(`The amount exceeds the invoice balance of ${invoice.balance}`);
+        const { money } = await schoolFormat(ctx.tenantId);
+        throw unprocessable(`The amount exceeds the invoice balance of ${money(invoice.balance)}`);
       }
       const dated = await counterPaymentDate(ctx, tx, invoice, { paidAt, backdateReason });
       if (!confirmDuplicate) await refuseLikelyDuplicate(ctx, tx, invoice, { amount, method, reference });
@@ -109,13 +109,14 @@ export const paymentService = {
     assertPayable(invoice);
 
     const payMinor = amount === undefined ? toMinor(invoice.balance) : toMinor(amount);
+    const { money } = await schoolFormat(ctx.tenantId);
     if (payMinor > toMinor(invoice.balance)) {
-      throw unprocessable(`The amount exceeds the invoice balance of ${invoice.balance}`);
+      throw unprocessable(`The amount exceeds the invoice balance of ${money(invoice.balance)}`);
     }
     const minimumMinor = Math.min(toMinor(MIN_ONLINE_PAYMENT), toMinor(invoice.balance));
     if (payMinor < minimumMinor) {
       throw unprocessable(
-        `The minimum online payment is ${amountText(MIN_ONLINE_PAYMENT)}, or the full balance of ${amountText(invoice.balance)}`
+        `The minimum online payment is ${money(MIN_ONLINE_PAYMENT)}, or the full balance of ${money(invoice.balance)}`
       );
     }
 

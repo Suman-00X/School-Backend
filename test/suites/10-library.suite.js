@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { before, describe, it } from "node:test";
 import { addDays, daysBetween, todayIn } from "../../src/common/utils/date.util.js";
+import { formatDay, readableDates, formatMoney } from "../../src/common/utils/format.util.js";
 import { h, world, request, get, post, patch, del, settleJobs, tokenFor, uuid } from "../helpers/harness.js";
 import { moduleManagers } from "../helpers/fixtures.js";
 
@@ -393,7 +394,7 @@ describe("library: circulation", () => {
   it("issues for the loan period of the borrower's rule, on an open day", async () => {
     const due = await nextOpen(addDays(today(), 14));
     const loan = await issue({ copyId: lib.acc[1].id, borrowerUserId: world.s1.userId });
-    assert.equal(loan.message, `The Hobbit (ACC-000001) issued to Fstudent1 Lstudent1. Due ${due}`);
+    assert.equal(loan.message, `The Hobbit (ACC-000001) issued to Fstudent1 Lstudent1. Due ${formatDay(due)}`);
     assert.equal(loan.data.status, "ISSUED");
     assert.equal(loan.data.issuedOn, today());
     assert.deepEqual(
@@ -483,7 +484,7 @@ describe("library: circulation", () => {
         body: { accessionNumber: "ACC-000002", borrowerUserId: world.s2.userId, ...body }
       });
       assert.equal(res.status, 422);
-      assert.equal(res.body.message, message);
+      assert.equal(res.body.message, readableDates(message));
     };
     await dated({ issuedOn: addDays(today(), 1) }, "issuedOn cannot be in the future");
     await dated({ issuedOn: addDays(today(), -3) }, "Give a backdateReason when recording a loan issued before today");
@@ -625,7 +626,7 @@ describe("library: circulation", () => {
     const renewed = await post(url, {}, { as: h.tokens.librarian }, 200);
     assert.equal(renewed.data.dueDate, renewedDue);
     assert.equal(renewed.data.renewalCount, 1);
-    assert.equal(renewed.message, `Loan renewed. Due ${renewedDue} (renewal 1)`);
+    assert.equal(renewed.message, `Loan renewed. Due ${formatDay(renewedDue)} (renewal 1)`);
     await post(url, {}, { as: h.tokens.teacher }, 403);
 
     /* The loan keeps the terms it was issued on, even after the rule changes */
@@ -647,7 +648,7 @@ describe("library: circulation", () => {
     });
     const noGain = await request("POST", `${L}/loans/${long.data.id}/renewal`, { as: h.tokens.librarian });
     assert.equal(noGain.status, 422);
-    assert.equal(noGain.body.message, `Renewing today would not extend the due date (${long.data.dueDate})`);
+    assert.equal(noGain.body.message, `Renewing today would not extend the due date (${formatDay(long.data.dueDate)})`);
     await giveBack(long.data.id);
 
     /* Families renew from self-service on the same terms: a parent for a child, never someone else's loan */
@@ -664,7 +665,7 @@ describe("library: circulation", () => {
     await post(`${L}/my-loans/${uuid()}/renewal`, {}, { as: h.tokens.mother }, 404);
     const byParent = await post(mine, {}, { as: h.tokens.mother }, 200);
     assert.deepEqual([byParent.data.dueDate, byParent.data.renewalCount], [await nextOpen(addDays(today(), 7)), 1]);
-    assert.equal(byParent.message, `Cosmos (ACC-000011) renewed. Due ${byParent.data.dueDate} (renewal 1)`);
+    assert.equal(byParent.message, `Cosmos (ACC-000011) renewed. Due ${formatDay(byParent.data.dueDate)} (renewal 1)`);
     const again = await request("POST", mine, { as: h.tokens.mother });
     assert.equal(again.status, 422);
     assert.equal(again.body.message, "This loan has already been renewed 1 time(s), the most the library allows");
@@ -689,7 +690,7 @@ describe("library: circulation", () => {
     });
     assert.equal(
       loan.message,
-      `Gitanjali (ACC-000012) issued to Fstudent2 Lstudent2. Due ${due} (recorded late: issued on ${issuedOn})`
+      `Gitanjali (ACC-000012) issued to Fstudent2 Lstudent2. Due ${formatDay(due)} (recorded late: issued on ${formatDay(issuedOn)})`
     );
     assert.deepEqual(
       [loan.data.issuedOn, loan.data.dueDate, loan.data.backdateReason, loan.data.isOverdue, loan.data.daysOverdue],
@@ -712,7 +713,10 @@ describe("library: circulation", () => {
       body: { accessionNumber: "ACC-000003", borrowerUserId: world.s3.userId, issuedOn, backdateReason: "Late entry" }
     });
     assert.equal(overlap.status, 422);
-    assert.equal(overlap.body.message, `Copy ACC-000003 was returned on ${today()}; a loan cannot start before then`);
+    assert.equal(
+      overlap.body.message,
+      `Copy ACC-000003 was returned on ${formatDay(today())}; a loan cannot start before then`
+    );
 
     const overdue = await get(`${L}/loans?overdue=true`, { as: h.tokens.librarian });
     assert.deepEqual(
@@ -722,7 +726,10 @@ describe("library: circulation", () => {
 
     const renewal = await request("POST", `${L}/loans/${lib.lateLoan.id}/renewal`, { as: h.tokens.librarian });
     assert.equal(renewal.status, 422);
-    assert.equal(renewal.body.message, `This loan is overdue (due ${due}); the book must be returned, not renewed`);
+    assert.equal(
+      renewal.body.message,
+      `This loan is overdue (due ${formatDay(due)}); the book must be returned, not renewed`
+    );
   });
 
   it("blocks a borrower with overdue items, unless a librarian overrides with a reason", async () => {
@@ -734,7 +741,7 @@ describe("library: circulation", () => {
     assert.equal(blocked.status, 422);
     assert.equal(
       blocked.body.message,
-      `Fstudent2 Lstudent2 has 1 overdue item (Gitanjali, due ${due}, ${late(due)} day(s) late); return them first. ` +
+      `Fstudent2 Lstudent2 has 1 overdue item (Gitanjali, due ${formatDay(due)}, ${late(due)} day(s) late); return them first. ` +
         "A librarian may override this with a reason"
     );
     const override = await issue({
@@ -758,7 +765,7 @@ describe("library: circulation", () => {
 
     const paid = await post(`${url}/fine-payment`, { amount: 2.5, method: "CASH" }, { as: h.tokens.librarian });
     const left = money(lib.lateFine - 2.5);
-    assert.equal(paid.message, `Fine payment of 2.50 received. Receipt LIBR-000001. Outstanding ${left.toFixed(2)}`);
+    assert.equal(paid.message, `Fine payment of ₹2.50 received. Receipt LIBR-000001. Outstanding ${formatMoney(left)}`);
     assert.deepEqual(
       [paid.data.loan.status, paid.data.loan.finePaid, paid.data.loan.fineOutstanding],
       ["ISSUED", 2.5, left]
@@ -769,7 +776,7 @@ describe("library: circulation", () => {
       body: { amount: money(left + 1), method: "UPI" }
     });
     assert.equal(tooMuch.status, 422);
-    assert.equal(tooMuch.body.message, `The amount exceeds the outstanding fine of ${left.toFixed(2)}`);
+    assert.equal(tooMuch.body.message, `The amount exceeds the outstanding fine of ${formatMoney(left)}`);
     await post(`${url}/fine-payment`, { amount: 0, method: "CASH" }, { as: h.tokens.librarian }, 400);
     await post(`${url}/fine-payment`, { amount: 1.005, method: "CASH" }, { as: h.tokens.librarian }, 400);
     await post(`${url}/fine-payment`, { amount: 1, method: "CHEQUE" }, { as: h.tokens.librarian }, 400);
@@ -779,7 +786,7 @@ describe("library: circulation", () => {
     const returned = await giveBack(lib.lateLoan.id, { condition: "OK" });
     assert.equal(
       returned.message,
-      `Gitanjali (ACC-000012) returned by Fstudent2 Lstudent2. Fine due: ${left.toFixed(2)}`
+      `Gitanjali (ACC-000012) returned by Fstudent2 Lstudent2. Fine due: ${formatMoney(left)}`
     );
     assert.deepEqual(
       [returned.data.lateFine, returned.data.finePaid, returned.data.fineOutstanding, returned.data.fineIsFinal],
@@ -788,7 +795,7 @@ describe("library: circulation", () => {
     assert.equal(returned.data.copy.status, "AVAILABLE");
     const again = await request("POST", `${url}/return`, { as: h.tokens.librarian, body: {} });
     assert.equal(again.status, 409);
-    assert.equal(again.body.message, `This loan was already closed on ${today()}`);
+    assert.equal(again.body.message, `This loan was already closed on ${formatDay(today())}`);
     await post(`${L}/loans/${uuid()}/return`, {}, { as: h.tokens.librarian }, 404);
     await post(`${url}/return`, { condition: "BURNT" }, { as: h.tokens.librarian }, 400);
 
@@ -797,7 +804,7 @@ describe("library: circulation", () => {
     await post(`${url}/fine-waiver`, { amount: 1 }, { as: h.tokens.librarian }, 400);
     await post(`${url}/fine-waiver`, { amount: money(left + 1), reason: "Too much" }, { as: h.tokens.librarian }, 422);
     const part = await post(`${url}/fine-waiver`, { amount: 1, reason: "First offence" }, { as: h.tokens.librarian });
-    assert.equal(part.message, `Fine of 1.00 waived for Gitanjali. Outstanding ${money(left - 1).toFixed(2)}`);
+    assert.equal(part.message, `Fine of ₹1.00 waived for Gitanjali. Outstanding ${formatMoney(money(left - 1))}`);
     const rest = await post(`${url}/fine-waiver`, { reason: "Hardship" }, { as: h.tokens.librarian });
     assert.equal(rest.data.amount, money(left - 1));
     assert.equal(rest.data.loan.fineOutstanding, 0);
@@ -844,8 +851,8 @@ describe("library: circulation", () => {
     assert.equal(lost.data.copy.status, "LOST");
     assert.equal(
       lost.message,
-      `Gitanjali (ACC-000013) recorded as lost. Fine due: ${(lateFine + 170).toFixed(2)} ` +
-        `(late ${lateFine.toFixed(2)} + replacement 170.00)`
+      `Gitanjali (ACC-000013) recorded as lost. Fine due: ${formatMoney(lateFine + 170)} ` +
+        `(late ${formatMoney(lateFine)} + replacement ₹170.00)`
     );
 
     /* A copy without a price costs the minimum charge */
@@ -866,7 +873,7 @@ describe("library: circulation", () => {
     const found = await post(`${L}/loans/${loan.data.id}/recovery`, {}, { as: h.tokens.librarian }, 200);
     assert.equal(
       found.message,
-      `Gitanjali (ACC-000013) found. Replacement charge of 170.00 reversed; ${lib.credit.toFixed(2)} already paid ` +
+      `Gitanjali (ACC-000013) found. Replacement charge of ₹170.00 reversed; ${formatMoney(lib.credit)} already paid ` +
         "is now library credit. No fine due"
     );
     assert.deepEqual(
@@ -892,7 +899,7 @@ describe("library: circulation", () => {
     assert.equal(
       tooLate.message,
       "Wings of Fire (ACC-000007) found and back in circulation. It was lost 40 day(s) ago, more than the 30 day(s) " +
-        "allowed, so the replacement charge stands. Fine due: 100.00"
+        "allowed, so the replacement charge stands. Fine due: ₹100.00"
     );
     assert.equal(tooLate.data.copy.status, "AVAILABLE");
 
@@ -904,7 +911,7 @@ describe("library: circulation", () => {
     assert.equal(short.status, 422);
     assert.equal(
       short.body.message,
-      `The borrower has ${lib.credit.toFixed(2)} in library credit, less than ${money(lib.credit + 1).toFixed(2)}`
+      `The borrower has ${formatMoney(lib.credit)} in library credit, less than ${formatMoney(money(lib.credit + 1))}`
     );
     const fromCredit = await post(
       `${L}/loans/${noPrice.data.id}/fine-payment`,
@@ -947,7 +954,7 @@ describe("library: circulation", () => {
 
     const loan = await issue({ accessionNumber: "ACC-000014", borrowerUserId: world.s1.userId });
     const damaged = await giveBack(loan.data.id, { condition: "DAMAGED", damageCharge: 75, notes: "Pages torn" });
-    assert.equal(damaged.message, "Gitanjali (ACC-000014) returned damaged by Fstudent1 Lstudent1. Fine due: 75.00");
+    assert.equal(damaged.message, "Gitanjali (ACC-000014) returned damaged by Fstudent1 Lstudent1. Fine due: ₹75.00");
     assert.deepEqual([damaged.data.damageCharge, damaged.data.copy.status], [75, "DAMAGED"]);
 
     const teacher = await giveBack(lib.teacherWings.id, { condition: "DAMAGED", notes: "Torn cover" });
@@ -964,7 +971,7 @@ describe("library: circulation", () => {
     assert.equal(blocked.status, 422);
     assert.equal(
       blocked.body.message,
-      "Fstudent1 Lstudent1 owes 75.00 in library fines, above the limit of 50.00; collect a payment first. " +
+      "Fstudent1 Lstudent1 owes ₹75.00 in library fines, above the limit of ₹50.00; collect a payment first. " +
         "A librarian may override this with a reason"
     );
     /* Self-service renewals respect the same blocks; the desk can still renew */
@@ -973,7 +980,7 @@ describe("library: circulation", () => {
     assert.equal(selfRenewal.status, 422);
     assert.equal(
       selfRenewal.body.message,
-      "Fstudent1 Lstudent1 owes 75.00 in library fines, above the limit of 50.00; collect a payment first. " +
+      "Fstudent1 Lstudent1 owes ₹75.00 in library fines, above the limit of ₹50.00; collect a payment first. " +
         "Ask at the library desk to renew it"
     );
     await policy({ fineBlockThreshold: 100 });
@@ -998,8 +1005,8 @@ describe("library: circulation", () => {
     assert.equal(borrower.length, 1);
     assert.equal(
       borrower[0].body,
-      `A library charge of ${lib.lateFine.toFixed(2)} was recorded for Gitanjali (ACC-000012): returned late. ` +
-        `Outstanding: ${money(lib.lateFine - 2.5).toFixed(2)}.`
+      `A library charge of ${formatMoney(lib.lateFine)} was recorded for Gitanjali (ACC-000012): returned late. ` +
+        `Outstanding: ${formatMoney(money(lib.lateFine - 2.5))}.`
     );
     const parent = await inbox(h.tokens.mother, "Library fine:");
     assert.equal(parent.length, 3, "s2's late return and lost copy, s1's damage");
@@ -1207,7 +1214,7 @@ describe("library: holds", () => {
     const [notice] = await inbox(s2Token, "Library hold ready");
     assert.equal(
       notice.body,
-      `Malgudi Days (ACC-000016) is waiting for you at the library desk. Please collect it by ${pickupBy}; ` +
+      `Malgudi Days (ACC-000016) is waiting for you at the library desk. Please collect it by ${formatDay(pickupBy)}; ` +
         "after that it goes to the next reader."
     );
     assert.ok(
@@ -1221,7 +1228,7 @@ describe("library: holds", () => {
       body: { accessionNumber: "ACC-000016", borrowerUserId: world.s3.userId }
     });
     assert.equal(other.status, 409);
-    assert.equal(other.body.message, `Copy ACC-000016 is held for Fstudent2 Lstudent2 until ${pickupBy}`);
+    assert.equal(other.body.message, `Copy ACC-000016 is held for Fstudent2 Lstudent2 until ${formatDay(pickupBy)}`);
 
     const loan = await issue({ accessionNumber: "ACC-000016", borrowerUserId: world.s2.userId });
     const fulfilled = await hold(lib.s2Hold.id);
@@ -1249,7 +1256,7 @@ describe("library: holds", () => {
     const pickupBy = await nextOpen(addDays(today(), 3));
     assert.equal(
       placed.message,
-      `Malgudi Days is held for Fstudent1 Lstudent1: copy ACC-000017, to collect by ${pickupBy}`
+      `Malgudi Days is held for Fstudent1 Lstudent1: copy ACC-000017, to collect by ${formatDay(pickupBy)}`
     );
     assert.equal((await copyByAccession("ACC-000017")).status, "ON_HOLD");
 
@@ -1361,7 +1368,7 @@ describe("library: reminders", () => {
     assert.equal(reminders.length, 1);
     assert.equal(
       reminders[0].body,
-      `The Hobbit (ACC-000002) is due back on ${lib.dueSoon.dueDate}, in ${daysBetween(today(), lib.dueSoon.dueDate)} ` +
+      `The Hobbit (ACC-000002) is due back on ${formatDay(lib.dueSoon.dueDate)}, in ${daysBetween(today(), lib.dueSoon.dueDate)} ` +
         "day(s). Return or renew it to avoid a late fine."
     );
   });
@@ -1388,8 +1395,8 @@ describe("library: reminders", () => {
       await settleJobs();
     }
     const body =
-      `The Hobbit (${copy.accessionNumber}), borrowed by Fstudent2 Lstudent2, was due on ${loan.dueDate} and is ` +
-      `${days} day(s) overdue. Please return it to the library. Fine so far: ${fine.toFixed(2)}.`;
+      `The Hobbit (${copy.accessionNumber}), borrowed by Fstudent2 Lstudent2, was due on ${formatDay(loan.dueDate)} and is ` +
+      `${days} day(s) overdue. Please return it to the library. Fine so far: ${formatMoney(fine)}.`;
     const student = await inbox(tokenFor(world.s2.userId, "STUDENT"), "Library book overdue");
     assert.deepEqual(
       student.map(n => n.body),
@@ -1470,7 +1477,7 @@ describe("library: reminders", () => {
     );
     assert.equal(
       closure.message,
-      "Library closed 2026-05-11 to 2026-05-15 (Summer break, no academic year). Late fines skip these days and due dates move past them"
+      "Library closed 11 May 2026 to 15 May 2026 (Summer break, no academic year). Late fines skip these days and due dates move past them"
     );
     assert.equal((await get(C, { as: h.tokens.student1 })).meta.total, 1, "borrowers can see closures");
 
@@ -1498,7 +1505,7 @@ describe("library: stock-taking", () => {
     assert.equal(busy.status, 409);
     assert.equal(
       busy.body.message,
-      `Stock check "Term 1 stock check" is already open (started on ${today()}); close it first`
+      `Stock check "Term 1 stock check" is already open (started on ${formatDay(today())}); close it first`
     );
     const url = `${L}/stock-checks/${check.data.id}`;
 
@@ -1545,7 +1552,7 @@ describe("library: stock-taking", () => {
     assert.equal((await copyByAccession("ACC-000005")).status, "MISSING");
     const late = await request("POST", `${url}/scans`, { as: h.tokens.librarian, body: { codes: ["ACC-000002"] } });
     assert.equal(late.status, 409);
-    assert.equal(late.body.message, `Stock check "Term 1 stock check" was closed on ${today()}`);
+    assert.equal(late.body.message, `Stock check "Term 1 stock check" was closed on ${formatDay(today())}`);
   });
 
   it("puts a missing copy back in circulation when a later check finds it", async () => {
@@ -1592,7 +1599,10 @@ describe("library: reports", () => {
     });
     assert.equal(collected.data.collected, 107.5, "cash and card; library credit is not new money");
     assert.deepEqual(collected.data.byMethod, { CASH: 7.5, CARD: 100, LIBRARY_CREDIT: lib.credit });
-    assert.equal(collected.message, `107.50 in library fines collected from ${today()} to ${today()}`);
+    assert.equal(
+      collected.message,
+      `₹107.50 in library fines collected from ${formatDay(today())} to ${formatDay(today())}`
+    );
     await get(`${L}/reports/fines-collected?from=${today()}`, { as: h.tokens.librarian }, 400);
     await get(
       `${L}/reports/fines-collected?from=${today()}&to=${addDays(today(), -1)}`,
@@ -1629,7 +1639,7 @@ describe("library: reports", () => {
 
     const june = await get(`${L}/reports/acquisitions?from=2026-06-01&to=2026-06-01`, { as: h.tokens.librarian });
     assert.deepEqual([june.data.count, june.data.totalValue], [3, 1050]);
-    assert.equal(june.message, "3 copies acquired from 2026-06-01 to 2026-06-01");
+    assert.equal(june.message, "3 copies acquired from 1 Jun 2026 to 1 Jun 2026");
     const todays = await get(`${L}/reports/acquisitions?from=${today()}&to=${today()}`, { as: h.tokens.librarian });
     assert.ok(todays.data.copies.some(c => c.accessionNumber === "ACC-000004"));
   });

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { before, describe, it } from "node:test";
 import { addDays, todayIn } from "../../src/common/utils/date.util.js";
+import { formatDay } from "../../src/common/utils/format.util.js";
 import { h, world, request, get, post, patch, del, uuid, person, settleJobs } from "../helpers/harness.js";
 import { moduleManagers } from "../helpers/fixtures.js";
 
@@ -203,7 +204,7 @@ describe("hostel: bed allocations by date range", () => {
     assert.equal(backwards.body.message, "Invalid request: toDate toDate cannot be before fromDate");
     const beforeToday = await allocate({ studentId: world.s3.id, roomId: t.r101.id, toDate: "2026-08-01" });
     assert.equal(beforeToday.status, 422);
-    assert.equal(beforeToday.body.message, `toDate cannot be before fromDate (${today})`);
+    assert.equal(beforeToday.body.message, `toDate cannot be before fromDate (${formatDay(today)})`);
 
     assert.equal((await allocate({ studentId: uuid(), roomId: t.r101.id })).status, 422);
     assert.equal((await allocate({ studentId: world.s3.id, roomId: uuid() })).status, 422);
@@ -223,7 +224,7 @@ describe("hostel: bed allocations by date range", () => {
     });
     assert.equal(
       res.message,
-      "Fstudent5 Lstudent5 allocated bed 1 in Room 101, Boys Hostel from 2026-07-01 (no end date)"
+      "Fstudent5 Lstudent5 allocated bed 1 in Room 101, Boys Hostel from 1 Jul 2026 (no end date)"
     );
     assert.deepEqual(
       [res.data.bedNumber, res.data.status, res.data.phase, res.data.source, res.data.toDate, res.data.hostel.name],
@@ -236,7 +237,7 @@ describe("hostel: bed allocations by date range", () => {
     assert.equal(twice.status, 409);
     assert.equal(
       twice.body.message,
-      "Fstudent5 Lstudent5 already has bed 1 in Room 101, Boys Hostel from 2026-07-01 (no end date); shorten, cancel or transfer that allocation first"
+      "Fstudent5 Lstudent5 already has bed 1 in Room 101, Boys Hostel from 1 Jul 2026 (no end date); shorten, cancel or transfer that allocation first"
     );
   });
 
@@ -263,7 +264,7 @@ describe("hostel: bed allocations by date range", () => {
     const loser = results.find(r => r.status === 409);
     assert.equal(
       loser.body.message,
-      `Bed 1 in Room 102, Boys Hostel is booked by ${nameOf(winner.student)} from ${winner.fromDate} to 2027-03-31`
+      `Bed 1 in Room 102, Boys Hostel is booked by ${nameOf(winner.student)} from ${formatDay(winner.fromDate)} to 31 Mar 2027`
     );
     assert.equal((await get(`${HS}/allocations?roomId=${t.r102.id}`)).meta.total, 1);
     t.winner = winner;
@@ -274,7 +275,7 @@ describe("hostel: bed allocations by date range", () => {
     assert.equal(taken.status, 409);
     assert.equal(
       taken.body.message,
-      "Bed 1 in Room 101, Boys Hostel is booked by Fstudent5 Lstudent5 from 2026-07-01 (no end date)"
+      "Bed 1 in Room 101, Boys Hostel is booked by Fstudent5 Lstudent5 from 1 Jul 2026 (no end date)"
     );
     const second = await post(`${HS}/allocations`, {
       studentId: t.loserStudent.id,
@@ -290,7 +291,7 @@ describe("hostel: bed allocations by date range", () => {
     assert.equal(full.status, 422);
     assert.equal(
       full.body.message,
-      `Room 101, Boys Hostel has no bed free for the whole stay from ${today} (no end date)`
+      `Room 101, Boys Hostel has no bed free for the whole stay from ${formatDay(today)} (no end date)`
     );
   });
 
@@ -401,7 +402,7 @@ describe("hostel: bed allocations by date range", () => {
 
   it("reports occupancy per room and for the hostel, on any day", async () => {
     const res = await get(`${HS}/hostels/${t.boys.id}/occupancy`, { as: h.tokens.hostelManager });
-    assert.equal(res.message, `Boys Hostel: 3 of 6 beds occupied on ${today}`);
+    assert.equal(res.message, `Boys Hostel: 3 of 6 beds occupied on ${formatDay(today)}`);
     assert.deepEqual(res.data.totals, { rooms: 3, capacity: 6, occupied: 3, free: 3, allocatable: 3 });
     const byNumber = Object.fromEntries(res.data.rooms.map(r => [r.roomNumber, r]));
     assert.deepEqual(
@@ -415,7 +416,7 @@ describe("hostel: bed allocations by date range", () => {
 
     /* After this year's stays end on 2027-03-31, only the open-ended one remains */
     const april = await get(`${HS}/hostels/${t.boys.id}/occupancy?on=2027-04-15`);
-    assert.equal(april.message, "Boys Hostel: 1 of 6 beds occupied on 2027-04-15");
+    assert.equal(april.message, "Boys Hostel: 1 of 6 beds occupied on 15 Apr 2027");
 
     await get(`${HS}/hostels/${t.boys.id}/occupancy`, { as: h.tokens.student1 }, 403);
     await get(`${HS}/hostels/${t.boys.id}/occupancy?on=tomorrow`, {}, 400);
@@ -431,18 +432,18 @@ describe("hostel: bed allocations by date range", () => {
     );
     assert.equal(
       ahead.message,
-      `${nameOf(t.winner.student)} allocated bed 1 in Room 103, Boys Hostel from 2027-06-01 to 2028-03-31`
+      `${nameOf(t.winner.student)} allocated bed 1 in Room 103, Boys Hostel from 1 Jun 2027 to 31 Mar 2028`
     );
     assert.equal(ahead.data.phase, "UPCOMING");
     t.winnerNext = ahead.data;
 
     const overlapping = await allocate({ studentId: t.winner.studentId, roomId: t.r103.id, fromDate: "2027-03-01" });
     assert.equal(overlapping.status, 409);
-    assert.match(overlapping.body.message, /already has bed 1 in Room 102, Boys Hostel from .* to 2027-03-31/);
+    assert.match(overlapping.body.message, /already has bed 1 in Room 102, Boys Hostel from .* to 31 Mar 2027/);
 
     const url = `${HS}/bed-availability?fromDate=2027-06-01&toDate=2028-03-31`;
     const boys = await get(`${url}&hostelId=${t.boys.id}`, { as: h.tokens.accountant });
-    assert.equal(boys.message, "4 bed(s) free from 2027-06-01 to 2028-03-31");
+    assert.equal(boys.message, "4 bed(s) free from 1 Jun 2027 to 31 Mar 2028");
     const [hostel] = boys.data.hostels;
     assert.deepEqual([hostel.name, hostel.capacity, hostel.free], ["Boys Hostel", 6, 4]);
     /* Bed 1 of room 101 is open-ended; this year's other stays end on 2027-03-31 */
@@ -496,23 +497,26 @@ describe("hostel: bed allocations by date range", () => {
     assert.equal(clash.status, 409);
     assert.equal(
       clash.body.message,
-      `Bed 1 in Room 103, Boys Hostel is booked by ${nameOf(t.winner.student)} from 2027-06-01 to 2028-03-31`
+      `Bed 1 in Room 103, Boys Hostel is booked by ${nameOf(t.winner.student)} from 1 Jun 2027 to 31 Mar 2028`
     );
     const shorter = await patch(url, { toDate: "2027-03-31" }, { as: h.tokens.hostelManager });
-    assert.equal(shorter.message, `Ira Shah has bed 1 in Room 103, Boys Hostel from ${today} to 2027-03-31`);
+    assert.equal(
+      shorter.message,
+      `Ira Shah has bed 1 in Room 103, Boys Hostel from ${formatDay(today)} to 31 Mar 2027`
+    );
 
     /* The winner cannot stretch this year's bed into next year's booking */
     const ownClash = await request("PATCH", `${HS}/allocations/${t.winner.id}`, { body: { toDate: "2027-06-15" } });
     assert.equal(ownClash.status, 409);
-    assert.match(ownClash.body.message, /already has bed 1 in Room 103, Boys Hostel from 2027-06-01 to 2028-03-31/);
+    assert.match(ownClash.body.message, /already has bed 1 in Room 103, Boys Hostel from 1 Jun 2027 to 31 Mar 2028/);
 
     const s3 = `${HS}/allocations/${t.s3First.id}`;
     const started = await request("PATCH", s3, { body: { fromDate: "2026-06-15" } });
     assert.equal(started.status, 422);
-    assert.equal(started.body.message, "This allocation started on 2026-07-01; its start date can no longer change");
+    assert.equal(started.body.message, "This allocation started on 1 Jul 2026; its start date can no longer change");
     const backwards = await request("PATCH", s3, { body: { toDate: "2026-06-01" } });
     assert.equal(backwards.status, 422);
-    assert.equal(backwards.body.message, "toDate cannot be before fromDate (2026-07-01)");
+    assert.equal(backwards.body.message, "toDate cannot be before fromDate (1 Jul 2026)");
     await patch(s3, { notes: "Moved in early" }, { as: h.tokens.teacher }, 403);
     await patch(s3, {}, {}, 400);
     assert.equal((await patch(s3, { notes: "Moved in early" })).data.notes, "Moved in early");
@@ -522,28 +526,28 @@ describe("hostel: bed allocations by date range", () => {
     const url = `${HS}/allocations/${t.s3First.id}/vacate`;
     assert.equal(
       (await request("POST", url, { body: { vacatedOn: "2026-06-15" } })).body.message,
-      "vacatedOn cannot be before the allocation's start (2026-07-01)"
+      "vacatedOn cannot be before the allocation's start (1 Jul 2026)"
     );
     assert.equal(
       (await request("POST", `${HS}/allocations/${t.iraR103.id}/vacate`, { body: { vacatedOn: "2027-04-15" } })).body
         .message,
-      "vacatedOn cannot be after the allocation's end (2027-03-31); extend it first"
+      "vacatedOn cannot be after the allocation's end (31 Mar 2027); extend it first"
     );
     assert.equal(
       (await request("POST", `${HS}/allocations/${t.winnerNext.id}/vacate`, { body: {} })).body.message,
-      "This allocation starts on 2027-06-01; cancel it instead of vacating"
+      "This allocation starts on 1 Jun 2027; cancel it instead of vacating"
     );
     await post(url, { vacatedOn: "2026-09-30" }, { as: h.tokens.teacher }, 403);
 
     const vacated = await post(url, { vacatedOn: "2026-09-30" }, {}, 200);
-    assert.equal(vacated.message, "Fstudent5 Lstudent5 vacated bed 1 in Room 101, Boys Hostel on 2026-09-30");
+    assert.equal(vacated.message, "Fstudent5 Lstudent5 vacated bed 1 in Room 101, Boys Hostel on 30 Sep 2026");
     assert.deepEqual(
       [vacated.data.toDate, vacated.data.phase, vacated.data.endReason],
       ["2026-09-30", "ENDED", "VACATED"]
     );
     const again = await request("POST", url, { body: {} });
     assert.equal(again.status, 409);
-    assert.equal(again.body.message, "This allocation was already vacated on 2026-09-30");
+    assert.equal(again.body.message, "This allocation was already vacated on 30 Sep 2026");
 
     const back = await post(`${HS}/allocations`, { studentId: world.s3.id, roomId: t.r101.id, fromDate: "2026-10-01" });
     assert.equal(back.data.bedNumber, 1);
@@ -569,7 +573,7 @@ describe("hostel: bed allocations by date range", () => {
     const cancelled = await post(url, { reason: "Family moved" }, { as: h.tokens.hostelManager }, 200);
     assert.equal(
       cancelled.message,
-      "Booking of bed 3 in Room 103, Boys Hostel for Kabir Rao from 2027-06-01 (no end date) cancelled"
+      "Booking of bed 3 in Room 103, Boys Hostel for Kabir Rao from 1 Jun 2027 (no end date) cancelled"
     );
     assert.deepEqual(
       [cancelled.data.status, cancelled.data.phase, cancelled.data.endReason, cancelled.data.notes],
@@ -578,7 +582,7 @@ describe("hostel: bed allocations by date range", () => {
     assert.equal((await request("POST", url, { body: {} })).body.message, "This allocation is already cancelled");
     const started = await request("POST", `${HS}/allocations/${t.s3Current.id}/cancellation`, { body: {} });
     assert.equal(started.status, 422);
-    assert.equal(started.body.message, "This allocation started on 2026-10-01; vacate it instead of cancelling");
+    assert.equal(started.body.message, "This allocation started on 1 Oct 2026; vacate it instead of cancelling");
     await patch(`${HS}/allocations/${booking.data.id}`, { toDate: "2027-12-31" }, {}, 409);
   });
 
@@ -589,7 +593,7 @@ describe("hostel: bed allocations by date range", () => {
     assert.match(girls.body.message, /cannot stay in Girls Hostel/);
     assert.equal(
       (await request("POST", url, { body: { roomId: t.r102.id } })).body.message,
-      `Room 102, Boys Hostel has no bed free for the whole stay from ${today} (no end date)`
+      `Room 102, Boys Hostel has no bed free for the whole stay from ${formatDay(today)} (no end date)`
     );
     assert.equal(
       (await request("POST", url, { body: { roomId: t.r101.id, bedNumber: 1 } })).body.message,
@@ -597,13 +601,16 @@ describe("hostel: bed allocations by date range", () => {
     );
     assert.equal(
       (await request("POST", url, { body: { roomId: t.r103.id, fromDate: "2026-09-01" } })).body.message,
-      "fromDate cannot be before the allocation's start (2026-10-01)"
+      "fromDate cannot be before the allocation's start (1 Oct 2026)"
     );
     await post(url, { roomId: t.r103.id }, { as: h.tokens.teacher }, 403);
     assert.equal((await get(`${HS}/allocations/${t.s3Current.id}`)).data.toDate, null, "failed moves change nothing");
 
     const moved = await post(url, { roomId: t.r103.id, bedNumber: 2, fromDate: tomorrow, notes: "Quieter floor" });
-    assert.equal(moved.message, `Fstudent5 Lstudent5 moves to bed 2 in Room 103, Boys Hostel from ${tomorrow}`);
+    assert.equal(
+      moved.message,
+      `Fstudent5 Lstudent5 moves to bed 2 in Room 103, Boys Hostel from ${formatDay(tomorrow)}`
+    );
     assert.deepEqual(
       [
         moved.data.bedNumber,
@@ -619,7 +626,7 @@ describe("hostel: bed allocations by date range", () => {
     assert.deepEqual([old.toDate, old.endReason, old.phase], [today, "TRANSFERRED", "CURRENT"]);
     const twice = await request("POST", url, { body: { roomId: t.r103.id, bedNumber: 3 } });
     assert.equal(twice.status, 409);
-    assert.equal(twice.body.message, `This allocation already ended on ${today} with a transfer`);
+    assert.equal(twice.body.message, `This allocation already ended on ${formatDay(today)} with a transfer`);
 
     /* Tonight in room 101, tomorrow in room 103 */
     const tonight = (await get(`${HS}/hostels/${t.boys.id}/occupancy`)).data;
@@ -764,7 +771,7 @@ describe("hostel: resources", () => {
     assert.equal(withBed.status, 201);
     assert.equal(
       withBed.body.message,
-      `L-101-2 (locker) assigned to ${nameOf(withBed.body.data.student)} from ${today} to 2027-03-31, with their bed`
+      `L-101-2 (locker) assigned to ${nameOf(withBed.body.data.student)} from ${formatDay(today)} to 31 Mar 2027, with their bed`
     );
     assert.deepEqual(
       [withBed.body.data.fromDate, withBed.body.data.toDate, withBed.body.data.phase],
@@ -790,7 +797,7 @@ describe("hostel: resources", () => {
     assert.equal(held.status, 409);
     assert.equal(
       held.body.message,
-      `L-101-2 (locker) is held by ${nameOf(withBed.body.data.student)} from ${today} to 2027-03-31`
+      `L-101-2 (locker) is held by ${nameOf(withBed.body.data.student)} from ${formatDay(today)} to 31 Mar 2027`
     );
     const outside = await assign({
       resourceId: t.veg.id,
@@ -801,7 +808,7 @@ describe("hostel: resources", () => {
     assert.equal(outside.status, 422);
     assert.equal(
       outside.body.message,
-      "The assignment must fall within its bed allocation (from 2026-08-01 to 2027-03-31)"
+      "The assignment must fall within its bed allocation (from 1 Aug 2026 to 31 Mar 2027)"
     );
     await assign({ resourceId: t.veg.id, studentId: world.s3.id, toDate: "2026-01-01", fromDate: "2026-02-01" }).then(
       r => assert.equal(r.status, 400)
@@ -827,18 +834,18 @@ describe("hostel: resources", () => {
     assert.deepEqual([s3Veg.data.fromDate, s3Veg.data.toDate, s3Veg.data.phase], [tomorrow, null, "UPCOMING"]);
     const full = await assign({ resourceId: t.veg.id, studentId: t.ira.id, allocationId: t.iraR103.id });
     assert.equal(full.status, 422);
-    assert.equal(full.body.message, `Veg (mess plan) is full on ${tomorrow} (2 of 2 places taken)`);
+    assert.equal(full.body.message, `Veg (mess plan) is full on ${formatDay(tomorrow)} (2 of 2 places taken)`);
     const twice = await assign({ resourceId: t.veg.id, studentId: world.s3.id, fromDate: "2027-07-01" });
     assert.equal(twice.status, 409);
     assert.equal(
       twice.body.message,
-      `Fstudent5 Lstudent5 already holds Veg (mess plan) from ${tomorrow} (no end date)`
+      `Fstudent5 Lstudent5 already holds Veg (mess plan) from ${formatDay(tomorrow)} (no end date)`
     );
     const secondPlan = await assign({ resourceId: t.nonVeg.id, studentId: world.s3.id, fromDate: "2027-07-01" });
     assert.equal(secondPlan.status, 409);
     assert.equal(
       secondPlan.body.message,
-      `Fstudent5 Lstudent5 is already on Veg (mess plan) from ${tomorrow} (no end date)`
+      `Fstudent5 Lstudent5 is already on Veg (mess plan) from ${formatDay(tomorrow)} (no end date)`
     );
 
     /* Ira: this year's cupboard with her bed, and a standalone mess plan */
@@ -856,7 +863,10 @@ describe("hostel: resources", () => {
 
     /* A day scholar can be on the laundry plan without a bed */
     const dayScholar = await post(`${HS}/resource-assignments`, { resourceId: t.laundry.id, studentId: t.kabir.id });
-    assert.equal(dayScholar.message, `Weekly wash (laundry plan) assigned to Kabir Rao from ${today} (no end date)`);
+    assert.equal(
+      dayScholar.message,
+      `Weekly wash (laundry plan) assigned to Kabir Rao from ${formatDay(today)} (no end date)`
+    );
 
     const usage = await get(`${HS}/resources/${t.veg.id}`);
     assert.deepEqual([usage.data.inUse, usage.data.available], [1, 1]);
@@ -864,7 +874,7 @@ describe("hostel: resources", () => {
     assert.equal(lowered.status, 409);
     assert.equal(
       lowered.body.message,
-      `Veg (mess plan) is held by 2 students on ${tomorrow}; its capacity cannot be reduced to 1`
+      `Veg (mess plan) is held by 2 students on ${formatDay(tomorrow)}; its capacity cannot be reduced to 1`
     );
     assert.equal((await patch(`${HS}/resources/${t.veg.id}`, { monthlyFee: 3600 })).data.monthlyFee, 3600);
     const removeHeld = await request("DELETE", `${HS}/resources/${t.veg.id}`);
@@ -894,19 +904,25 @@ describe("hostel: resources", () => {
 
     /* Released today, the locker is free from tomorrow; an upcoming hold is cancelled instead */
     const released = await post(`${HS}/resource-assignments/${winner.id}/release`, {}, {}, 200);
-    assert.equal(released.message, `${nameOf(winner.student)} released Corridor S-1 (locker) on ${today}`);
+    assert.equal(released.message, `${nameOf(winner.student)} released Corridor S-1 (locker) on ${formatDay(today)}`);
     assert.equal(released.data.endReason, "RELEASED");
     const again = await request("POST", `${HS}/resource-assignments/${winner.id}/release`, { body: {} });
-    assert.equal(again.body.message, `This assignment already ended on ${today}`);
+    assert.equal(again.body.message, `This assignment already ended on ${formatDay(today)}`);
     const next = await post(`${HS}/resource-assignments`, {
       resourceId: t.shared.id,
       studentId: t.kabir.id,
       fromDate: tomorrow
     });
     const early = await request("POST", `${HS}/resource-assignments/${next.data.id}/release`, { body: {} });
-    assert.equal(early.body.message, `This assignment starts on ${tomorrow}; cancel it instead of releasing`);
+    assert.equal(
+      early.body.message,
+      `This assignment starts on ${formatDay(tomorrow)}; cancel it instead of releasing`
+    );
     const cancelled = await post(`${HS}/resource-assignments/${next.data.id}/cancellation`, {}, {}, 200);
-    assert.equal(cancelled.message, `Corridor S-1 (locker) for Kabir Rao from ${tomorrow} (no end date) cancelled`);
+    assert.equal(
+      cancelled.message,
+      `Corridor S-1 (locker) for Kabir Rao from ${formatDay(tomorrow)} (no end date) cancelled`
+    );
     assert.equal(cancelled.data.phase, "CANCELLED");
   });
 
@@ -1002,7 +1018,7 @@ describe("hostel: year-end roll-over", () => {
 
     const same = await request("POST", url, { body: { toAcademicYearId: world.y1.id } });
     assert.equal(same.status, 422);
-    assert.equal(same.body.message, "2026-27 must start after 2026-27 ends (2027-03-31)");
+    assert.equal(same.body.message, "2026-27 must start after 2026-27 ends (31 Mar 2027)");
     assert.equal((await request("POST", url, { body: { toAcademicYearId: uuid() } })).status, 422);
     assert.equal((await request("POST", url, { body: {} })).status, 400);
     assert.equal((await request("POST", url, { body, as: h.tokens.principal })).status, 403);
@@ -1081,9 +1097,9 @@ describe("hostel: students who leave", () => {
     assert.ok(notice, "the hostel manager is told");
     assert.equal(
       notice.body,
-      `FhostelLeaver LhostelLeaver (${leaver.studentCode}) left the school on ${today}. ` +
-        `Released bed 2 in Room 201, Girls Hostel (last night ${today}). ` +
-        "Cancelled the booking of bed 2 in Room 201, Girls Hostel from 2027-06-01. " +
+      `FhostelLeaver LhostelLeaver (${leaver.studentCode}) left the school on ${formatDay(today)}. ` +
+        `Released bed 2 in Room 201, Girls Hostel (last night ${formatDay(today)}). ` +
+        "Cancelled the booking of bed 2 in Room 201, Girls Hostel from 1 Jun 2027. " +
         "Ended: Girls mess (mess plan). Cancelled upcoming: Girls laundry (laundry plan)."
     );
     const adminInbox = (await get("/api/v1/me/notifications?type=MESSAGE&limit=100")).data;
@@ -1227,8 +1243,8 @@ describe("hostel: cancelling a transfer's booking", () => {
     assert.equal(taken.status, 409);
     assert.equal(
       taken.body.message,
-      `Cancelling this transfer would give ${name} back bed 2 in Room 101, Boys Hostel from ${old.fromDate} to 2027-03-31, ` +
-        "but it is booked by Kabir Rao from 2027-01-01 to 2027-02-15. " +
+      `Cancelling this transfer would give ${name} back bed 2 in Room 101, Boys Hostel from ${formatDay(old.fromDate)} to 31 Mar 2027, ` +
+        "but it is booked by Kabir Rao from 1 Jan 2027 to 15 Feb 2027. " +
         "Transfer this booking to another bed instead, or cancel it with restorePrevious: false to leave the student without a bed"
     );
     assert.equal((await get(`${HS}/allocations/${t.loserR103.id}`)).data.status, "ACTIVE");
@@ -1237,8 +1253,8 @@ describe("hostel: cancelling a transfer's booking", () => {
     const res = await post(url, { reason: "Changed their mind" }, { as: h.tokens.hostelManager }, 200);
     assert.equal(
       res.message,
-      `Booking of bed 3 in Room 103, Boys Hostel for ${name} from 2027-01-01 to 2027-03-31 cancelled; ` +
-        `they keep bed 2 in Room 101, Boys Hostel from ${old.fromDate} to 2027-03-31`
+      `Booking of bed 3 in Room 103, Boys Hostel for ${name} from 1 Jan 2027 to 31 Mar 2027 cancelled; ` +
+        `they keep bed 2 in Room 101, Boys Hostel from ${formatDay(old.fromDate)} to 31 Mar 2027`
     );
     assert.deepEqual([res.data.status, res.data.restoredAllocation.id], ["CANCELLED", t.loserR101.id]);
     assert.deepEqual(res.data.resourcesNotRestored, []);
@@ -1274,7 +1290,7 @@ describe("hostel: cancelling a transfer's booking", () => {
     const without = await post(`${HS}/allocations/${moved.id}/cancellation`, { restorePrevious: false }, {}, 200);
     assert.equal(
       without.message,
-      `Booking of bed 2 in Room 103, Boys Hostel for Fstudent5 Lstudent5 from ${tomorrow} (no end date) cancelled`
+      `Booking of bed 2 in Room 103, Boys Hostel for Fstudent5 Lstudent5 from ${formatDay(tomorrow)} (no end date) cancelled`
     );
     assert.equal(without.data.restoredAllocation, null);
     const ended = (await get(`${HS}/allocations/${t.s3Current.id}`)).data;
