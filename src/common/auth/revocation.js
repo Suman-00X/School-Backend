@@ -5,7 +5,7 @@ import { serviceUnavailable } from "../http/errors.js";
 /* Access tokens are short-lived JWTs that are not looked up in the database.
    To end them before they expire (logout, password reset, deactivation), a revocation
    marker is kept in the cache for as long as such a token could still be valid.
-   With several API instances this needs Redis (REDIS_URL), like the rest of the cache.
+   Redis (REDIS_URL) is required in production (D-02); development may use the in-memory cache.
    Markers never degrade silently: when the cache cannot be read or written, the request
    fails with 503 instead of letting a revoked token through or losing a sign-out. */
 
