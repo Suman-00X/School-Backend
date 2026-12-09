@@ -6,7 +6,16 @@ export const id = () => z.uuid();
 
 export const text = (max = 255) => z.string().trim().min(1).max(max);
 
-export const optionalText = (max = 1000) => z.string().trim().max(max).optional();
+/* Optional free text. null clears it (a PATCH), and a blank one ("", "   ") is stored as
+   null too, never as "" (AUD-133); omitted leaves it as it is */
+export const optionalText = (max = 1000) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .overwrite(value => (value === "" ? null : value))
+    .nullable()
+    .optional();
 
 /* The name of a record people pick from a list ("Class 1", "Tuition", "Boys Hostel"):
    trimmed, inner runs of spaces collapsed to one. Pair it with a unique index on

@@ -75,6 +75,13 @@ describe("academics: structure", () => {
 
     world.math = (await post(`${A}/subjects`, { subjectName: "Mathematics", subjectCode: "ma" })).data;
     assert.equal(world.math.subjectCode, "MA");
+    /* Optional text: a blank is stored as null, and null clears it (AUD-133) */
+    assert.equal(
+      (await patch(`${A}/subjects/${world.math.id}`, { description: "Numbers and shapes" })).data.description,
+      "Numbers and shapes"
+    );
+    assert.equal((await patch(`${A}/subjects/${world.math.id}`, { description: null })).data.description, null);
+    assert.equal((await patch(`${A}/subjects/${world.math.id}`, { description: "   " })).data.description, null);
     world.english = (
       await post(`${A}/subjects`, { subjectName: "English", subjectCode: "EN" }, { as: h.tokens.principal })
     ).data;

@@ -78,10 +78,14 @@ describe("text / optionalText / name / searchParam", () => {
     assert.equal(error(text(), 5), ": must be a string");
   });
 
-  it("optionalText allows a blank (trimmed to '') and undefined, but not null", () => {
-    assert.equal(ok(optionalText(5), "   "), "");
+  it("optionalText: null clears, a blank is stored as null, undefined leaves it (AUD-133)", () => {
+    assert.equal(ok(optionalText(5), "   "), null);
+    assert.equal(ok(optionalText(5), ""), null);
+    assert.equal(ok(optionalText(5), null), null);
     assert.equal(ok(optionalText(5), undefined), undefined);
-    assert.equal(error(optionalText(5), null), ": is required");
+    assert.equal(ok(optionalText(5), "  ab "), "ab");
+    assert.equal(error(optionalText(3), "abcd"), ": must be at most 3 characters");
+    assert.equal(error(optionalText(), 5), ": must be a string");
   });
 
   it("name collapses runs of whitespace, tabs and no-break spaces to one space", () => {
