@@ -3,8 +3,10 @@ import { clientOf } from "../../shared/utils/client.util.js";
 import { schoolService } from "../services/school.service.js";
 
 /* Where an invitation went, for the message (never the link itself) */
-const sentMessage = ({ sent, sentTo }) => {
-  if (!sent) return "The invitation could not be delivered. Check the administrator's email, then send it again.";
+const sentMessage = ({ sent, sentTo, emailProblem }) => {
+  if (!sent && emailProblem === "NOT_SET_UP")
+    return "The invitation could not be sent: email is not set up on the platform yet. Send a new link once it is";
+  if (!sent) return "The invitation could not be delivered. Check the administrator's email, then send it again";
   return `A link to set a password has been emailed to the administrator${sentTo.sms ? ", with an SMS telling them so" : ""}`;
 };
 
@@ -44,6 +46,6 @@ export const schoolController = {
       req.params.userId,
       clientOf(req)
     );
-    return created(res, invitation, sentMessage(invitation));
+    return created(res, invitation, `${sentMessage(invitation)}.`);
   }
 };

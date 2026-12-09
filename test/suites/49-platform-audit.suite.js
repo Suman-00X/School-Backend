@@ -107,6 +107,7 @@ describe("platform: an append-only audit trail, and links never reach the operat
     assert.equal(res.status, 201);
     assert.match(res.body.message, /emailed to the administrator, with an SMS telling them so/);
     assert.deepEqual(res.body.data.sentTo, { email: true, sms: true });
+    assert.equal(res.body.data.emailProblem, null);
     assert.ok(!JSON.stringify(res.body).includes("set-password"), "the link is not in the answer");
     assert.ok(!JSON.stringify(res.body).includes("token"), "nor the token");
     const [mail] = h.modules.outbox.email.filter(m => m.to === "ira@als.school");
@@ -119,6 +120,24 @@ describe("platform: an append-only audit trail, and links never reach the operat
     const [invite] = await entries(`schoolId=${state.school.id}&action=school.admin.invite`);
     assert.equal(invite.details.adminUserId, state.adminUserId);
     assert.equal(invite.actor.systemAdminId, state.adminId);
+  });
+
+  it("says email is not set up when the provider refuses the platform's sender (B2)", async () => {
+    h.modules.outbox.emailError = Object.assign(new Error("554 5.7.1 Domain example.test is not allowed to send"), {
+      code: "EENVELOPE",
+      responseCode: 554,
+      response: "554 5.7.1 Domain example.test is not allowed to send"
+    });
+    try {
+      const res = await call("POST", `/schools/${state.school.id}/admins/${state.adminUserId}/invitations`);
+      assert.equal(res.status, 201);
+      assert.equal(res.body.data.sent, false);
+      assert.equal(res.body.data.emailProblem, "NOT_SET_UP");
+      assert.match(res.body.message, /email is not set up on the platform/);
+      assert.doesNotMatch(res.body.message, /Check the administrator's email/);
+    } finally {
+      h.modules.outbox.emailError = null;
+    }
   });
 
   it("records changes to students, modules, suspension and resumption", async () => {

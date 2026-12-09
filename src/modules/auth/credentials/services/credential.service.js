@@ -5,7 +5,7 @@ import { digest, randomToken } from "../../../../common/crypto/tokens.js";
 import { transaction } from "../../../../common/database/postgres.js";
 import { forbidden, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { logger } from "../../../../common/logging/logger.js";
-import { email } from "../../../../common/messaging/email.js";
+import { EMAIL_NOT_SET_UP, email, emailNotSetUp } from "../../../../common/messaging/email.js";
 import { runInTenant } from "../../../../common/tenancy/context.js";
 import { findTenantByCode, getTenant } from "../../../../common/tenancy/tenant.service.js";
 import { dispatchService } from "../../../communication/messaging/index.js";
@@ -114,7 +114,9 @@ export const credentialService = {
           skipped.push({
             userId: user.id,
             email: user.email,
-            reason: `The email couldn't be sent: ${err.response ?? err.message}`
+            reason: emailNotSetUp(err)
+              ? `${EMAIL_NOT_SET_UP}: ask the platform's operators`
+              : `The email couldn't be sent: ${err.response ?? err.message}`
           });
         }
       }
@@ -125,7 +127,9 @@ export const credentialService = {
   /* For other modules (the admin console): invite one account that has no password yet. The
      link goes only to the account's own email, with an SMS to its phone saying so; the caller is told where it was
      sent, never the link, so whoever asked for it cannot use it (AUD-037).
-     -> { expiresAt, sentTo: { email, sms }, sent (the email went) } */
+     -> { expiresAt, sentTo: { email, sms }, sent (the email went),
+          emailProblem: null | "NOT_SET_UP" (the platform's email set-up, not the address)
+                        | "NOT_DELIVERED" (the provider refused or failed for this address) } */
   sendInvitation: async (ctx, userId) => {
     const [user] = await accountService.findManyByIds(ctx, [userId]);
     if (!user || user.status !== "ACTIVE") throw unprocessable("The account is not active");
@@ -133,12 +137,14 @@ export const credentialService = {
     const school = await getTenant(ctx.tenantId);
     const token = await issueToken(ctx, user.id, "INVITE", ctx.userId ?? null);
     const expiresAt = new Date(Date.now() + TOKEN_TTL_HOURS.INVITE * 3_600_000);
+    let emailProblem = null;
     const deliver = async (channel, send) => {
       try {
         await send();
         return true;
       } catch (error) {
         logger.error({ err: error, tenantId: ctx.tenantId, userId: user.id, channel }, "Invitation not delivered");
+        if (channel === "email") emailProblem = emailNotSetUp(error) ? "NOT_SET_UP" : "NOT_DELIVERED";
         return false;
       }
     };
@@ -162,7 +168,7 @@ export const credentialService = {
         : false
     };
     /* Sent: the link reached the email (the SMS only points to it) */
-    return { expiresAt, sentTo, sent: sentTo.email };
+    return { expiresAt, sentTo, sent: sentTo.email, emailProblem };
   },
 
   /* Job body for a reset request. The HTTP request only queues it, so the answer and its

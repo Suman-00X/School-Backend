@@ -1,5 +1,7 @@
-/* Messages captured by the `memory` email/SMS/WhatsApp drivers (tests) */
+/* Messages captured by the `memory` email/SMS/WhatsApp drivers (tests).
+   emailError: set to an Error to make the memory email driver throw it (a provider refusal) */
 export const outbox = {
+  emailError: null,
   email: [],
   sms: [],
   whatsapp: [],
