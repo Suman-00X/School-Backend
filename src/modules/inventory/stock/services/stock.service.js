@@ -16,6 +16,7 @@ import {
 import { nextMovementNumber } from "../../shared/utils/codes.util.js";
 import {
   addQuantity,
+  changeValue,
   formatQuantity,
   isWhole,
   lineValue,
@@ -99,7 +100,10 @@ export const stockService = {
 
       const { change, unitCost, averageUnitCost } = plan(item, input);
       const balanceAfter = addQuantity(item.stockOnHand, change);
-      const totalValue = lineValue(change, unitCost);
+      /* A receipt is worth what was paid; any other movement is the change in stock value at
+         the average cost, so issued + remaining always equals what was held (no paisa drift) */
+      const totalValue =
+        input.type === "RECEIPT" ? lineValue(change, unitCost) : changeValue(item.stockOnHand, change, unitCost);
       /* Column limits: numeric(12,3) stock, numeric(12,2) value */
       if (balanceAfter > MAX_QUANTITY) {
         throw unprocessable(`${item.name} cannot hold more than ${MAX_QUANTITY} ${item.unit}`);

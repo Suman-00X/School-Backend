@@ -116,6 +116,7 @@ describe("inventory: catalogue", () => {
     );
     assert.equal(marker.data.sku, "WBM-BLUE");
     assert.deepEqual([marker.data.stockOnHand, marker.data.averageUnitCost, marker.data.stockValue], [0, 0, 0]);
+    assert.equal(marker.data.hasMovements, false, "its unit may still change");
     assert.equal(marker.data.category.name, "Stationery");
     world.marker = marker.data;
 
@@ -222,6 +223,7 @@ describe("inventory: stock movements", () => {
     assert.equal(second.body.data.averageCostAfter, 12.5);
     const marker = await stockOf(world.marker.id);
     assert.deepEqual([marker.stockOnHand, marker.averageUnitCost, marker.stockValue], [15, 12.5, 187.5]);
+    assert.equal(marker.hasMovements, true, "the unit is fixed now (U23)");
 
     /* (1 x 12.50 + 1 x 10.37) / 2 = 11.435 -> 11.44 (floating point would give 11.43) */
     await move(world.glue.id, { type: "RECEIPT", quantity: 1, unitCost: 12.5 });

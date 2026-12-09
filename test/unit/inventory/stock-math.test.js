@@ -9,6 +9,7 @@ import {
   addQuantity,
   formatQuantity,
   fromMilli,
+  changeValue,
   isWhole,
   lineValue,
   toMilli,
@@ -57,6 +58,31 @@ describe("stock: values", () => {
   it("stays exact for values beyond float precision (BigInt products)", () => {
     /* 99,999.999 units at Rs 99,99,999.99 each = 999,99,99,889.99 (rounded half up) */
     assert.equal(lineValue(99999.999, 9999999.99), 999999989000);
+  });
+});
+
+describe("stock: value of a change", () => {
+  it("values an issue as stock value before minus after, so nothing drifts by a paisa", () => {
+    /* 2.5 KG at 361 = 902.50; 1.375 KG issued leaves 1.125 KG = 406.13 */
+    const issued = changeValue(2.5, -1.375, 361);
+    assert.equal(issued, 496.37);
+    assert.equal(issued + lineValue(1.125, 361), lineValue(2.5, 361));
+  });
+
+  it("adds up over many issues down to zero", () => {
+    let stock = 7;
+    let issued = 0;
+    for (const q of [0.333, 1.667, 2.5, 0.125, 2.375]) {
+      issued = Math.round((issued + changeValue(stock, -q, 10.01)) * 100) / 100;
+      stock = Math.round((stock - q) * 1000) / 1000;
+    }
+    assert.equal(stock, 0);
+    assert.equal(issued, lineValue(7, 10.01));
+  });
+
+  it("values a return or a positive adjustment the same way", () => {
+    assert.equal(changeValue(1.125, 1.375, 361), 496.37);
+    assert.equal(changeValue(0, 4, 12.5), 50);
   });
 });
 

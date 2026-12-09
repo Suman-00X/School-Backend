@@ -82,10 +82,11 @@ export const itemService = {
     return { ...result, rows: result.rows.map(present) };
   },
 
+  /* One item; hasMovements: its unit is fixed (the edit form shows it read-only) */
   getById: async (ctx, itemId) => {
     const item = await itemRepository.findById(ctx.tenantId, itemId, { with: withCategory });
     if (!item) throw notFound("Item");
-    return present(item);
+    return { ...present(item), hasMovements: await itemRepository.hasMovements(ctx.tenantId, itemId) };
   },
 
   create: async (ctx, { stockOnHand: _stock, averageUnitCost: _cost, ...data }) => {

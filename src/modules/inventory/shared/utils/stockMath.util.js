@@ -18,6 +18,15 @@ const mulDiv = (a, b, c) => {
 export const lineValue = (quantity, unitCost) =>
   fromMinor(mulDiv(Math.abs(toMilli(quantity)), toMinor(unitCost), 1000));
 
+/* Value of a stock change at the average cost, taken as the difference between the stock
+   value before and after (each rounded as the item's stock value is), so the issued values
+   plus the remaining stock value always add up to the value held before:
+   2.5 KG at 361.00 is 902.50; issuing 1.375 KG is 902.50 - 406.13 = 496.37, not 496.38 */
+export const changeValue = (stockBefore, change, unitCost) =>
+  fromMinor(
+    Math.abs(toMinor(lineValue(addQuantity(stockBefore, change), unitCost)) - toMinor(lineValue(stockBefore, unitCost)))
+  );
+
 /* Weighted average cost after receiving `quantity` at `unitCost` on top of the current stock:
    (stock x average + quantity x unitCost) / (stock + quantity), rounded half-up once */
 export const weightedAverage = ({ stockOnHand, averageUnitCost }, quantity, unitCost) => {
