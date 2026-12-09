@@ -132,3 +132,13 @@ export const pdfTextRuns = buffer => {
   }
   return runs;
 };
+
+/* pdfText as one line of plain words: ligatures (Chrome draws "fi" as one glyph) spelled
+   out, runs of white space collapsed. For "does the document say X" assertions on PDFs
+   made with pdfkit (receipts, payslips, the HPC). */
+export const pdfPlainText = buffer => pdfText(buffer).normalize("NFKC").replace(/\s+/g, " ").trim();
+
+/* The text with no white space at all: Chrome places words glyph by glyph, so where its
+   spaces fall is not reliable. Compare with compact("Fstudent1 Lstudent1"). */
+export const compact = text => text.normalize("NFKC").replace(/\s+/g, "");
+export const pdfCompactText = buffer => compact(pdfText(buffer));

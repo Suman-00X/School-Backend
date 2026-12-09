@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { h, world, request, get, patch } from "../helpers/harness.js";
+import { pdfBrowserPath } from "../../src/common/export/htmlPdf.js";
+import { compact, pdfCompactText } from "../helpers/pdf.js";
 
 const R = "/api/v1/reports";
 const ADM = "/api/v1/administration";
@@ -110,9 +112,13 @@ describe("reports: exports", () => {
     assert.match(results, /Fstudent2 Lstudent2,12,AB,12,8,E,Fail,2/);
   });
 
-  it("renders report cards as PDF, publishing rules included", async () => {
+  /* Report cards print through Chrome/Chromium: skipped, not passed, without one (AUD-157) */
+  const noBrowser = !pdfBrowserPath() && "no Chrome/Chromium on this machine (install one or set PDF_BROWSER_PATH)";
+  it("renders report cards as PDF, publishing rules included", { skip: noBrowser }, async () => {
     const staff = await download(`/api/v1/academics/report-cards/students/${world.s1.id}/pdf?examId=${world.exam.id}`);
     assert.equal(staff.buffer.subarray(0, 4).toString(), "%PDF");
+    const text = pdfCompactText(staff.buffer);
+    assert.ok(text.includes(compact("Fstudent1 Lstudent1")) && text.includes(compact(world.exam.examName)), text);
     const portal = await download(
       `/api/v1/me/students/${world.s1.id}/report-cards/pdf?examId=${world.exam.id}`,
       h.tokens.student1

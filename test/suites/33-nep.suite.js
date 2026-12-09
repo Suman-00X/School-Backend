@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { h, world, request, get, patch, post, del } from "../helpers/harness.js";
+import { pdfPlainText } from "../helpers/pdf.js";
 
 /* NEP 2020 options a school opts into (academics/nep-policy): the Holistic Progress Card
    (academics/holistic-progress) and the UDISE+ / APAAR student files
@@ -156,6 +157,8 @@ describe("Holistic Progress Card", () => {
     assert.equal(res.status, 200);
     assert.equal(res.headers.get("content-type"), "application/pdf");
     assert.equal(res.buffer.subarray(0, 4).toString(), "%PDF");
+    const text = pdfPlainText(res.buffer);
+    assert.ok(text.includes("Fstudent1 Lstudent1"), text);
   });
 
   it("is for the section's class teacher among teachers; office staff read only", async () => {
@@ -333,7 +336,12 @@ describe("HPC and UDISE+ results: the published report card, else provisional", 
 
   it("is the published card again once re-published (marks restored)", async () => {
     await setEnglish(t.english);
-    const republished = await post(publication(), { allowIncomplete: true }, {}, 200); /* two cards still wait for marks */
+    const republished = await post(
+      publication(),
+      { allowIncomplete: true },
+      {},
+      200
+    ); /* two cards still wait for marks */
     const academic = (await get(card())).data.academic;
     assert.deepEqual(
       [academic.resultSource, academic.publishedVersion, academic.percentage],

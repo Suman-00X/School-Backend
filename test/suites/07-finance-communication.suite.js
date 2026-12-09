@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { todayIn } from "../../src/common/utils/date.util.js";
 import { h, world, request, call, get, post, patch, del, settleJobs } from "../helpers/harness.js";
+import { pdfPlainText } from "../helpers/pdf.js";
 
 const F = "/api/v1/finance";
 const ME = "/api/v1/me";
@@ -386,6 +387,10 @@ describe("finance: payments", () => {
     assert.equal(receipt.status, 200);
     assert.equal(receipt.headers.get("content-type"), "application/pdf");
     assert.equal(receipt.buffer.subarray(0, 4).toString(), "%PDF");
+    /* What the receipt says, not only that it is a PDF (AUD-157) */
+    const receiptText = pdfPlainText(receipt.buffer);
+    for (const words of ["RCPT26-000001", "Fstudent2 Lstudent2", "Cash"])
+      assert.ok(receiptText.includes(words), `receipt says ${words}: ${receiptText}`);
 
     const portalReceipt = await request("GET", `${ME}/payments/${world.cashPayment.id}/receipt`, {
       as: h.tokens.mother

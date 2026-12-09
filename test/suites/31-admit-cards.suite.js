@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { h, world, get, patch, post, request, settleJobs } from "../helpers/harness.js";
+import { compact, pdfCompactText } from "../helpers/pdf.js";
 
 /* Admit cards (academics/admit-cards) follow the exam's papers after they are issued.
    Uses the Mid Term and its Class 1-A paper; removes the cards it issues. */
@@ -54,6 +55,102 @@ describe("admit cards", () => {
     const refused = await request("POST", `${A}/scheduling/exam-timetable/runs`, { body: { examId: world.exam.id } });
     assert.equal(refused.status, 409);
     assert.match(refused.body.message, /^Admit cards for .+ are issued with the papers' dates on them/);
+    await h.pool.query("DELETE FROM admit_cards WHERE tenant_id = $1", [h.tenant.id]);
+  });
+
+  it("withholds a card from a student below the attendance rule, unless exempted (D-79, AUD-093)", async () => {
+    const exam = world.exam.id;
+    const E = `${A}/exam-eligibility/policy`;
+    t.policy = (await get(E)).data;
+    /* s1 absent on a school day of the term before the exam, in a register no other test
+       took (removed again below) */
+    const taken = new Set(
+      (await h.pool.query("SELECT date::text FROM attendance_sessions WHERE section_id = $1", [world.s1A.id])).rows.map(
+        r => r.date
+      )
+    );
+    const day = ["2026-08-25", "2026-08-26", "2026-08-27", "2026-08-18", "2026-08-19"].find(d => !taken.has(d));
+    const [session] = (
+      await h.pool.query(
+        `INSERT INTO attendance_sessions (tenant_id, academic_year_id, section_id, date, kind, taken_by)
+         VALUES ($1, $2, $3, $4, 'DAY', $5) RETURNING id`,
+        [h.tenant.id, world.exam.academicYearId, world.s1A.id, day, h.admin.id]
+      )
+    ).rows;
+    t.absentSession = session.id;
+    await h.pool.query(
+      `INSERT INTO attendance_records
+         (tenant_id, session_id, academic_year_id, section_id, student_id, date, kind, status)
+       VALUES ($1, $2, $3, $4, $5, $6, 'DAY', 'ABSENT')`,
+      [h.tenant.id, session.id, world.exam.academicYearId, world.s1A.id, world.s1.id, day]
+    );
+
+    await patch(E, { attendanceRuleEnabled: true, minAttendancePercentage: 100 });
+    const verdict = await get(`${A}/exams/${exam}/eligibility?sectionId=${world.s1A.id}`, inYear());
+    const s1 = verdict.data.sections[0].students.find(s => s.studentId === world.s1.id);
+    assert.equal(s1.eligible, false);
+    assert.equal(s1.attendance.met, false);
+    assert.match(s1.reasons[0], /^Attendance [\d.]+% is below the required 100%$/);
+
+    /* Generating issues no card to s1; the family sees none */
+    const generated = await post(`${A}/exams/${exam}/admit-cards`, { sectionId: world.s1A.id }, inYear(), 200);
+    assert.ok(generated.data.notEligible >= 1, JSON.stringify(generated.data));
+    assert.match(generated.message, /not eligible/);
+    const holders = async () =>
+      (await get(`${A}/exams/${exam}/admit-cards/holders?sectionId=${world.s1A.id}`, inYear())).data.students.find(
+        s => s.studentId === world.s1.id
+      );
+    assert.notEqual((await holders())?.status, "ISSUED");
+    const family = await get(`/api/v1/me/students/${world.s1.id}/admit-cards`, { as: h.tokens.student1 });
+    assert.ok(!family.data.some(card => card.examId === exam), "no card in the portal");
+
+    /* An exemption lets them sit it: the next generation issues the card */
+    await post(
+      `${A}/exams/${exam}/eligibility-exemptions`,
+      { studentId: world.s1.id, reason: "Medical leave" },
+      inYear()
+    );
+    const exempted = (
+      await get(`${A}/exams/${exam}/eligibility?sectionId=${world.s1A.id}`, inYear())
+    ).data.sections[0].students.find(s => s.studentId === world.s1.id);
+    assert.deepEqual(
+      [exempted.eligible, exempted.meetsRules, exempted.exemption.reason],
+      [true, false, "Medical leave"]
+    );
+    await post(`${A}/exams/${exam}/admit-cards`, { sectionId: world.s1A.id }, inYear(), 200);
+    assert.equal((await holders()).status, "ISSUED");
+
+    /* The issued card prints for the office and for the family, with the student on it */
+    const card = (await get(`${A}/exams/${exam}/admit-cards`, inYear())).data.find(c => c.studentId === world.s1.id);
+    for (const [url, as] of [
+      [`${A}/exams/${exam}/admit-cards/${card.id}/pdf`, h.tokens.admin],
+      [`/api/v1/me/students/${world.s1.id}/admit-cards/${card.id}/pdf`, h.tokens.student1]
+    ]) {
+      const pdf = await request("GET", url, { as, ...inYear() });
+      assert.equal(pdf.status, 200, url);
+      assert.equal(pdf.headers.get("content-type"), "application/pdf");
+      const text = pdfCompactText(pdf.buffer);
+      assert.ok(text.includes(compact("Fstudent1 Lstudent1")) && text.includes(compact(world.exam.examName)), text);
+    }
+
+    /* Exemption removed: the card is withdrawn at the next generation */
+    await request("DELETE", `${A}/exams/${exam}/eligibility-exemptions/${world.s1.id}`, inYear());
+    const again = await post(`${A}/exams/${exam}/admit-cards`, { sectionId: world.s1A.id }, inYear(), 200);
+    assert.ok(again.data.withdrawn >= 1, JSON.stringify(again.data));
+    const withdrawn = await holders();
+    assert.notEqual(withdrawn.status, "ISSUED");
+  });
+
+  it("puts the eligibility policy and attendance back", async () => {
+    const { attendanceRuleEnabled, minAttendancePercentage, duesRuleEnabled, maxOverdueAmount } = t.policy;
+    await patch(`${A}/exam-eligibility/policy`, {
+      attendanceRuleEnabled,
+      minAttendancePercentage,
+      duesRuleEnabled,
+      maxOverdueAmount
+    });
+    await h.pool.query("DELETE FROM attendance_records WHERE session_id = $1", [t.absentSession]);
+    await h.pool.query("DELETE FROM attendance_sessions WHERE id = $1", [t.absentSession]);
     await h.pool.query("DELETE FROM admit_cards WHERE tenant_id = $1", [h.tenant.id]);
   });
 });

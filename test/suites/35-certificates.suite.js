@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { pdfBrowserPath } from "../../src/common/export/htmlPdf.js";
 import { h, world, request, get, post, person, settleJobs } from "../helpers/harness.js";
+import { compact, pdfCompactText } from "../helpers/pdf.js";
 
 /* Certificates (academics/certificates): the school's HTML formats, versioned, and
    bonafide, character and transfer certificates issued from them. A leaver admitted
    here takes the transfer certificate, so the other suites' students stay enrolled.
-   PDFs need Chrome/Chromium on the machine; without one they answer 503. */
+   PDFs need Chrome/Chromium on the machine: without one the PDF tests are reported as
+   skipped (not passed), and one test checks the 503 answer instead (AUD-157). */
 
 const A = "/api/v1/academics";
 const C = `${A}/certificates`;
@@ -13,17 +16,16 @@ const F = `${A}/certificate-formats`;
 
 const t = {};
 
-/* A PDF, or null when this machine has no browser to print with */
+const NO_BROWSER = !pdfBrowserPath() && "no Chrome/Chromium on this machine (install one or set PDF_BROWSER_PATH)";
+const pdfTest = { skip: NO_BROWSER };
+
+/* The text of the PDF at `url`, without white space (compare with compact("...")) */
 const pdfOf = async (url, as) => {
   const res = await request("GET", url, { as });
-  if (res.status === 503) {
-    assert.match(res.body.message, /PDF printing/);
-    return null;
-  }
   assert.equal(res.status, 200, res.body?.message);
   assert.equal(res.headers.get("content-type"), "application/pdf");
   assert.equal(res.buffer.subarray(0, 5).toString(), "%PDF-");
-  return res;
+  return pdfCompactText(res.buffer);
 };
 
 describe("certificate formats", () => {
@@ -204,8 +206,25 @@ describe("issuing certificates", () => {
     const html = (await get(`${C}/${t.bonafide1.id}/document`)).data.html;
     assert.match(html, /Passport/);
     assert.doesNotMatch(html, /v4/);
-    await pdfOf(`${C}/${t.bonafide1.id}/pdf`);
   });
+
+  it("prints the certificate it issued, in the version it was issued with", pdfTest, async () => {
+    const text = await pdfOf(`${C}/${t.bonafide1.id}/pdf`);
+    assert.ok(text.includes(t.bonafide1.serialNumber), text);
+    assert.ok(text.includes(compact("Fstudent1 Lstudent1")), text);
+    assert.match(text, /Passport/);
+    assert.doesNotMatch(text, /v4/);
+  });
+
+  it(
+    "answers 503 with what to install when the machine has no browser",
+    { skip: !NO_BROWSER && "a browser is installed" },
+    async () => {
+      const res = await request("GET", `${C}/${t.bonafide1.id}/pdf`);
+      assert.equal(res.status, 503);
+      assert.match(res.body.message, /PDF printing is not set up on this server: install Chrome or Chromium/);
+    }
+  );
 
   it("issues a transfer certificate to a leaver and marks them left; one per student", async () => {
     world.leaver = (
@@ -272,7 +291,14 @@ describe("issuing certificates", () => {
     assert.match(reissued.data.serialNumber, /\/0002$/);
     /* Already left: nothing more to mark */
     assert.equal(reissued.data.markedLeft, false);
-    await pdfOf(`${C}/${reissued.data.id}/pdf`);
+    t.reissuedTc = reissued.data;
+  });
+
+  it("prints the reissued transfer certificate", pdfTest, async () => {
+    const text = await pdfOf(`${C}/${t.reissuedTc.id}/pdf`);
+    assert.ok(text.includes(t.reissuedTc.serialNumber), text);
+    assert.ok(text.includes(compact("Ftcleaver Ltcleaver")), text);
+    assert.match(text, /Parent['’]stransfer/);
   });
 });
 
@@ -434,12 +460,17 @@ describe("certificates in the portal", () => {
     const html = (await get(`${ME}/${world.s1.id}/certificates/${t.bonafide1.id}/document`, { as: h.tokens.mother }))
       .data.html;
     assert.match(html, /Passport/);
-    await pdfOf(`${ME}/${world.s1.id}/certificates/${t.bonafide1.id}/pdf`, h.tokens.student1);
 
     const cancelled = await request("GET", `${ME}/${world.s1.id}/certificates/${wrong.data.id}/document`, {
       as: h.tokens.mother
     });
     assert.equal(cancelled.status, 404);
+  });
+
+  it("prints a family their child's certificate", pdfTest, async () => {
+    const text = await pdfOf(`${ME}/${world.s1.id}/certificates/${t.bonafide1.id}/pdf`, h.tokens.student1);
+    assert.ok(text.includes(t.bonafide1.serialNumber), text);
+    assert.ok(text.includes(compact("Fstudent1 Lstudent1")), text);
   });
 
   it("keeps other students' certificates out of reach", async () => {
@@ -504,14 +535,30 @@ describe("report card format", () => {
     else assert.equal(real.status, 200, real.body?.message);
   });
 
-  it("prints report cards (live and published) from the format", async () => {
+  it("saves a new report card version", async () => {
     await post(`${R}/versions`, {
       name: "Report card",
       html: t.reportCard.html.replace("{{report.title}}", "{{report.title}} (v2)"),
       css: t.reportCard.css
     });
-    await pdfOf(`${A}/report-cards/students/${world.s1.id}/pdf?examId=${world.exam.id}`);
-    await pdfOf(`/api/v1/me/students/${world.s1.id}/report-cards/pdf?examId=${world.exam.id}`, h.tokens.student1);
+  });
+
+  it("prints the live report card in the latest version, the published one as it was published", pdfTest, async () => {
+    const live = await pdfOf(`${A}/report-cards/students/${world.s1.id}/pdf?examId=${world.exam.id}`);
+    assert.match(live, /\(v2\)/i, "the new version (the title prints in capitals)");
+    assert.ok(live.includes(compact("Fstudent1 Lstudent1")), live);
+    assert.match(live, /Liveresults/);
+
+    const published = await pdfOf(
+      `/api/v1/me/students/${world.s1.id}/report-cards/pdf?examId=${world.exam.id}`,
+      h.tokens.student1
+    );
+    assert.ok(published.includes(compact("Fstudent1 Lstudent1")), published);
+    assert.match(published, /Published\d{1,2}[A-Z][a-z]{2}\d{4}\(version\d+\)/);
+    assert.doesNotMatch(published, /\(v2\)/i, "published results keep the format they were published with");
+  });
+
+  it("restores the standard format", async () => {
     /* Back to the standard format for the suites after this one */
     const restored = (await post(`${R}/versions/1/restore`, {})).data;
     assert.equal(restored.html, t.reportCard.html);
