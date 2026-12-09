@@ -1,23 +1,26 @@
 import { createRouter } from "../../../../common/http/router.js";
 import { authorize } from "../../../../common/auth/authorize.middleware.js";
 import { validate } from "../../../../common/validation/validate.middleware.js";
+import { responds } from "../../../../common/openapi/responses.js";
 import { resolveAcademicYear as inYear } from "../../../academics/academic-years/index.js";
 import { learningController as controller } from "../controllers/learning.controller.js";
 import { LEARNING_PERMISSIONS as can } from "../permissions/learning.permissions.js";
 import { learningValidators as rules } from "../validators/learning.validator.js";
+import { learningResponses as out } from "../validators/learning.responses.js";
 
 /* /api/v1/me: what a student, parent or teacher sees about their own school life */
 const router = createRouter();
 
-router.get("/students", authorize(can.students), controller.students);
+router.get("/students", authorize(can.students), responds(out.students), controller.students);
 /* Children (or the student) under the school's low-attendance threshold, for the home warning */
-router.get("/attendance-alerts", authorize(can.students), controller.attendanceAlerts);
+router.get("/attendance-alerts", authorize(can.students), responds(out.attendanceAlerts), controller.attendanceAlerts);
 /* Year-bound pages: the year in X-Academic-Year-Id (one the student was enrolled in), else the current one */
 router.get(
   "/students/:studentId/timetable",
   authorize(can.students),
   validate(rules.student),
   inYear,
+  responds(out.timetable),
   controller.timetable
 );
 router.get(
@@ -25,6 +28,7 @@ router.get(
   authorize(can.students),
   validate(rules.attendance),
   inYear,
+  responds(out.attendance),
   controller.attendance
 );
 router.get(
@@ -57,9 +61,16 @@ router.get(
   controller.admitCardPdf
 );
 
-router.get("/calendar", authorize(can.calendar), validate(rules.calendar), inYear, controller.calendar);
+router.get(
+  "/calendar",
+  authorize(can.calendar),
+  validate(rules.calendar),
+  inYear,
+  responds(out.calendar, { page: true }),
+  controller.calendar
+);
 
-router.get("/teaching/timetable", authorize(can.teaching), controller.teacherTimetable);
-router.get("/teaching/sections", authorize(can.teaching), controller.teacherSections);
+router.get("/teaching/timetable", authorize(can.teaching), responds(out.teacherTimetable), controller.teacherTimetable);
+router.get("/teaching/sections", authorize(can.teaching), responds(out.teacherSections), controller.teacherSections);
 
 export default router;
