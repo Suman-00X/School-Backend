@@ -8,10 +8,22 @@ import { myTicketController as controller } from "../controllers/myTicket.contro
 import { myTicketValidators as rules } from "../validators/ticket.validator.js";
 import { ticketResponses as out } from "../validators/ticket.responses.js";
 
+/* Anonymous raisers stay out of the logs (AUD-141): the access and request logs leave out the
+   user id, role, IP and browser of an anonymous raise, and of every request on one ticket of
+   the raiser's (its id is in the path, and whether it is anonymous is not known before it is
+   read, failures included). The audit trail already skips their writes (the controller). */
+export const hideRaiser = (req, res, next) => {
+  /* Mounted at /tickets: req.path is "/" for the list and a raise, "/<ticketId>..." otherwise */
+  const raise = req.path === "/" && req.method === "POST";
+  if ((raise && req.body?.isAnonymous === true) || (req.path !== "/" && req.path !== "")) res.locals.hideActor = true;
+  next();
+};
+
 /* The raiser's own tickets, under one permission (`can`): employees at /api/v1/helpdesk/me,
    students and parents at /api/v1/me/helpdesk (portal/helpdesk) */
 export const myTicketRoutes = (can, { staff = false } = {}) => {
   const router = createRouter();
+  router.use("/tickets", hideRaiser);
 
   /* The categories the caller's role may raise in */
   router.get("/categories", authorize(can), responds(out.categories), controller.categories);

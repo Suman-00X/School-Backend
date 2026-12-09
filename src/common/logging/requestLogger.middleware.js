@@ -39,14 +39,18 @@ export const requestLogger = pinoHttp({
       id: req.id,
       method: req.method,
       url: safePath(req.url),
-      ip: req.remoteAddress
+      /* Not for a request whose sender stays hidden (res.locals.hideActor, AUD-141) */
+      ip: req.raw?.res?.locals?.hideActor ? null : req.remoteAddress
     }),
     res: res => ({ statusCode: res.statusCode }),
     err: errSerializer
   },
   customProps: (req, res) => ({
     ...(req.routePattern && { route: req.routePattern }),
-    ...(req.context && { tenantId: req.context.tenantId, userId: req.context.userId, role: req.context.role }),
+    ...(req.context && {
+      tenantId: req.context.tenantId,
+      ...(!res.locals.hideActor && { userId: req.context.userId, role: req.context.role })
+    }),
     ...(res.locals.error && { error: res.locals.error })
   })
 });

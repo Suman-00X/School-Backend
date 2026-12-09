@@ -2,6 +2,7 @@ import env from "../config/env.config.js";
 import { newRequestStats, trackRequest } from "../observability/requestStats.js";
 import { traceFields } from "../observability/tracing.js";
 import { accessLogger } from "./accessLog.js";
+import { actorFields } from "./actor.js";
 import { safePath as pathOf, withoutQuery } from "./redact.js";
 
 const byteLength = (chunk, encoding) => {
@@ -72,10 +73,8 @@ export const accessLog = (req, res, next) => {
         mongo: { queries: stats.mongo.queries, ms: round(stats.mongo.ms) }
       },
       tenantId: req.context?.tenantId ?? null,
-      userId: req.context?.userId ?? null,
-      role: req.context?.role ?? null,
-      ip: req.ip,
-      userAgent: req.get("user-agent") ?? null,
+      /* Without who, from where or with what when res.locals.hideActor is set (AUD-141) */
+      ...actorFields(req, res),
       ...(req.get("referer") && { referer: withoutQuery(req.get("referer")) }),
       ...(req.get("origin") && { origin: req.get("origin") }),
       httpVersion: req.httpVersion,

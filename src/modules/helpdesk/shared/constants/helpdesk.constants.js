@@ -206,7 +206,7 @@ export const DEFAULT_FAQS = [
   {
     question: "Can I raise a complaint without giving my name?",
     answer:
-      "Yes, in the categories that allow it (such as Staff conduct and Bullying & safety): tick Stay anonymous when you raise the ticket. The people handling it never see who raised it; you still follow it and reply as usual. An anonymous ticket can't name a student.",
+      "Yes, in the categories that allow it (such as Staff conduct and Bullying & safety): tick Stay anonymous when you raise the ticket. Your name is hidden from school staff, including the people handling it; you still follow it and reply as usual. An anonymous ticket can't name a student.",
     category: null,
     audience: EVERYONE
   },

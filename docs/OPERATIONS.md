@@ -548,7 +548,7 @@ The access log answers "how is the API doing": traffic, latency, error rates, pa
 | `durationMs`, `ttfbMs`, `slow` | Total time; time until the response headers were sent; `durationMs > SLOW_REQUEST_MS` |
 | `requestBytes`, `responseBytes`, `contentType` | Bytes received (`Content-Length`) and bytes actually sent (including streamed exports) |
 | `db.postgres`, `db.mongo` | `{ queries, ms }` the request spent in each database. `ms` is summed across parallel queries; for PostgreSQL it includes waiting for a free pool connection |
-| `tenantId`, `userId`, `role` | Who made the request (null before sign-in) |
+| `tenantId`, `userId`, `role` | Who made the request (null before sign-in). `actorHidden: true` with `userId`, `role`, `ip` and `userAgent` null: an anonymous helpdesk raise or a request on a raiser's own ticket (`/me/helpdesk/tickets/…`, `/helpdesk/me/tickets/…`), kept untraceable to the raiser (AUD-141); the application log leaves them out too |
 | `ip`, `userAgent`, `referer`, `origin`, `httpVersion` | The client. `ip` honours `TRUST_PROXY_HOPS`; `referer` is cut at `?` (pages such as `/set-password?token=…`) |
 | `rateLimit` | `{ limit, remaining }` of the rate limit that applied last |
 | `errorCode` | The error code the client saw (`VALIDATION_ERROR`, `NOT_FOUND`, …); the message is in the application log under the same `requestId` |
