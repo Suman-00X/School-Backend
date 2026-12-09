@@ -43,6 +43,8 @@ const notificationSchema = new mongoose.Schema(
 /* Inbox (newest first) and unread count */
 notificationSchema.index({ tenantId: 1, userId: 1, createdAt: -1 });
 notificationSchema.index({ tenantId: 1, userId: 1, readAt: 1 });
+/* An announcement's delivery report and its fan-out's "already notified" check (AUD-086) */
+notificationSchema.index({ tenantId: 1, type: 1, "data.announcementId": 1 });
 /* At most once per onceKey (only notifications that have one) */
 notificationSchema.index(
   { tenantId: 1, onceKey: 1 },
