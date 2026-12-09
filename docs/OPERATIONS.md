@@ -197,7 +197,8 @@ Example configurations: `ops/caddy/Caddyfile` (used by `docker-compose.prod.yml`
 | API headers timeout (`HTTP_HEADERS_TIMEOUT_MS`) | 66 s (always kept above the keep-alive) | Node requires it for reused connections |
 | API request timeout (`HTTP_REQUEST_TIMEOUT_MS`) | 120 s | Slow uploads and long exports; PDF renders have their own 20 s budget |
 | Proxy response timeout | 125 s, a little longer than the API's | The API, not the proxy, decides when a request has taken too long |
-| Compression | gzip/zstd at the proxy | The API does not compress (`openapi.json` is 1.1 MB) |
+| Compression | gzip/zstd at the proxy (and the web app's own nginx for its files) | The API does not compress (AUD-082): compressing in Node would spend the event loop's CPU on every answer, and every supported deployment has a proxy or load balancer in front that does it better. Without one (not supported), list payloads go uncompressed |
+| Caching | The API sends `Cache-Control: no-store` on every answer; the web app's content-hashed `/assets/` are cached for a year, `index.html` is revalidated (School-Frontend `nginx/default.conf.template`) | A proxy must not cache API answers |
 | Proxy access log | off | It would record signed download tokens; the API's access log redacts them |
 | `/metrics` | not routed | Scraped on the private network with `METRICS_TOKEN` |
 
@@ -818,6 +819,7 @@ A school with its own DLT registration (or its own WhatsApp number) enters it un
 - [ ] The S3 bucket is private. Downloads always go through short-lived signed URLs.
 - [ ] Mock gateway is off (`PAYMENT_PROVIDER` unset or `razorpay` in production). Each school enters its own Razorpay keys and points its webhook at the URL shown in `GET /finance/payment-settings`. `DATA_ENCRYPTION_KEY` is backed up: without it the stored keys cannot be read.
 - [ ] `METRICS_TOKEN` is set, and `/metrics` is reachable only from the monitoring network.
+- [ ] `API_DOCS` is unset (off) in production, so `GET /api/v1/openapi.json` and `/api/docs` are not served: the document lists every endpoint with its permission and roles (AUD-129). Developers use `docs/openapi.json`; it is also in the source repository, so keep the repository private for this to hide anything.
 - [ ] With tracing on: the collector's OTLP port (4318) is not published, `OTEL_EXPORTER_OTLP_HEADERS` (a hosted collector's credentials) is kept as a secret, and the trace store's region and retention are in the customer terms like the logs'.
 - [ ] Backups are encrypted at rest (bucket encryption), and a restore drill is done.
 

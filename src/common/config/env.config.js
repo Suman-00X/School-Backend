@@ -396,7 +396,10 @@ const config = {
     sampleRatio: ratio("OTEL_TRACES_SAMPLER_ARG", 1)
   },
   /* GET /metrics needs "Authorization: Bearer <token>"; unset: the endpoint is off */
-  metricsToken: str("METRICS_TOKEN")
+  metricsToken: str("METRICS_TOKEN"),
+  /* GET /api/v1/openapi.json and the /api/docs page: on in development and tests, off in
+     production unless API_DOCS=on (AUD-129) */
+  apiDocs: oneOf("API_DOCS", ["on", "off"], nodeEnv === "production" ? "off" : "on") === "on"
 };
 
 if (config.port > 65535) problems.push(`PORT must be at most 65535 (got ${config.port})`);

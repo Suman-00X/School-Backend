@@ -120,3 +120,42 @@ describe("configuration: unsafe production settings are refused at start-up (AUD
     assert.match(result.output, /PORT must be a whole number of 0 or more \(got "abc"\)/);
   });
 });
+
+/* The API document lists every endpoint with its permission and roles: off in production
+   unless API_DOCS=on, on in development and tests (AUD-129, AUD-146) */
+describe("configuration: API documentation in production", () => {
+  const served = apiDocs =>
+    new Promise((resolve, reject) => {
+      const script = `
+        const { default: app } = await import(${JSON.stringify(path.join(ROOT, "src/app.js"))});
+        const server = app.listen(0, "127.0.0.1");
+        await new Promise(ready => server.once("listening", ready));
+        const base = "http://127.0.0.1:" + server.address().port;
+        const status = {};
+        for (const p of ["/api/v1/openapi.json", "/api/docs", "/health"]) status[p] = (await fetch(base + p)).status;
+        console.log("RESULT " + JSON.stringify(status));
+        process.exit(0);`;
+      execFile(
+        process.execPath,
+        ["--input-type=module", "-e", script],
+        {
+          cwd: os.tmpdir(),
+          env: productionEnv({ REDIS_URL: undefined, ACCESS_LOG: "off", LOG_LEVEL: "silent", API_DOCS: apiDocs })
+        },
+        (error, stdout, stderr) => {
+          const line = stdout.split("\n").find(l => l.startsWith("RESULT "));
+          if (error || !line) return reject(new Error(`${error?.message}\n${stdout}\n${stderr}`));
+          resolve(JSON.parse(line.slice(7)));
+        }
+      );
+    });
+
+  it("are not served by default, and are with API_DOCS=on", async () => {
+    const [byDefault, on] = await Promise.all([served(undefined), served("on")]);
+    assert.notEqual(byDefault["/api/v1/openapi.json"], 200);
+    assert.equal(byDefault["/api/docs"], 404);
+    assert.equal(byDefault["/health"], 200);
+    assert.equal(on["/api/v1/openapi.json"], 200);
+    assert.equal(on["/api/docs"], 200);
+  });
+});

@@ -68,6 +68,9 @@ describe("framework", () => {
   it("publishes an OpenAPI document and docs page", async () => {
     const spec = await request("GET", "/api/v1/openapi.json", { as: null });
     assert.equal(spec.status, 200);
+    /* API answers are never cached, and carry no ETag to compute (AUD-082) */
+    assert.equal(spec.headers.get("cache-control"), "no-store");
+    assert.equal(spec.headers.get("etag"), null);
     assert.equal(spec.body.openapi, "3.1.0");
     const studentsPost = spec.body.paths["/api/v1/users/students"].post;
     assert.match(studentsPost.description, /users\.students\.admit/);

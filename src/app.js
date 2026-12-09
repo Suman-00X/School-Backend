@@ -59,6 +59,13 @@ app.get("/metrics", async (req, res, next) => {
 });
 
 app.use(securityHeaders());
+/* API answers hold school data for one user: never stored by browsers or shared caches.
+   A route that may be cached sets its own Cache-Control (AUD-082). The web app's hashed
+   assets are cached for a year by its own server (School-Frontend nginx/default.conf.template). */
+app.use((req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
 
 /* Liveness: the process is up */
 app.get("/health", (req, res) => {
@@ -130,16 +137,22 @@ app.use(
    sent there (the page asks the system admin to sign in when there is no session cookie) */
 app.get("/adminConsole", (req, res) => res.redirect(302, `${env.webAppUrl.replace(/\/$/, "")}/adminConsole`));
 
-/* API documentation, generated from the route table */
-let openApiDocument = null;
-app.get("/api/v1/openapi.json", (req, res) => {
-  openApiDocument ??= buildApiDocument();
-  res.json(openApiDocument);
-});
-app.get("/api/docs", (req, res) => {
-  res.setHeader("Content-Security-Policy", DOCS_CSP);
-  res.type("html").send(docsPage("/api/v1/openapi.json"));
-});
+/* API documentation, generated from the route table. API_DOCS=off (the production default)
+   leaves both out, so the map of every endpoint with its permission and roles is not public
+   (AUD-129, AUD-146); docs/openapi.json is the same document for developers. */
+if (env.apiDocs) {
+  let openApiDocument = null;
+  app.get("/api/v1/openapi.json", (req, res) => {
+    req.routePattern = "/api/v1/openapi.json";
+    openApiDocument ??= buildApiDocument();
+    res.json(openApiDocument);
+  });
+  app.get("/api/docs", (req, res) => {
+    req.routePattern = "/api/docs";
+    res.setHeader("Content-Security-Policy", DOCS_CSP);
+    res.type("html").send(docsPage("/api/v1/openapi.json"));
+  });
+}
 
 /* Short-lived signed downloads for local file storage */
 app.use("/files", downloadRoutes);
