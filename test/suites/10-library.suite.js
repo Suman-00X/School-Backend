@@ -1481,6 +1481,17 @@ describe("library: reminders", () => {
     );
     assert.equal((await get(C, { as: h.tokens.student1 })).meta.total, 1, "borrowers can see closures");
 
+    /* Overlaps are refused (B21), naming the closure in the way; touching end to end is fine */
+    const clash = await post(
+      C,
+      { fromDate: "2026-05-14", toDate: "2026-05-18", reason: "Stock-taking" },
+      { as: h.tokens.librarian },
+      409
+    );
+    assert.match(clash.message, /overlap the closure on 11 May 2026 to 15 May 2026 \(Summer break/);
+    await post(C, { fromDate: "2026-05-15", toDate: "2026-05-15", reason: "Inside" }, { as: h.tokens.librarian }, 409);
+    assert.equal((await get(C, { as: h.tokens.librarian })).meta.total, 1);
+
     const { libraryCalendar } = await import("../../src/modules/library/shared/services/libraryCalendar.service.js");
     const ctx = { tenantId: h.tenant.id, role: "SYSTEM" };
     const late = basis => h.inSchool(() => libraryCalendar.lateDays(ctx, "2026-05-08", "2026-05-20", { basis }));
@@ -1488,6 +1499,15 @@ describe("library: reminders", () => {
     const before = await late("ACADEMIC_DAYS");
     /* A due date on a closed day moves past it */
     assert.equal((await h.inSchool(() => libraryCalendar.nextOpenDay(ctx, "2026-05-12"))) > "2026-05-15", true);
+
+    /* A closure saved before overlaps were refused: its days still count once */
+    const { libraryClosureRepository } =
+      await import("../../src/modules/library/closures/repositories/libraryClosure.repository.js");
+    const legacy = await h.inSchool(() =>
+      libraryClosureRepository.create(h.tenant.id, { fromDate: "2026-05-13", toDate: "2026-05-17", reason: "Old row" })
+    );
+    assert.equal(await late("CALENDAR_DAYS"), 12 - 7, "11-17 May closed: 7 days, not 5 + 5");
+    await del(`${C}/${legacy.id}`, { as: h.tokens.librarian });
 
     await del(`${C}/${closure.data.id}`, { as: h.tokens.librarian });
     assert.equal(await late("CALENDAR_DAYS"), 12);
