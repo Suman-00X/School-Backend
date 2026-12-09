@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import puppeteer from "puppeteer-core";
 import env from "../config/env.config.js";
-import { serviceUnavailable } from "../http/errors.js";
+import { AppError, ERROR_CODES, serviceUnavailable } from "../http/errors.js";
 import { logger } from "../logging/logger.js";
 import { counter, histogram } from "../observability/metrics.js";
 
@@ -11,7 +11,9 @@ import { counter, histogram } from "../observability/metrics.js";
    @page (size, margins); A4 when the CSS sets none.
 
    One browser is shared by the process, launched on first use and closed when idle;
-   at most PDF_MAX_PAGES documents render at once. */
+   at most PDF_MAX_PAGES documents render at once and at most PDF_MAX_WAITING wait for a
+   turn (AUD-083): beyond that a request is refused at once with 503 "busy, try again"
+   instead of queueing for ever. */
 
 const CANDIDATES = [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -24,6 +26,8 @@ const CANDIDATES = [
 const IDLE_CLOSE_MS = 5 * 60 * 1000;
 
 const executablePath = () => env.pdf.browserPath ?? CANDIDATES.find(path => existsSync(path));
+/* The browser PDFs would print with, or undefined (tests skip PDF checks without one) */
+export const pdfBrowserPath = executablePath;
 
 let browserPromise = null;
 let idleTimer = null;
@@ -70,9 +74,17 @@ const stopIdleTimer = () => {
   idleTimer = null;
 };
 
+export const PDF_BUSY_MESSAGE = "PDF printing is busy right now. Please try again in a minute.";
+const busy = () =>
+  Object.assign(new AppError(503, ERROR_CODES.SERVICE_UNAVAILABLE, PDF_BUSY_MESSAGE), {
+    retryAfterSeconds: 30,
+    pdfBusy: true
+  });
+
 /* A slot to render in. A waiting request is handed the slot of the one that finishes, so
-   `running` never drops to 0 while anything is queued. */
+   `running` never drops to 0 while anything is queued. A full queue refuses at once. */
 const acquire = async () => {
+  if (running >= env.pdf.maxPages && waiting.length >= env.pdf.maxWaiting) throw busy();
   stopIdleTimer();
   if (running >= env.pdf.maxPages) await new Promise(resolve => waiting.push(resolve));
   else running++;
@@ -93,7 +105,8 @@ const release = () => {
 
 /* Renders by outcome (AR-CQO-3; alert SchoolPdfRendersFailing): completed, timeout (the page
    or the print took longer than PDF_TIMEOUT_MS), unavailable (no browser, or it would not
-   start), failed (anything else). Certificates and report cards print here. */
+   start), busy (refused: PDF_MAX_WAITING already waiting), failed (anything else).
+   Certificates and report cards print here. */
 const renders = counter("pdf_renders_total", "HTML-to-PDF renders by outcome", ["outcome"]);
 const renderDuration = histogram(
   "pdf_render_duration_seconds",
@@ -101,8 +114,9 @@ const renderDuration = histogram(
   [],
   [0.25, 0.5, 1, 2, 5, 10, 20, 40]
 );
-for (const outcome of ["completed", "timeout", "unavailable", "failed"]) renders.inc({ outcome }, 0);
+for (const outcome of ["completed", "timeout", "unavailable", "busy", "failed"]) renders.inc({ outcome }, 0);
 const renderOutcome = error => {
+  if (error?.pdfBusy) return "busy";
   if (error?.name === "TimeoutError") return "timeout";
   if (error?.status === 503) return "unavailable";
   return "failed";
@@ -122,6 +136,9 @@ export const htmlToPdf = async html => {
     renderDuration.observe({}, Number(process.hrtime.bigint() - started) / 1e9);
   }
 };
+
+/* Documents rendering and waiting now (tests, readiness) */
+export const pdfQueue = () => ({ running, waiting: waiting.length });
 
 const render = async html => {
   await acquire();

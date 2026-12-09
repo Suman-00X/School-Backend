@@ -387,6 +387,8 @@ const config = {
     /* Containers without user namespaces can't run Chrome's sandbox */
     noSandbox: str("PDF_BROWSER_NO_SANDBOX") === "true",
     maxPages: positive("PDF_MAX_PAGES", 3),
+    /* Documents that may wait for one of those; more are refused with 503 (AUD-083) */
+    maxWaiting: nonNegative("PDF_MAX_WAITING", 30),
     timeoutMs: positive("PDF_TIMEOUT_MS", 20_000)
   },
 

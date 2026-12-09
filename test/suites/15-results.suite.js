@@ -786,7 +786,14 @@ describe("results: publication and report snapshots", () => {
     const full = await get(`${A}/report-cards/snapshots/${mine.id}`, { as: h.tokens.ct10 });
     assert.equal(full.data.policy.name, "Board Secondary");
     assert.equal(typeof full.data.report.rank, "number", "staff see the rank");
-    await pdfOk(`${A}/report-cards/snapshots/${mine.id}/pdf`, h.tokens.ct10);
+    const printed = await pdfOk(`${A}/report-cards/snapshots/${mine.id}/pdf`, h.tokens.ct10);
+    /* A published card is printed once and then served from the file storage (AUD-083): the
+       same bytes (a second print would carry another creation time), one file per version */
+    const kept = await pdfOk(`${A}/report-cards/snapshots/${mine.id}/pdf`, h.tokens.ct10);
+    assert.ok(kept.buffer.equals(printed.buffer), "the second download is the stored PDF");
+    const { storage } = await import("../../src/common/storage/storage.js");
+    const stored = await storage.list(`${h.tenant.id}/report-card-pdfs/${mine.id}-v${mine.version}/`);
+    assert.equal(stored.length, 1);
 
     /* The Chemistry teacher of 10-A: no snapshots (D-11) */
     const subjectTeacher = await get(`${A}/report-cards/snapshots?examId=${t.term1.id}`, { as: h.tokens.teacher2 });
