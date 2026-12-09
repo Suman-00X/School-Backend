@@ -9,7 +9,8 @@ Base URL: `/api/v1`. Every endpoint needs `Authorization: Bearer <access token>`
 - the admin console (`/api/v1/platform`), which uses a system admin's session cookie and authenticator app instead: see [ONBOARDING.md](ONBOARDING.md)
 
 - **All endpoints** (generated from the code, always current): [ENDPOINTS.md](ENDPOINTS.md). There are 300+, each with its roles.
-- **Request and response schemas:** `GET /api/v1/openapi.json` (OpenAPI 3.1), also committed as [openapi.json](openapi.json), or interactively at **`/api/docs`**. See [The API contract](#the-api-contract-openapi).
+- **Request and response schemas:** [openapi.json](openapi.json) (OpenAPI 3.1), also served as `GET /api/v1/openapi.json` and interactively at **`/api/docs`** in development (in production only with `API_DOCS=on`: the document lists every endpoint with its permission and roles). See [The API contract](#the-api-contract-openapi).
+- **Changes and deprecations:** [API_CHANGELOG.md](API_CHANGELOG.md).
 - This page covers the rules every endpoint follows, plus the main workflows.
 
 ## Contents
@@ -103,7 +104,7 @@ Students and parents need no email (AUD-013): a parent needs an email **or** an 
 
 | Topic | Rule |
 |---|---|
-| **Versioning** | The version is in the path (`/api/v1`). Breaking changes go to `/api/v2`, and v1 keeps working. |
+| **Versioning** | The version is in the path (`/api/v1`). Breaking changes go to `/api/v2`, and v1 keeps working. A route that is going away is deprecated first (`Deprecation`, `Sunset` and `Link` headers, `deprecated: true` in the OpenAPI document) with at least 6 months' notice for separate clients: see the [deprecation policy](API_CHANGELOG.md#deprecation-policy). Every change a client can notice is in [API_CHANGELOG.md](API_CHANGELOG.md). |
 | **Resources** | Plural nouns in kebab-case (`/academic-years`, `/teacher-assignments`), grouped by module (`/users/…`, `/academics/…`, `/finance/…`). |
 | **Nesting** | Only for records that belong to one parent: `/academics/exams/:examId/papers`, `/library/books/:bookId/copies`. Records looked up from several sides are top-level, with filters (`/academics/enrollments?sectionId=`). |
 | **Methods** | `GET` reads · `POST` creates · `PATCH` updates partially · `DELETE` removes or deactivates. `PUT` replaces a singleton as a whole: the school logo (`PUT /administration/settings/logo`) and the school's Razorpay keys (`PUT /finance/payment-settings`). |

@@ -171,6 +171,8 @@ export const buildOpenApi = (
           ...(description && { description })
         }))
       ),
+      /* deprecated() (common/http/deprecation.js) */
+      ...(extras.some(e => e.deprecated) && { deprecated: true }),
       ...(isPublic ? { security: [] } : otherSecurity && { security: otherSecurity }),
       /* Who may call it: the permission and the built-in roles that hold it (a school may
          also grant it through operator roles, module ownership or its role policy) */

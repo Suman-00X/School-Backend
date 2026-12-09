@@ -16,6 +16,9 @@ import pino from "pino";
 import { errSerializer, safePath, withoutParams, withoutQuery } from "../../../src/common/logging/redact.js";
 import { toJson } from "../../../src/common/http/json.js";
 import { dispositionFor, plainType, schoolOfKey } from "../../../src/common/storage/disposition.js";
+import { deprecated } from "../../../src/common/http/deprecation.js";
+import { createRouter } from "../../../src/common/http/router.js";
+import { buildOpenApi } from "../../../src/common/openapi/openapi.js";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 
@@ -143,5 +146,35 @@ describe("signed downloads (AUD-130, AUD-168)", () => {
     );
     assert.equal(schoolOfKey("platform-exports/abc.tar.gz"), null);
     assert.equal(schoolOfKey(undefined), null);
+  });
+});
+
+describe("deprecated routes (AUD-172)", () => {
+  it("sends Deprecation, Sunset and Link, and marks the operation deprecated", () => {
+    const mark = deprecated({ since: "2027-01-15", sunset: "2027-07-15", replacement: "/api/v1/new" });
+    const headers = {};
+    const res = {
+      setHeader: (key, value) => (headers[key] = value),
+      append: (key, value) => (headers[key] = value)
+    };
+    let called = false;
+    mark({}, res, () => (called = true));
+    assert.ok(called);
+    assert.equal(headers.Deprecation, `@${Date.UTC(2027, 0, 15) / 1000}`);
+    assert.equal(headers.Sunset, "Thu, 15 Jul 2027 00:00:00 GMT");
+    assert.equal(headers.Link, '</api/v1/new>; rel="successor-version"');
+
+    const router = createRouter();
+    router.get("/old", mark, (req, res) => res.json({}));
+    router.get("/current", (req, res) => res.json({}));
+    const doc = buildOpenApi(router, { basePath: "/api/v1", title: "t", version: "1" });
+    assert.equal(doc.paths["/api/v1/old"].get.deprecated, true);
+    assert.match(doc.paths["/api/v1/old"].get.description, /Deprecated since 2027-01-15/);
+    assert.equal(doc.paths["/api/v1/current"].get.deprecated, undefined);
+  });
+
+  it("refuses dates that are not calendar days, and a sunset before the deprecation", () => {
+    assert.throws(() => deprecated({ since: "next week" }), /since must be a date/);
+    assert.throws(() => deprecated({ since: "2027-02-01", sunset: "2027-01-01" }), /sunset must come after/);
   });
 });
