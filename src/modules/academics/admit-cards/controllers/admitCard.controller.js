@@ -44,7 +44,7 @@ export const admitCardController = {
     return sendFile(res, { buffer, fileName, format: "pdf" });
   },
 
-  /* Every issued card of a section, one per page */
+  /* Every issued card of a section, two to a page when they fit */
   sectionPdf: async (req, res) => {
     const cards = await admitCardService.issuedInSection(req.context, req.params.examId, req.query.sectionId);
     const { buffer, fileName } = await admitCardPdfService.render(req.context, cards, {
