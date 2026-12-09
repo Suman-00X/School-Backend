@@ -2,7 +2,12 @@ import { z } from "../../../../common/validation/zod.js";
 import { date, id, idParams, listQuery, optionalText, patchBody, text } from "../../../../common/validation/schemas.js";
 import { parentProfileSchema } from "../../parents/index.js";
 import { ADMISSION_TYPES } from "../../../academics/shared/index.js";
-import { PARENT_RELATIONS, STUDENT_LOGIN_MODES } from "../../shared/constants/user.constants.js";
+import {
+  PARENT_RELATIONS,
+  RELIGIONS,
+  SOCIAL_CATEGORIES,
+  STUDENT_LOGIN_MODES
+} from "../../shared/constants/user.constants.js";
 import { parentPersonSchema, studentPersonSchema } from "../../shared/validators/person.validator.js";
 import { CONSENT_PURPOSES } from "../../../privacy/shared/index.js";
 
@@ -10,13 +15,33 @@ import { CONSENT_PURPOSES } from "../../../privacy/shared/index.js";
 const clearable = schema =>
   z.preprocess(v => (typeof v === "string" && !v.trim() ? null : v), schema.nullable().optional());
 
+/* A code of a fixed list (social category, religion: AUD-143). The code or its label in any
+   case is taken ("obc", "Hindu" -> "HINDU"); "" or null clears. */
+const coded = labels => {
+  const byName = new Map(
+    Object.entries(labels).flatMap(([code, label]) => [
+      [code, code],
+      [label.toUpperCase(), code]
+    ])
+  );
+  return z.preprocess(
+    value => {
+      if (typeof value !== "string") return value;
+      const trimmed = value.trim();
+      if (!trimmed) return null;
+      return byName.get(trimmed.toUpperCase()) ?? trimmed;
+    },
+    z.enum(Object.keys(labels)).nullable().optional()
+  );
+};
+
 /* The admission number is generated on admission (ADM26-0001) and never changes;
    one sent by a client is ignored, like any unknown field */
 const profileSchema = z.object({
   admissionDate: date().optional(),
   bloodGroup: optionalText(10),
-  category: optionalText(50),
-  religion: optionalText(50),
+  category: coded(SOCIAL_CATEGORIES),
+  religion: coded(RELIGIONS),
   pen: clearable(
     z
       .string()

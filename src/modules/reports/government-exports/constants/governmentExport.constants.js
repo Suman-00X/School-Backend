@@ -15,8 +15,13 @@ export const UDISE_GRADE = {
 export const UDISE_GENDER = { MALE: 1, FEMALE: 2, OTHER: 3 };
 export const APAAR_GENDER = { MALE: "Male", FEMALE: "Female", OTHER: "Transgender" };
 
-/* 4.1.13 Social category (General-1, SC-2, ST-3, OBC-4) from the school's free text.
-   State backward-class lists (BC-A, MBC, SEBC …) are OBC centrally; EWS is General (and 4.1.16). */
+/* 4.1.13 Social category (General-1, SC-2, ST-3, OBC-4), by the code stored on the student
+   (users SOCIAL_CATEGORIES, AUD-143) */
+export const UDISE_SOCIAL_CATEGORY = { GENERAL: 1, SC: 2, ST: 3, OBC: 4 };
+
+/* Older students may hold free text from before the coded list: mapped by pattern, and
+   flagged in the file's check column. State backward-class lists (BC-A, MBC, SEBC …) are OBC
+   centrally; EWS is General (and 4.1.16). */
 export const SOCIAL_CATEGORY = [
   { code: 1, match: /^(GEN|GENERAL|OC|OPEN|UR|UNRESERVED|EWS)$/ },
   { code: 2, match: /^SC$/ },
@@ -25,7 +30,18 @@ export const SOCIAL_CATEGORY = [
 ];
 
 /* 4.1.14 Minority group from the religion: Muslim-1, Christian-2, Sikh-3, Buddhist-4,
-   Parsi-5, Jain-6, any other religion Not applicable-7 */
+   Parsi-5, Jain-6, any other religion Not applicable-7. By the stored code (users RELIGIONS),
+   then, for older free text, by pattern (MINORITY_GROUP). */
+export const UDISE_MINORITY_GROUP = {
+  MUSLIM: 1,
+  CHRISTIAN: 2,
+  SIKH: 3,
+  BUDDHIST: 4,
+  PARSI: 5,
+  JAIN: 6,
+  HINDU: 7,
+  OTHER: 7
+};
 export const MINORITY_GROUP = [
   { code: 1, match: /^(MUSLIM|ISLAM)/ },
   { code: 2, match: /^CHRISTIAN/ },

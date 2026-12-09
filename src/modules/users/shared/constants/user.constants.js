@@ -7,6 +7,26 @@ export const PARENT_RELATIONS = ["FATHER", "MOTHER", "GUARDIAN"];
 export const STUDENT_LOGIN_MODES = ["CLASS", "ALLOWED", "NONE"];
 /* Roles that may have no email and sign in by mobile number or username (AUD-013) */
 export const FAMILY_ROLES = ["STUDENT", "PARENT"];
+/* A student's social category and religion are codes of these lists, kept as text (AUD-143).
+   The lists follow UDISE+ (Data Capture Format 2025-26, 4.1.13 social category, 4.1.14 minority
+   group); the government export maps each code to its UDISE+ number. Students saved before the
+   lists may still hold free text: it is shown as it is, and the export maps it by pattern and
+   flags it. Code -> label. */
+export const SOCIAL_CATEGORIES = { GENERAL: "General", SC: "SC", ST: "ST", OBC: "OBC" };
+export const RELIGIONS = {
+  HINDU: "Hindu",
+  MUSLIM: "Muslim",
+  CHRISTIAN: "Christian",
+  SIKH: "Sikh",
+  BUDDHIST: "Buddhist",
+  PARSI: "Parsi",
+  JAIN: "Jain",
+  OTHER: "Other"
+};
+/* "OBC" -> "OBC", "HINDU" -> "Hindu"; old free text is returned as it is */
+export const socialCategoryLabel = value => SOCIAL_CATEGORIES[value] ?? value;
+export const religionLabel = value => RELIGIONS[value] ?? value;
+
 /* A school-issued username */
 export const USERNAME_PATTERN = /^[a-z0-9][a-z0-9._-]{2,39}$/;
 

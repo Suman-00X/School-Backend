@@ -179,6 +179,29 @@ describe("student profile: PEN and APAAR id", () => {
   });
 });
 
+describe("student profile: social category and religion are codes (AUD-143)", () => {
+  const update = studentValidators.update.body;
+
+  it("takes a code or its label in any case and stores the code", () => {
+    assert.deepEqual(ok(update, { category: "obc", religion: "Hindu" }), { category: "OBC", religion: "HINDU" });
+    assert.deepEqual(ok(update, { category: " General ", religion: "PARSI" }), {
+      category: "GENERAL",
+      religion: "PARSI"
+    });
+  });
+
+  it("refuses free text not on the lists", () => {
+    assert.deepEqual(errors(update, { category: "BC-A" }), ["category: must be one of: GENERAL, SC, ST, OBC"]);
+    assert.deepEqual(errors(update, { religion: "Zoroastrian" }), [
+      "religion: must be one of: HINDU, MUSLIM, CHRISTIAN, SIKH, BUDDHIST, PARSI, JAIN, OTHER"
+    ]);
+  });
+
+  it("clears with an emptied field or null", () => {
+    assert.deepEqual(ok(update, { category: "", religion: null }), { category: null, religion: null });
+  });
+});
+
 describe("admission body", () => {
   const admit = studentValidators.admit.body;
   const minimal = {

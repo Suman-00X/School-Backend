@@ -100,7 +100,7 @@ describe("AUD-054 optimistic concurrency", () => {
 
     /* A second user who opened the same version */
     const second = await request("PATCH", `${U}/students/${t.studentA1.id}`, {
-      body: { bloodGroup: "B+", religion: "REL-B" },
+      body: { bloodGroup: "B+", religion: "JAIN" },
       ...ifMatch(read.updatedAt)
     });
     assert.equal(second.status, 409);
@@ -115,13 +115,13 @@ describe("AUD-054 optimistic concurrency", () => {
     /* With the current version it saves; W/ and no quotes are accepted too */
     await patch(
       `${U}/students/${t.studentA1.id}`,
-      { religion: "REL-B" },
+      { religion: "JAIN" },
       { headers: { "if-match": `W/${first.data.updatedAt}` } }
     );
     /* Optional: no If-Match, no check (AR-E1-1); "*" is any version */
-    await patch(`${U}/students/${t.studentA1.id}`, { category: "GEN" });
-    await patch(`${U}/students/${t.studentA1.id}`, { category: "GEN-A" }, { headers: { "if-match": "*" } });
-    await patch(`${U}/students/${t.studentA1.id}`, { category: "X" }, { headers: { "if-match": "yesterday" } }, 400);
+    await patch(`${U}/students/${t.studentA1.id}`, { category: "GENERAL" });
+    await patch(`${U}/students/${t.studentA1.id}`, { category: "OBC" }, { headers: { "if-match": "*" } });
+    await patch(`${U}/students/${t.studentA1.id}`, { category: "SC" }, { headers: { "if-match": "yesterday" } }, 400);
   });
 
   it("lets exactly one of several parallel edits of one version through", async () => {

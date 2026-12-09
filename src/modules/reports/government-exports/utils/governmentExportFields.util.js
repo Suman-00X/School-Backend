@@ -7,7 +7,9 @@ import {
   MINORITY_NOT_APPLICABLE,
   PREVIOUS_YEAR_SAME_SCHOOL,
   SOCIAL_CATEGORY,
-  UDISE_GRADE
+  UDISE_GRADE,
+  UDISE_MINORITY_GROUP,
+  UDISE_SOCIAL_CATEGORY
 } from "../constants/governmentExport.constants.js";
 import { phoneDigits } from "../../../../common/messaging/phone.js";
 
@@ -33,8 +35,16 @@ export const letters = text =>
     .replace(/[^A-Z]/g, "");
 const codeIn = (table, text) => table.find(entry => entry.match.test(letters(text)))?.code ?? null;
 
-export const categoryCode = r => (r.category ? codeIn(SOCIAL_CATEGORY, r.category) : null);
-export const minorityCode = r => (r.religion ? (codeIn(MINORITY_GROUP, r.religion) ?? MINORITY_NOT_APPLICABLE) : null);
+/* A stored code maps directly; older free text (before the coded lists, AUD-143) by pattern */
+const own = (table, value) => (Object.hasOwn(table, value) ? table[value] : undefined);
+export const isLegacyCategory = r => Boolean(r.category) && own(UDISE_SOCIAL_CATEGORY, r.category) === undefined;
+export const isLegacyReligion = r => Boolean(r.religion) && own(UDISE_MINORITY_GROUP, r.religion) === undefined;
+export const categoryCode = r =>
+  r.category ? (own(UDISE_SOCIAL_CATEGORY, r.category) ?? codeIn(SOCIAL_CATEGORY, r.category)) : null;
+export const minorityCode = r =>
+  r.religion
+    ? (own(UDISE_MINORITY_GROUP, r.religion) ?? codeIn(MINORITY_GROUP, r.religion) ?? MINORITY_NOT_APPLICABLE)
+    : null;
 
 const LANGUAGE_BY_NAME = new Map(
   Object.entries(LANGUAGE_CODES).flatMap(([code, names]) => names.map(name => [letters(name), code.padStart(2, "0")]))
@@ -85,6 +95,11 @@ export const missingOf = (r, kind) => NEEDS[kind].filter(key => CHECKS[key].miss
 export const uncoded = r =>
   [
     r.category && !categoryCode(r) && `Social category "${r.category}" has no UDISE+ code`,
+    isLegacyCategory(r) &&
+      categoryCode(r) &&
+      `Social category "${r.category}" is old free text, read as code ${categoryCode(r)}: pick it from the list on the student's profile`,
+    isLegacyReligion(r) &&
+      `Religion "${r.religion}" is old free text, read as minority group ${minorityCode(r)}: pick it from the list on the student's profile`,
     r.motherTongue && !motherTongueCode(r) && `Mother tongue "${r.motherTongue}" has no UDISE+ code`
   ].filter(Boolean);
 

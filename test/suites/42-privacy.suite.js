@@ -56,7 +56,7 @@ const admit = async (values, extra = {}) => {
     profile: {
       bloodGroup: "AB-",
       category: "OBC",
-      religion: "Zoroastrian",
+      religion: "PARSI",
       motherTongue: "Konkani",
       pen: values.pen,
       apaarId: values.apaarId,
@@ -100,7 +100,7 @@ describe("Privacy: the audit trail keeps field names, not personal values (AUD-0
       values.mother.phone,
       values.pen,
       values.apaarId,
-      "Zoroastrian",
+      "PARSI",
       "OBC",
       "Konkani",
       "987654",
@@ -800,11 +800,11 @@ describe("Privacy: field-level encryption of identifiers and category data (AUD-
     for (const column of ["pen", "apaar_id", "category", "religion"]) assert.match(student[column], /^enc:v1:/, column);
     assert.match(student.pen_digest, /^[0-9a-f]{64}$/);
     const text = JSON.stringify(student);
-    assert.ok(!text.includes(values.pen) && !text.includes(values.apaarId) && !text.includes("Zoroastrian"));
+    assert.ok(!text.includes(values.pen) && !text.includes(values.apaarId) && !text.includes("PARSI"));
     const read = (await get(`${U}/students/${student.id}`)).data;
     assert.deepEqual(
       [read.pen, read.apaarId, read.category, read.religion],
-      [values.pen, values.apaarId, "OBC", "Zoroastrian"]
+      [values.pen, values.apaarId, "OBC", "PARSI"]
     );
     assert.ok(!("penDigest" in read));
 

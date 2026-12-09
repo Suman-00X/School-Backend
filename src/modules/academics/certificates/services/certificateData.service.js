@@ -2,6 +2,7 @@ import { logoBytes } from "../../../../common/export/branding.js";
 import { sectionLabel } from "../../shared/utils/section.util.js";
 import { getTenant, tenantToday } from "../../../../common/tenancy/tenant.service.js";
 import { accountService } from "../../../users/accounts/index.js";
+import { religionLabel, socialCategoryLabel } from "../../../users/shared/index.js";
 import { studentParentService, studentService } from "../../../users/students/index.js";
 import { academicYearService } from "../../academic-years/index.js";
 import { attendanceService } from "../../attendance/index.js";
@@ -141,8 +142,9 @@ const studentValues = async (ctx, studentId) => {
       dobLong: longDate(user.dob),
       dobInWords: dateInWords(user.dob),
       ...pronounsOf(user.gender),
-      category: orEmpty(student.category),
-      religion: orEmpty(student.religion),
+      /* Stored as codes (AUD-143): printed by their labels */
+      category: orEmpty(socialCategoryLabel(student.category)),
+      religion: orEmpty(religionLabel(student.religion)),
       motherTongue: orEmpty(student.motherTongue),
       bloodGroup: orEmpty(student.bloodGroup),
       pen: orEmpty(student.pen),

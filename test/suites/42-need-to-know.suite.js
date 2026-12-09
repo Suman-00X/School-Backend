@@ -48,7 +48,7 @@ const t = {};
 describe("need-to-know: students", () => {
   before(async () => {
     await request("PATCH", `${U}/students/${world.s1.id}`, {
-      body: { category: "OBC", religion: "Hindu", bloodGroup: "B+", motherTongue: "Hindi" }
+      body: { category: "OBC", religion: "HINDU", bloodGroup: "B+", motherTongue: "Hindi" }
     });
   });
 
@@ -85,7 +85,7 @@ describe("need-to-know: students", () => {
 
     const one = (await get(`${U}/students/${world.s1.id}`, as(h.tokens.office))).data;
     assert.equal(one.category, "OBC");
-    assert.equal(one.religion, "Hindu");
+    assert.equal(one.religion, "HINDU");
     /* Who read whose sensitive details is recorded, never the values */
     const entry = await auditEntry({ access: "SENSITIVE_READ", entityId: world.s1.id, userId: world.office.userId });
     assert.equal(entry.method, "GET");
