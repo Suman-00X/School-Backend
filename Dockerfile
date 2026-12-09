@@ -17,9 +17,13 @@
 ARG NODE_IMAGE=node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
 
 FROM ${NODE_IMAGE} AS deps
+# Optional packages the code loads only when configured, not in package.json, e.g.
+# --build-arg EXTRA_NPM_PACKAGES=@sentry/node@11 for error reporting with SENTRY_DSN (AUD-153)
+ARG EXTRA_NPM_PACKAGES=""
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --ignore-scripts
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --ignore-scripts \
+ && if [ -n "${EXTRA_NPM_PACKAGES}" ]; then npm install --no-save --omit=dev --ignore-scripts ${EXTRA_NPM_PACKAGES}; fi
 
 # ---------------------------------------------------------------- shared runtime files
 FROM ${NODE_IMAGE} AS base
