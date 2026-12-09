@@ -321,6 +321,12 @@ const config = {
     receiptRetentionDays: positive("MESSAGE_RECEIPT_RETENTION_DAYS", 90)
   },
 
+  /* Parents hear about an absence only while it is news: a register for today, or up to this
+     many days back (a teacher catching up). Older registers (an import, a backfill) alert nobody. */
+  absenceAlerts: {
+    maxAgeDays: nonNegative("ABSENCE_ALERT_MAX_AGE_DAYS", 2)
+  },
+
   /* Each school brings its own gateway keys (stored encrypted); mock = no real gateway */
   payments: {
     provider: oneOf("PAYMENT_PROVIDER", ["razorpay", "mock"], nodeEnv === "production" ? "razorpay" : "mock")

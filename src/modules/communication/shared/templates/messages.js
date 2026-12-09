@@ -2,6 +2,7 @@
    map here and pick it from the school's settings. */
 
 import { formatDay, schoolFormatter } from "../../../../common/utils/format.util.js";
+import { addDays } from "../../../../common/utils/date.util.js";
 
 /* Amounts and times follow the school's settings: callers pass `format`, the school's
    formatter (tenant.service.js schoolFormat, or schoolFormatter(tenant)); without one, India's.
@@ -15,23 +16,28 @@ const template = (key, variables) => ({ template: { key, variables } });
 /* "2026-07-31" -> "31 Jul 2026" (a calendar date: no time zone shift) */
 const dayText = formatDay;
 
+/* When it was, against the school's today: "today", "yesterday" or "on 31 Jul 2026" */
+const whenText = (date, today) =>
+  date === today ? "today" : today && date === addDays(today, -1) ? "yesterday" : `on ${dayText(date)}`;
+
 export const messages = {
-  attendanceAbsent: ({ studentName, date }) => ({
-    title: `${studentName} was absent today`,
+  /* `today` is the school's date: the title says "today" only when the register is today's */
+  attendanceAbsent: ({ studentName, date, today }) => ({
+    title: `${studentName} was absent ${whenText(date, today)}`,
     body: `${studentName} was marked absent on ${dayText(date)}. Please contact the school if this is unexpected.`,
     ...template("ATTENDANCE_ABSENT", { student: studentName, date: dayText(date) })
   }),
 
   /* Two-session attendance: one alert per session missed */
-  attendanceAbsentSession: ({ studentName, date, session }) => ({
-    title: `${studentName} was absent in the ${session} session`,
+  attendanceAbsentSession: ({ studentName, date, session, today }) => ({
+    title: `${studentName} was absent in the ${session} session${date === today ? "" : ` ${whenText(date, today)}`}`,
     body: `${studentName} was marked absent in the ${session} session on ${dayText(date)}. Please contact the school if this is unexpected.`,
     ...template("ATTENDANCE_ABSENT_SESSION", { student: studentName, session, date: dayText(date) })
   }),
 
   /* Period-wise attendance: one alert per day, on the first absence */
-  attendanceAbsentPeriods: ({ studentName, date, periods }) => ({
-    title: `${studentName} missed ${periods.length === 1 ? "a class" : `${periods.length} classes`} today`,
+  attendanceAbsentPeriods: ({ studentName, date, periods, today }) => ({
+    title: `${studentName} missed ${periods.length === 1 ? "a class" : `${periods.length} classes`} ${whenText(date, today)}`,
     body: `${studentName} was marked absent in ${periods.join(", ")} on ${dayText(date)}. Please contact the school if this is unexpected.`,
     /* "Period 3 (Maths)" -> "periods 3, 5" (a template variable holds 30 characters) */
     ...template("ATTENDANCE_ABSENT_PERIODS", {

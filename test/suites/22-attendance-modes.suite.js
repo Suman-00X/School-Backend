@@ -446,7 +446,7 @@ describe("attendance modes: two sessions a day (Class 5)", () => {
       ].sort(),
       "retaking the forenoon register did not alert again"
     );
-    assert.ok(alerts.some(a => a.title === "Fa5 La5 was absent in the afternoon session"));
+    assert.ok(alerts.some(a => a.title === "Fa5 La5 was absent in the afternoon session on 3 Aug 2026"));
   });
 });
 
@@ -652,8 +652,8 @@ describe("attendance modes: period by period (Class 6)", () => {
     const of = (key, date) => alerts.filter(a => a.data.studentId === t[key].id && a.data.date === date);
     assert.equal(alerts.length, 4);
     const [b6] = of("b6", "2026-08-06");
-    assert.deepEqual([b6.title, b6.data.periods], ["Fb6 Lb6 missed a class today", [1]]);
-    assert.match(b6.body, /^Fb6 Lb6 was marked absent in Period 1 \(Science\) on 2026-08-06\./);
+    assert.deepEqual([b6.title, b6.data.periods], ["Fb6 Lb6 missed a class on 6 Aug 2026", [1]]);
+    assert.match(b6.body, /^Fb6 Lb6 was marked absent in Period 1 \(Science\) on 6 Aug 2026\./);
     assert.equal(of("c6", "2026-08-06")[0].body.includes("Period 2 (English)"), true);
     assert.equal(of("a6", "2026-08-13").length, 1);
     assert.equal(of("c6", "2026-08-13").length, 1);

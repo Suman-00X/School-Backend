@@ -201,6 +201,22 @@ describe("Student leave", () => {
     assert.ok(!alerts.some(n => n.data?.date === later && n.data?.studentId === world.s1.id));
   });
 
+  it("alerts nobody about a register weeks old (a backfill is not news)", async () => {
+    const env = (await import("../../src/common/config/env.config.js")).default;
+    const saved = env.absenceAlerts.maxAgeDays;
+    env.absenceAlerts.maxAgeDays = 2;
+    try {
+      /* A school day in July, long before today */
+      const old = "2026-07-23";
+      if (!(await recordS1(old, "ABSENT"))) return;
+      await settleJobs();
+      const alerts = await inbox(h.tokens.mother, "ATTENDANCE_ABSENT");
+      assert.ok(!alerts.some(n => n.data?.date === old && n.data?.studentId === world.s1.id));
+    } finally {
+      env.absenceAlerts.maxAgeDays = saved;
+    }
+  });
+
   it("lets the parent cancel pending leave, and approved leave before it starts", async () => {
     const cancel = (id, as = h.tokens.mother) =>
       request("POST", `${ME}/students/${world.s1.id}/leave-requests/${id}/cancellation`, {

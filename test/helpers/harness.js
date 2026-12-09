@@ -61,7 +61,10 @@ export const startHarness = async () => {
     /* The lockout the auth suites expect, whatever a developer's .env says */
     AUTH_MAX_FAILED_LOGINS: "5",
     AUTH_LOCKOUT_MINUTES: "15",
-    METRICS_TOKEN: "test-metrics-token"
+    METRICS_TOKEN: "test-metrics-token",
+    /* The suites take registers on fixed 2026 dates, long past: alert on them all (suite 36
+       checks the real window) */
+    ABSENCE_ALERT_MAX_AGE_DAYS: "100000"
   });
   delete process.env.REDIS_URL;
 

@@ -446,7 +446,7 @@ describe("communication", () => {
     await settleJobs();
     const alerts = await inbox(h.tokens.mother, "ATTENDANCE_ABSENT");
     assert.equal(alerts.length, 1);
-    assert.equal(alerts[0].title, "Fstudent2 Lstudent2 was absent today");
+    assert.equal(alerts[0].title, "Fstudent2 Lstudent2 was absent on 6 Jul 2026", "a past register names its day");
     assert.equal(alerts[0].data.date, "2026-07-06");
   });
 
