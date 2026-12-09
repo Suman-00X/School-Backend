@@ -53,6 +53,7 @@ export const createBullDriver = (
           jobId,
           attempts: definition.attempts,
           backoff: { type: "exponential", delay: definition.backoffMs },
+          ...(definition.priority && { priority: definition.priority }),
           removeOnComplete: { count: 1000 },
           removeOnFail: { count: 5000 }
         }),

@@ -2,6 +2,7 @@ import env from "../config/env.config.js";
 import { logger } from "../logging/logger.js";
 import { measured } from "./deliveryMetrics.js";
 import { outbox } from "./outbox.js";
+import { rateLimited } from "./rateLimit.js";
 
 /* Email delivery: SMTP (any provider: SES, SendGrid, Postmark, Gmail…) via
    SMTP_URL, or `console` (logs) / `memory` (tests) */
@@ -12,8 +13,16 @@ const getTransport = async () => {
   if (env.email.driver === "smtp") {
     if (!env.email.smtpUrl) throw new Error("EMAIL_DRIVER=smtp requires SMTP_URL");
     const { default: nodemailer } = await import("nodemailer");
-    const smtp = nodemailer.createTransport(env.email.smtpUrl);
-    transport = message => smtp.sendMail({ from: env.email.from, ...message });
+    /* Pooled (AUD-080): connections are reused instead of one per message; settings in
+       SMTP_URL win over these */
+    const smtp = nodemailer.createTransport({
+      url: env.email.smtpUrl,
+      pool: true,
+      maxConnections: env.email.smtpMaxConnections
+    });
+    transport = rateLimited(env.messaging.ratePerSecond.email, message =>
+      smtp.sendMail({ from: env.email.from, ...message })
+    );
   } else if (env.email.driver === "memory") {
     transport = async message => {
       if (outbox.emailError) throw outbox.emailError;

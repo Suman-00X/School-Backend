@@ -2,6 +2,7 @@ import env from "../config/env.config.js";
 import { logger } from "../logging/logger.js";
 import { measured } from "./deliveryMetrics.js";
 import { outbox } from "./outbox.js";
+import { rateLimiter } from "./rateLimit.js";
 import { maskPhone } from "./phone.js";
 import { httpSms } from "./providers/httpSms.js";
 import { msg91 } from "./providers/msg91.js";
@@ -26,12 +27,16 @@ import { msg91 } from "./providers/msg91.js";
 const skip = message => Object.assign(new Error(message), { skipDelivery: true });
 
 let memoryIds = 0;
+/* The real providers wait for their turn under SMS_RATE_PER_SECOND (AUD-080) */
+const turn = rateLimiter(env.messaging.ratePerSecond.sms);
 
 const send = async message => {
   switch (env.sms.driver) {
     case "msg91":
+      await turn();
       return msg91.send(message);
     case "http":
+      await turn();
       return httpSms.send(message);
     case "memory": {
       const providerMessageId = `memory-sms-${++memoryIds}`;

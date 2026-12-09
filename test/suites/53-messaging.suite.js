@@ -394,6 +394,60 @@ describe("Messaging (AUD-033)", () => {
       await patch(`${M}/settings`, { routes: { MESSAGE: [] }, sms: { ownSender: false } });
     });
   });
+
+  describe("Messaging: delivery jobs in batches (AUD-080)", () => {
+    it("queues one job per channel and batch of people, behind alerts, and delivers each", async () => {
+      const { notificationService, DELIVER_BATCH, DELIVER_BULK_JOB, DELIVER_JOB } =
+        await import("../../src/modules/communication/notifications/services/notification.service.js");
+      const send = (title, userIds) =>
+        h.inSchool(() =>
+          notificationService.notify(
+            { tenantId: h.tenant.id },
+            { userIds, type: "MESSAGE", title, body: "x", channels: ["IN_APP", "EMAIL"] }
+          )
+        );
+      const jobsFor = async title => {
+        const ids = (await h.model("Notification").find({ title }, { _id: 1 }).lean()).map(n => String(n._id));
+        const { rows } = await h.pool.query(
+          `SELECT job_name, payload FROM job_outbox WHERE payload->'notificationIds' ?| $1::text[] ORDER BY jsonb_array_length(payload->'notificationIds') DESC`,
+          [ids]
+        );
+        return rows;
+      };
+
+      /* People without an account: every delivery is skipped ("No email on file"), which is enough here */
+      const many = Array.from({ length: DELIVER_BATCH + 5 }, () => crypto.randomUUID());
+      assert.equal(await send("Batch check", many), many.length);
+      const jobs = await jobsFor("Batch check");
+      assert.deepEqual(
+        jobs.map(job => [job.job_name, job.payload.channel, job.payload.notificationIds.length]),
+        [
+          [DELIVER_BULK_JOB, "EMAIL", DELIVER_BATCH],
+          [DELIVER_BULK_JOB, "EMAIL", 5]
+        ]
+      );
+
+      await send("Single check", [crypto.randomUUID()]);
+      assert.deepEqual(
+        (await jobsFor("Single check")).map(job => job.job_name),
+        [DELIVER_JOB],
+        "a message to one person keeps the normal priority"
+      );
+
+      await settleJobs();
+      const sent = await h.model("Notification").find({ title: "Batch check" }).lean();
+      assert.equal(sent.length, many.length);
+      for (const notification of sent) {
+        assert.deepEqual(
+          notification.deliveries.map(d => [d.channel, d.status, d.error ?? null]),
+          [
+            ["IN_APP", "SENT", null],
+            ["EMAIL", "SKIPPED", "No email on file"]
+          ]
+        );
+      }
+    });
+  });
 });
 
 const call = (method, url, body) =>

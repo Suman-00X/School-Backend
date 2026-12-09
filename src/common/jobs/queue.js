@@ -109,9 +109,11 @@ const attempt = async (name, handler, attempts, data, info) => {
   }
 };
 
-export const defineJob = (name, handler, { attempts = 3, backoffMs = 5000 } = {}) => {
+/* priority (BullMQ): jobs with one wait until no job without a priority is waiting, lower
+   numbers first (bulk work behind alerts, AUD-080). The in-process driver ignores it. */
+export const defineJob = (name, handler, { attempts = 3, backoffMs = 5000, priority } = {}) => {
   if (definitions.has(name)) throw new Error(`Job "${name}" is already defined`);
-  definitions.set(name, { handler: instrument(name, handler, attempts), attempts, backoffMs });
+  definitions.set(name, { handler: instrument(name, handler, attempts), attempts, backoffMs, priority });
   /* A job defined after start-up has its counters too (startJobs creates the others) */
   if (driver) for (const outcome of ["completed", "retried", "failed"]) jobRuns.inc({ job: name, outcome }, 0);
   return { name, enqueue: (data, options) => enqueue(name, data, options) };

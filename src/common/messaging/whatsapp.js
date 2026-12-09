@@ -2,6 +2,7 @@ import env from "../config/env.config.js";
 import { logger } from "../logging/logger.js";
 import { measured } from "./deliveryMetrics.js";
 import { outbox } from "./outbox.js";
+import { rateLimiter } from "./rateLimit.js";
 import { maskPhone } from "./phone.js";
 import { metaWhatsApp } from "./providers/metaWhatsApp.js";
 
@@ -15,10 +16,13 @@ import { metaWhatsApp } from "./providers/metaWhatsApp.js";
 const skip = message => Object.assign(new Error(message), { skipDelivery: true });
 
 let memoryIds = 0;
+/* The real providers wait for their turn under WHATSAPP_RATE_PER_SECOND (AUD-080) */
+const turn = rateLimiter(env.messaging.ratePerSecond.whatsapp);
 
 const send = async message => {
   switch (env.whatsapp.driver) {
     case "meta":
+      await turn();
       return metaWhatsApp.send(message);
     case "memory": {
       const providerMessageId = `memory-wa-${++memoryIds}`;

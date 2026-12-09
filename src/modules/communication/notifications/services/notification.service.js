@@ -9,6 +9,11 @@ import { messagingSettingsService } from "../../messaging/services/messagingSett
 import { notificationRepository } from "../repositories/notification.repository.js";
 
 export const DELIVER_JOB = "communication.deliver";
+/* Large sends (an announcement, a message to many) go as this job: the same work, queued with
+   a lower priority so alerts and receipts queued after them still go first (AUD-080) */
+export const DELIVER_BULK_JOB = "communication.deliverBulk";
+/* Notifications per delivery job: one job sends to up to this many people over one channel */
+export const DELIVER_BATCH = 25;
 
 /* Types whose channels the sender picks (a staff message, an announcement): a school's
    fallback order only orders the channels picked */
@@ -121,12 +126,15 @@ export const notificationService = {
       }))
     );
 
+    /* One job per channel and batch of people (AUD-080), not one per person */
     const first = fallback ? outbound.slice(0, 1) : outbound;
-    await enqueueMany(
-      ids.flatMap(notificationId =>
-        first.map(channel => ({ name: DELIVER_JOB, data: { tenantId: ctx.tenantId, notificationId, channel } }))
-      )
-    );
+    const name = type === "ANNOUNCEMENT" || ids.length > DELIVER_BATCH ? DELIVER_BULK_JOB : DELIVER_JOB;
+    const jobs = [];
+    for (let i = 0; i < ids.length; i += DELIVER_BATCH) {
+      const notificationIds = ids.slice(i, i + DELIVER_BATCH);
+      for (const channel of first) jobs.push({ name, data: { tenantId: ctx.tenantId, notificationIds, channel } });
+    }
+    await enqueueMany(jobs);
     return ids.length;
   },
 
@@ -140,7 +148,22 @@ export const notificationService = {
     return null;
   },
 
-  /* Job body: deliver one notification over one channel. { attempt, attempts }: the job's try */
+  /* Job body: deliver a batch of notifications over one channel ({ notificationIds }, or one
+     { notificationId } as queued before AUD-080). Each is tried even when an earlier one failed;
+     the job then fails with the first retryable error, and its retry skips those already sent. */
+  deliverBatch: async ({ tenantId, notificationIds, notificationId, channel }, info = {}) => {
+    let retry = null;
+    for (const id of notificationIds ?? [notificationId]) {
+      try {
+        await notificationService.deliver({ tenantId, notificationId: id, channel }, info);
+      } catch (error) {
+        retry ??= error;
+      }
+    }
+    if (retry) throw retry;
+  },
+
+  /* Deliver one notification over one channel. { attempt, attempts }: the job's try */
   deliver: async ({ tenantId, notificationId, channel }, info = {}) => {
     const notification = await notificationRepository.findById(tenantId, notificationId);
     if (!notification) return;
