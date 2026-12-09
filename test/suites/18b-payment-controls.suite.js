@@ -118,7 +118,11 @@ describe("finance: payment controls", () => {
 
     /* A cheque is one instrument: the same cheque on the same invoice is a duplicate at any amount */
     const cheque = { method: "CHEQUE", reference: "CHQ-CTRL-000111" };
-    assert.equal((await payWith(c.s1Invoice.id, { ...cheque, amount: 300 })).status, 201);
+    const chequePaid = await payWith(c.s1Invoice.id, { ...cheque, amount: 300 });
+    assert.equal(chequePaid.status, 201);
+    /* P2: the method and its reference on one line of the receipt, not wrapped beside the label */
+    const chequeReceipt = pdfText((await request("GET", `${F}/payments/${chequePaid.body.data.id}/receipt`)).buffer);
+    assert.ok(chequeReceipt.split("\n").includes("Cheque (CHQ-CTRL-000111)"), chequeReceipt);
     const sameCheque = await payWith(c.s1Invoice.id, { ...cheque, amount: 200 });
     assert.equal(sameCheque.status, 409);
     assert.match(sameCheque.body.message, /CHEQUE CHQ-CTRL-000111 is already recorded on/);

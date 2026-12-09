@@ -5,6 +5,7 @@ import { toMinor } from "../../../../common/money/money.js";
 import { getTenant } from "../../../../common/tenancy/tenant.service.js";
 import { concessionSummary, invoiceService } from "../../invoices/index.js";
 import { schoolFormatter } from "../../../../common/utils/format.util.js";
+import { PAYMENT_METHOD_LABELS } from "../../shared/constants/finance.constants.js";
 import { paymentService } from "./payment.service.js";
 
 /* What an invoice bills, for its heading: the installment, or what kind of bill it is */
@@ -104,13 +105,22 @@ export const receiptService = {
       }
       doc.moveDown();
 
+      /* Label and value side by side across the page; a long value wraps in its own column
+         (P2: a label and value run on in one 160 pt column split "UPI (UPI- / E2E-0001)") */
+      const left = doc.page.margins.left;
+      const valueX = left + 130;
+      const valueWidth = doc.page.width - doc.page.margins.right - valueX;
       const field = (label, value) => {
+        const y = doc.y;
+        doc.fontSize(10).fillColor("#555").text(label, left, y, { width: 120 });
+        const labelBottom = doc.y;
         doc
-          .fontSize(10)
-          .fillColor("#555")
-          .text(label, { continued: true, width: 160 })
           .fillColor("#000")
-          .text(`  ${value ?? "-"}`);
+          .text(value === null || value === undefined || value === "" ? "-" : String(value), valueX, y, {
+            width: valueWidth
+          });
+        doc.x = left;
+        doc.y = Math.max(doc.y, labelBottom);
       };
       field("Receipt number", payment.receiptNumber);
       /* The school's calendar date (an early-morning payment is not printed as the day before) */
@@ -119,7 +129,8 @@ export const receiptService = {
       field("Admission number", student?.admissionNumber);
       field("Invoice", `${invoice.invoiceNumber} (${invoiceLabel(invoice)}, due ${school.date(invoice.dueDate)})`);
       if (invoice.kind === "STRUCTURE" || !invoice.kind) field("Installment plan", invoice.plan?.name);
-      field("Payment method", payment.method + (payment.reference ? ` (${payment.reference})` : ""));
+      const method = PAYMENT_METHOD_LABELS[payment.method] ?? payment.method;
+      field("Payment method", method + (payment.reference ? ` (${payment.reference})` : ""));
 
       doc.moveDown();
       drawReceiptLines(doc, invoice.lines, format);
