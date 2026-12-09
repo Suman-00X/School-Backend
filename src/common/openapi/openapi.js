@@ -158,7 +158,9 @@ export const buildOpenApi = (
     const tag = route.fullPath.slice(basePath.length).split("/").filter(Boolean).slice(0, 2).join(" / ");
     const isPublic = route.isPublic || publicPaths.some(p => route.fullPath.startsWith(p));
     const otherSecurity = securityByPrefix.find(s => route.fullPath.startsWith(s.prefix))?.security;
-    const successCode = String(declared?.status ?? (route.method === "post" ? 201 : 200));
+    /* A route may answer with more than one success code (responds(…, { status: [201, 200] })) */
+    const successCodes = [declared?.status ?? (route.method === "post" ? 201 : 200)].flat().map(String);
+    const successCode = successCodes[0];
 
     const operation = {
       tags: [tag || "general"],
@@ -183,7 +185,7 @@ export const buildOpenApi = (
         ...extras.flatMap(e => e.parameters ?? [])
       ],
       responses: {
-        [successCode]: declared ? declaredSuccess(declared) : successResponse,
+        ...Object.fromEntries(successCodes.map(code => [code, declared ? declaredSuccess(declared) : successResponse])),
         ...Object.fromEntries(
           Object.entries(ERROR_RESPONSES).map(([code, [name]]) => [code, { $ref: `#/components/responses/${name}` }])
         )

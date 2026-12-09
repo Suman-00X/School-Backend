@@ -16,7 +16,7 @@ router.post(
   "/",
   authorize(can.record),
   validate(rules.record),
-  responds(out.one, { description: "201 for a new entry, 200 when an existing one was updated" }),
+  responds(out.one, { status: [201, 200], description: "201 for a new entry, 200 when an existing one was updated" }),
   controller.record
 );
 router.post(

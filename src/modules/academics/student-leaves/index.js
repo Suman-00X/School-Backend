@@ -8,3 +8,4 @@ export {
 } from "./services/studentLeave.service.js";
 export { STUDENT_LEAVE_REASONS, STUDENT_LEAVE_SESSION_LABELS } from "./constants/studentLeave.constants.js";
 export { leaveApplication, leaveCancellation, leaveFilters } from "./validators/studentLeave.validator.js";
+export { studentLeaveResponses } from "./validators/studentLeave.responses.js";

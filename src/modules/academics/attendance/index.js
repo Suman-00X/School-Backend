@@ -6,3 +6,4 @@ export { attendanceModeService } from "./services/attendanceMode.service.js";
 export { missingRegisterService } from "./services/missingRegisters.service.js";
 export { lowAttendanceService } from "./services/lowAttendance.service.js";
 export { dayOf, exactPercentageOf, registerKey } from "./services/attendanceCalculation.service.js";
+export { attendanceResponses } from "./validators/attendance.responses.js";

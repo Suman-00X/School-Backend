@@ -27,7 +27,7 @@ router.post(
   "/",
   authorize(can.record),
   validate(rules.record),
-  responds(out.recorded, { description: "201 for a new register, 200 when one was retaken" }),
+  responds(out.recorded, { status: [201, 200], description: "201 for a new register, 200 when one was retaken" }),
   controller.record
 );
 router.get("/register", authorize(can.read), validate(rules.register), responds(out.register), controller.register);
@@ -72,7 +72,10 @@ router.post(
   "/free-periods",
   authorize(can.manageFreePeriods),
   validate(rules.markFree),
-  responds(out.freePeriod, { description: "201 for a new free period, 200 when its reason was changed" }),
+  responds(out.freePeriod, {
+    status: [201, 200],
+    description: "201 for a new free period, 200 when its reason was changed"
+  }),
   freePeriods.mark
 );
 router.delete(

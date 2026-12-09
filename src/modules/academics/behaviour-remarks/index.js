@@ -10,3 +10,4 @@ export { BEHAVIOUR_FOLLOW_UP_ASSIGNED, behaviourFollowUpService } from "./servic
 export { behaviourTrendsService } from "./services/behaviourTrends.service.js";
 export { REMARK_KIND_LABELS, REMARK_SEVERITY_LABELS } from "./constants/behaviourRemark.constants.js";
 export { remarkFilters, trendRange } from "./validators/behaviourRemark.validator.js";
+export { behaviourResponses } from "./validators/behaviourRemark.responses.js";

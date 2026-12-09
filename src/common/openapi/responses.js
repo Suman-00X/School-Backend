@@ -1,3 +1,4 @@
+import { getTableColumns } from "drizzle-orm";
 import { z } from "../validation/zod.js";
 import env from "../config/env.config.js";
 
@@ -47,6 +48,51 @@ export const record = shape =>
     ...shape
   });
 
+/* A column as the API sends it (drizzle columnType → JSON); null when the column may be null */
+const COLUMN_WIRE = {
+  PgUUID: () => wire.id(),
+  PgText: column => (column.enumValues ? z.enum(column.enumValues) : z.string()),
+  PgVarchar: column => (column.enumValues ? z.enum(column.enumValues) : z.string()),
+  PgEnumColumn: column => z.enum(column.enumValues),
+  PgBoolean: () => z.boolean(),
+  PgInteger: () => z.number().int(),
+  PgSmallInt: () => z.number().int(),
+  PgBigInt53: () => z.number().int(),
+  PgSerial: () => z.number().int(),
+  PgNumericNumber: () => z.number(),
+  /* numeric in string mode */
+  PgNumeric: () => z.string(),
+  PgDateString: () => wire.date(),
+  PgTimestamp: () => wire.dateTime(),
+  /* "09:30:00" */
+  PgTime: () => z.string(),
+  PgJsonb: () => z.unknown(),
+  PgJson: () => z.unknown()
+};
+const SECRET_COLUMNS = new Set(["passwordHash", "refreshHash", "previousRefreshHash", "tokenHash"]);
+const columnWire = column => {
+  const build =
+    column.columnType === "PgArray"
+      ? () => z.array((COLUMN_WIRE[column.baseColumn.columnType] ?? (() => z.unknown()))(column.baseColumn))
+      : COLUMN_WIRE[column.columnType];
+  if (!build) throw new Error(`OpenAPI: no wire type for column type ${column.columnType}`);
+  const schema = build(column);
+  return column.notNull ? schema : schema.nullable();
+};
+
+/* A row of a drizzle table as a repository read sends it (every column; secret columns never
+   leave the API, common/http/json.js). Pass `omit` for columns a route leaves out and extend
+   the result for joined fields:
+     named("Book", tableRow(books).extend({ copies: CopyCounts })) */
+export const tableRow = (table, { omit = [] } = {}) =>
+  z.object(
+    Object.fromEntries(
+      Object.entries(getTableColumns(table))
+        .filter(([key]) => !SECRET_COLUMNS.has(key) && !omit.includes(key))
+        .map(([key, column]) => [key, columnWire(column)])
+    )
+  );
+
 /* page/limit/total/totalPages of a paginated list (repository lists, paginated()) */
 export const listMeta = named(
   "ListMeta",
@@ -69,7 +115,8 @@ const recordViolation = (route, status, issues) => {
 /* Route marker: the route answers 2xx with `data` matching the schema.
    - page: true      a paginated list (data is the page's rows, meta is ListMeta)
    - meta: schema    another meta object (okPage reports)
-   - status          the success status, when it is not the default (201 for POST, else 200)
+   - status          the success status, when it is not the default (201 for POST, else 200);
+                     a list when the route answers with more than one ([201, 200])
    - description     the success response's description */
 export const responds = (data, { page = false, meta, status, description } = {}) => {
   const metaSchema = page ? listMeta : meta;
