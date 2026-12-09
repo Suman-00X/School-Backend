@@ -18,6 +18,7 @@ import { enrollmentLookupService } from "./enrollmentLookup.service.js";
 import { announceLeaving, batchView, promotionTiming, transferReason } from "./enrollmentRules.service.js";
 import { rollNumberService } from "./rollNumber.service.js";
 import { sectionLabel } from "../../shared/utils/section.util.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 export const enrollmentPromotionService = {
   /* Move a student from their section in one year to a section in the next (a promotion
@@ -108,7 +109,9 @@ export const enrollmentPromotionService = {
     const actionOf = new Map(overrides.map(o => [o.studentId, o]));
     const strangers = overrides.filter(o => !roster.some(e => e.studentId === o.studentId));
     if (strangers.length) {
-      throw unprocessable(`${strangers.length} override(s) name students who are not active in the section`);
+      throw unprocessable(
+        `${plural(strangers.length, "override")} ${strangers.length === 1 ? "names" : "name"} students who are not active in the section`
+      );
     }
 
     /* Resolve each target section once */

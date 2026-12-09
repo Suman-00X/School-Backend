@@ -97,7 +97,7 @@ describe("transport: vehicles", () => {
       ["KA01AB1234"],
       "retired vehicles and far-off expiries are left out"
     );
-    assert.equal(soon.message, "1 vehicle(s) with documents expiring within 30 days");
+    assert.equal(soon.message, "1 vehicle with documents expiring within 30 days");
     assert.deepEqual(
       soon.data[0].expiringDocuments.map(d => [d.document, d.daysLeft, d.isExpired]),
       [
@@ -139,7 +139,7 @@ describe("transport: routes", () => {
       },
       asOffice()
     );
-    assert.equal(r1.message, "Route R1 (North Loop) with 3 stop(s) created");
+    assert.equal(r1.message, "Route R1 (North Loop) with 3 stops created");
     assert.deepEqual(
       r1.data.stops.map(s => [s.sequence, s.name, s.pickupTime, s.monthlyFee]),
       [
@@ -462,7 +462,7 @@ describe("transport: rules on routes and vehicles in use", () => {
     assert.equal(dropMarket.status, 409);
     assert.equal(
       dropMarket.body.message,
-      "Students still use stop(s) Market Road (1); end or move their assignments before removing the stop"
+      "Students still use stop Market Road (1); end or move their assignments before removing it"
     );
 
     /* Reorder (swap Lake View and School Gate), rename, add, and drop the unused-but-new stop later */
@@ -478,7 +478,7 @@ describe("transport: rules on routes and vehicles in use", () => {
       },
       asOffice()
     );
-    assert.equal(reordered.message, "Route R1 (North Loop) with 4 stop(s) updated");
+    assert.equal(reordered.message, "Route R1 (North Loop) with 4 stops updated");
     assert.deepEqual(
       reordered.data.stops.map(s => [s.sequence, s.name]),
       [
@@ -549,7 +549,7 @@ describe("transport: roster and self-service", () => {
     const roster = await get(`${T}/routes/${world.r1.id}/roster`, { as: h.tokens.transportManager });
     /* Parent phone numbers on rosters are not for teachers (D-51) */
     await get(`${T}/routes/${world.r1.id}/roster`, { as: h.tokens.teacher }, 403);
-    assert.equal(roster.message, "Route R1 roster: 2 student(s) across 3 stop(s)");
+    assert.equal(roster.message, "Route R1 roster: 2 students across 3 stops");
     assert.deepEqual(
       roster.data.stops.map(s => [s.sequence, s.name, s.students.length]),
       [
@@ -613,7 +613,7 @@ describe("transport: roster and self-service", () => {
     );
     assert.equal(entry.transport.vehicle.registrationNumber, "KA03EF9012");
     assert.deepEqual(entry.transport.driver, { name: null, phone: null });
-    assert.equal(mine.message, "1 of 1 student(s) use school transport");
+    assert.equal(mine.message, "1 of 1 student uses school transport");
 
     /* Give the spare bus a crew and the parent sees it */
     await patch(`${T}/vehicles/${world.spare.id}`, { driverName: "Anil", driverPhone: "98450 00009" });

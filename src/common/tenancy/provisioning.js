@@ -9,7 +9,7 @@ import { modelsOn } from "../database/mongo.js";
 import { tenants } from "../database/platform.schema.js";
 import { conflict, unprocessable } from "../http/errors.js";
 import { logger } from "../logging/logger.js";
-import { defaultNumberGrouping, defaultTimeFormat } from "../utils/format.util.js";
+import { defaultNumberGrouping, defaultTimeFormat, plural } from "../utils/format.util.js";
 import { adminUrlFor, platformAdminUrl, schoolAdminUrl } from "./adminUrls.js";
 import {
   databaseUrlFor,
@@ -213,7 +213,7 @@ const assertPostgresUsable = async (url, code, { adopt }) => {
   }
   throw conflict(
     found.ours
-      ? `That PostgreSQL database already holds school ${code} with ${found.accounts} account(s). To register it as it is, pass adopt (--adopt)`
+      ? `That PostgreSQL database already holds school ${code} with ${plural(found.accounts, "account")}. To register it as it is, pass adopt (--adopt)`
       : `That PostgreSQL database is not empty (${found.tables} tables). To use it anyway, pass adopt (--adopt)`
   );
 };

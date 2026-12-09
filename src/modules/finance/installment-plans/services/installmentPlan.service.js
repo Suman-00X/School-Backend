@@ -107,7 +107,9 @@ export const installmentPlanService = {
       eq(studentInstallmentPlans.installmentPlanId, planId)
     ]);
     if (assigned) {
-      throw conflict(`The ${plan.name} plan is assigned to ${assigned} student(s); assign them another plan first`);
+      throw conflict(
+        `The ${plan.name} plan is assigned to ${plural(assigned, "student")}; assign them another plan first`
+      );
     }
     return installmentPlanRepository.softDelete(ctx.tenantId, planId);
   },

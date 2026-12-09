@@ -11,6 +11,7 @@ import {
 } from "../models/assessmentScheme.schema.js";
 import { assessmentSchemeRepository } from "../repositories/assessmentScheme.repository.js";
 import { weightTotal } from "../validators/assessmentScheme.validator.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 const withExams = {
   exams: {
@@ -45,7 +46,7 @@ const assertBuckets = async (ctx, scheme, buckets) => {
   const busy = removed.find(b => used.get(b.id));
   if (busy) {
     throw conflict(
-      `${busy.name} has ${used.get(busy.id)} teacher assessment(s). Move or delete them before removing the bucket.`
+      `${busy.name} has ${plural(used.get(busy.id), "teacher assessment")}. Move or delete them before removing the bucket.`
     );
   }
 };

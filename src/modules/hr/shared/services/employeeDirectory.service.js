@@ -75,7 +75,9 @@ export const employeeDirectory = {
     const employees = new Set(accounts.filter(isEmployee).map(user => user.id));
     const strangers = unique.filter(id => !employees.has(id));
     if (strangers.length) {
-      throw unprocessable(`${strangers.length} user(s) are not active employees: ${strangers.join(", ")}`);
+      throw unprocessable(
+        `${strangers.length === 1 ? "1 user is not an active employee" : `${strangers.length} users are not active employees`}: ${strangers.join(", ")}`
+      );
     }
   }
 };

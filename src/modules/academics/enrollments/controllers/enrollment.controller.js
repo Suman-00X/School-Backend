@@ -2,6 +2,7 @@ import { createCrudController } from "../../../../common/crud/crudController.js"
 import { created, ok, paginated } from "../../../../common/http/responses.js";
 import { enrollmentService } from "../services/enrollment.service.js";
 import { rollNumberPolicyService, rollNumberService } from "../services/rollNumber.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 const RULES = { ALPHABETICAL: "alphabetically", RESULT_RANK: "by last year's result" };
 
@@ -38,7 +39,7 @@ export const enrollmentController = {
     return ok(
       res,
       result,
-      `Promotion undone: ${result.removed} new enrollment(s) removed, ${result.reopened} earlier enrollment(s) reopened`
+      `Promotion undone: ${plural(result.removed, "new enrollment")} removed, ${plural(result.reopened, "earlier enrollment")} reopened`
     );
   },
 
@@ -52,7 +53,7 @@ export const enrollmentController = {
         ? ""
         : policy.ageToleranceYears === null
           ? ". Admissions no longer check the student's age"
-          : `. Admissions take students of a class's usual age give or take ${policy.ageToleranceYears} year(s)`;
+          : `. Admissions take students of a class's usual age give or take ${plural(policy.ageToleranceYears, "year")}`;
     const numbers = !req.body.admissionNumbers
       ? ""
       : policy.admissionNumbers.series === "CONTINUOUS"
@@ -65,12 +66,12 @@ export const enrollmentController = {
   assignRollNumbers: async (req, res) => {
     const result = await rollNumberService.assign(req.context, req.body);
     const { sections, students, changed } = result.totals;
-    const what = `${students} student(s) in ${sections} section(s) ${RULES[result.rule]}`;
+    const what = `${plural(students, "student")} in ${plural(sections, "section")} ${RULES[result.rule]}`;
     return ok(
       res,
       result,
       result.dryRun
-        ? `Preview: ${what}; ${changed} roll number(s) would change. Nothing was saved.`
+        ? `Preview: ${what}; ${plural(changed, "roll number")} would change. Nothing was saved.`
         : `Roll numbers assigned: ${what}; ${changed} changed`
     );
   },

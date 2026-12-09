@@ -325,7 +325,7 @@ describe("finance: counter payment dates", () => {
 
     const old = await payWith(c.dated.id, { amount: 11, method: "CASH", paidAt: addDays(today, -10) });
     assert.equal(old.status, 422);
-    assert.match(old.body.message, /^A payment can be dated at most 7 day\(s\) back/);
+    assert.match(old.body.message, /^A payment can be dated at most 7 days back/);
     const noReason = await payWith(
       c.dated.id,
       { amount: 11, method: "CASH", paidAt: addDays(today, -10) },
@@ -334,7 +334,7 @@ describe("finance: counter payment dates", () => {
     assert.equal(noReason.status, 422);
     assert.equal(
       noReason.body.message,
-      `${formatDay(addDays(today, -10))} is more than 7 day(s) back: give a backdateReason`
+      `${formatDay(addDays(today, -10))} is more than 7 days back: give a backdateReason`
     );
     const withReason = await payWith(
       c.dated.id,

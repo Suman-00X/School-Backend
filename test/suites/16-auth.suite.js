@@ -34,7 +34,7 @@ describe("auth: invitations and first password", () => {
     const { teacher, mother } = world.auth;
 
     const sent = await post(`${AUTH}/invitations`, { userIds: [teacher.id, mother.id] }, {}, 200);
-    assert.equal(sent.message, "2 invitation(s) sent");
+    assert.equal(sent.message, "2 invitations sent");
     const invite = lastEmailTo(mother.email);
     assert.equal(invite.subject, `Your ${world.auth.school} account`);
     assert.match(invite.text, /School code: TST/);
@@ -212,7 +212,7 @@ describe("auth: passwords", () => {
       { currentPassword: PASSWORD, newPassword: "Moonrise2027" },
       { as: here.accessToken }
     );
-    assert.equal(changed.message, "Password changed; 1 other device(s) signed out");
+    assert.equal(changed.message, "Password changed; 1 other device signed out");
     await get("/api/v1/me", { as: here.accessToken });
     assert.equal((await request("GET", "/api/v1/me", { as: there.accessToken })).status, 401);
     assert.equal((await login(teacher.email)).status, 401);

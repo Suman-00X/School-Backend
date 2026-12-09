@@ -208,7 +208,7 @@ describe("CSV student import", () => {
     assert.equal(uploaded.status, 201);
     assert.equal(
       uploaded.body.message,
-      "students.csv: 5 row(s), 12 column(s). 11 of 22 fields matched to columns; all required fields are mapped. Review the mapping, then start the import."
+      "students.csv: 5 rows, 12 columns. 11 of 22 fields matched to columns; all required fields are mapped. Review the mapping, then start the import."
     );
     assert.equal(uploaded.body.data.status, "MAPPING");
     /* The preview checks the first rows before anything is written: the last repeats the
@@ -220,7 +220,7 @@ describe("CSV student import", () => {
 
     const accepted = await startImport(uploaded.body.data.id);
     assert.equal(accepted.status, 202);
-    assert.equal(accepted.body.message, "Import accepted: 5 row(s) queued");
+    assert.equal(accepted.body.message, "Import accepted: 5 rows queued");
     assert.match(accepted.headers.get("location"), /\/api\/v1\/administration\/imports\/[0-9a-f]{24}$/);
     assert.equal((await startImport(uploaded.body.data.id)).status, 409, "starts once");
 

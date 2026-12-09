@@ -1,5 +1,6 @@
 import { created, ok, paginated } from "../../../../common/http/responses.js";
 import { consentService } from "../services/consent.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 export const consentController = {
   forStudent: async (req, res) =>
@@ -8,7 +9,7 @@ export const consentController = {
   record: async (req, res) => {
     const result = await consentService.record(req.context, req.body);
     res.locals.entityId = req.body.studentId;
-    return created(res, result, `${req.body.consents.length} consent decision(s) recorded`);
+    return created(res, result, `${plural(req.body.consents.length, "consent decision")} recorded`);
   },
 
   overview: async (req, res) =>

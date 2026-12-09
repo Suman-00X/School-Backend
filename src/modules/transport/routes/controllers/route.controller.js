@@ -1,8 +1,9 @@
 import { created, done, ok, paginated } from "../../../../common/http/responses.js";
 import { routeLabel } from "../../shared/utils/format.util.js";
 import { routeService } from "../services/route.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
-const summary = route => `${routeLabel(route)} (${route.name}) with ${route.stops.length} stop(s)`;
+const summary = route => `${routeLabel(route)} (${route.name}) with ${plural(route.stops.length, "stop")}`;
 
 export const routeController = {
   create: async (req, res) => {

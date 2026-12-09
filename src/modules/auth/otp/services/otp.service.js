@@ -12,6 +12,7 @@ import { accountService } from "../../../users/accounts/index.js";
 import { sessionService } from "../../sessions/index.js";
 import { familyAccess } from "../../shared/services/familyAccess.service.js";
 import { actorSnapshot, auditAuth } from "../../shared/utils/authAudit.util.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 /* Sign-in by mobile number with a one-time code by SMS (AUD-013).
    - Only family accounts (students, parents) are listed by number; a student whose own
@@ -86,7 +87,7 @@ const auditAll = (candidates, event, statusCode, client = {}) =>
 
 const lockedError = ttlSeconds =>
   tooManyRequests(
-    `Too many wrong codes for this number. Try again in ${Math.max(1, Math.ceil(ttlSeconds / 60))} minute(s).`
+    `Too many wrong codes for this number. Try again in ${plural(Math.max(1, Math.ceil(ttlSeconds / 60)), "minute")}.`
   );
 
 export const otpService = {

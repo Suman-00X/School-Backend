@@ -81,7 +81,7 @@ describe("Low attendance", () => {
     assert.equal(mine.data.sections[0].role, "CLASS_TEACHER");
     /* Everyone low in the sections teacher leads: their digest covers these */
     t.ledLow = mine.data.sections.filter(s => s.role !== "SUBJECT").flatMap(s => s.students);
-    assert.match(mine.message, /student\(s\) are below 99% attendance this year/);
+    assert.match(mine.message, /(1 student is|\d+ students are) below 99% attendance this year/);
 
     /* teacher2 only teaches English in 1-A */
     const subject = await get(LOW, { as: h.tokens.teacher2 });

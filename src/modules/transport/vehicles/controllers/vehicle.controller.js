@@ -1,5 +1,6 @@
 import { created, done, ok, paginated } from "../../../../common/http/responses.js";
 import { vehicleService } from "../services/vehicle.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 export const vehicleController = {
   create: async (req, res) => {
@@ -12,7 +13,7 @@ export const vehicleController = {
     const message =
       req.query.expiringWithinDays === undefined
         ? "Vehicles retrieved successfully"
-        : `${result.meta.total} vehicle(s) with documents expiring within ${req.query.expiringWithinDays} days`;
+        : `${plural(result.meta.total, "vehicle")} with documents expiring within ${req.query.expiringWithinDays} days`;
     return paginated(res, result, message);
   },
 

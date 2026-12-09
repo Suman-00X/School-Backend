@@ -32,6 +32,7 @@ import {
   registerLabel
 } from "./attendanceHelpers.service.js";
 import { attendanceModeService } from "./attendanceMode.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 export const ATTENDANCE_RECORDED = "academics.attendance.recorded";
 
@@ -67,7 +68,9 @@ export const attendanceMarkingService = {
     const enrolled = new Set(roster.map(enrollment => enrollment.studentId));
     const strangers = records.filter(record => !enrolled.has(record.studentId)).map(record => record.studentId);
     if (strangers.length) {
-      throw unprocessable(`${strangers.length} student(s) are not enrolled in this section: ${strangers.join(", ")}`);
+      throw unprocessable(
+        `${plural(strangers.length, "student")} ${strangers.length === 1 ? "is" : "are"} not enrolled in this section: ${strangers.join(", ")}`
+      );
     }
 
     const { id: policyId } = await attendancePolicyRepository.ensure(ctx.tenantId);

@@ -47,7 +47,7 @@ export const operatorRoleController = {
 
   update: async (req, res) => {
     const role = fileUnder(res, await operatorRoleService.update(req.context, req.params.operatorRoleId, req.body));
-    const holders = role.holders ? `; applies to its ${role.holders} holder(s) at once` : "";
+    const holders = role.holders ? `; applies to its ${plural(role.holders, "holder")} at once` : "";
     return ok(res, role, `Operator role ${role.name} updated (${permissionCount(role.permissions.length)})${holders}`);
   },
 

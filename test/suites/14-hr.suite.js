@@ -78,7 +78,7 @@ describe("hr: staff attendance", () => {
       { userId: world.s1.userId, status: "PRESENT" }
     ]);
     assert.equal(student.status, 422);
-    assert.equal(student.body.message, `1 user(s) are not active employees: ${world.s1.userId}`);
+    assert.equal(student.body.message, `1 user is not an active employee: ${world.s1.userId}`);
     assert.equal((await mark("2026-07-09", [{ userId: uuid(), status: "PRESENT" }])).status, 422);
 
     const timedAbsence = await mark("2026-07-09", [{ userId: teacherId(), status: "ABSENT", checkIn: "09:00" }]);
@@ -346,10 +346,7 @@ describe("hr: leave", () => {
     );
     const blocked = await request("DELETE", `${HR}/leave-types/${temp.id}`);
     assert.equal(blocked.status, 409);
-    assert.equal(
-      blocked.body.message,
-      "Study Leave has 1 pending request(s); decide or cancel them before removing it"
-    );
+    assert.equal(blocked.body.message, "Study Leave has 1 pending request; decide or cancel them before removing it");
     await post(`${HR}/leave-requests/${pending.data.id}/cancellation`, {}, { as: h.tokens.hrManager }, 200);
     const removed = await request("DELETE", `${HR}/leave-types/${temp.id}`);
     assert.equal(removed.body.message, "Leave type removed successfully");
@@ -608,7 +605,7 @@ describe("hr: payroll", () => {
     assert.ok(run.data.withoutSalary.some(e => e.userId === world.principal.userId));
     assert.match(
       run.message,
-      /^Draft payroll for September 2026 created: 3 payslip\(s\), net pay ₹67,127\.26; \d+ employee\(s\) without a salary skipped$/
+      /^Draft payroll for September 2026 created: 3 payslips, net pay ₹67,127\.26; \d+ employees? without a salary skipped$/
     );
     world.run = run.data;
 
@@ -674,7 +671,7 @@ describe("hr: payroll", () => {
       { as: h.tokens.accountant },
       200
     );
-    assert.match(recalculated.message, /^Payroll for September 2026 recalculated: 3 payslip\(s\)/);
+    assert.match(recalculated.message, /^Payroll for September 2026 recalculated: 3 payslips/);
     const after = (await get(`${P}/payroll-runs/${world.run.id}/payslips`)).data.find(s => s.userId === teacherId());
     assert.equal(after.id, before.id, "payslip ids are stable across recalculations");
     /* 3.5 LOP days: 43600 / 30 × 3.5 = 5086.666… */
@@ -688,7 +685,7 @@ describe("hr: payroll", () => {
     assert.deepEqual(statuses(racing), [200, 409]);
     const done = racing.find(r => r.status === 200).body;
     assert.equal(done.data.status, "FINALIZED");
-    assert.match(done.message, /^Payroll for September 2026 finalized: 3 payslip\(s\), net pay ₹65,673\.92$/);
+    assert.match(done.message, /^Payroll for September 2026 finalized: 3 payslips, net pay ₹65,673\.92$/);
 
     const recalc = await request("POST", `${P}/payroll-runs/${world.run.id}/recalculation`);
     assert.equal(recalc.status, 409);

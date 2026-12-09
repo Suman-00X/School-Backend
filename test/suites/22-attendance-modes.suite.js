@@ -239,7 +239,7 @@ describe("attendance modes: policy", () => {
     assert.deepEqual([policy.data.mode, policy.data.scheduled], ["PERIOD_WISE", []]);
     assert.equal(
       policy.message,
-      "Registers can be changed until 365 day(s) after the date. Attendance is taken period by period."
+      "Registers can be changed until 365 days after the date. Attendance is taken period by period."
     );
     assert.equal("classModes" in policy.data, false, "one mode for every class");
 
@@ -276,7 +276,7 @@ describe("attendance modes: policy", () => {
     const scheduled = await patch(`${A}/attendance/policy`, { mode: "DAILY", modeEffectiveFrom: later });
     assert.equal(
       scheduled.message,
-      `Attendance policy updated: registers lock after 365 day(s) after the date; from ${formatDay(later)} the school takes attendance once a day`
+      `Attendance policy updated: registers lock after 365 days after the date; from ${formatDay(later)} the school takes attendance once a day`
     );
     assert.deepEqual(scheduled.data.change, { effectiveFrom: later, mode: "DAILY" });
     assert.deepEqual(scheduled.data.scheduled, [{ mode: "DAILY", effectiveFrom: later }]);
@@ -356,12 +356,12 @@ describe("attendance modes: two sessions a day (Class 5)", () => {
 
     const forenoon = await session("2026-08-03", "FORENOON", ["PRESENT", "ABSENT"], h.tokens.ct5);
     assert.equal(forenoon.status, 201);
-    assert.equal(forenoon.body.message, "Forenoon attendance recorded for 2 student(s)");
+    assert.equal(forenoon.body.message, "Forenoon attendance recorded for 2 students");
     assert.deepEqual([forenoon.body.data.session.mode, forenoon.body.data.session.kind], ["TWO_SESSIONS", "FORENOON"]);
     await settleJobs();
     const again = await session("2026-08-03", "FORENOON", ["PRESENT", "ABSENT"], h.tokens.ct5);
     assert.equal(again.status, 200);
-    assert.equal(again.body.message, "Forenoon attendance updated for 2 student(s)");
+    assert.equal(again.body.message, "Forenoon attendance updated for 2 students");
     assert.equal((await session("2026-08-03", "AFTERNOON", ["ABSENT", "ABSENT"], h.tokens.ct5)).status, 201);
 
     assert.equal((await session("2026-08-04", "FORENOON", ["LATE", "EXCUSED"])).status, 201);
@@ -519,7 +519,7 @@ describe("attendance modes: period by period (Class 6)", () => {
 
     const science = await lesson("2026-08-06", 1, ["PRESENT", "ABSENT", "LATE"], h.tokens.sci6);
     assert.equal(science.status, 201);
-    assert.equal(science.body.message, "Period 1 (Science) attendance recorded for 3 student(s)");
+    assert.equal(science.body.message, "Period 1 (Science) attendance recorded for 3 students");
     assert.deepEqual(science.body.data.session.subject, { id: t.science.id, subjectName: "Science" });
     assert.deepEqual([science.body.data.session.takenBy, science.body.data.session.substitute], [t.sci6.userId, false]);
     await settleJobs();
@@ -531,7 +531,7 @@ describe("attendance modes: period by period (Class 6)", () => {
     /* eng6 teaches English in 6-A but is not the slot's teacher: a substitute, who may retake it */
     const retake = await lesson("2026-08-06", 2, ["PRESENT", "ABSENT", "HALF_DAY"], h.tokens.eng6);
     assert.equal(retake.status, 200);
-    assert.equal(retake.body.message, "Period 2 (English) attendance updated for 3 student(s)");
+    assert.equal(retake.body.message, "Period 2 (English) attendance updated for 3 students");
     assert.deepEqual([retake.body.data.session.takenBy, retake.body.data.session.substitute], [t.eng6.userId, true]);
     await settleJobs();
     /* Who took it, by name too */
@@ -692,7 +692,7 @@ describe("attendance modes: lock, reports and races", () => {
     assert.equal(fixed.status, 200);
     assert.equal(
       fixed.body.message,
-      "Period 1 (Science) attendance updated for 1 student(s) (locked register changed by override)"
+      "Period 1 (Science) attendance updated for 1 student (locked register changed by override)"
     );
     const one = await get(`${A}/attendance/register?sectionId=${t.s6A.id}&date=2026-08-06&periodNumber=1`);
     assert.equal(one.data.lockOverride.reason, "Register correction");
@@ -828,7 +828,7 @@ describe("attendance modes: only teachers of the section stand in (Class 6)", ()
        ct5, with no link to 6-A, cannot */
     const cover = await lesson("2026-08-20", 1, ["PRESENT", "ABSENT", "PRESENT"], h.tokens.eng6);
     assert.equal(cover.status, 201);
-    assert.equal(cover.body.message, "Period 1 (Science) attendance recorded for 3 student(s)");
+    assert.equal(cover.body.message, "Period 1 (Science) attendance recorded for 3 students");
     assert.deepEqual([cover.body.data.session.takenBy, cover.body.data.session.substitute], [t.eng6.userId, true]);
 
     const outsider = await lesson("2026-08-20", 2, ["LATE", "PRESENT", "ABSENT"], h.tokens.ct5, {
@@ -842,7 +842,7 @@ describe("attendance modes: only teachers of the section stand in (Class 6)", ()
       subjectId: t.science.id
     });
     assert.equal(ownSubject.status, 201);
-    assert.equal(ownSubject.body.message, "Period 2 (Science) attendance recorded for 3 student(s)");
+    assert.equal(ownSubject.body.message, "Period 2 (Science) attendance recorded for 3 students");
     assert.deepEqual(
       [ownSubject.body.data.session.subject.subjectName, ownSubject.body.data.session.substitute],
       ["Science", true]
@@ -935,7 +935,7 @@ describe("attendance modes: only teachers of the section stand in (Class 6)", ()
     const sections = async as => (await get(`${A}/attendance/cover`, { as })).data.sections.map(s => s.label);
     const mine = await get(`${A}/attendance/cover`, { as: h.tokens.ct5 });
     assert.deepEqual([mine.data.date, mine.data.mode], [today, "PERIOD_WISE"]);
-    assert.equal(mine.message, "1 section(s) take attendance by period today");
+    assert.equal(mine.message, "1 section takes attendance by period today");
     assert.deepEqual(await sections(h.tokens.ct5), ["Class 5-A"]);
     assert.deepEqual(await sections(h.tokens.eng6), ["Class 6-A"]);
     assert.deepEqual(await sections(h.tokens.sci6), ["Class 5-A", "Class 6-A"]);
@@ -1140,7 +1140,7 @@ describe("attendance modes: registers nobody took", () => {
     /* 5-A, Mon 3 to Fri 7 August: both sessions taken on 3 and 4; the 5th lacks the afternoon;
        the 6th and 7th are period-wise days, and 5-A has nothing timetabled */
     const res = await missing(`from=2026-08-03&to=2026-08-07&sectionId=${t.s5A.id}`);
-    assert.equal(res.message, "1 register(s) not taken from 3 Aug 2026 to 7 Aug 2026");
+    assert.equal(res.message, "1 register not taken from 3 Aug 2026 to 7 Aug 2026");
     assert.deepEqual(rows(res), [["2026-08-05", "Class 5-A", "Afternoon", "Fct5 Lct5", "CLASS_TEACHER"]]);
     assert.deepEqual(
       [res.data.registers[0].reason, res.data.registers[0].mode, res.data.registers[0].kind],
@@ -1456,7 +1456,7 @@ describe("attendance modes: free periods (Class 6)", () => {
         ["Period 2", false, "Nobody to cover"]
       ]
     );
-    assert.equal(after.message, "Class 6-A today: 1 of 2 period register(s) not taken yet, 1 free period(s)");
+    assert.equal(after.message, "Class 6-A today: 1 of 2 period registers not taken yet, 1 free period");
     await call("DELETE", `${FREE}/${today.body.data.id}`);
   });
 

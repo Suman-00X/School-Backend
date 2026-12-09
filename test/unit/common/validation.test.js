@@ -272,9 +272,9 @@ describe("bulkBody", () => {
   });
 
   it("needs one to max items", () => {
-    assert.equal(error(schema, { sections: [] }), "sections: must contain at least 1 item(s)");
+    assert.equal(error(schema, { sections: [] }), "sections: must contain at least 1 item");
     const four = [1, 2, 3, 4].map(i => ({ classId: `c${i}`, sectionName: "A" }));
-    assert.equal(error(schema, { sections: four }), "sections: must contain at most 3 item(s)");
+    assert.equal(error(schema, { sections: four }), "sections: must contain at most 3 items");
     assert.equal(error(schema, {}), "sections: is required");
   });
 });
@@ -322,8 +322,8 @@ describe("zod messages (zod.js customError)", () => {
 
   it("describes string, array and number bounds, inclusive or not", () => {
     assert.equal(error(z.string().min(3), "ab"), ": must be at least 3 characters");
-    assert.equal(error(z.array(z.string()).min(2), ["a"]), ": must contain at least 2 item(s)");
-    assert.equal(error(z.array(z.string()).max(1), ["a", "b"]), ": must contain at most 1 item(s)");
+    assert.equal(error(z.array(z.string()).min(2), ["a"]), ": must contain at least 2 items");
+    assert.equal(error(z.array(z.string()).max(1), ["a", "b"]), ": must contain at most 1 item");
     assert.equal(error(z.number().min(1), 0), ": must be at least 1");
     assert.equal(error(z.number().positive(), 0), ": must be greater than 0");
     assert.equal(error(z.number().max(5), 6), ": must be at most 5");

@@ -48,7 +48,7 @@ describe("fee billing: ad hoc charges (AUD-032)", () => {
       },
       { as: h.tokens.accountant }
     );
-    assert.equal(res.message, "2 invoice(s) issued");
+    assert.equal(res.message, "2 invoices issued");
     assert.equal(res.data.created, 2);
     assert.equal(res.data.invoices[0].total, 1350.5);
     world.adHocInvoice = res.data.invoices.find(i => i.studentId === world.s1.id);
@@ -174,7 +174,7 @@ describe("fee billing: transport and hostel from assignments and allocations (AU
     assert.equal(stranger.body.message, "feeSlabId does not refer to an existing fee slab");
     const inUse = await request("DELETE", `${T}/fee-slabs/${t.slab.id}`);
     assert.equal(inUse.status, 409);
-    assert.match(inUse.body.message, /1 stop\(s\) are priced by Up to 5 km/);
+    assert.match(inUse.body.message, /1 stop is priced by Up to 5 km/);
     assert.equal((await get(`${T}/fee-slabs`)).data.find(s => s.id === t.slab.id).stops, 1);
   });
 
@@ -580,7 +580,7 @@ describe("fee billing: arrears carried into the next year (AUD-032)", () => {
       {},
       200
     );
-    assert.equal(dry.message, "Dry run: 2 invoice(s) of 1 student(s), ₹11,774.19 in all would be carried forward");
+    assert.equal(dry.message, "Dry run: 2 invoices of 1 student, ₹11,774.19 in all would be carried forward");
     assert.equal(await statusOf(t.old[0].id), "PARTIALLY_PAID");
 
     const backwards = await request("POST", `${F}/invoices/carry-forward`, {
@@ -596,7 +596,7 @@ describe("fee billing: arrears carried into the next year (AUD-032)", () => {
     );
 
     const done = await carry({ studentIds: [rider.id], dueDate: "2027-06-30" });
-    assert.equal(done.message, "Carried forward 2 invoice(s) of 1 student(s), ₹11,774.19 in all");
+    assert.equal(done.message, "Carried forward 2 invoices of 1 student, ₹11,774.19 in all");
     t.arrears = done.data.carried[0].arrearsInvoice;
     const arrears = (await get(`${F}/invoices/${t.arrears.id}`)).data;
     assert.deepEqual(

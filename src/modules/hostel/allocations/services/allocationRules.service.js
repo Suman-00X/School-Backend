@@ -11,6 +11,7 @@ import { freeBeds, fullName, genderMismatch, roomLabel } from "../../shared/util
 import { hostelAllocations as allocations } from "../models/hostelAllocation.schema.js";
 import { hostelAllocationRepository } from "../repositories/hostelAllocation.repository.js";
 import { allocationQueries, isActive } from "./allocationQueries.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 /* Lock the rooms, then return each with its active hostel */
 export const lockRooms = async (ctx, roomIds, { dbc }) => {
@@ -111,7 +112,7 @@ export const assertCanRestore = async (ctx, previous, booking, range, { dbc }) =
   if (room.status !== "AVAILABLE") {
     throw refuse(`the room is ${room.status === "CLOSED" ? "closed" : "under maintenance"}`);
   }
-  if (previous.bedNumber > room.capacity) throw refuse(`the room now has ${room.capacity} bed(s)`);
+  if (previous.bedNumber > room.capacity) throw refuse(`the room now has ${plural(room.capacity, "bed")}`);
   const mismatch = genderMismatch(hostel, student.account);
   if (mismatch) throw refuse(mismatch.replace(`${student.name} cannot`, "they cannot"));
   const exceptIds = [previous.id, booking.id];

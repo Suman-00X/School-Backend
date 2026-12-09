@@ -3,6 +3,7 @@ import { unprocessable } from "../../../../common/http/errors.js";
 import { messages } from "../../shared/templates/messages.js";
 import { recipients } from "../../shared/services/recipients.service.js";
 import { notificationService } from "../services/notification.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 export const notificationController = {
   send: async (req, res) => {
@@ -41,6 +42,6 @@ export const notificationController = {
 
   markAllRead: async (req, res) => {
     const result = await notificationService.markAllRead(req.context);
-    return ok(res, result, `${result.updated} notification(s) marked as read`);
+    return ok(res, result, `${plural(result.updated, "notification")} marked as read`);
   }
 };

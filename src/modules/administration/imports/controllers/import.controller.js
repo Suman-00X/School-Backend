@@ -1,6 +1,7 @@
 import { accepted, created, ok, paginated } from "../../../../common/http/responses.js";
 import { importJob } from "../jobs/import.job.js";
 import { importService } from "../services/import.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 const location = (res, job) => {
   res.locals.entityId = job.id;
@@ -11,7 +12,7 @@ const mappingSummary = job => {
   const mapped = job.fields.filter(f => f.column).length;
   const missing = job.missingRequired.length;
   return `${mapped} of ${job.fields.length} fields matched to columns; ${
-    missing ? `${missing} required field(s) still need a column` : "all required fields are mapped"
+    missing ? `${plural(missing, "required field")} still need a column` : "all required fields are mapped"
   }`;
 };
 
@@ -25,7 +26,7 @@ export const importController = {
     return created(
       res,
       job,
-      `${job.fileName}: ${job.totalRows} row(s), ${job.columns.length} column(s). ${mappingSummary(job)}. Review the mapping, then start the import.`
+      `${job.fileName}: ${plural(job.totalRows, "row")}, ${plural(job.columns.length, "column")}. ${mappingSummary(job)}. Review the mapping, then start the import.`
     );
   },
 
@@ -41,7 +42,7 @@ export const importController = {
     return ok(
       res,
       job,
-      `Dry run: ${wouldCreate} row(s) would be imported, ${wouldSkip} already in the school would be skipped, ${failed} need attention. Nothing was saved.`
+      `Dry run: ${plural(wouldCreate, "row")} would be imported, ${wouldSkip} already in the school would be skipped, ${failed} need attention. Nothing was saved.`
     );
   },
 
@@ -49,7 +50,7 @@ export const importController = {
   start: async (req, res) => {
     const job = await importService.start(req.context, req.params.importId, data => importJob.enqueue(data));
     location(res, job);
-    return accepted(res, job, `Import accepted: ${job.totalRows} row(s) queued`);
+    return accepted(res, job, `Import accepted: ${plural(job.totalRows, "row")} queued`);
   },
 
   sendInvitations: async (req, res) => {
@@ -57,7 +58,7 @@ export const importController = {
     return ok(
       res,
       result,
-      `${result.invited} invitation(s) sent${result.skipped.length ? `; ${result.skipped.length} skipped` : ""}`
+      `${plural(result.invited, "invitation")} sent${result.skipped.length ? `; ${result.skipped.length} skipped` : ""}`
     );
   },
 

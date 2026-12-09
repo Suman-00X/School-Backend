@@ -13,6 +13,7 @@ import { teachers } from "../../teachers/models/teacher.schema.js";
 import { teacherRepository } from "../../teachers/repositories/teacher.repository.js";
 import { nextStaffCode, nextTeacherCode } from "../../shared/utils/codes.util.js";
 import { userRepository } from "../repositories/user.repository.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 /* Changing an employee's role (AR-C2A-3). ADMIN only (users.accounts.changeRole).
    - Among the staff roles (ADMIN, PRINCIPAL, ACCOUNTANT, STAFF, module managers) the staff
@@ -92,7 +93,7 @@ export const roleChangeService = {
           const duties = await teachingDuties(ctx.tenantId, teacher.id);
           if (duties.subjects || duties.classes) {
             throw unprocessable(
-              `Hand over this teacher's duties first: ${duties.classes} section(s) as class teacher or deputy and ${duties.subjects} subject assignment(s) in years that are not archived`
+              `Hand over this teacher's duties first: ${plural(duties.classes, "section")} as class teacher or deputy and ${plural(duties.subjects, "subject assignment")} in years that are not archived`
             );
           }
         }

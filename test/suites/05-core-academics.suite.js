@@ -87,7 +87,7 @@ describe("attendance", () => {
     assert.deepEqual(policy.data.overrideRoles, ["ADMIN"]);
     assert.equal(
       policy.message,
-      "Registers can be changed until 2 day(s) after the date. Attendance is taken once a day."
+      "Registers can be changed until 2 days after the date. Attendance is taken once a day."
     );
     assert.equal(policy.data.mode, "DAILY");
     assert.equal(policy.data.periodPresenceThreshold, 50);
@@ -96,7 +96,7 @@ describe("attendance", () => {
     await patch(`${A}/attendance/policy`, { overrideRoles: ["PRINCIPAL"] }, {}, 400);
     /* These tests record July registers: open the window wide for them */
     const wide = await patch(`${A}/attendance/policy`, { editWindowDays: 365 });
-    assert.equal(wide.message, "Attendance policy updated: registers lock after 365 day(s) after the date");
+    assert.equal(wide.message, "Attendance policy updated: registers lock after 365 days after the date");
   });
 
   it("takes and retakes a register idempotently", async () => {
@@ -105,7 +105,7 @@ describe("attendance", () => {
       { studentId: world.s2.id, status: "PRESENT" }
     ]);
     assert.equal(first.status, 201);
-    assert.equal(first.body.message, "Attendance recorded for 2 student(s)");
+    assert.equal(first.body.message, "Attendance recorded for 2 students");
 
     const retake = await register(
       "2026-07-06",
@@ -191,7 +191,7 @@ describe("attendance", () => {
       }
     });
     assert.equal(fixed.status, 200);
-    assert.equal(fixed.body.message, "Attendance updated for 2 student(s) (locked register changed by override)");
+    assert.equal(fixed.body.message, "Attendance updated for 2 students (locked register changed by override)");
 
     const sheet = await get(`${A}/attendance/register?sectionId=${world.s1A.id}&date=2026-07-06`);
     assert.equal(sheet.data.locked, true);

@@ -14,6 +14,7 @@ import {
 import { resourceLabel } from "../../shared/utils/hostel.util.js";
 import { hostelResources as resources } from "../models/hostelResource.schema.js";
 import { hostelResourceRepository } from "../repositories/hostelResource.repository.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 const withPlace = {
   hostel: { columns: { id: true, name: true, code: true } },
@@ -117,7 +118,7 @@ export const resourceService = {
       const holders = await resourceAssignmentService.notEndedFor(ctx, { resourceIds: [resourceId] }, { dbc: tx });
       if (holders.length) {
         throw conflict(
-          `${resourceLabel(resource)} has ${holders.length} current or upcoming assignment(s); release or cancel them first`
+          `${resourceLabel(resource)} has ${plural(holders.length, "current or upcoming assignment")}; release or cancel them first`
         );
       }
       return hostelResourceRepository.softDelete(ctx.tenantId, resourceId, { dbc: tx });

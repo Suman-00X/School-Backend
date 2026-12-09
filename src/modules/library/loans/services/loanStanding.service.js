@@ -35,7 +35,7 @@ const blocksOf = (name, standing, policy, today, format) => {
       reason: "OVERDUE",
       message:
         `${name} has ${plural(standing.overdue.length, "overdue item")} (${first.book.title}, due ${format.date(first.dueDate)}, ` +
-        `${daysBetween(first.dueDate, today)} day(s) late${others ? `, and ${others} more` : ""}); return them first`
+        `${plural(daysBetween(first.dueDate, today), "day")} late${others ? `, and ${others} more` : ""}); return them first`
     });
   }
   const threshold = policy.fineBlockThreshold;

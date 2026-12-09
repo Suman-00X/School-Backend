@@ -3,9 +3,10 @@ import { MODE_TEXT } from "../services/attendanceMode.service.js";
 import { attendancePolicyService, attendanceService } from "../services/attendance.service.js";
 import { coverService } from "../services/cover.service.js";
 import { missingRegisterService } from "../services/missingRegisters.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 const windowText = policy =>
-  policy.editWindowDays === 0 ? "the same day" : `${policy.editWindowDays} day(s) after the date`;
+  policy.editWindowDays === 0 ? "the same day" : `${plural(policy.editWindowDays, "day")} after the date`;
 
 /* "from 2026-10-18 the school takes attendance period by period" */
 const changeText = change => `from ${change.effectiveFrom} the school takes attendance ${MODE_TEXT[change.mode]}`;
@@ -30,7 +31,7 @@ export const attendanceController = {
   record: async (req, res) => {
     const result = await attendanceService.record(req.context, req.body);
     const which = result.session.kind === "DAY" ? "Attendance" : `${result.session.label} attendance`;
-    const message = `${which} ${result.created ? "recorded" : "updated"} for ${result.summary.marked} student(s)${
+    const message = `${which} ${result.created ? "recorded" : "updated"} for ${plural(result.summary.marked, "student")}${
       result.overridden ? " (locked register changed by override)" : ""
     }`;
     return result.created ? created(res, result, message) : ok(res, result, message);
@@ -57,7 +58,7 @@ export const attendanceController = {
   missingRegisters: async (req, res) => {
     const result = await missingRegisterService.list(req.context, req.query);
     const message = result.total
-      ? `${result.total} register(s) not taken from ${result.from} to ${result.to}`
+      ? `${plural(result.total, "register")} not taken from ${result.from} to ${result.to}`
       : `Every expected register was taken from ${result.from} to ${result.to}`;
     return ok(res, result, message);
   },
@@ -66,7 +67,7 @@ export const attendanceController = {
     const result = await coverService.sections(req.context);
     const message =
       result.mode === "PERIOD_WISE"
-        ? `${result.sections.length} section(s) take attendance by period today`
+        ? `${plural(result.sections.length, "section")} ${result.sections.length === 1 ? "takes" : "take"} attendance by period today`
         : `The school takes attendance ${MODE_TEXT[result.mode]} today: there are no period registers to cover`;
     return ok(res, result, message);
   },
@@ -78,8 +79,8 @@ export const attendanceController = {
     return ok(
       res,
       result,
-      `${result.section.label} today: ${open} of ${result.periods.length} period register(s) not taken yet${
-        free ? `, ${free} free period(s)` : ""
+      `${result.section.label} today: ${open} of ${plural(result.periods.length, "period register")} not taken yet${
+        free ? `, ${plural(free, "free period")}` : ""
       }`
     );
   },

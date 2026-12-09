@@ -1,4 +1,4 @@
-import { schoolFormatter } from "../../../../common/utils/format.util.js";
+import { plural, schoolFormatter } from "../../../../common/utils/format.util.js";
 
 /* Library messages (in-app and email). `key` makes each one go out once. `format`: the
    school's formatter (amounts and dates as it writes them, D-90); India's when not given. */
@@ -38,7 +38,7 @@ export const dueSoonNotice = ({ loan, title, accessionNumber, days, format = IND
   userIds: [loan.borrowerUserId],
   title: `Library book due soon: ${title}`,
   body:
-    `${title} (${accessionNumber}) is due back on ${format.date(loan.dueDate)}, in ${days} day(s). ` +
+    `${title} (${accessionNumber}) is due back on ${format.date(loan.dueDate)}, in ${plural(days, "day")}. ` +
     "Return or renew it to avoid a late fine.",
   data: { kind: "LIBRARY_DUE_SOON", loanId: loan.id, bookId: loan.bookId, dueDate: loan.dueDate }
 });
@@ -58,7 +58,7 @@ export const overdueNotice = ({
   userIds,
   title: `Library book overdue: ${title}`,
   body:
-    `${title} (${accessionNumber}), borrowed by ${borrowerName}, was due on ${format.date(loan.dueDate)} and is ${days} day(s) overdue. ` +
+    `${title} (${accessionNumber}), borrowed by ${borrowerName}, was due on ${format.date(loan.dueDate)} and is ${plural(days, "day")} overdue. ` +
     `Please return it to the library.${fine > 0 ? ` Fine so far: ${format.money(fine)}.` : ""}`,
   data: { kind: "LIBRARY_OVERDUE", loanId: loan.id, bookId: loan.bookId, copyId: loan.copyId, daysOverdue: days }
 });

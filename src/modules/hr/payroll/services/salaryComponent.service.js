@@ -3,6 +3,7 @@ import { createCrudService } from "../../../../common/crud/crudService.js";
 import { conflict, unprocessable } from "../../../../common/http/errors.js";
 import { salaryComponents } from "../models/payroll.schema.js";
 import { employeeSalaryRepository, salaryComponentRepository } from "../repositories/payroll.repository.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 const base = createCrudService(salaryComponentRepository, { entity: "Salary component" });
 
@@ -14,7 +15,7 @@ const assertPercent = ({ calculation, defaultValue }) => {
 
 const assertUnused = async (ctx, component, change) => {
   const revisions = await employeeSalaryRepository.countUsingComponent(ctx.tenantId, component.id);
-  if (revisions) throw conflict(`${component.name} is used in ${revisions} salary revision(s); ${change}`);
+  if (revisions) throw conflict(`${component.name} is used in ${plural(revisions, "salary revision")}; ${change}`);
 };
 
 export const salaryComponentService = {

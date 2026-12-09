@@ -12,6 +12,7 @@ import { vehicleService } from "../../vehicles/index.js";
 import { transportRouteStops as stops, transportRoutes as routes } from "../models/route.schema.js";
 import { routeRepository } from "../repositories/route.repository.js";
 import { routeStopRepository } from "../repositories/routeStop.repository.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 const VEHICLE_COLUMNS = {
   id: true,
@@ -115,7 +116,10 @@ const planStops = async (ctx, route, incoming, dbc) => {
     const blocked = removed.filter(stop => inUse.get(stop.id));
     if (blocked.length) {
       const list = blocked.map(stop => `${stop.name} (${inUse.get(stop.id)})`).join(", ");
-      throw conflict(`Students still use stop(s) ${list}; end or move their assignments before removing the stop`);
+      const one = blocked.length === 1;
+      throw conflict(
+        `Students still use ${one ? "stop" : "stops"} ${list}; end or move their assignments before removing ${one ? "it" : "them"}`
+      );
     }
   }
   return {
@@ -216,7 +220,7 @@ export const routeService = {
       const assigned = await assignmentService.peakActiveCount(ctx, routeId, { dbc: tx });
       if (assigned) {
         throw conflict(
-          `${routeLabel(route)} has ${assigned} active assignment(s); end or move them before removing it`
+          `${routeLabel(route)} has ${plural(assigned, "active assignment")}; end or move them before removing it`
         );
       }
       return routeRepository.softDelete(ctx.tenantId, routeId, { dbc: tx });

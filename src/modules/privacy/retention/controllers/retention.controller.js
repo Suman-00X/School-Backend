@@ -1,5 +1,6 @@
 import { ok, paginated } from "../../../../common/http/responses.js";
 import { retentionService } from "../services/retention.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 export const retentionController = {
   listRuns: async (req, res) =>
@@ -12,7 +13,7 @@ export const retentionController = {
     return ok(
       res,
       runs,
-      `Retention purge done: ${removed} record(s) removed${failed ? `; ${failed} class(es) failed` : ""}`
+      `Retention purge done: ${plural(removed, "record")} removed${failed ? `; ${plural(failed, "class", "classes")} failed` : ""}`
     );
   }
 };

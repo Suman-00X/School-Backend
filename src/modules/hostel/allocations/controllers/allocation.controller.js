@@ -4,6 +4,7 @@ import { fullName, roomLabel } from "../../shared/utils/hostel.util.js";
 import { allocationService } from "../services/allocation.service.js";
 import { availabilityService } from "../services/availability.service.js";
 import { rolloverService } from "../services/rollover.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 /* "bed 2 in Room 101, Boys Hostel" */
 const bedLabel = allocation => `bed ${allocation.bedNumber} in ${roomLabel(allocation.room, allocation.hostel)}`;
@@ -58,7 +59,7 @@ export const allocationController = {
 
   availability: async (req, res) => {
     const result = await availabilityService.beds(req.context, req.query);
-    return ok(res, result, `${result.totals.free} bed(s) free ${describeRange(result)}`);
+    return ok(res, result, `${plural(result.totals.free, "bed")} free ${describeRange(result)}`);
   },
 
   /* 201 when allocations were created; a dry run (or nothing to continue) is 200 */
@@ -66,7 +67,7 @@ export const allocationController = {
     const result = await rolloverService.rollover(req.context, req.body);
     const { continued, skipped, toAcademicYear } = result;
     const message =
-      `${continued.length} resident(s) ${result.dryRun ? "would continue" : "continued"} into ${toAcademicYear.yearName}` +
+      `${plural(continued.length, "resident")} ${result.dryRun ? "would continue" : "continued"} into ${toAcademicYear.yearName}` +
       (skipped.length ? ` (${skipped.length} skipped)` : "");
     return !result.dryRun && continued.length ? created(res, result, message) : ok(res, result, message);
   }

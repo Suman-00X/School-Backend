@@ -369,7 +369,7 @@ describe("results: policies", () => {
 
     const inUse = await request("DELETE", `${A}/result-policies/${t.board.id}`);
     assert.equal(inUse.status, 409);
-    assert.match(inUse.body.message, /^Result policy Board Secondary is assigned to 1 exam or class target\(s\)/);
+    assert.match(inUse.body.message, /^Result policy Board Secondary is assigned to 1 exam or class target\b/);
   });
 });
 
@@ -1032,7 +1032,7 @@ describe("results: tamper-proof report snapshots", () => {
     const version = await currentTerm1();
     const report = await get(`${A}/exams/${t.term1.id}/result-publication/versions/${version}/integrity`);
     assert.equal(report.data.intact, true);
-    assert.equal(report.message, `Version ${version} is intact: all 7 report card(s) match their seals`);
+    assert.equal(report.message, `Version ${version} is intact: all 7 report cards match their seals`);
     await get(
       `${A}/exams/${t.term1.id}/result-publication/versions/${version}/integrity`,
       { as: h.tokens.teacher2 },
@@ -1278,7 +1278,7 @@ describe("results: teacher assessment buckets", () => {
       }
     });
     assert.equal(busy.status, 409);
-    assert.match(busy.body.message, /^Teacher assessments has 3 teacher assessment\(s\)/);
+    assert.match(busy.body.message, /^Teacher assessments has 3 teacher assessments/);
     const unbalanced = await request("PATCH", scheme(), {
       body: { buckets: [{ id: t.bucket.id, name: "Teacher assessments", weight: 30 }] }
     });

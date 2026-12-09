@@ -14,6 +14,7 @@ import { sectionSubjectService } from "../../section-subjects/index.js";
 import { teachingScope } from "../../teacher-assignments/index.js";
 import { homeworkAssignments, homeworkSubmissions } from "../models/homework.schema.js";
 import { homeworkRepository, submissionRepository } from "../repositories/homework.repository.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 export const HOMEWORK_ASSIGNED = "academics.homework.assigned";
 export const HOMEWORK_GRADED = "academics.homework.graded";
@@ -155,7 +156,9 @@ export const homeworkService = {
         isNotNull(homeworkSubmissions.marksAwarded)
       ]);
       if (marked)
-        throw conflict(`${marked} submission(s) already have marks: the homework must stay marked out of maxMarks`);
+        throw conflict(
+          `${plural(marked, "submission")} already ${marked === 1 ? "has" : "have"} marks: the homework must stay marked out of maxMarks`
+        );
     }
     if (bucketId) {
       await assessmentService.assertHomeworkBucket(ctx, bucketId, {

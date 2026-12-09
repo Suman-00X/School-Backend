@@ -7,7 +7,7 @@ import { ARREARS_CODE } from "../../shared/utils/payrollMath.util.js";
 import { monthLabel, shortMonthLabel } from "../../shared/utils/period.util.js";
 import { payslips } from "../models/payroll.schema.js";
 import { payslipRepository } from "../repositories/payroll.repository.js";
-import { schoolFormatter } from "../../../../common/utils/format.util.js";
+import { plural, schoolFormatter } from "../../../../common/utils/format.util.js";
 
 const withRun = { run: { columns: { id: true, month: true, status: true, finalizedAt: true } } };
 
@@ -66,7 +66,7 @@ const drawPayslip = (doc, payslip, tenant) => {
   section("Earnings");
   for (const line of payslip.earnings) row(describeLine(line), line.amount);
   row("Total earnings", payslip.totalEarnings, { bold: true });
-  if (payslip.lopAmount > 0) row(`Loss of pay (${payslip.lopDays} day(s))`, -payslip.lopAmount);
+  if (payslip.lopAmount > 0) row(`Loss of pay (${plural(payslip.lopDays, "day")})`, -payslip.lopAmount);
   row("Gross pay", payslip.grossPay, { bold: true });
 
   section("Deductions");

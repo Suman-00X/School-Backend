@@ -13,6 +13,7 @@ import { exams } from "../models/exam.schema.js";
 import { examPapers } from "../models/examPaper.schema.js";
 import { examPaperRepository } from "../repositories/examPaper.repository.js";
 import { examRepository } from "../repositories/exam.repository.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 export const EXAM_RESULTS_PUBLISHED = "academics.exam.resultsPublished";
 /* A paper was scheduled, rescheduled or removed, or the exam was removed: the calendar's
@@ -52,7 +53,7 @@ const assertPapersInside = async (ctx, examId, { startDate, endDate }) => {
     const dates = [...new Set(outside.map(paper => paper.examDate))].sort();
     throw invalidField(
       startDate && outside.some(paper => paper.examDate < startDate) ? "startDate" : "endDate",
-      `leaves ${outside.length} paper(s) of this exam outside its dates (sat on ${dates.join(", ")}): move them first`
+      `leaves ${plural(outside.length, "paper")} of this exam outside its dates (sat on ${dates.join(", ")}): move ${outside.length === 1 ? "it" : "them"} first`
     );
   }
 };

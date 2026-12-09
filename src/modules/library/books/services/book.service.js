@@ -7,6 +7,7 @@ import { COPY_STATUSES } from "../../shared/constants/library.constants.js";
 import { libraryBooks } from "../models/book.schema.js";
 import { bookRepository } from "../repositories/book.repository.js";
 import { lowerOf, sortOrder } from "../../../../common/database/sorting.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 const withSubject = { subject: { columns: { id: true, subjectName: true, subjectCode: true } } };
 
@@ -165,11 +166,14 @@ export const bookService = {
       const onLoan = copies.filter(copy => copy.status === "ISSUED").length;
       if (onLoan) {
         throw conflict(
-          `${onLoan} copy(ies) of ${book.title} are on loan; they must be returned before the book is removed`
+          `${plural(onLoan, "copy", "copies")} of ${book.title} ${onLoan === 1 ? "is" : "are"} on loan; ${onLoan === 1 ? "it" : "they"} must be returned before the book is removed`
         );
       }
       const holds = await bookRepository.countOpenHolds(ctx.tenantId, bookId, { dbc: tx });
-      if (holds) throw conflict(`${holds} hold(s) on ${book.title} are open; cancel them before the book is removed`);
+      if (holds)
+        throw conflict(
+          `${plural(holds, "hold")} on ${book.title} ${holds === 1 ? "is open; cancel it" : "are open; cancel them"} before the book is removed`
+        );
       await copyService.removeAllOfBook(ctx, bookId, { dbc: tx });
       return bookRepository.softDelete(ctx.tenantId, bookId, { dbc: tx });
     });

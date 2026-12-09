@@ -195,7 +195,7 @@ describe("admission body", () => {
 
   it("allows at most four parents", () => {
     const parents = Array.from({ length: 5 }, () => ({ parentId: UUID, relation: "FATHER" }));
-    assert.deepEqual(errors(admit, { ...minimal, parents }), ["parents: must contain at most 4 item(s)"]);
+    assert.deepEqual(errors(admit, { ...minimal, parents }), ["parents: must contain at most 4 items"]);
   });
 
   it("a new parent in the admission still needs an email or a phone", () => {

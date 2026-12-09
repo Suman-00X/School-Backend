@@ -1,6 +1,7 @@
 import { db } from "../../../../common/database/postgres.js";
 import { conflict, notFound } from "../../../../common/http/errors.js";
 import { feeSlabRepository } from "../repositories/feeSlab.repository.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 /* Active stops priced by each slab -> Map(slabId -> count) */
 const stopCounts = async (ctx, slabIds) => {
@@ -44,7 +45,9 @@ export const feeSlabService = {
     if (!slab) throw notFound("Fee slab");
     const used = (await stopCounts(ctx, [feeSlabId])).get(feeSlabId);
     if (used)
-      throw conflict(`${used} stop(s) are priced by ${slab.name}; move them to another slab or their own fee first`);
+      throw conflict(
+        `${plural(used, "stop")} ${used === 1 ? "is" : "are"} priced by ${slab.name}; move ${used === 1 ? "it" : "them"} to another slab or their own fee first`
+      );
     await feeSlabRepository.softDelete(ctx.tenantId, feeSlabId);
     return slab;
   },

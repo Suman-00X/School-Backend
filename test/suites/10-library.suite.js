@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { before, describe, it } from "node:test";
 import { addDays, daysBetween, todayIn } from "../../src/common/utils/date.util.js";
-import { formatDay, readableDates, formatMoney } from "../../src/common/utils/format.util.js";
+import { formatDay, formatMoney, plural, readableDates } from "../../src/common/utils/format.util.js";
 import { h, world, request, get, post, patch, del, settleJobs, tokenFor, uuid } from "../helpers/harness.js";
 import { moduleManagers } from "../helpers/fixtures.js";
 
@@ -633,7 +633,7 @@ describe("library: circulation", () => {
     await rule(lib.studentRule.id, { maxRenewals: 2 });
     const limit = await request("POST", url, { as: h.tokens.librarian });
     assert.equal(limit.status, 422);
-    assert.equal(limit.body.message, "This loan has already been renewed 1 time(s), the most the library allows");
+    assert.equal(limit.body.message, "This loan has already been renewed 1 time, the most the library allows");
 
     const back = await giveBack(short.data.id);
     assert.equal(back.data.status, "RETURNED");
@@ -668,7 +668,7 @@ describe("library: circulation", () => {
     assert.equal(byParent.message, `Cosmos (ACC-000011) renewed. Due ${formatDay(byParent.data.dueDate)} (renewal 1)`);
     const again = await request("POST", mine, { as: h.tokens.mother });
     assert.equal(again.status, 422);
-    assert.equal(again.body.message, "This loan has already been renewed 1 time(s), the most the library allows");
+    assert.equal(again.body.message, "This loan has already been renewed 1 time, the most the library allows");
     await giveBack(dvd.data.id);
   });
 
@@ -741,7 +741,7 @@ describe("library: circulation", () => {
     assert.equal(blocked.status, 422);
     assert.equal(
       blocked.body.message,
-      `Fstudent2 Lstudent2 has 1 overdue item (Gitanjali, due ${formatDay(due)}, ${late(due)} day(s) late); return them first. ` +
+      `Fstudent2 Lstudent2 has 1 overdue item (Gitanjali, due ${formatDay(due)}, ${plural(late(due), "day")} late); return them first. ` +
         "A librarian may override this with a reason"
     );
     const override = await issue({
@@ -898,7 +898,7 @@ describe("library: circulation", () => {
     const tooLate = await post(`${L}/loans/${noPrice.data.id}/recovery`, {}, { as: h.tokens.librarian }, 200);
     assert.equal(
       tooLate.message,
-      "Wings of Fire (ACC-000007) found and back in circulation. It was lost 40 day(s) ago, more than the 30 day(s) " +
+      "Wings of Fire (ACC-000007) found and back in circulation. It was lost 40 days ago, more than the 30 days " +
         "allowed, so the replacement charge stands. Fine due: ₹100.00"
     );
     assert.equal(tooLate.data.copy.status, "AVAILABLE");
@@ -1368,8 +1368,8 @@ describe("library: reminders", () => {
     assert.equal(reminders.length, 1);
     assert.equal(
       reminders[0].body,
-      `The Hobbit (ACC-000002) is due back on ${formatDay(lib.dueSoon.dueDate)}, in ${daysBetween(today(), lib.dueSoon.dueDate)} ` +
-        "day(s). Return or renew it to avoid a late fine."
+      `The Hobbit (ACC-000002) is due back on ${formatDay(lib.dueSoon.dueDate)}, in ${plural(daysBetween(today(), lib.dueSoon.dueDate), "day")}. ` +
+        "Return or renew it to avoid a late fine."
     );
   });
 
@@ -1396,7 +1396,7 @@ describe("library: reminders", () => {
     }
     const body =
       `The Hobbit (${copy.accessionNumber}), borrowed by Fstudent2 Lstudent2, was due on ${formatDay(loan.dueDate)} and is ` +
-      `${days} day(s) overdue. Please return it to the library. Fine so far: ${formatMoney(fine)}.`;
+      `${plural(days, "day")} overdue. Please return it to the library. Fine so far: ${formatMoney(fine)}.`;
     const student = await inbox(tokenFor(world.s2.userId, "STUDENT"), "Library book overdue");
     assert.deepEqual(
       student.map(n => n.body),
@@ -1651,7 +1651,7 @@ describe("library: removing books", () => {
     assert.equal(busy.status, 409);
     assert.equal(
       busy.body.message,
-      "3 copy(ies) of The Hobbit are on loan; they must be returned before the book is removed"
+      "3 copies of The Hobbit are on loan; they must be returned before the book is removed"
     );
 
     const draft = (await post(`${L}/books`, { title: "Duplicate entry" }, { as: h.tokens.librarian })).data;
@@ -1659,7 +1659,7 @@ describe("library: removing books", () => {
     const reserved = (await post(`${L}/my-holds`, { bookId: draft.id }, { as: h.tokens.teacher })).data;
     const held = await request("DELETE", `${L}/books/${draft.id}`, { as: h.tokens.librarian });
     assert.equal(held.status, 409);
-    assert.equal(held.body.message, "1 hold(s) on Duplicate entry are open; cancel them before the book is removed");
+    assert.equal(held.body.message, "1 hold on Duplicate entry is open; cancel it before the book is removed");
     await post(`${L}/my-holds/${reserved.id}/cancellation`, {}, { as: h.tokens.teacher }, 200);
 
     await del(`${L}/books/${draft.id}`, { as: h.tokens.teacher }, 403);

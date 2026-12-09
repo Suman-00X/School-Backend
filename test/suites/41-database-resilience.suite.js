@@ -698,7 +698,7 @@ describe("provisioning: checks before creating anything, and a run that can be f
     );
     assert.deepEqual(await refusal(provisionTenant({ code: "CPY", name: "Copy School" })), [
       409,
-      "That PostgreSQL database already holds school CPY with 1 account(s). To register it as it is, pass adopt (--adopt)"
+      "That PostgreSQL database already holds school CPY with 1 account. To register it as it is, pass adopt (--adopt)"
     ]);
   });
 

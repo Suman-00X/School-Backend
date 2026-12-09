@@ -1,6 +1,7 @@
 import { created } from "../../../../common/http/responses.js";
 import { clientInfo } from "../../shared/utils/request.util.js";
 import { slipService } from "../services/slip.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 export const slipController = {
   issue: async (req, res) => {
@@ -9,7 +10,7 @@ export const slipController = {
     return created(
       res,
       result,
-      `${result.slips.length} first sign-in slip(s) ready to print${skipped}. The codes are shown only now.`
+      `${plural(result.slips.length, "first sign-in slip")} ready to print${skipped}. The codes are shown only now.`
     );
   },
 

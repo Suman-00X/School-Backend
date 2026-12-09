@@ -1,6 +1,7 @@
 import { createCrudController } from "../../../../common/crud/crudController.js";
 import { ok } from "../../../../common/http/responses.js";
 import { calendarService } from "../services/calendar.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 const crud = createCrudController(calendarService, {
   singular: "Calendar event",
@@ -21,7 +22,7 @@ export const calendarController = {
     return ok(
       res,
       { ...result, count: result.workingDays.length },
-      `${result.workingDays.length} working day(s) between ${result.from} and ${result.to}`
+      `${plural(result.workingDays.length, "working day")} between ${result.from} and ${result.to}`
     );
   }
 };

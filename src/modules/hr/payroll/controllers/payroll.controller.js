@@ -6,15 +6,17 @@ import { employeeSalaryService } from "../services/employeeSalary.service.js";
 import { payrollRunService } from "../services/payrollRun.service.js";
 import { payslipService } from "../services/payslip.service.js";
 import { salaryComponentService } from "../services/salaryComponent.service.js";
-import { fullName } from "../../../../common/utils/format.util.js";
+import { fullName, plural } from "../../../../common/utils/format.util.js";
 
 /* Amounts in messages as the school writes them ("₹11,66,900.00", D-90) */
 const moneyFor = async ctx => (await schoolFormat(ctx.tenantId)).money;
 
 const runSummary = async (ctx, run) => {
   const money = await moneyFor(ctx);
-  const skipped = run.withoutSalary?.length ? `; ${run.withoutSalary.length} employee(s) without a salary skipped` : "";
-  return `${run.employeeCount} payslip(s), net pay ${money(run.totalNet)}${skipped}`;
+  const skipped = run.withoutSalary?.length
+    ? `; ${plural(run.withoutSalary.length, "employee")} without a salary skipped`
+    : "";
+  return `${plural(run.employeeCount, "payslip")}, net pay ${money(run.totalNet)}${skipped}`;
 };
 
 export const salaryComponentController = createCrudController(salaryComponentService, {

@@ -5,6 +5,7 @@ import { invoiceService } from "../services/invoice.service.js";
 import { invoiceIssuingService } from "../services/invoiceIssuing.service.js";
 import { lateFeeService } from "../services/lateFee.service.js";
 import { schoolFormat } from "../../../../common/tenancy/tenant.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 /* Amounts in messages as the school writes them, "₹1,500.00" (D-90) */
 const moneyOf = async req => (await schoolFormat(req.context.tenantId)).money;
@@ -19,14 +20,14 @@ export const invoiceController = {
       return accepted(
         res,
         result.run,
-        `Invoice generation queued for ${result.run.studentsTotal} student(s); follow its progress in the run`
+        `Invoice generation queued for ${plural(result.run.studentsTotal, "student")}; follow its progress in the run`
       );
     }
     const { queued: _queued, ...issued } = result;
     return created(
       res,
       issued,
-      `${issued.created} invoice(s) issued through ${issued.throughDate}, ${issued.skipped} already invoiced`
+      `${plural(issued.created, "invoice")} issued through ${issued.throughDate}, ${issued.skipped} already invoiced`
     );
   },
 
@@ -41,24 +42,24 @@ export const invoiceController = {
     const run = await invoiceIssuingService.getRun(req.context, req.params.runId);
     const message =
       run.status === "COMPLETED"
-        ? `Invoice generation finished: ${run.created} invoice(s) issued, ${run.skipped} already invoiced`
+        ? `Invoice generation finished: ${plural(run.created, "invoice")} issued, ${run.skipped} already invoiced`
         : run.status === "FAILED"
           ? `Invoice generation stopped: ${run.error}`
-          : `Invoice generation ${run.status.toLowerCase()}: ${run.studentsDone} of ${run.studentsTotal} student(s) done`;
+          : `Invoice generation ${run.status.toLowerCase()}: ${run.studentsDone} of ${plural(run.studentsTotal, "student")} done`;
     return ok(res, run, message);
   },
 
   /* Ad hoc charges: one invoice per student */
   charge: async (req, res) => {
     const result = await adHocInvoiceService.charge(req.context, req.body);
-    return created(res, result, `${result.created} invoice(s) issued`);
+    return created(res, result, `${plural(result.created, "invoice")} issued`);
   },
 
   /* Year end: unpaid balances into a later year */
   carryForward: async (req, res) => {
     const money = await moneyOf(req);
     const result = await carryForwardService.carry(req.context, req.body);
-    const what = `${result.invoices} invoice(s) of ${result.students} student(s), ${money(result.total)} in all`;
+    const what = `${plural(result.invoices, "invoice")} of ${plural(result.students, "student")}, ${money(result.total)} in all`;
     return result.dryRun
       ? ok(res, result, `Dry run: ${what} would be carried forward`)
       : created(res, result, `Carried forward ${what}`);

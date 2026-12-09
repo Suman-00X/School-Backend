@@ -15,7 +15,7 @@ import { lifecycleTransaction } from "../../shared/utils/lifecycle.util.js";
 import { removeFilesOf } from "../../retention/repositories/purge.repository.js";
 import { privacyErasures, statutoryRecords } from "../models/erasure.schema.js";
 import { erasureRepository, erasureSql, statutoryRecordRepository } from "../repositories/erasure.repository.js";
-import { fullNameWithMiddle } from "../../../../common/utils/format.util.js";
+import { fullNameWithMiddle, plural } from "../../../../common/utils/format.util.js";
 import { escapeRegex } from "../../../../common/utils/text.util.js";
 
 /* Erasing a person (AUD-016a). Three different things, kept apart on purpose:
@@ -43,7 +43,7 @@ const blockersOf = async (ctx, subjectType, subject) => {
     const children = await erasureSql.livingChildren(subject.id, null);
     return children.length
       ? [
-          `The parent is linked to ${children.length} student(s) who are not erased (${children.map(c => c.code).join(", ")}). Unlink them first, or erase the students with their parents.`
+          `The parent is linked to ${plural(children.length, "student")} who ${children.length === 1 ? "is" : "are"} not erased (${children.map(c => c.code).join(", ")}). Unlink them first, or erase the students with their parents.`
         ]
       : [];
   }

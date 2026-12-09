@@ -1,4 +1,5 @@
 import env from "../../../../common/config/env.config.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 /* Links point at the web app, which posts the token back to /auth/password-resets */
 const link = (path, token, schoolCode) =>
@@ -33,7 +34,7 @@ export const authEmails = {
       `School: ${school.name} (${school.code})`,
       `Email: ${user.email}`,
       "",
-      `This link works once and expires in ${hours} hour(s). If you did not ask for this, ignore this email; your password stays the same.`
+      `This link works once and expires in ${plural(hours, "hour")}. If you did not ask for this, ignore this email; your password stays the same.`
     ].join("\n")
   }),
   emailChanged: ({ user, school, oldEmail, newEmail }) => ({

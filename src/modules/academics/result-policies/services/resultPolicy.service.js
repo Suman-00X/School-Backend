@@ -11,6 +11,7 @@ import {
   resultPolicySubjectRepository
 } from "../repositories/resultPolicy.repository.js";
 import { BUILT_IN_POLICY, POLICY_FIELDS, toConfig } from "./resultEngine.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 /* An engine config as JSON (reports and snapshots carry it) */
 export const policyView = ({ rules: _rules, ...config }) => config;
@@ -171,7 +172,7 @@ export const resultPolicyService = {
     ]);
     if (assigned) {
       throw conflict(
-        `Result policy ${policy.name} is assigned to ${assigned} exam or class target(s). Remove those assignments first.`
+        `Result policy ${policy.name} is assigned to ${plural(assigned, "exam or class target")}. Remove those assignments first.`
       );
     }
     return resultPolicyRepository.softDelete(ctx.tenantId, policyId);

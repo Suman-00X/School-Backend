@@ -1,6 +1,7 @@
 import { ok } from "../../../../common/http/responses.js";
 import { schoolFormat } from "../../../../common/tenancy/tenant.service.js";
 import { financeSettingsService } from "../services/financeSettings.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 /* money: the school's (D-90) */
 const limitNote = (limit, money) =>
@@ -10,7 +11,7 @@ const limitNote = (limit, money) =>
 
 const backdateNote = days =>
   days > 0
-    ? `counter payments can be dated up to ${days} day(s) back`
+    ? `counter payments can be dated up to ${plural(days, "day")} back`
     : "counter payments are dated today (an administrator can record an older date with a reason)";
 
 export const financeSettingsController = {

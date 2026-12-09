@@ -2,6 +2,7 @@ import { createCrudController } from "../../../../common/crud/crudController.js"
 import { created, done } from "../../../../common/http/responses.js";
 import { resourceLabel } from "../../shared/utils/hostel.util.js";
 import { resourceService } from "../services/resource.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 /* "Room 101, Boys Hostel" or "Boys Hostel" */
 const place = resource => (resource.room ? `Room ${resource.room.roomNumber}, ` : "") + resource.hostel.name;
@@ -14,7 +15,7 @@ export const resourceController = {
     return created(
       res,
       resource,
-      `${resourceLabel(resource)} added to ${place(resource)} for ${resource.capacity} student(s)`
+      `${resourceLabel(resource)} added to ${place(resource)} for ${plural(resource.capacity, "student")}`
     );
   },
 

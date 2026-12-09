@@ -535,7 +535,7 @@ describe("AUD-059 dates", () => {
     /* Moving the exam's dates past a paper is refused too */
     const shrink = await request("PATCH", `${A}/exams/${t.exam.id}`, { body: { startDate: "2026-11-24" } });
     assert.equal(shrink.status, 422);
-    assert.match(shrink.body.message, /leaves 1 paper\(s\) of this exam outside its dates \(sat on 23 Nov 2026\)/);
+    assert.match(shrink.body.message, /leaves 1 paper of this exam outside its dates \(sat on 23 Nov 2026\)/);
   });
 
   it("keeps homework due within its academic year", async () => {
@@ -635,10 +635,7 @@ describe("AUD-061 promotion before the year ends", () => {
     );
     const undone = await request("DELETE", `${A}/enrollments/promotions/${t.batch}`);
     assert.equal(undone.status, 200);
-    assert.equal(
-      undone.body.message,
-      "Promotion undone: 2 new enrollment(s) removed, 0 earlier enrollment(s) reopened"
-    );
+    assert.equal(undone.body.message, "Promotion undone: 2 new enrollments removed, 0 earlier enrollments reopened");
     assert.deepEqual(await rosterOf(t.secQ, world.y2), []);
     assert.deepEqual(statuses(await rosterOf(t.secP, world.y1)), ["ACTIVE", "ACTIVE"]);
     assert.equal((await request("DELETE", `${A}/enrollments/promotions/${t.batch}`)).status, 409);

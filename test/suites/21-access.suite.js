@@ -795,7 +795,7 @@ describe("access: revocation and changes take effect at once", () => {
     assert.equal(held.status, 409);
     assert.equal(
       held.body.message,
-      "Store clerk is held by 1 user(s), now or from a later date; revoke those assignments before removing it"
+      "Store clerk is held by 1 user, now or from a later date; revoke those assignments before removing it"
     );
     const removed = await del(`${AC}/operator-roles/${t.desk.id}`, as(h.tokens.transportManager));
     assert.equal(removed.message, "Operator role Transport desk removed");

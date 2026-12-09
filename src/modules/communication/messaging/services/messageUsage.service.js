@@ -4,6 +4,7 @@ import { getTenant } from "../../../../common/tenancy/tenant.service.js";
 import { addMonths, todayIn } from "../../../../common/utils/date.util.js";
 import { OUTBOUND_CHANNELS } from "../../shared/constants/communication.constants.js";
 import { platformMessagingRepository as repository } from "../repositories/platformMessaging.repository.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 /* Raised once per school, channel and month when the limit stops a message */
 export const MESSAGING_LIMIT_REACHED = "communication.messaging.limitReached";
@@ -29,7 +30,7 @@ export const messageUsageService = {
       await publish(MESSAGING_LIMIT_REACHED, { tenantId, channel, month, cap });
       throw Object.assign(
         new Error(
-          `This school's monthly ${CHANNEL_NAMES[channel]} limit of ${cap} message(s) is reached; nothing more is sent by ${CHANNEL_NAMES[channel]} until next month (ask the platform to raise it)`
+          `This school's monthly ${CHANNEL_NAMES[channel]} limit of ${plural(cap, "message")} is reached; nothing more is sent by ${CHANNEL_NAMES[channel]} until next month (ask the platform to raise it)`
         ),
         { skipDelivery: true, code: "MESSAGING_LIMIT" }
       );

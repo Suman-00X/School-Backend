@@ -342,10 +342,7 @@ describe("homework", () => {
       body: { maxMarks: null }
     });
     assert.equal(graded.status, 409);
-    assert.equal(
-      graded.body.message,
-      "1 submission(s) already have marks: the homework must stay marked out of maxMarks"
-    );
+    assert.equal(graded.body.message, "1 submission already has marks: the homework must stay marked out of maxMarks");
 
     const quiz = (
       await post(

@@ -144,7 +144,7 @@ describe("finance: structures, concessions, invoices", () => {
       throughDate: "2026-07-15"
     });
     assert.equal(issued.data.created, 4, "Term 1 for every active student of Class 1");
-    assert.equal(issued.message, "4 invoice(s) issued through 15 Jul 2026, 0 already invoiced");
+    assert.equal(issued.message, "4 invoices issued through 15 Jul 2026, 0 already invoiced");
     assert.match(issued.data.invoices[0].invoiceNumber, /^INV26-0{5}\d$/);
 
     const again = await post(`${F}/invoices/generation`, {

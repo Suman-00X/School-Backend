@@ -9,6 +9,7 @@ import { financeSettingsService } from "../../settings/index.js";
 import { nextReceiptNumber } from "../../shared/utils/codes.util.js";
 import { paymentRepository } from "../repositories/payment.repository.js";
 import { paymentRefundRepository } from "../repositories/paymentRefund.repository.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 export const receiptNumberFor = async (tenantId, invoice, dbc) => {
   const year = await academicYearService.findById({ tenantId }, invoice.academicYearId, { dbc });
@@ -33,10 +34,10 @@ export const counterPaymentDate = async (ctx, tx, invoice, { paidAt, backdateRea
   if (day < earliest) {
     if (ctx.role !== ROLES.ADMIN) {
       throw unprocessable(
-        `A payment can be dated at most ${days} day(s) back (${earliest} or later); an administrator can record an older date with a reason`
+        `A payment can be dated at most ${plural(days, "day")} back (${earliest} or later); an administrator can record an older date with a reason`
       );
     }
-    if (!backdateReason) throw unprocessable(`${day} is more than ${days} day(s) back: give a backdateReason`);
+    if (!backdateReason) throw unprocessable(`${day} is more than ${plural(days, "day")} back: give a backdateReason`);
   }
   if (day === today) return { paidAt: new Date(), backdateReason: null };
   const timezone = (await getTenant(ctx.tenantId))?.timezone ?? "UTC";
@@ -68,7 +69,7 @@ export const refuseLikelyDuplicate = async (ctx, tx, invoice, { amount, method, 
   const what =
     method !== "CASH" && reference
       ? `${method} ${reference} is already recorded on ${invoice.invoiceNumber}`
-      : `A ${method} payment of ${money(amount)} was recorded on ${invoice.invoiceNumber} ${minutes ? `${minutes} minute(s) ago` : "just now"}`;
+      : `A ${method} payment of ${money(amount)} was recorded on ${invoice.invoiceNumber} ${minutes ? `${plural(minutes, "minute")} ago` : "just now"}`;
   throw new AppError(
     409,
     ERROR_CODES.CONFLICT,

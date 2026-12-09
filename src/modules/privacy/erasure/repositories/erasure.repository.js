@@ -4,6 +4,7 @@ import { db } from "../../../../common/database/postgres.js";
 import { ERASED_FIRST_NAME, ERASED_TEXT } from "../../shared/constants/privacy.constants.js";
 import { affected } from "../../shared/utils/lifecycle.util.js";
 import { privacyErasures, statutoryRecords } from "../models/erasure.schema.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 /* The PostgreSQL side of erasing a person: what is read to keep a statutory record, and what
    is removed or overwritten. Run inside lifecycleTransaction (archived years included). All of
@@ -62,8 +63,9 @@ export const erasureSql = {
       state.activeEnrollments &&
         "The student is still enrolled. Mark them as left (their enrolment) before erasing their data.",
       state.unpaidInvoices &&
-        `${state.unpaidInvoices} invoice(s) still have a balance. Settle or cancel them first: fee records are kept, dues are not written off by an erasure.`,
-      state.openLoans && `${state.openLoans} library book(s) are still issued to the student.`
+        `${plural(state.unpaidInvoices, "invoice")} still ${state.unpaidInvoices === 1 ? "has" : "have"} a balance. Settle or cancel them first: fee records are kept, dues are not written off by an erasure.`,
+      state.openLoans &&
+        `${plural(state.openLoans, "library book")} ${state.openLoans === 1 ? "is" : "are"} still issued to the student.`
     ].filter(Boolean);
   },
 

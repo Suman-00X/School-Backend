@@ -506,7 +506,7 @@ describe("finance: concessions on invoices (D-18)", () => {
     const granted = await post(`${F}/concession-grants`, { studentId: t.st32.id, concessionId: t.sibling3.id });
     assert.equal(
       granted.message,
-      `Sibling 3 (10%) granted to Fst32 Lst32. 1 unpaid invoice(s) recalculated: ${q2.invoiceNumber}`
+      `Sibling 3 (10%) granted to Fst32 Lst32. 1 unpaid invoice recalculated: ${q2.invoiceNumber}`
     );
     let [paid, unpaid] = await live(t.st32.id);
     assert.deepEqual([paid.total, paid.status, unpaid.total, unpaid.discount], [4500, "PARTIALLY_PAID", 4050, 450]);
@@ -518,7 +518,7 @@ describe("finance: concessions on invoices (D-18)", () => {
     const revoked = await del(`${F}/concession-grants/${granted.data.id}`);
     assert.equal(
       revoked.message,
-      `Sibling 3 revoked for Fst32 Lst32. 1 unpaid invoice(s) recalculated: ${q2.invoiceNumber}`
+      `Sibling 3 revoked for Fst32 Lst32. 1 unpaid invoice recalculated: ${q2.invoiceNumber}`
     );
     [paid, unpaid] = await live(t.st32.id);
     assert.deepEqual([paid.total, unpaid.total, unpaid.discount], [4500, 4500, 0]);

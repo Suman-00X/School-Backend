@@ -8,6 +8,7 @@ import { resourceService } from "../../resources/index.js";
 import { freeBeds } from "../../shared/utils/hostel.util.js";
 import { hostelRooms } from "../models/hostelRoom.schema.js";
 import { hostelRoomRepository } from "../repositories/hostelRoom.repository.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 const withHostel = { hostel: { columns: { id: true, name: true, code: true, residentGender: true } } };
 
@@ -41,13 +42,13 @@ const assertResidentsFit = (room, changes, bookings) => {
   const takenBeds = [...new Set(bookings.map(booking => booking.bedNumber))];
   if (changes.status === "CLOSED") {
     throw conflict(
-      `${label} has ${bookings.length} current or upcoming allocation(s); vacate, cancel or transfer them before closing it`
+      `${label} has ${plural(bookings.length, "current or upcoming allocation")}; vacate, cancel or transfer them before closing it`
     );
   }
   if (changes.capacity !== undefined) {
     if (changes.capacity < takenBeds.length) {
       throw conflict(
-        `${label} has ${takenBeds.length} bed(s) in use now or later; its capacity cannot be reduced to ${changes.capacity}`
+        `${label} has ${plural(takenBeds.length, "bed")} in use now or later; its capacity cannot be reduced to ${changes.capacity}`
       );
     }
     const outside = takenBeds.filter(bed => bed > changes.capacity).sort((a, b) => a - b);
@@ -113,7 +114,7 @@ export const roomService = {
       const beds = await allocationService.notEndedInRooms(ctx, [roomId], { dbc: tx });
       if (beds.length) {
         throw conflict(
-          `Room ${room.roomNumber} has ${beds.length} current or upcoming allocation(s); vacate, cancel or transfer them first`
+          `Room ${room.roomNumber} has ${plural(beds.length, "current or upcoming allocation")}; vacate, cancel or transfer them first`
         );
       }
       await resourceService.removeAllFor(ctx, { roomId }, { dbc: tx });

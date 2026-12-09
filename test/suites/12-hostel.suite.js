@@ -138,7 +138,7 @@ describe("hostel: hostels and rooms", () => {
       roomType: "AC",
       monthlyFee: 4500.5
     });
-    assert.equal(room.message, "Room 101 added to Boys Hostel with 2 bed(s)");
+    assert.equal(room.message, "Room 101 added to Boys Hostel with 2 beds");
     assert.deepEqual([room.data.monthlyFee, room.data.status, room.data.occupied], [4500.5, "AVAILABLE", 0]);
     assert.deepEqual(room.data.freeBeds, [1, 2]);
     t.r101 = room.data;
@@ -382,12 +382,12 @@ describe("hostel: bed allocations by date range", () => {
   it("keeps occupied rooms open and large enough", async () => {
     const shrink = await request("PATCH", `${HS}/rooms/${t.r101.id}`, { body: { capacity: 1 } });
     assert.equal(shrink.status, 409);
-    assert.equal(shrink.body.message, "Room 101 has 2 bed(s) in use now or later; its capacity cannot be reduced to 1");
+    assert.equal(shrink.body.message, "Room 101 has 2 beds in use now or later; its capacity cannot be reduced to 1");
     const close = await request("PATCH", `${HS}/rooms/${t.r101.id}`, { body: { status: "CLOSED" } });
     assert.equal(close.status, 409);
     assert.equal(
       close.body.message,
-      "Room 101 has 2 current or upcoming allocation(s); vacate, cancel or transfer them before closing it"
+      "Room 101 has 2 current or upcoming allocations; vacate, cancel or transfer them before closing it"
     );
     await del(`${HS}/rooms/${t.r101.id}`, {}, 409);
     await del(`${HS}/hostels/${t.boys.id}`, {}, 409);
@@ -443,7 +443,7 @@ describe("hostel: bed allocations by date range", () => {
 
     const url = `${HS}/bed-availability?fromDate=2027-06-01&toDate=2028-03-31`;
     const boys = await get(`${url}&hostelId=${t.boys.id}`, { as: h.tokens.accountant });
-    assert.equal(boys.message, "4 bed(s) free from 1 Jun 2027 to 31 Mar 2028");
+    assert.equal(boys.message, "4 beds free from 1 Jun 2027 to 31 Mar 2028");
     const [hostel] = boys.data.hostels;
     assert.deepEqual([hostel.name, hostel.capacity, hostel.free], ["Boys Hostel", 6, 4]);
     /* Bed 1 of room 101 is open-ended; this year's other stays end on 2027-03-31 */
@@ -645,7 +645,7 @@ describe("hostel: bed allocations by date range", () => {
     /* Every bed of room 103 is in use now or later (bed 2 from tomorrow, bed 3 from June) */
     const shrink = await request("PATCH", `${HS}/rooms/${t.r103.id}`, { body: { capacity: 2 } });
     assert.equal(shrink.status, 409);
-    assert.equal(shrink.body.message, "Room 103 has 3 bed(s) in use now or later; its capacity cannot be reduced to 2");
+    assert.equal(shrink.body.message, "Room 103 has 3 beds in use now or later; its capacity cannot be reduced to 2");
   });
 });
 
@@ -656,7 +656,7 @@ describe("hostel: resources", () => {
       { hostelId: t.boys.id, roomId: t.r101.id, resourceType: "LOCKER", name: "L-101-2", monthlyFee: 150 },
       { as: h.tokens.hostelManager }
     );
-    assert.equal(locker.message, "L-101-2 (locker) added to Room 101, Boys Hostel for 1 student(s)");
+    assert.equal(locker.message, "L-101-2 (locker) added to Room 101, Boys Hostel for 1 student");
     assert.deepEqual(
       [locker.data.capacity, locker.data.monthlyFee, locker.data.inUse, locker.data.available],
       [1, 150, 0, 1]
@@ -701,7 +701,7 @@ describe("hostel: resources", () => {
       name: "Stand 1",
       capacity: 10
     });
-    assert.equal(custom.message, "Stand 1 (bicycle stand) added to Boys Hostel for 10 student(s)");
+    assert.equal(custom.message, "Stand 1 (bicycle stand) added to Boys Hostel for 10 students");
 
     const inRoom = await request("POST", `${HS}/resources`, {
       body: { hostelId: t.boys.id, roomId: t.r101.id, resourceType: "MESS_PLAN", name: "Room mess", capacity: 2 }
@@ -881,7 +881,7 @@ describe("hostel: resources", () => {
     assert.equal(removeHeld.status, 409);
     assert.equal(
       removeHeld.body.message,
-      "Veg (mess plan) has 2 current or upcoming assignment(s); release or cancel them first"
+      "Veg (mess plan) has 2 current or upcoming assignments; release or cancel them first"
     );
 
     const list = await get(`${HS}/resource-assignments?resourceId=${t.veg.id}`, { as: h.tokens.accountant });
@@ -977,11 +977,11 @@ describe("hostel: year-end roll-over", () => {
     const url = `${HS}/allocation-rollovers`;
     const body = { toAcademicYearId: world.y2.id, includeResources: true };
     const preview = await post(url, { ...body, dryRun: true }, { as: h.tokens.hostelManager }, 200);
-    assert.equal(preview.message, "1 resident(s) would continue into 2027-28 (4 skipped)");
+    assert.equal(preview.message, "1 resident would continue into 2027-28 (4 skipped)");
     assert.equal((await get(`${HS}/allocations?studentId=${t.ira.id}&phase=UPCOMING`)).meta.total, 0);
 
     const res = await post(url, body, { as: h.tokens.hostelManager });
-    assert.equal(res.message, "1 resident(s) continued into 2027-28 (4 skipped)");
+    assert.equal(res.message, "1 resident continued into 2027-28 (4 skipped)");
     const reasons = Object.fromEntries(res.data.skipped.map(s => [s.student.id, s.reason]));
     assert.deepEqual(reasons, {
       [world.s3.id]: "The stay has no end date, so it already continues",
@@ -1010,7 +1010,7 @@ describe("hostel: year-end roll-over", () => {
 
     /* Running it again changes nothing */
     const again = await post(url, body, {}, 200);
-    assert.equal(again.message, "0 resident(s) continued into 2027-28 (5 skipped)");
+    assert.equal(again.message, "0 residents continued into 2027-28 (5 skipped)");
     assert.equal(
       again.data.skipped.find(s => s.student.id === t.ira.id).reason,
       "Already booked for 2027-28 (from 2027-06-01 to 2028-03-31)"
@@ -1183,7 +1183,7 @@ describe("hostel: changing and removing hostels", () => {
     await post(`${HS}/hostels`, { name: "Annex", code: "ANX", residentGender: "COED" });
     const boys = await request("DELETE", `${HS}/hostels/${t.boys.id}`);
     assert.equal(boys.status, 409);
-    assert.match(boys.body.message, /^Boys Hostel still has \d+ current or upcoming allocation\(s\)/);
+    assert.match(boys.body.message, /^Boys Hostel still has \d+ current or upcoming allocations?/);
   });
 });
 

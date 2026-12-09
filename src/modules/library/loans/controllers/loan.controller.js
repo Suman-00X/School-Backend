@@ -3,6 +3,7 @@ import { borrowers } from "../../shared/services/borrowers.service.js";
 import { fineService } from "../services/fine.service.js";
 import { loanService } from "../services/loan.service.js";
 import { schoolFormat } from "../../../../common/tenancy/tenant.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 /* Amounts in messages as the school writes them, "₹36.00" (D-90) */
 const moneyOf = async req => (await schoolFormat(req.context.tenantId)).money;
@@ -35,8 +36,8 @@ const foundMessage = (loan, money) => {
     return `${book(loan)} found. Replacement charge of ${money(reversed)} reversed${credit}. ${fineNote(loan, money)}`;
   }
   return (
-    `${book(loan)} found and back in circulation. It was lost ${daysLost} day(s) ago, more than the ` +
-    `${refundDays} day(s) allowed, so the replacement charge stands. ${fineNote(loan, money)}`
+    `${book(loan)} found and back in circulation. It was lost ${plural(daysLost, "day")} ago, more than the ` +
+    `${plural(refundDays, "day")} allowed, so the replacement charge stands. ${fineNote(loan, money)}`
   );
 };
 

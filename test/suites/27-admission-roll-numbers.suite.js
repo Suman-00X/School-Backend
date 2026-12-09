@@ -150,10 +150,7 @@ describe("roll numbers", () => {
     const preview = await post(ASSIGN, { sectionId: t.s11A.id, dryRun: true }, { as: h.tokens.principal }, 200);
     assert.equal(preview.data.rule, "ALPHABETICAL");
     assert.equal(preview.data.dryRun, true);
-    assert.match(
-      preview.message,
-      /^Preview: 7 student\(s\) in 1 section\(s\) alphabetically; \d roll number\(s\) would change/
-    );
+    assert.match(preview.message, /^Preview: 7 students in 1 section alphabetically; \d roll numbers? would change/);
     const [section] = preview.data.sections;
     assert.deepEqual(
       section.order.map(row => [row.name, row.rollNumber]),
@@ -188,10 +185,7 @@ describe("roll numbers", () => {
     assert.equal(assigned.data.sections[0].order, undefined);
     assert.equal(assigned.data.sections[0].students, 7);
     assert.equal(assigned.data.sections[0].nextRollNumber, "11A-008");
-    assert.match(
-      assigned.message,
-      /^Roll numbers assigned: 7 student\(s\) in 1 section\(s\) alphabetically; \d changed$/
-    );
+    assert.match(assigned.message, /^Roll numbers assigned: 7 students in 1 section alphabetically; \d changed$/);
     assert.deepEqual(names(await roster(t.s11A)), [
       "aarav Shah 11A-001 ACTIVE",
       "Aarav Mehta 11A-002 ACTIVE",

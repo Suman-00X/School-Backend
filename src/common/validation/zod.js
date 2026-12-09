@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { plural } from "../utils/format.util.js";
 
 /* Readable, predicate-style messages: "<field> is required", "<field> must be ..." */
 const describe = iss => {
@@ -8,11 +9,11 @@ const describe = iss => {
     case "too_small":
       if (iss.origin === "string")
         return iss.minimum === 1 ? "must not be empty" : `must be at least ${iss.minimum} characters`;
-      if (iss.origin === "array") return `must contain at least ${iss.minimum} item(s)`;
+      if (iss.origin === "array") return `must contain at least ${plural(iss.minimum, "item")}`;
       return `must be ${iss.inclusive ? "at least" : "greater than"} ${iss.minimum}`;
     case "too_big":
       if (iss.origin === "string") return `must be at most ${iss.maximum} characters`;
-      if (iss.origin === "array") return `must contain at most ${iss.maximum} item(s)`;
+      if (iss.origin === "array") return `must contain at most ${plural(iss.maximum, "item")}`;
       return `must be ${iss.inclusive ? "at most" : "less than"} ${iss.maximum}`;
     case "invalid_format":
       if (iss.format === "date") return "must be a valid date (YYYY-MM-DD)";

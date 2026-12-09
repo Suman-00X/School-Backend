@@ -17,7 +17,7 @@ import { lockBorrower } from "../../shared/utils/locks.util.js";
 import { holdReadyNotice } from "../../shared/utils/notices.util.js";
 import { libraryHolds as holds } from "../models/hold.schema.js";
 import { holdRepository } from "../repositories/hold.repository.js";
-import { fullName } from "../../../../common/utils/format.util.js";
+import { fullName, plural } from "../../../../common/utils/format.util.js";
 
 const withDetails = {
   book: { columns: { id: true, title: true, authors: true, itemType: true } },
@@ -174,7 +174,7 @@ export const holdService = {
       const open = await holdRepository.countOpenForBorrower(ctx.tenantId, borrower.id, { dbc: tx });
       if (open >= policy.maxHoldsPerBorrower) {
         throw unprocessable(
-          `${borrower.name} already has ${open} open hold(s), the most the library allows is ${policy.maxHoldsPerBorrower}`
+          `${borrower.name} already has ${plural(open, "open hold")}, the most the library allows is ${policy.maxHoldsPerBorrower}`
         );
       }
 

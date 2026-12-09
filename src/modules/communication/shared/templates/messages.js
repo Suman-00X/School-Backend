@@ -1,7 +1,7 @@
 /* Message wording in one place (English). For other languages, add a locale
    map here and pick it from the school's settings. */
 
-import { formatDay, schoolFormatter } from "../../../../common/utils/format.util.js";
+import { formatDay, plural, schoolFormatter } from "../../../../common/utils/format.util.js";
 import { addDays } from "../../../../common/utils/date.util.js";
 
 /* Amounts and times follow the school's settings: callers pass `format`, the school's
@@ -256,7 +256,7 @@ export const messages = {
     const name = { SMS: "SMS", WHATSAPP: "WhatsApp", EMAIL: "email" }[channel] ?? channel;
     return {
       title: `Monthly ${name} limit reached`,
-      body: `The school has sent its ${cap} ${name} message(s) allowed for ${format.month(month)}. Further ${name} messages this month are not sent (they stay in the app). Ask the platform to raise the limit, or see the usage under Communication › Messaging.`
+      body: `The school has sent its ${plural(cap, `${name} message`)} allowed for ${format.month(month)}. Further ${name} messages this month are not sent (they stay in the app). Ask the platform to raise the limit, or see the usage under Communication › Messaging.`
     };
   },
 
@@ -264,8 +264,8 @@ export const messages = {
     title: `${label} import finished`,
     body:
       label === "Student"
-        ? `${succeeded} student(s) admitted, ${failed} row(s) need attention.${skipped ? ` ${skipped} already in the school were skipped.` : ""} Open the import to see the report.`
-        : `${succeeded} row(s) imported, ${skipped} already in the school skipped, ${failed} need attention. Open the import to see the report.`
+        ? `${plural(succeeded, "student")} admitted, ${plural(failed, "row")} need attention.${skipped ? ` ${skipped} already in the school were skipped.` : ""} Open the import to see the report.`
+        : `${plural(succeeded, "row")} imported, ${skipped} already in the school skipped, ${failed} need attention. Open the import to see the report.`
   }),
 
   /* Helpdesk. To handlers, an anonymous raiser is never named (raiserName null). */

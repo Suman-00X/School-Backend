@@ -2,6 +2,7 @@ import { createCrudController } from "../../../../common/crud/crudController.js"
 import { created, ok, paginated } from "../../../../common/http/responses.js";
 import { schoolFormat } from "../../../../common/tenancy/tenant.service.js";
 import { concessionService } from "../services/concession.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 const crud = createCrudController(concessionService, {
   singular: "Concession",
@@ -14,7 +15,7 @@ const describe = ({ name, concessionType, value }, money) =>
   `${name} (${concessionType === "PERCENT" ? `${value}%` : `${money(value)} a year`})`;
 
 const recalculated = invoices =>
-  invoices.length ? `. ${invoices.length} unpaid invoice(s) recalculated: ${invoices.join(", ")}` : "";
+  invoices.length ? `. ${plural(invoices.length, "unpaid invoice")} recalculated: ${invoices.join(", ")}` : "";
 
 export const concessionController = {
   ...crud,

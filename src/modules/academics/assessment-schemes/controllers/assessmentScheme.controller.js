@@ -6,7 +6,7 @@ import { plural } from "../../../../common/utils/format.util.js";
 
 const integrityMessage = report =>
   report.intact
-    ? `Version ${report.version} is intact: all ${report.expected} report card(s) match their seals`
+    ? `Version ${report.version} is intact: ${report.expected === 1 ? "its 1 report card matches its seal" : `all ${report.expected} report cards match their seals`}`
     : `Version ${report.version} FAILED its integrity check: ${report.tampered.length} changed, ${report.missing.length} missing, ${report.unexpected.length} not part of the publication`;
 
 const cards = n => plural(n, "report card");

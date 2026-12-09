@@ -1,6 +1,7 @@
 import { sendFile } from "../../../../common/export/exporters.js";
 import { ok, paginated } from "../../../../common/http/responses.js";
 import { learningService } from "../services/learning.service.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 export const learningController = {
   students: async (req, res) => ok(res, await learningService.students(req.context), "Students retrieved successfully"),
@@ -8,7 +9,7 @@ export const learningController = {
   attendanceAlerts: async (req, res) => {
     const result = await learningService.attendanceAlerts(req.context);
     const message = result.students.length
-      ? `${result.students.length} student(s) below ${result.threshold}% attendance this year`
+      ? `${plural(result.students.length, "student")} below ${result.threshold}% attendance this year`
       : `Attendance is at or above ${result.threshold}% this year`;
     return ok(res, result, message);
   },

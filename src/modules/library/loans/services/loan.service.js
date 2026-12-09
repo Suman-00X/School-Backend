@@ -328,7 +328,7 @@ export const loanService = {
       }
       if (loan.renewalCount >= loan.maxRenewals) {
         throw unprocessable(
-          `This loan has already been renewed ${loan.renewalCount} time(s), the most the library allows`
+          `This loan has already been renewed ${plural(loan.renewalCount, "time")}, the most the library allows`
         );
       }
       const waiting = await holdService.countWaitingOthers(ctx, loan.bookId, loan.borrowerUserId, { dbc: tx });

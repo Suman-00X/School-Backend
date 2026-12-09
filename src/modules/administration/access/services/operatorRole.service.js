@@ -12,6 +12,7 @@ import { moduleLabel } from "./catalogue.service.js";
 import { accessGrants, operatorGrantable } from "./grants.service.js";
 import { accessScope } from "./scope.service.js";
 import { unique } from "../../../../common/utils/collection.util.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 /* Each permission with its label; `available` is false for one that can no longer be given
    to operators (removed from the catalogue, or made owner-only): it then grants nothing */
@@ -139,7 +140,7 @@ export const operatorRoleService = {
       );
       if (holders) {
         throw conflict(
-          `${locked.name} is held by ${holders} user(s), now or from a later date; revoke those assignments before removing it`
+          `${locked.name} is held by ${plural(holders, "user")}, now or from a later date; revoke those assignments before removing it`
         );
       }
       return operatorRoleRepository.softDelete(ctx.tenantId, roleId, { dbc: tx });

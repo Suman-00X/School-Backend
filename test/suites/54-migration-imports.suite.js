@@ -80,7 +80,7 @@ describe("migration imports: students with their old numbers (AUD-031)", () => {
     const res = await post(`${I}/${world.legacyImportId}/dry-run`, {}, {}, 200);
     assert.match(
       res.message,
-      /^Dry run: 4 row\(s\) would be imported, 0 already in the school would be skipped, 1 need attention/
+      /^Dry run: 4 rows would be imported, 0 already in the school would be skipped, 1 need attention/
     );
     assert.deepEqual(res.data.dryRun.rowErrors, [
       { row: 5, message: "Admission number 2019/0457 is also on row 2 of this file" }
@@ -230,7 +230,7 @@ describe("migration imports: teachers and staff (AUD-031)", () => {
     const before = h.modules.outbox.email.length;
     const res = await post(`${I}/${world.staffImportId}/invitations`, {}, {}, 200);
     assert.equal(res.data.invited, 3);
-    assert.equal(res.message, "3 invitation(s) sent");
+    assert.equal(res.message, "3 invitations sent");
     const sent = h.modules.outbox.email
       .slice(before)
       .map(m => m.to)

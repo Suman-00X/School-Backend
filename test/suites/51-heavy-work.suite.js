@@ -568,7 +568,7 @@ describe("heavy work: bulk invoice generation in the background (AUD-021)", () =
       [recorded.data.status, recorded.data.studentsDone, recorded.data.created, recorded.data.progress],
       ["COMPLETED", 5, 10, 100]
     );
-    assert.equal(recorded.message, "Invoice generation finished: 10 invoice(s) issued, 0 already invoiced");
+    assert.equal(recorded.message, "Invoice generation finished: 10 invoices issued, 0 already invoiced");
   });
 
   it("works batch by batch: a failed batch leaves the earlier ones, and the run resumes after them", async t2 => {
@@ -622,7 +622,7 @@ describe("heavy work: bulk invoice generation in the background (AUD-021)", () =
     const stopped = await run(t.resumedRun);
     assert.deepEqual([stopped.data.status, stopped.data.studentsDone, stopped.data.created], ["RUNNING", 20, 40]);
     assert.equal(stopped.data.progress, 50);
-    assert.equal(stopped.message, "Invoice generation running: 20 of 40 student(s) done");
+    assert.equal(stopped.message, "Invoice generation running: 20 of 40 students done");
     const partial = await invoicesOf();
     assert.equal(partial.length, 40, "five + fifteen students' invoices: the failed batch left none");
     assert.ok(!partial.some(i => t.billed.slice(20).includes(i.student_id)));
@@ -682,7 +682,7 @@ describe("heavy work: bulk invoice generation in the background (AUD-021)", () =
   it("queues a large generation and reports its progress and result", async () => {
     const queued = await request("POST", `${F}/invoices/generation`, { body: { feeStructureId: t.structure.id } });
     assert.equal(queued.status, 202);
-    assert.equal(queued.body.message, "Invoice generation queued for 40 student(s); follow its progress in the run");
+    assert.equal(queued.body.message, "Invoice generation queued for 40 students; follow its progress in the run");
     assert.equal(queued.headers.get("location"), `${F}/invoices/generation-runs/${queued.body.data.id}`);
     assert.deepEqual([queued.body.data.status, queued.body.data.studentsTotal], ["QUEUED", 40]);
     assert.equal("studentIds" in queued.body.data, false);

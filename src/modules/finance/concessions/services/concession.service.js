@@ -9,7 +9,7 @@ import { invoiceIssuingService } from "../../invoices/index.js";
 import { withUserName, withUserNames } from "../../shared/utils/userNames.util.js";
 import { studentConcessions } from "../models/concession.schema.js";
 import { concessionRepository, studentConcessionRepository } from "../repositories/concession.repository.js";
-import { fullName } from "../../../../common/utils/format.util.js";
+import { fullName, plural } from "../../../../common/utils/format.util.js";
 
 const withFeeHeads = { feeHeads: { with: { feeHead: { columns: { id: true, name: true, code: true } } } } };
 
@@ -96,7 +96,8 @@ export const concessionService = {
   remove: async (ctx, concessionId) => {
     const concession = await concessionService.getById(ctx, concessionId);
     const grants = concession.grantCount;
-    if (grants) throw conflict(`${concession.name} is granted to ${grants} student(s); revoke the grants first`);
+    if (grants)
+      throw conflict(`${concession.name} is granted to ${plural(grants, "student")}; revoke the grants first`);
     return concessionRepository.softDelete(ctx.tenantId, concessionId);
   },
 

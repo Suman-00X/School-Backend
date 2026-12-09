@@ -1,3 +1,4 @@
+import { plural } from "../utils/format.util.js";
 /* Least-privilege database role for the API and worker (docs/OPERATIONS.md › Database roles).
 
    The role that owns the databases (POSTGRES_ADMIN_URL) creates them, runs the migrations
@@ -72,11 +73,11 @@ export const privilegeProblems = async client => {
     "SELECT count(*)::int AS n FROM pg_tables WHERE tableowner = current_user AND schemaname NOT IN ('pg_catalog', 'information_schema')"
   );
   if (owned[0].n)
-    problems.push(`${me.role} owns ${owned[0].n} table(s): it could alter them or disable their triggers`);
+    problems.push(`${me.role} owns ${plural(owned[0].n, "table")}: it could alter them or disable their triggers`);
   const { rows: truncate } = await client.query(
     `SELECT count(*)::int AS n FROM pg_tables
       WHERE schemaname = 'public' AND has_table_privilege(current_user, format('%I.%I', schemaname, tablename), 'TRUNCATE')`
   );
-  if (truncate[0].n) problems.push(`${me.role} may TRUNCATE ${truncate[0].n} table(s)`);
+  if (truncate[0].n) problems.push(`${me.role} may TRUNCATE ${plural(truncate[0].n, "table")}`);
   return problems;
 };

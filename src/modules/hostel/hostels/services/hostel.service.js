@@ -12,6 +12,7 @@ import { WARDEN_ROLES } from "../../shared/constants/hostel.constants.js";
 import { freeBeds, fullName, genderMismatch } from "../../shared/utils/hostel.util.js";
 import { hostels } from "../models/hostel.schema.js";
 import { hostelRepository } from "../repositories/hostel.repository.js";
+import { plural } from "../../../../common/utils/format.util.js";
 
 const withWarden = {
   warden: { columns: { id: true, firstName: true, lastName: true, email: true, phone: true, role: true } }
@@ -98,7 +99,7 @@ export const hostelService = {
     const residents = await allocationService.notEndedInHostel(ctx, hostelId);
     if (residents.length) {
       throw conflict(
-        `${hostel.name} still has ${residents.length} current or upcoming allocation(s); vacate, cancel or transfer them first`
+        `${hostel.name} still has ${plural(residents.length, "current or upcoming allocation")}; vacate, cancel or transfer them first`
       );
     }
     return transaction(async tx => {

@@ -1,3 +1,4 @@
+import { plural } from "../../../../common/utils/format.util.js";
 /* System admins (the people who own the platform) sign in to the admin console with a
    session cookie: httpOnly (page scripts cannot read it), SameSite=Strict, sent only to
    /api/v1/platform. It lasts a working day; signing out ends every session of that admin. */
@@ -21,4 +22,5 @@ export const CHALLENGE_MINUTES = 5;
 
 export const BAD_CODE = "That code is not right. Enter the current code from your authenticator app.";
 
-export const LOCKED = minutes => `Too many attempts. This account is locked for ${minutes} minute(s). Try again later.`;
+export const LOCKED = minutes =>
+  `Too many attempts. This account is locked for ${plural(minutes, "minute")}. Try again later.`;
