@@ -2,16 +2,8 @@ import env from "../config/env.config.js";
 import { newRequestStats, trackRequest } from "../observability/requestStats.js";
 import { traceFields } from "../observability/tracing.js";
 import { accessLogger } from "./accessLog.js";
+import { safePath as pathOf, withoutQuery } from "./redact.js";
 
-/* Paths whose last segment is a credential (signed download links) */
-const SECRET_PATHS = [/^(\/files\/signed\/)[^/]+/];
-
-const pathOf = url => {
-  const path = (url ?? "").split("?")[0];
-  return SECRET_PATHS.reduce((p, pattern) => p.replace(pattern, "$1[redacted]"), path);
-};
-/* Referers can carry tokens in their query (e.g. /set-password?token=…): keep origin + path */
-const withoutQuery = url => (typeof url === "string" ? url.split(/[?#]/)[0] : undefined);
 const byteLength = (chunk, encoding) => {
   if (typeof chunk === "string") return Buffer.byteLength(chunk, typeof encoding === "string" ? encoding : "utf8");
   return chunk instanceof Uint8Array ? chunk.byteLength : 0;

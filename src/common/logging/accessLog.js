@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, unlinkSync } from "node:fs";
+import { mkdirSync, openSync, readdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import pino from "pino";
 import env from "../config/env.config.js";
@@ -13,13 +13,17 @@ import env from "../config/env.config.js";
                         so the log platform can route it
      ACCESS_LOG=off
 
-   Writes are synchronous: a crash or restart never drops the last requests. */
+   Writes are asynchronous (AUD-156): a line is queued and written in the background, so a
+   request never waits for the disk or a slow log pipe. What is queued is written
+   synchronously when the process exits (pino's exit hook: normal exit, process.exit after a
+   crash or a graceful shutdown), so a restart drops nothing; only a SIGKILL can lose the
+   lines still queued. ACCESS_LOG_SYNC=true writes every line synchronously instead. */
 
 const FILE = /^access-(\d{4}-\d{2}-\d{2})\.log$/;
 const DAY_MS = 86_400_000;
 const dayOf = time => new Date(time).toISOString().slice(0, 10);
 
-export const dailyFiles = ({ dir, retentionDays }) => {
+export const dailyFiles = ({ dir, retentionDays, sync = false }) => {
   mkdirSync(dir, { recursive: true });
   const pathFor = time => join(dir, `access-${dayOf(time)}.log`);
   const prune = () => {
@@ -36,27 +40,36 @@ export const dailyFiles = ({ dir, retentionDays }) => {
     }
   };
 
-  const file = pino.destination({ dest: pathFor(Date.now()), sync: true });
+  /* Opened here, synchronously, so lines queued before an early exit still have a file to
+     go to; a new day's file is a new destination, and the old one ends once it has written
+     what it queued */
+  const open = time => pino.destination({ dest: openSync(pathFor(time), "a"), sync });
+  let file = open(Date.now());
   let nextDay = (Math.floor(Date.now() / DAY_MS) + 1) * DAY_MS;
   prune();
   return {
     write: line => {
       const now = Date.now();
       if (now >= nextDay) {
-        file.reopen(pathFor(now));
+        const previous = file;
+        file = open(now);
+        previous.end();
         nextDay = (Math.floor(now / DAY_MS) + 1) * DAY_MS;
         prune();
       }
       file.write(line);
-    }
+    },
+    /* Everything queued, written now (tests; pino's exit hook does the same at exit) */
+    flushSync: () => file.flushSync(),
+    end: () => file.end()
   };
 };
 
 const destination = () => {
-  const { mode, dir, retentionDays } = env.accessLog;
+  const { mode, dir, retentionDays, sync } = env.accessLog;
   if (mode === "off") return null;
-  if (mode === "stdout") return pino.destination({ dest: 1, sync: true });
-  if (mode === "file") return dailyFiles({ dir, retentionDays });
+  if (mode === "stdout") return pino.destination({ dest: 1, sync });
+  if (mode === "file") return dailyFiles({ dir, retentionDays, sync });
   throw new Error(`ACCESS_LOG must be file, stdout or off (got "${mode}")`);
 };
 

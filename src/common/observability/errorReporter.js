@@ -1,5 +1,6 @@
 import env from "../config/env.config.js";
 import { logger } from "../logging/logger.js";
+import { withoutParams } from "../logging/redact.js";
 import { counter } from "./metrics.js";
 
 /* One place to report unexpected errors (HTTP 500s, jobs that failed for good).
@@ -12,8 +13,7 @@ for (const source of ["http", "job", "process"]) unexpected.inc({ source }, 0);
 let sentry = null;
 
 /* Database errors carry query parameters ("Failed query: … params: Asha,asha@x.in"),
-   i.e. personal data. Keep the query shape, drop the values. */
-const withoutParams = text => (typeof text === "string" ? text.replace(/params:[\s\S]*/i, "params: [removed]") : text);
+   i.e. personal data: the query shape is kept, the values dropped (logging/redact.js) */
 const scrub = event => {
   for (const exception of event.exception?.values ?? []) exception.value = withoutParams(exception.value);
   if (event.message) event.message = withoutParams(event.message);

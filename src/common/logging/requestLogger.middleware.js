@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { pinoHttp } from "pino-http";
 import env from "../config/env.config.js";
 import { logger } from "./logger.js";
+import { errSerializer, safePath } from "./redact.js";
 
 const REQUEST_ID = /^[A-Za-z0-9-]{8,64}$/;
 
@@ -27,13 +28,21 @@ export const requestLogger = pinoHttp({
     return env.accessLog.mode === "off" ? "info" : "silent";
   },
   customSuccessMessage: (req, res, responseTime) =>
-    `${req.method} ${req.routePattern ?? req.originalUrl?.split("?")[0]} ${res.statusCode} in ${Math.round(responseTime)} ms` +
+    `${req.method} ${req.routePattern ?? safePath(req.originalUrl)} ${res.statusCode} in ${Math.round(responseTime)} ms` +
     (responseTime > env.slowRequestMs ? " (slow)" : ""),
   customErrorMessage: (req, res) =>
-    `${req.method} ${req.routePattern ?? req.originalUrl?.split("?")[0]} failed with ${res.statusCode}`,
+    `${req.method} ${req.routePattern ?? safePath(req.originalUrl)} failed with ${res.statusCode}`,
+  /* The path only: query strings carry search terms and emails, signed links their token
+     (AUD-040). Errors lose the values of a failed query (redact.js). */
   serializers: {
-    req: req => ({ id: req.id, method: req.method, url: req.url, ip: req.remoteAddress }),
-    res: res => ({ statusCode: res.statusCode })
+    req: req => ({
+      id: req.id,
+      method: req.method,
+      url: safePath(req.url),
+      ip: req.remoteAddress
+    }),
+    res: res => ({ statusCode: res.statusCode }),
+    err: errSerializer
   },
   customProps: (req, res) => ({
     ...(req.routePattern && { route: req.routePattern }),

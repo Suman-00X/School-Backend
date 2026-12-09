@@ -15,6 +15,7 @@ import { requestLogger, requestStart } from "./common/logging/requestLogger.midd
 import { accessLog } from "./common/logging/accessLog.middleware.js";
 import { isDraining, requestsInFlight, trackRequests } from "./common/http/lifecycle.js";
 import { anonymousRateLimit, securityHeaders } from "./common/http/security.js";
+import { toJson } from "./common/http/json.js";
 import { errorHandler, notFoundHandler } from "./common/http/errorHandler.middleware.js";
 import { docsPage, DOCS_CSP } from "./common/openapi/openapi.js";
 import { buildApiDocument } from "./apiDocument.js";
@@ -24,11 +25,15 @@ import v1 from "./routes.js";
 const app = express();
 
 app.disable("x-powered-by");
+/* Answers are never cached (Cache-Control: no-store below), so an ETag would only cost a hash
+   of every body */
+app.set("etag", false);
 
-/* Last line of defence: secret columns never leave the API, even if a query
-   (e.g. a relation `with: { user: true }`) selects them by mistake */
-const SECRET_FIELDS = new Set(["passwordHash", "refreshHash", "previousRefreshHash", "tokenHash"]);
-app.set("json replacer", (key, value) => (SECRET_FIELDS.has(key) ? undefined : value));
+/* Last line of defence: secret columns never leave the API (common/http/json.js) */
+app.response.json = function json(body) {
+  if (!this.get("Content-Type")) this.set("Content-Type", "application/json");
+  return this.send(toJson(body));
+};
 app.set("trust proxy", env.trustProxyHops);
 
 app.use(requestStart);

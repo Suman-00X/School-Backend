@@ -502,7 +502,8 @@ Every process (API and worker) writes its application log as **one JSON object p
 - `req.id`, the requestId
 - `method`, `route` (the template), `res.statusCode`, `responseTime` (ms)
 - `tenantId`, `userId`, `role`
-- for failures, `error: { code, message }`: exactly what the client saw
+- `req.url`: the path only, without the query string; a signed download's token is `[redacted]` (AUD-040)
+- for failures, `error: { code, message }`: exactly what the client saw (for a 500, the error's message without a failed query's values)
 
 **Other lines worth alerting on:**
 
@@ -517,7 +518,7 @@ Every process (API and worker) writes its application log as **one JSON object p
 | `Unhandled promise rejection`, `Uncaught exception; exiting` | error / fatal | A bug outside a request or job. On an uncaught exception the process exits and the orchestrator restarts it |
 | `Report snapshot seal mismatch` | error | A published report card was changed outside the application |
 
-**Never logged:** passwords, tokens, cookies, `Authorization` headers, request bodies, query parameter values.
+**Never logged:** passwords, tokens, cookies, `Authorization` headers, request bodies, query strings (search terms, emails), signed-download tokens, the values of a failed database query (`params: [removed]` in the message and stack, `params` itself and the row in PostgreSQL's `detail`; `src/common/logging/redact.js`). The application log is written asynchronously (pino's default) and flushed when the process exits.
 
 ## Access log (API monitoring)
 
@@ -529,7 +530,7 @@ The access log answers "how is the API doing": traffic, latency, error rates, pa
 | `stdout` | Next to the application log. Every access line has `"log": "access"`, so the log platform can route it to its own index | production |
 | `off` | Not written | tests |
 
-`ACCESS_LOG_IGNORE=/health,/ready` leaves out exact paths (e.g. load-balancer probes). Writes are synchronous, so a crash or restart never drops the last lines.
+`ACCESS_LOG_IGNORE=/health,/ready` leaves out exact paths (e.g. load-balancer probes). Writes are asynchronous (AUD-156): a line is queued and written in the background, so no request waits for the disk or a slow log pipe, and whatever is queued is written when the process exits (normal exit, a graceful shutdown, or the exit after an uncaught exception). Only a `SIGKILL` (or an out-of-memory kill) can lose the lines still queued, usually none. `ACCESS_LOG_SYNC=true` writes every line before going on, at a cost per request.
 
 **Fields** (one JSON object per line):
 

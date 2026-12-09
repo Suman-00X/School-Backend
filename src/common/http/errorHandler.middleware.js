@@ -1,4 +1,5 @@
 import { logger } from "../logging/logger.js";
+import { withoutParams } from "../logging/redact.js";
 import { reportError } from "../observability/errorReporter.js";
 import { databaseFailure } from "../database/connectionErrors.js";
 import { duplicateMessage } from "../database/duplicates.js";
@@ -184,7 +185,8 @@ export const errorHandler = (err, req, res, next) => {
   const requestId = req.id;
 
   if (!appError) {
-    res.locals.error = { code: ERROR_CODES.INTERNAL_ERROR, message: err?.message };
+    /* For the request's log line: a failed query's values stay out of it (AUD-040) */
+    res.locals.error = { code: ERROR_CODES.INTERNAL_ERROR, message: withoutParams(err?.message) };
     (req.log ?? logger).error({ err, route: req.routePattern, tenantId: req.context?.tenantId }, "Unhandled error");
     reportError(err, { source: "http", requestId, route: req.routePattern, tenantId: req.context?.tenantId });
     return res.status(500).json({

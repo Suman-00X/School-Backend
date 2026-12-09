@@ -118,7 +118,10 @@ const config = {
     /* CERT-In Directions (2022): logs kept 180 days; 0 keeps every file. Production refuses less (below) */
     retentionDays: accessLogRetentionDays,
     /* Exact paths left out, e.g. load-balancer probes: /health,/ready */
-    ignore: list("ACCESS_LOG_IGNORE")
+    ignore: list("ACCESS_LOG_IGNORE"),
+    /* Lines are written in the background and flushed at exit (AUD-156); true writes each
+       line before the response is finished (a SIGKILL then loses nothing, at a cost per request) */
+    sync: flag("ACCESS_LOG_SYNC")
   },
 
   /* The PLATFORM database: the registry of schools (see tenancy/context.js) */

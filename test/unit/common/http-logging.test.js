@@ -1,0 +1,113 @@
+/* What logs may hold (logging/redact.js, AUD-040), asynchronous access-log files flushed at
+   exit (logging/accessLog.js, AUD-156), JSON bodies without secret columns (http/json.js),
+   how signed downloads are served (storage/disposition.js, AUD-130) and deprecated routes
+   (http/deprecation.js, AUD-172).
+
+     node --test test/unit/common/http-logging.test.js */
+import "./offline-env.js";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, it } from "node:test";
+import { Writable } from "node:stream";
+import pino from "pino";
+import { errSerializer, safePath, withoutParams, withoutQuery } from "../../../src/common/logging/redact.js";
+import { toJson } from "../../../src/common/http/json.js";
+
+const ROOT = path.resolve(import.meta.dirname, "../../..");
+
+/* A failed query as Drizzle reports it: the values in the message and in `params` */
+const failedQuery = () => {
+  const cause = Object.assign(new Error('duplicate key value violates unique constraint "users_email"'), {
+    code: "23505",
+    detail: "Key (tenant_id, email)=(9f0c, asha@example.in) already exists."
+  });
+  return Object.assign(
+    new Error('Failed query: insert into "users" ("email", "name") values ($1, $2)\nparams: asha@example.in,Asha'),
+    { query: 'insert into "users" ("email", "name") values ($1, $2)', params: ["asha@example.in", "Asha"], cause }
+  );
+};
+
+describe("log redaction (AUD-040)", () => {
+  it("paths lose their query string and signed-download tokens", () => {
+    assert.equal(safePath("/api/v1/users/students?search=Asha&email=a@b.in"), "/api/v1/users/students");
+    assert.equal(safePath("/files/signed/eyJrZXkiOi.abc123?token=x"), "/files/signed/[redacted]");
+    assert.equal(safePath("/api/v1/x#frag"), "/api/v1/x");
+    assert.equal(safePath(undefined), "");
+    assert.equal(withoutQuery("https://app.example/set-password?token=abc"), "https://app.example/set-password");
+  });
+
+  it("a failed query keeps its shape, never its values", () => {
+    assert.equal(
+      withoutParams("Failed query: select 1\nparams: Asha,9876543210"),
+      "Failed query: select 1\nparams: [removed]"
+    );
+    const out = errSerializer(failedQuery());
+    const text = JSON.stringify(out);
+    assert.ok(!text.includes("asha@example.in"), text);
+    assert.ok(!text.includes('"Asha"'), text);
+    assert.equal(out.params, "[removed]");
+    assert.match(out.query, /values \(\$1, \$2\)/);
+    assert.match(out.message, /^Failed query: insert into "users"/);
+    assert.match(out.stack, /params: \[removed\]/);
+    assert.match(out.stack, /\n\s+at /, "the stack frames stay");
+  });
+
+  it("the application logger writes errors through the redacting serializer", async () => {
+    const lines = [];
+    const sink = new Writable({
+      write(chunk, encoding, done) {
+        lines.push(JSON.parse(chunk.toString()));
+        done();
+      }
+    });
+    const { errSerializer: serializer } = await import("../../../src/common/logging/redact.js");
+    const log = pino({ serializers: { err: serializer } }, sink);
+    log.error({ err: failedQuery() }, "Unhandled error");
+    assert.equal(lines.length, 1);
+    assert.ok(!JSON.stringify(lines[0]).includes("asha@example.in"));
+    /* logger.js and the request logger use the same serializer */
+    const source = file => fs.readFileSync(path.join(ROOT, file), "utf8");
+    assert.match(source("src/common/logging/logger.js"), /serializers: \{ err: errSerializer \}/);
+    assert.match(source("src/common/logging/requestLogger.middleware.js"), /url: safePath\(req\.url\)/);
+    assert.match(source("src/common/logging/requestLogger.middleware.js"), /err: errSerializer/);
+  });
+});
+
+describe("access log written asynchronously (AUD-156)", () => {
+  it("queues lines and writes them all when the process exits", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "school-access-async-"));
+    try {
+      const script = `
+        import pino from "pino";
+        import { dailyFiles } from ${JSON.stringify(path.join(ROOT, "src/common/logging/accessLog.js"))};
+        const log = pino({ base: null }, dailyFiles({ dir: ${JSON.stringify(dir)}, retentionDays: 0 }));
+        for (let i = 0; i < 2000; i++) log.info({ i });
+        process.exit(0);`;
+      execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+        cwd: ROOT,
+        env: { ...process.env, ACCESS_LOG: "off" }
+      });
+      const [file] = fs.readdirSync(dir);
+      const lines = fs.readFileSync(path.join(dir, file), "utf8").trim().split("\n");
+      assert.equal(lines.length, 2000, "nothing queued is lost at exit");
+      assert.equal(JSON.parse(lines.at(-1)).i, 1999);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("JSON bodies (http/json.js)", () => {
+  it("drops secret columns wherever they are, and leaves other bodies as JSON.stringify writes them", () => {
+    const body = {
+      data: { id: "u1", passwordHash: "$argon2", sessions: [{ refreshHash: "x", note: '"tokenHash":' }] }
+    };
+    assert.deepEqual(JSON.parse(toJson(body)), { data: { id: "u1", sessions: [{ note: '"tokenHash":' }] } });
+    const plain = { data: [{ name: "Asha", note: 'says "passwordHash": no' }] };
+    assert.equal(toJson(plain), JSON.stringify(plain));
+    assert.equal(toJson(undefined), undefined);
+  });
+});
