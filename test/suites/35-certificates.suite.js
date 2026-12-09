@@ -565,4 +565,44 @@ describe("report card format", () => {
     const restored = (await post(`${R}/versions/1/restore`, {})).data;
     assert.equal(restored.html, t.reportCard.html);
   });
+
+  it("data migration 0004 moves a school still on the old standard to today's, and leaves its own format alone (P4, U18)", async () => {
+    const { refreshReportCardStandard, UPDATE_NOTE } = await import("../../scripts/lib/reportCardStandard.js");
+    const { REPORT_CARD_STANDARD_V1: v1 } = await import("../../scripts/lib/reportCardStandardV1.js");
+    const run = options =>
+      h.modules.tenancy.runInTenant(h.tenant.id, () => refreshReportCardStandard(h.tenant.id, options));
+    const latest = async () =>
+      (
+        await h.pool.query(
+          "SELECT version, html, css, note, created_by FROM certificate_format_versions WHERE tenant_id = $1 AND type = 'REPORT_CARD' ORDER BY version DESC LIMIT 1",
+          [h.tenant.id]
+        )
+      ).rows[0];
+    /* As an earlier release stored a version (today's code would not save the old fields) */
+    const store = async (html, css) =>
+      h.pool.query(
+        `INSERT INTO certificate_format_versions (tenant_id, type, version, name, html, css, note)
+         SELECT $1, 'REPORT_CARD', max(version) + 1, 'Report card', $2, $3, 'The standard format'
+         FROM certificate_format_versions WHERE tenant_id = $1 AND type = 'REPORT_CARD'`,
+        [h.tenant.id, html, css]
+      );
+    assert.equal((await run({ dryRun: true })).state, "CURRENT");
+    await store(v1.html.replace("Rank in section", "Position in section"), v1.css);
+    assert.equal((await run()).state, "CUSTOM", "a school's own format stays");
+
+    await store(v1.html, v1.css);
+    const before = await latest();
+    assert.deepEqual(await run({ dryRun: true }), { state: "WOULD_UPDATE", version: before.version });
+    assert.equal((await latest()).version, before.version, "a dry run saves nothing");
+    const updated = await run();
+    assert.deepEqual(updated, { state: "UPDATED", version: before.version + 1, from: before.version });
+    const now = await latest();
+    assert.equal(now.html, t.reportCard.html);
+    assert.equal(now.css, t.reportCard.css);
+    assert.equal(now.note, UPDATE_NOTE);
+    assert.equal(now.created_by, null);
+    assert.match(now.html, /of \{\{report\.sectionRanked\}\}/);
+    assert.deepEqual(await run(), { state: "CURRENT", version: now.version }, "a second run changes nothing");
+    assert.equal((await get(R)).data.version, now.version);
+  });
 });
