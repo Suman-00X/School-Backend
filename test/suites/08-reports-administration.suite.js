@@ -107,7 +107,7 @@ describe("reports: exports", () => {
     ).buffer.toString();
     assert.match(results, /MA \(\/100\)/);
     /* Papers in display-code order: EN then MA */
-    assert.match(results, /Fstudent2 Lstudent2,12,AB,12,8,E,FAIL,2/);
+    assert.match(results, /Fstudent2 Lstudent2,12,AB,12,8,E,Fail,2/);
   });
 
   it("renders report cards as PDF, publishing rules included", async () => {
