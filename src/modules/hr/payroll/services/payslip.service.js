@@ -20,11 +20,67 @@ const ownFinalized = ctx => [
 const describeLine = line =>
   line.calculation === "PERCENT_OF_BASIC" ? `${line.name} (${line.value}% of basic)` : line.name;
 
+/* Label-value pairs in two columns across the page width (P1: one 160 pt column wrapped
+   "30 / 4 / 26" and the IFSC onto new lines and left half the page empty) */
+const drawFields = (doc, fields, { left, width }) => {
+  const gap = 24;
+  const column = (width - gap) / 2;
+  const labelWidth = 96;
+  for (let i = 0; i < fields.length; i += 2) {
+    const y = doc.y;
+    let bottom = y;
+    fields.slice(i, i + 2).forEach(([label, value], j) => {
+      const x = left + j * (column + gap);
+      doc.fontSize(9).fillColor("#555").text(label, x, y, { width: labelWidth });
+      bottom = Math.max(bottom, doc.y);
+      doc
+        .fontSize(10)
+        .fillColor("#000")
+        .text(value === null || value === undefined || value === "" ? "-" : String(value), x + labelWidth, y, {
+          width: column - labelWidth
+        });
+      bottom = Math.max(bottom, doc.y);
+    });
+    doc.y = bottom + 3;
+  }
+  doc.x = left;
+};
+
+/* The attendance summary: one boxed strip of figures */
+const drawFigures = (doc, figures, { left, width }) => {
+  const y = doc.y;
+  const cell = width / figures.length;
+  const height = 36;
+  doc.lineWidth(0.5).strokeColor("#bbb").rect(left, y, width, height).stroke();
+  figures.forEach(([label, value], i) => {
+    const x = left + i * cell;
+    if (i)
+      doc
+        .moveTo(x, y)
+        .lineTo(x, y + height)
+        .stroke();
+    doc
+      .fontSize(8)
+      .fillColor("#555")
+      .text(label, x + 8, y + 6, { width: cell - 16 });
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(11)
+      .fillColor("#000")
+      .text(String(value), x + 8, y + 18, { width: cell - 16 });
+    doc.font("Helvetica");
+  });
+  doc.x = left;
+  doc.y = y + height + 6;
+};
+
 const drawPayslip = (doc, payslip, tenant) => {
-  /* Amounts in the school's currency and number grouping (D-90) */
-  const money = schoolFormatter(tenant).money;
+  /* Amounts and dates in the school's currency, number grouping and time zone (D-90) */
+  const format = schoolFormatter(tenant);
+  const money = format.money;
   const left = doc.page.margins.left;
   const width = doc.page.width - left - doc.page.margins.right;
+  const finalized = payslip.run?.status === "FINALIZED";
 
   doc.fontSize(18).text(tenant?.name ?? "School", { align: "center" });
   if (tenant?.address) doc.fontSize(9).fillColor("#555").text(tenant.address, { align: "center" });
@@ -33,34 +89,52 @@ const drawPayslip = (doc, payslip, tenant) => {
     .fillColor("#000")
     .fontSize(14)
     .text(`Payslip for ${monthLabel(payslip.month)}`, { align: "center" });
-  if (payslip.run?.status !== "FINALIZED") {
+  if (!finalized) {
     doc.fontSize(10).fillColor("#b00").text("DRAFT - not final", { align: "center" }).fillColor("#000");
   }
   doc.moveDown();
 
-  const field = (label, value) =>
-    doc
-      .fontSize(10)
-      .fillColor("#555")
-      .text(label, { continued: true, width: 160 })
-      .fillColor("#000")
-      .text(`  ${value ?? "-"}`);
-  field("Payslip number", payslip.payslipNumber ?? "Assigned on finalization");
-  field("Employee", payslip.employeeName);
-  field("Employee code", payslip.employeeCode);
-  field("Designation", payslip.designation ?? payslip.role);
-  field("Bank account", payslip.bankAccountMasked ? `${payslip.bankAccountMasked} (${payslip.bankIfsc ?? "-"})` : null);
-  field("PAN", payslip.panMasked);
-  field("Days in month / LOP / paid", `${payslip.daysInMonth} / ${payslip.lopDays} / ${payslip.paidDays}`);
-  doc.moveDown();
+  /* Runs have no pay date of their own: a payslip is issued when its run is finalized */
+  drawFields(
+    doc,
+    [
+      ["Payslip number", payslip.payslipNumber ?? "Assigned on finalization"],
+      ["Pay period", monthLabel(payslip.month)],
+      ["Employee", payslip.employeeName],
+      ["Issued on", finalized && payslip.run?.finalizedAt ? format.date(payslip.run.finalizedAt) : "Not finalized yet"],
+      ["Employee code", payslip.employeeCode],
+      ["Bank account", payslip.bankAccountMasked],
+      ["Designation", payslip.designation ?? payslip.role],
+      ["IFSC", payslip.bankAccountMasked ? payslip.bankIfsc : null],
+      ["PAN", payslip.panMasked]
+    ],
+    { left, width }
+  );
+  doc.moveDown(0.5);
+
+  const days = value => format.number(value, 1);
+  drawFigures(
+    doc,
+    [
+      ["Days in month", days(payslip.daysInMonth)],
+      ["Paid days", days(payslip.paidDays)],
+      ["Loss-of-pay days", days(payslip.lopDays)]
+    ],
+    { left, width }
+  );
 
   const row = (label, amount, { bold = false } = {}) => {
     const y = doc.y;
     doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(10);
     doc.text(label, left, y, { width: width - 140 });
+    const bottom = doc.y;
     doc.text(money(amount), left + width - 140, y, { width: 140, align: "right" });
+    doc.y = Math.max(bottom, doc.y);
+    doc.x = left;
     doc.font("Helvetica");
   };
+  /* Deductions print as negative amounts (zero stays plain) */
+  const minus = amount => (Number(amount) ? -amount : 0);
   const section = title => doc.moveDown(0.5).font("Helvetica-Bold").fontSize(11).text(title, left).font("Helvetica");
 
   section("Earnings");
@@ -70,8 +144,8 @@ const drawPayslip = (doc, payslip, tenant) => {
   row("Gross pay", payslip.grossPay, { bold: true });
 
   section("Deductions");
-  for (const line of payslip.deductions) row(describeLine(line), line.amount);
-  row("Total deductions", payslip.totalDeductions, { bold: true });
+  for (const line of payslip.deductions) row(describeLine(line), minus(line.amount));
+  row("Total deductions", minus(payslip.totalDeductions), { bold: true });
 
   doc.moveDown();
   row("Net pay", payslip.netPay, { bold: true });

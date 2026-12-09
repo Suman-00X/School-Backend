@@ -3,6 +3,7 @@ import { before, describe, it } from "node:test";
 import { addDays, todayIn } from "../../src/common/utils/date.util.js";
 import { h, world, request, get, post, patch, uuid } from "../helpers/harness.js";
 import { moduleManagers } from "../helpers/fixtures.js";
+import { pdfText } from "../helpers/pdf.js";
 
 const HR = "/api/v1/hr";
 const ME = `${HR}/me`;
@@ -816,6 +817,12 @@ describe("hr: payroll", () => {
     assert.equal(pdf.headers.get("content-type"), "application/pdf");
     assert.equal(pdf.buffer.subarray(0, 4).toString(), "%PDF");
     assert.match(pdf.headers.get("content-disposition"), /payslip-PSL-202609-000\d/);
+    /* P1: issue date, attendance figures, and deductions printed as negative amounts */
+    const text = pdfText(pdf.buffer);
+    for (const expected of ["Issued on", "Days in month", "Paid days", "Loss-of-pay days", "Loss of pay (3.5 days)"])
+      assert.ok(text.includes(expected), `payslip PDF shows "${expected}"`);
+    assert.match(text, /Total deductions[\s\S]*?-₹3,800\.00/);
+    assert.ok(!text.includes("Not finalized yet"));
     const staffPdf = await request("GET", `${P}/payslips/${world.teacher2Slip.id}/pdf`, { as: h.tokens.accountant });
     assert.equal(staffPdf.buffer.subarray(0, 4).toString(), "%PDF");
 
