@@ -372,6 +372,13 @@ describe("finance: payments", () => {
     });
     assert.equal(hook.body.data.handled, true);
     assert.equal((await get(`${F}/invoices/${world.inv1.id}`)).data.status, "PAID");
+    /* No signed-in request settled it: the settlement wrote its own audit entry (AUD-064) */
+    const entry = await h.modules.AuditLog.findOne({ entityId: order.data.paymentId, userId: "SYSTEM" }).lean();
+    assert.equal(entry?.module, "finance");
+    assert.equal(entry.actor.name, "Payment gateway (webhook)");
+    assert.match(entry.summary, /^Online payment of .+ settled\. Receipt /);
+    assert.equal(entry.payload.source, "WEBHOOK");
+    assert.equal(entry.payload.orderId, order.data.orderId);
   });
 
   it("produces receipts, statements and payment lists", async () => {

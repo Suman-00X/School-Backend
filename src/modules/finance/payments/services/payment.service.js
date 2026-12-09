@@ -208,7 +208,8 @@ export const paymentService = {
       orderId: event.orderId,
       gatewayPaymentId: event.paymentId,
       expectedMinor: event.amountMinor,
-      currency: event.currency
+      currency: event.currency,
+      via: "WEBHOOK"
     });
     return settled?.needsReview ? { handled: false, needsReview: true } : { handled: Boolean(settled) };
   },
@@ -258,7 +259,8 @@ export const paymentService = {
           orderId: order.gatewayOrderId,
           gatewayPaymentId: captured.paymentId,
           expectedMinor: captured.amountMinor,
-          currency: captured.currency
+          currency: captured.currency,
+          via: "RECONCILIATION"
         });
         counts[settled?.needsReview ? "review" : "settled"]++;
       } else if (

@@ -205,3 +205,35 @@ describe("activity logs: each module's tab", () => {
     assert.equal(await status("GET", `/api/v1/transport/activity/${uuid()}`, h.tokens.office), 403);
   });
 });
+
+describe("activity logs: an entry that cannot be written (AUD-064)", () => {
+  it("is logged and counted, and the request still succeeds", async () => {
+    const failures = async () => {
+      const text = await (
+        await fetch(`${h.base}/metrics`, { headers: { authorization: "Bearer test-metrics-token" } })
+      ).text();
+      return Number(/school_audit_write_failures_total\{source="request"\} (\d+)/.exec(text)?.[1] ?? NaN);
+    };
+    const before = await failures();
+    assert.ok(Number.isFinite(before), "the series exists from start-up");
+    const model = h.model("AuditLog");
+    const create = model.create;
+    model.create = async () => {
+      throw new Error("audit store unavailable");
+    };
+    try {
+      const added = await post(
+        `${T}/vehicles`,
+        { registrationNumber: "KA05AL0099", capacity: 20 },
+        as(h.tokens.transportManager)
+      );
+      assert.ok(added.data.id);
+      for (let i = 0; i < 100 && (await failures()) === before; i++) {
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      assert.equal(await failures(), before + 1);
+    } finally {
+      model.create = create;
+    }
+  });
+});

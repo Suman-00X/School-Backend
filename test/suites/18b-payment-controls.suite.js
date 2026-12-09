@@ -638,6 +638,8 @@ describe("finance: online payments checked with the gateway", () => {
     assert.equal(settled.status, "SUCCEEDED");
     assert.match(settled.receiptNumber, /^RCPT26-\d{6}$/);
     assert.equal(settled.gatewayPaymentId, "pay_rec_lost");
+    const audited = await h.modules.AuditLog.findOne({ entityId: paid.paymentId, userId: "SYSTEM" }).lean();
+    assert.equal(audited?.payload.source, "RECONCILIATION", "the job's settlement is in the audit trail (AUD-064)");
     assert.equal(await statusOf(unpaid.paymentId), "PENDING", "not expired yet");
 
     await age(unpaid.paymentId, "2 days");

@@ -1,5 +1,6 @@
 /* Settling online payments the gateway reports captured, and the payment events */
 import { and, eq } from "drizzle-orm";
+import { recordAudit } from "../../../../common/audit/audit.middleware.js";
 import { transaction } from "../../../../common/database/postgres.js";
 import { publish } from "../../../../common/events/events.js";
 import { fromMinor, toMinor } from "../../../../common/money/money.js";
@@ -29,6 +30,39 @@ export const announce = payment =>
     studentId: payment.studentId
   });
 
+/* No signed-in request records a payment the gateway's webhook or the reconciliation job
+   settles (or flags), so the settlement writes its own audit entry (AUD-064). A confirmation
+   from the payer's browser is a request: the audit middleware records that one. */
+const VIA = {
+  WEBHOOK: {
+    actor: "Payment gateway (webhook)",
+    path: provider => `/api/v1/public/payments/${provider}/:tenantId/webhook`
+  },
+  RECONCILIATION: { actor: "Payment reconciliation (job)", path: () => "job:finance.reconcilePaymentOrders" }
+};
+const auditSettlement = (via, { tenantId, provider, orderId, gatewayPaymentId }, settled) => {
+  const how = VIA[via];
+  if (!how || !(settled?.fresh || settled?.freshFlag)) return undefined;
+  const { payment } = settled;
+  return recordAudit({
+    tenantId,
+    userId: "SYSTEM",
+    role: "SYSTEM",
+    actor: { name: how.actor, role: "SYSTEM" },
+    module: "finance",
+    permission: "finance.payments.collect",
+    action: settled.fresh ? "Online payment settled" : "Online payment flagged for review",
+    summary: settled.fresh
+      ? `Online payment of ${amountText(payment.amount)} settled${payment.receiptNumber ? `. Receipt ${payment.receiptNumber}` : ""}`
+      : `Online payment of ${amountText(payment.amount)} flagged for review: the gateway reported a different amount or currency`,
+    entityId: payment.id,
+    method: "POST",
+    path: how.path(provider),
+    statusCode: 200,
+    payload: { source: via, orderId, gatewayPaymentId, invoiceId: payment.invoiceId }
+  });
+};
+
 /* Mark a gateway payment as succeeded and apply it to the invoice, under the invoice's
    row lock. Two payments in flight can together exceed the balance: whatever is more
    than the balance at that moment (all of it, if the invoice was cancelled meanwhile)
@@ -37,14 +71,16 @@ export const announce = payment =>
    that is paid after all is settled too.
    expectedMinor / currency: what the gateway reports it captured. A difference from the
    order is never settled: the payment is flagged (reviewReason) for finance staff, who are
-   told. -> { payment, needsReview } or null for an unknown order */
+   told. via: WEBHOOK | RECONCILIATION when no signed-in request settles it (audited here).
+   -> { payment, needsReview } or null for an unknown order */
 export const settleGatewayPayment = async ({
   tenantId,
   provider,
   orderId,
   gatewayPaymentId,
   expectedMinor,
-  currency
+  currency,
+  via
 }) => {
   const school = await getTenant(tenantId);
   const settled = await transaction(async tx => {
@@ -116,6 +152,7 @@ export const settleGatewayPayment = async ({
     return { payment: updated, fresh: true };
   });
 
+  await auditSettlement(via, { tenantId, provider, orderId, gatewayPaymentId }, settled);
   if (settled?.fresh) await announce(settled.payment);
   if (settled?.freshFlag) {
     await publish(PAYMENT_NEEDS_REVIEW, {

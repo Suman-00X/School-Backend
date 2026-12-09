@@ -1,3 +1,5 @@
+import { logger } from "../logging/logger.js";
+import { counter } from "../observability/metrics.js";
 import { runInTenant } from "../tenancy/context.js";
 import AuditLog from "./auditLog.model.js";
 import { PAYLOAD_POLICY, minimiseAuditPayload } from "./redact.js";
@@ -6,6 +8,40 @@ const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /* The id the request acted on: the created/returned record, else the last :param */
 const entityIdOf = res => res.locals.entityId ?? Object.values(res.locals.params ?? {}).at(-1);
+
+/* Entries that could not be written (AUD-064): logged and counted, never thrown at the
+   request that caused them. source: request (this middleware) | system (recordAudit) */
+const auditFailures = counter("audit_write_failures_total", "Audit-trail entries that could not be written", [
+  "source"
+]);
+for (const source of ["request", "system"]) auditFailures.inc({ source }, 0);
+
+const writeFailed = (error, source, entry) => {
+  auditFailures.inc({ source });
+  logger.error(
+    {
+      err: error,
+      tenantId: entry.tenantId,
+      userId: entry.userId,
+      permission: entry.permission,
+      method: entry.method,
+      path: entry.path
+    },
+    "Audit entry not written"
+  );
+};
+
+/* An entry for a change no signed-in request made (a gateway webhook, a job), in the school's
+   own database: { tenantId, userId ("SYSTEM"), role, permission, summary, entityId, ... }.
+   A failure is logged and counted, never thrown. */
+export const recordAudit = ({ payload, ...entry }) =>
+  runInTenant(entry.tenantId, () =>
+    AuditLog.create({
+      ...entry,
+      ...(payload && { payload: minimiseAuditPayload(payload) }),
+      payloadPolicy: PAYLOAD_POLICY
+    })
+  ).catch(error => writeFailed(error, "system", entry));
 
 /* Who acted, as { name, role } at the time. The accounts live in a module, so the application
    registers the lookup at start-up (src/routes.js) and the framework never imports module code. */
@@ -33,7 +69,7 @@ const readPayload = ({ count, details }, query) => ({
 
 /* Mounted once for the whole API: records every successful write, and the reads a handler
    marks (res.locals.auditRead), after the response is sent. A logging failure never affects
-   the request. */
+   the request; it is logged and counted (school_audit_write_failures_total). */
 export const auditTrail = (req, res, next) => {
   const write = WRITE_METHODS.has(req.method);
 
@@ -65,7 +101,16 @@ export const auditTrail = (req, res, next) => {
         payloadPolicy: PAYLOAD_POLICY,
         ipAddress: req.ip
       })
-    ).catch(() => {});
+    ).catch(error =>
+      writeFailed(error, "request", {
+        tenantId: req.context.tenantId,
+        userId: req.context.userId,
+        permission: res.locals.permission,
+        method: req.method,
+        /* The route template, never ids or query values */
+        path: req.routePattern
+      })
+    );
   });
 
   next();
