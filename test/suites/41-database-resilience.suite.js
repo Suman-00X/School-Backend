@@ -806,7 +806,10 @@ describe("database: the connection budget is logged at start-up (AUD-079)", () =
     logger.info = (fields, message) => lines.push(["info", fields, message]);
     try {
       const budget = tenancy().logConnectionBudget();
-      assert.deepEqual(budget, { perProcess: 260, schools: 50, perSchool: 5, platform: 10, ceiling: 100 });
+      /* The defaults fit the default ceiling (O1) */
+      assert.deepEqual(budget, { perProcess: 100, schools: 30, perSchool: 3, platform: 10, ceiling: 100 });
+      env.postgres.connectionCeiling = 60;
+      tenancy().logConnectionBudget();
       env.postgres.connectionCeiling = 300;
       tenancy().logConnectionBudget();
     } finally {
@@ -816,9 +819,10 @@ describe("database: the connection budget is logged at start-up (AUD-079)", () =
     assert.deepEqual(
       lines.map(([level, , message]) => [level, message.split(":")[0]]),
       [
+        ["info", "PostgreSQL connection budget"],
         [
           "warn",
-          "This process may open 260 PostgreSQL connections (TENANT_MAX_OPEN 50 x TENANT_POOL_MAX 5 + PG_POOL_MAX 10), above PG_CONNECTION_CEILING 100"
+          "This process may open 100 PostgreSQL connections (TENANT_MAX_OPEN 30 x TENANT_POOL_MAX 3 + PG_POOL_MAX 10), above PG_CONNECTION_CEILING 60"
         ],
         ["info", "PostgreSQL connection budget"]
       ]

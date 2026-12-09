@@ -67,10 +67,10 @@ Every school's data is in **its own PostgreSQL database and its own MongoDB data
 | `DATABASE_URL` / `MONGO_URI` | The **pooled** string (host has `-pooler`), database `school_platform`: `postgres://app:…@ep-x-pooler.ap-southeast-1.aws.neon.tech/school_platform?sslmode=require` | The official `mongodb+srv://` string with the database before the `?`: `mongodb+srv://app:…@cluster0.abcde.mongodb.net/school_platform?retryWrites=true&w=majority` |
 | Creating a school's database | `POSTGRES_ADMIN_URL`: the **direct** (non-pooled) string of a role that may create databases. Roles made in the Neon console can. | Nothing to do. MongoDB creates the database on first write |
 | Database user rights | `POSTGRES_ADMIN_URL`'s role owns the databases it creates; the API connects as a separate least-privilege role (below) | The Atlas user needs read/write on `school_*` databases (or on any database) |
-| Connections | One pool per school, opened on first use. At most `TENANT_MAX_OPEN` (50) pools per process, `TENANT_POOL_MAX` (5) connections each; the least recently used pool closes first. Neon's pooler absorbs this | One connection pool per process, shared by every school's database |
+| Connections | One pool per school, opened on first use. At most `TENANT_MAX_OPEN` (30) pools per process, `TENANT_POOL_MAX` (3) connections each; the least recently used pool closes first. Neon's pooler absorbs this | One connection pool per process, shared by every school's database |
 
 | Database user rights | The role owns the databases it creates | The Atlas user needs read/write on `school_*` databases (or on any database) |
-| Connections | One pool per school, opened on first use. At most `TENANT_MAX_OPEN` (50) pools per process, `TENANT_POOL_MAX` (5) connections each; over the cap the least recently used **idle** pool closes (never one with a running request or job). See [connection budget](#database-connections-and-time-limits) | One connection pool per process, shared by every school's database |
+| Connections | One pool per school, opened on first use. At most `TENANT_MAX_OPEN` (30) pools per process, `TENANT_POOL_MAX` (3) connections each; over the cap the least recently used **idle** pool closes (never one with a running request or job). See [connection budget](#database-connections-and-time-limits) | One connection pool per process, shared by every school's database |
 | Limits to check | Your plan's databases-per-branch limit | None in practice |
 
 ### Database roles (least privilege)
@@ -135,15 +135,17 @@ Raise `PG_STATEMENT_TIMEOUT_MS` / `PG_IDLE_IN_TRANSACTION_TIMEOUT_MS` for a one-
 Each API and worker process keeps a pool for every school it has served recently. The most PostgreSQL connections one process can open:
 
 ```
-per process = TENANT_MAX_OPEN x TENANT_POOL_MAX + PG_POOL_MAX        defaults: 50 x 5 + 10 = 260
-all processes = per process x (API processes + worker processes)     3 processes: 780
+per process = TENANT_MAX_OPEN x TENANT_POOL_MAX + PG_POOL_MAX        defaults: 30 x 3 + 10 = 100
+all processes = per process x (API processes + worker processes)     3 processes: 300
 ```
 
 It is logged at start-up (`PostgreSQL connection budget`), as a warning when it is above `PG_CONNECTION_CEILING` (default 100, `0` = no warning). Set the ceiling to this process's share of what the database accepts: the server's `max_connections` minus reserved and other clients, divided by the number of processes (a default PostgreSQL server allows 100 in all). Busy schools are never closed to stay under `TENANT_MAX_OPEN` (see above), so the real peak can pass the budget for a while; `school_tenant_databases_open` above `TENANT_MAX_OPEN` shows it.
 
 Options, cheapest first (none changes the database-per-school design):
 
-1. **Smaller pools.** A transaction now uses a single connection, so `TENANT_POOL_MAX=2` or `3` serves an ordinary school; raise it only for a school that runs heavy reports at the same time as daily work. Set `TENANT_MAX_OPEN` to the number of schools a process serves at the same time, not to the number of schools.
+The defaults fit the default ceiling (100), so a single process starts without the warning (O1; they were 50 x 5 + 10 = 260). With several processes on one server, lower the ceiling to each process's share and the pools with it.
+
+1. **Smaller pools.** A transaction now uses a single connection, so `TENANT_POOL_MAX=2` or `3` (the default) serves an ordinary school; raise it only for a school that runs heavy reports at the same time as daily work. Set `TENANT_MAX_OPEN` to the number of schools a process serves at the same time, not to the number of schools.
 2. **A pooler in transaction mode** (Neon's `-pooler` host, PgBouncer). Clients may open many connections; the server keeps a small pool per database and user. It does not share server connections between schools' databases, so the server-side count still grows with the number of schools active at the same moment, but idle pools cost nothing on the server. `PG_TIMEOUTS_VIA=auto` sets the time limits per transaction there.
 3. **Fewer schools per process.** Route requests by school to a group of API processes (a consistent hash on the school id at the load balancer or a thin gateway), so each process holds pools for a subset of schools. Run workers per group as well.
 4. **Several database servers (sharding).** A school's registry row can carry its own connection strings (`--database-url` / `--mongo-url` at creation, or a moved school): place new schools on a second server when the first is full. Migrations, backups and the index sync already loop over every registered school.

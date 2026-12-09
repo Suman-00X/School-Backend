@@ -161,8 +161,8 @@ const config = {
     postgresAdminUrl: str("POSTGRES_ADMIN_URL", str("DATABASE_URL")),
     databasePrefix: str("TENANT_DATABASE_PREFIX", "school_"),
     /* Connection pools kept open per process, and connections per school */
-    maxOpenTenants: positive("TENANT_MAX_OPEN", 50),
-    poolMaxPerTenant: positive("TENANT_POOL_MAX", 5),
+    maxOpenTenants: positive("TENANT_MAX_OPEN", 30),
+    poolMaxPerTenant: positive("TENANT_POOL_MAX", 3),
     /* A school whose database is behind the code's migrations: refuse (503) | warn | off */
     schemaCheck: oneOf("TENANT_SCHEMA_CHECK", ["refuse", "warn", "off"], "refuse")
   },
