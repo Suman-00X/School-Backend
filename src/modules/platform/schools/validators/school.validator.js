@@ -21,8 +21,11 @@ const modules = () =>
 /* The number of students the school is onboarded (and charged) for */
 const studentCount = () => z.coerce.number().int().min(1).max(1_000_000);
 
+/* The school's name: at least two characters (a one-letter name is a slip of the keyboard) */
+const schoolName = () => z.string().trim().min(2, "must be at least 2 characters").max(150);
+
 const schoolFields = z.object({
-  name: text(150),
+  name: schoolName(),
   studentCount: studentCount(),
   code: schoolCode(),
   address: text(500),

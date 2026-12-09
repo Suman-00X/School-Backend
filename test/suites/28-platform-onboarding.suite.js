@@ -166,6 +166,15 @@ describe("platform: the admin console onboards schools with modules", () => {
       body: { ...onboarding(), school: { name: "No Details", code: "NOD", studentCount: 10 } }
     });
     assert.equal(missing.status, 400);
+    /* U9: what the onboarding form also checks: a name of two characters or more, a real phone */
+    const short = await consoleCall("POST", "/schools", {
+      body: onboarding({ school: { name: "G", contactPhone: "12" } })
+    });
+    assert.equal(short.status, 400);
+    assert.deepEqual(short.body.error.details.map(d => [d.field, d.message]).sort(), [
+      ["school.contactPhone", "must be a valid phone number"],
+      ["school.name", "must be at least 2 characters"]
+    ]);
   });
 
   it("onboards a school: its databases, profile, students, modules and first administrator", async () => {
