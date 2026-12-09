@@ -437,6 +437,15 @@ describe("hostel: bed allocations by date range", () => {
     assert.equal(ahead.data.phase, "UPCOMING");
     t.winnerNext = ahead.data;
 
+    /* Today bed 1 of room 103 is still free, but no longer allocatable from today on (U40) */
+    const board = await get(`${HS}/hostels/${t.boys.id}/occupancy`, { as: h.tokens.hostelManager });
+    const r103 = board.data.rooms.find(r => r.roomNumber === "103");
+    assert.deepEqual(
+      [r103.freeBeds, r103.allocatable, r103.bookedLater],
+      [[1, 2, 3], 2, [{ bedNumber: 1, fromDate: "2027-06-01" }]]
+    );
+    assert.deepEqual([board.data.totals.free, board.data.totals.allocatable], [3, 2]);
+
     const overlapping = await allocate({ studentId: t.winner.studentId, roomId: t.r103.id, fromDate: "2027-03-01" });
     assert.equal(overlapping.status, 409);
     assert.match(overlapping.body.message, /already has bed 1 in Room 102, Boys Hostel from .* to 31 Mar 2027/);

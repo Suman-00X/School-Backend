@@ -4,6 +4,7 @@ import { transaction } from "../../../../common/database/postgres.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { nextCode, pad } from "../../../../common/sequences/sequence.service.js";
 import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
+import { addDays } from "../../../../common/utils/date.util.js";
 import { accountService } from "../../../users/accounts/index.js";
 import { allocationService } from "../../allocations/index.js";
 import { resourceService } from "../../resources/index.js";
@@ -114,11 +115,12 @@ export const hostelService = {
     const hostel = await hostelService.getById(ctx, hostelId);
     const day = on ?? (await tenantToday(ctx.tenantId));
     const rooms = await roomService.findAllForHostel(ctx, hostelId);
-    const beds = await allocationService.bookedBeds(
-      ctx,
-      rooms.map(room => room.id),
-      { fromDate: day, toDate: day }
-    );
+    const roomIds = rooms.map(room => room.id);
+    const [beds, later] = await Promise.all([
+      allocationService.bookedBeds(ctx, roomIds, { fromDate: day, toDate: day }),
+      /* Stays starting after the day: a bed free on the day but booked from a later one */
+      allocationService.bookedBeds(ctx, roomIds, { fromDate: addDays(day, 1), toDate: null }, { withStudent: false })
+    ]);
 
     const roomRows = rooms.map(room => {
       const occupants = beds
@@ -134,6 +136,13 @@ export const hostelService = {
         room.capacity,
         occupants.map(o => o.bedNumber)
       );
+      /* Free beds already booked from a later day, with the first such day */
+      const bookedFrom = new Map();
+      for (const stay of later) {
+        if (stay.roomId !== room.id || !free.includes(stay.bedNumber)) continue;
+        const first = bookedFrom.get(stay.bedNumber);
+        if (!first || stay.fromDate < first) bookedFrom.set(stay.bedNumber, stay.fromDate);
+      }
       return {
         id: room.id,
         roomNumber: room.roomNumber,
@@ -144,6 +153,11 @@ export const hostelService = {
         occupied: occupants.length,
         free: free.length,
         freeBeds: free,
+        /* Free on the day and from then on, open-ended: what a new resident can be given */
+        allocatable: room.status === "AVAILABLE" ? free.filter(bed => !bookedFrom.has(bed)).length : 0,
+        bookedLater: [...bookedFrom]
+          .sort(([a], [b]) => a - b)
+          .map(([bedNumber, fromDate]) => ({ bedNumber, fromDate })),
         occupants
       };
     });
@@ -157,8 +171,8 @@ export const hostelService = {
         capacity: total("capacity"),
         occupied: total("occupied"),
         free: total("free"),
-        /* Free beds that can be allocated now (room AVAILABLE) */
-        allocatable: roomRows.filter(room => room.status === "AVAILABLE").reduce((sum, room) => sum + room.free, 0)
+        /* Beds a new resident can have from the day on (room AVAILABLE, no later booking) */
+        allocatable: total("allocatable")
       },
       rooms: roomRows
     };
