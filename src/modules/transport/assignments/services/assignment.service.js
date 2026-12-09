@@ -11,6 +11,7 @@ import { routeService } from "../../routes/index.js";
 import { stopMonthlyFee, withFee } from "../../shared/utils/fees.util.js";
 import { routeLabel } from "../../shared/utils/format.util.js";
 import { vehicleService } from "../../vehicles/index.js";
+import { expiredDocuments } from "../../shared/utils/documents.util.js";
 import { transportAssignments as assignments } from "../models/assignment.schema.js";
 import { assignmentRepository } from "../repositories/assignment.repository.js";
 import { fullName } from "../../../../common/utils/format.util.js";
@@ -128,8 +129,14 @@ const takeSeat = async (ctx, { routeId, stopId, academicYearId }, dbc) => {
   if (assigned >= vehicle.capacity) {
     throw unprocessable(`${routeLabel(route)} is full (${assigned} of ${vehicle.capacity} seats)`);
   }
-  return { route, stop };
+  return { route, stop, vehicle };
 };
+
+/* The new seat, flagged when its vehicle's documents ran out (allowed: U41) */
+const withVehicleCheck = async (ctx, assignment, vehicle) => ({
+  ...assignment,
+  vehicleExpiredDocuments: expiredDocuments(vehicle, await tenantToday(ctx.tenantId))
+});
 
 export const assignmentService = {
   /* Year-scoped */
@@ -163,18 +170,18 @@ export const assignmentService = {
     const start = startDate ?? (await defaultDate(ctx, year));
     assertInYear("startDate", start, year);
 
-    const id = await transaction(async tx => {
+    const { id, vehicle } = await transaction(async tx => {
       await assertNoActive(ctx, student, year, tx);
       await assertNoOverlap(ctx, student, year, { from: start }, tx);
-      await takeSeat(ctx, { routeId, stopId, academicYearId: year.id }, tx);
+      const seat = await takeSeat(ctx, { routeId, stopId, academicYearId: year.id }, tx);
       const created = await assignmentRepository.create(
         ctx.tenantId,
         { academicYearId: year.id, studentId, routeId, stopId, direction, startDate: start, notes },
         { dbc: tx }
       );
-      return created.id;
+      return { id: created.id, vehicle: seat.vehicle };
     });
-    return announce(ctx, await assignmentService.getById(ctx, id));
+    return withVehicleCheck(ctx, await announce(ctx, await assignmentService.getById(ctx, id)), vehicle);
   },
 
   /* Stop using transport. endDate (default today) is the last day of use. */
@@ -211,7 +218,7 @@ export const assignmentService = {
      first day was never used: it is removed (not billed) rather than left as a one-day
      seat on the new one's first day, and the new one links to what it replaced. */
   change: async (ctx, assignmentId, { routeId, stopId, direction, effectiveDate }) => {
-    const id = await transaction(async tx => {
+    const { id, vehicle } = await transaction(async tx => {
       const current = await assignmentRepository.lockForUpdate(ctx.tenantId, assignmentId, { dbc: tx });
       if (!current) throw notFound("Transport assignment");
       if (current.status === "ENDED") throw conflict("This assignment has ended; create a new assignment instead");
@@ -239,7 +246,7 @@ export const assignmentService = {
       );
       const [student] = await studentService.findManyByIds(ctx, [current.studentId]);
       await assertNoOverlap(ctx, student, year, { from: start }, tx);
-      await takeSeat(ctx, { routeId, stopId, academicYearId: year.id }, tx);
+      const seat = await takeSeat(ctx, { routeId, stopId, academicYearId: year.id }, tx);
       const created = await assignmentRepository.create(
         ctx.tenantId,
         {
@@ -254,9 +261,9 @@ export const assignmentService = {
         },
         { dbc: tx }
       );
-      return created.id;
+      return { id: created.id, vehicle: seat.vehicle };
     });
-    return announce(ctx, await assignmentService.getById(ctx, id));
+    return withVehicleCheck(ctx, await announce(ctx, await assignmentService.getById(ctx, id)), vehicle);
   },
 
   /* For other submodules */

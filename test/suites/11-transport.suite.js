@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { before, describe, it } from "node:test";
 import { addDays, todayIn } from "../../src/common/utils/date.util.js";
+import { formatDay } from "../../src/common/utils/format.util.js";
 import { h, world, request, get, post, patch, del, person, settleJobs, uuid } from "../helpers/harness.js";
 import { moduleManagers } from "../helpers/fixtures.js";
 
@@ -264,7 +265,16 @@ describe("transport: assignments", () => {
     );
     assert.equal(
       assigned.message,
-      "Transport assigned. Fstudent1 Lstudent1: Route R1, stop Market Road (pickup 07:10)"
+      "Transport assigned. Fstudent1 Lstudent1: Route R1, stop Market Road (pickup 07:10). " +
+        `Note: the vehicle's permit expired on ${formatDay(addDays(today, -3))}; renew it`
+    );
+    assert.deepEqual(assigned.data.vehicleExpiredDocuments, [
+      { document: "PERMIT", label: "Permit", expiresOn: addDays(today, -3) }
+    ]);
+    const route = await get(`${T}/routes/${world.r1.id}`, asOffice());
+    assert.deepEqual(
+      route.data.vehicle.expiredDocuments.map(d => d.document),
+      ["PERMIT"]
     );
     assert.equal(assigned.data.direction, "BOTH");
     assert.equal(assigned.data.status, "ACTIVE");
@@ -334,8 +344,13 @@ describe("transport: assignments", () => {
       await blocker.query("BEGIN");
       await blocker.query("SELECT id FROM transport_routes WHERE id = $1 FOR UPDATE", [world.r1.id]);
       let finished = 0;
-      const pending = contenders.map(student => attempt(student).finally(() => finished++));
-      await new Promise(resolve => setTimeout(resolve, 300));
+      const send = student => attempt(student).finally(() => finished++);
+      /* s2 first, so it heads the lock queue and wins (PostgreSQL grants the lock in order):
+         the later tests follow its seat; the race itself is the same */
+      const first = send(contenders[0]);
+      await waitForLockWaiters(1);
+      const pending = [first, ...contenders.slice(1).map(send)];
+      await waitForLockWaiters(contenders.length);
       assert.equal(finished, 0, "every request waits for the route lock");
       await blocker.query("COMMIT");
       results = await Promise.all(pending);

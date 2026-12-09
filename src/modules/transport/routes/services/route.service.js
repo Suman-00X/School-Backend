@@ -13,6 +13,8 @@ import { transportRouteStops as stops, transportRoutes as routes } from "../mode
 import { routeRepository } from "../repositories/route.repository.js";
 import { routeStopRepository } from "../repositories/routeStop.repository.js";
 import { plural } from "../../../../common/utils/format.util.js";
+import { tenantToday } from "../../../../common/tenancy/tenant.service.js";
+import { expiredDocuments } from "../../shared/utils/documents.util.js";
 
 const VEHICLE_COLUMNS = {
   id: true,
@@ -24,8 +26,14 @@ const VEHICLE_COLUMNS = {
   driverName: true,
   driverPhone: true,
   attendantName: true,
-  attendantPhone: true
+  attendantPhone: true,
+  insuranceExpiresOn: true,
+  fitnessCertificateExpiresOn: true,
+  permitExpiresOn: true
 };
+
+/* The vehicle with the documents that ran out (assigning seats still works; U41) */
+const withExpired = (vehicle, today) => vehicle && { ...vehicle, expiredDocuments: expiredDocuments(vehicle, today) };
 
 const withDetails = {
   vehicle: { columns: VEHICLE_COLUMNS },
@@ -138,7 +146,7 @@ export const routeService = {
       with: withDetails,
       conditions: [vehicleId && eq(routes.vehicleId, vehicleId)].filter(Boolean)
     });
-    const year = await yearFor(ctx);
+    const [year, today] = await Promise.all([yearFor(ctx), tenantToday(ctx.tenantId)]);
     const counts = year
       ? await assignmentService.activeCountsByRoute(
           ctx,
@@ -150,6 +158,7 @@ export const routeService = {
       ...result,
       rows: result.rows.map(route => ({
         ...route,
+        vehicle: withExpired(route.vehicle, today),
         stops: route.stops.map(withFee),
         occupancy: occupancyOf(route.vehicle, counts.get(route.id) ?? 0, year)
       }))
@@ -159,13 +168,14 @@ export const routeService = {
   getById: async (ctx, routeId) => {
     const route = await routeRepository.findById(ctx.tenantId, routeId, { with: withDetails });
     if (!route) throw notFound("Route");
-    const year = await yearFor(ctx);
+    const [year, today] = await Promise.all([yearFor(ctx), tenantToday(ctx.tenantId)]);
     const perStop = year
       ? await assignmentService.activeCountsByStop(ctx, routeId, { academicYearId: year.id })
       : new Map();
     const assigned = [...perStop.values()].reduce((total, n) => total + n, 0);
     return {
       ...route,
+      vehicle: withExpired(route.vehicle, today),
       stops: route.stops.map(stop => ({ ...withFee(stop), assignedCount: perStop.get(stop.id) ?? 0 })),
       occupancy: occupancyOf(route.vehicle, assigned, year)
     };
