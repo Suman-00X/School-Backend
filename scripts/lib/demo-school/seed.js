@@ -62,13 +62,26 @@ const sectionKey = (grade, name) => `${grade}${name}`;
 const gradeOf = key => Number(key.slice(0, -1));
 
 /* ---------- HTTP ---------- */
-const httpClient = baseUrl => {
-  const send = async (method, path, { body, as, form } = {}) => {
-    const response = await fetch(`${baseUrl}/api/v1${path}`, {
+/* login(email) -> a fresh session. Access tokens last 15 minutes and a seed on a slow
+   database runs longer (B3), so a request answered 401 signs that account in again and is
+   sent once more. */
+export const httpClient = (baseUrl, login) => {
+  const request = (method, path, { body, token, form }) =>
+    fetch(`${baseUrl}/api/v1${path}`, {
       method,
-      headers: { ...(!form && { "content-type": "application/json" }), ...(as && { authorization: `Bearer ${as}` }) },
+      headers: {
+        ...(!form && { "content-type": "application/json" }),
+        ...(token && { authorization: `Bearer ${token}` })
+      },
       body: form ?? (body === undefined ? undefined : JSON.stringify(body))
     });
+  /* who: null (signed out) or { email, token } (token is renewed in place) */
+  const send = async (method, path, { body, who, form } = {}) => {
+    let response = await request(method, path, { body, form, token: who?.token });
+    if (response.status === 401 && who?.email) {
+      who.token = (await login(who.email)).accessToken;
+      response = await request(method, path, { body, form, token: who.token });
+    }
     const json = await response.json().catch(() => null);
     if (!response.ok) {
       const details = (json?.error?.details ?? []).map(d => `${d.field} ${d.message}`).join("; ");
@@ -78,16 +91,16 @@ const httpClient = baseUrl => {
     }
     return json;
   };
-  /* api(token).post(path, body) -> the response body */
-  return token => ({
-    get: path => send("GET", path, { as: token }),
-    post: (path, body) => send("POST", path, { as: token, body }),
-    patch: (path, body) => send("PATCH", path, { as: token, body }),
-    put: (path, body) => send("PUT", path, { as: token, body }),
+  /* api(who).post(path, body) -> the response body */
+  return who => ({
+    get: path => send("GET", path, { who }),
+    post: (path, body) => send("POST", path, { who, body }),
+    patch: (path, body) => send("PATCH", path, { who, body }),
+    put: (path, body) => send("PUT", path, { who, body }),
     upload: (path, { name, type, content }) => {
       const form = new FormData();
       form.append("file", new Blob([content], { type }), name);
-      return send("POST", path, { as: token, form });
+      return send("POST", path, { who, form });
     }
   });
 };
@@ -113,16 +126,16 @@ const listAll = async (client, path) => {
  * @returns {Promise<{ accounts: Array<{ role: string, name: string, email: string, note?: string }> }>}
  */
 export const seedDemoSchool = async ({ baseUrl, schoolCode, adminEmail, password, domain, log = () => {} }) => {
-  const api = httpClient(baseUrl);
+  const signIn = async email => (await api(null).post("/auth/login", { schoolCode, email, password })).data;
+  const api = httpClient(baseUrl, signIn);
   const rand = generator(20_261_019);
   const pick = list => list[Math.floor(rand() * list.length)];
   const step = label => log(`  · ${label}`);
 
   /* ---------- sign-in ---------- */
-  const signIn = async email => (await api(null).post("/auth/login", { schoolCode, email, password })).data;
   const session = await signIn(adminEmail);
   const school = session.school;
-  const admin = api(session.accessToken);
+  const admin = api({ email: adminEmail, token: session.accessToken });
   const today = todayIn(school.timezone ?? "Asia/Kolkata");
 
   /* Every seeded account gets the demo password (one hash: this is throwaway data) */
@@ -134,7 +147,8 @@ export const seedDemoSchool = async ({ baseUrl, schoolCode, adminEmail, password
   const people = {};
   const tokens = {};
   const as = async key => {
-    tokens[key] ??= api((await signIn(people[key].email)).accessToken);
+    const { email } = people[key];
+    tokens[key] ??= api({ email, token: (await signIn(email)).accessToken });
     return tokens[key];
   };
 
