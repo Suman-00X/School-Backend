@@ -5,6 +5,7 @@ import { policyView, resultEngine, resultPolicyService } from "../../result-poli
 import {
   policyContext,
   rankAcrossClasses,
+  rankedIn,
   reportCardService,
   sheetData,
   subjectGroups
@@ -190,5 +191,7 @@ export const schemeReport = (sheet, row) => ({
   classRank: row.classRank,
   sectionSize: sheet.statistics.students,
   classSize: sheet.classSize,
+  sectionRanked: rankedIn(sheet.students, "rank"),
+  classRanked: sheet.classRanked ?? null,
   sectionAverage: sheet.statistics.averagePercentage
 });

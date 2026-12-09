@@ -4,6 +4,7 @@
 export {
   policyContext,
   rankAcrossClasses,
+  rankedIn,
   reportCardService,
   sheetData,
   subjectGroups

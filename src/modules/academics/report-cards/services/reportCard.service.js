@@ -156,6 +156,10 @@ const buildSheets = async (ctx, exam, entries, override) => {
   return Promise.all(entries.map(entry => buildSheet(ctx, exam, entry, override, data)));
 };
 
+/* How many students a rank is out of: those ranked (students with marks pending, and failed
+   ones when the policy does not rank them, have no rank). null when nobody is ranked. */
+export const rankedIn = (rows, field) => rows.filter(row => row[field] !== null && row[field] !== undefined).length || null;
+
 /* Class ranks across the sections of one class (same exam, same policy) */
 export const rankAcrossClasses = sheets => {
   for (const group of groupBy(sheets, sheet => sheet.section.classId).values()) {
@@ -163,7 +167,11 @@ export const rankAcrossClasses = sheets => {
     if (!display.classRank) continue;
     const rows = group.flatMap(sheet => sheet.students);
     resultEngine.assignRanks(policy, rows, "classRank");
-    for (const sheet of group) sheet.classSize = rows.length;
+    const ranked = rankedIn(rows, "classRank");
+    for (const sheet of group) {
+      sheet.classSize = rows.length;
+      sheet.classRanked = ranked;
+    }
   }
   return sheets;
 };
@@ -218,6 +226,8 @@ export const studentReport = (sheet, row) => ({
   classRank: row.classRank,
   sectionSize: sheet.statistics.students,
   classSize: sheet.classSize,
+  sectionRanked: rankedIn(sheet.students, "rank"),
+  classRanked: sheet.classRanked ?? null,
   sectionAverage: sheet.statistics.averagePercentage
 });
 
@@ -247,6 +257,10 @@ export const forFamilies = report => {
     copy.subjects = copy.subjects.map(hide);
     copy.coScholastic = (copy.coScholastic ?? []).map(hide);
     for (const key of ["totalObtained", "totalMax", "percentage", "sectionAverage", "graceTotal"]) copy[key] = null;
+  }
+  /* A card with marks still pending has no final figure yet (U18): no overall %, grade or GPA */
+  if (copy.result === "INCOMPLETE") {
+    for (const key of ["percentage", "grade", "gpa", "cgpa"]) if (key in copy) copy[key] = null;
   }
   copy.policy = copy.policy && { id: copy.policy.id, name: copy.policy.name, gradingMode: copy.policy.gradingMode };
   return copy;

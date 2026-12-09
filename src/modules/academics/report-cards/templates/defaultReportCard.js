@@ -63,14 +63,14 @@ const HTML = () => `<div class="page"><div class="frame">
   </table>
   {{/if}}
   <div class="summary">
+    <div class="result result-{{report.resultCode}}"><span>Result</span><strong>{{report.resultLabel}}</strong><em>{{report.resultNote}}</em></div>
     {{#if report.percentage}}<div><span>Percentage</span><strong>{{report.percentage}}%</strong></div>{{/if}}
     {{#if report.grade}}<div><span>Grade</span><strong>{{report.grade}}</strong></div>{{/if}}
     {{#if report.gpa}}<div><span>GPA</span><strong>{{report.gpa}}</strong></div>{{/if}}
     {{#if report.cgpa}}<div><span>CGPA</span><strong>{{report.cgpa}}</strong></div>{{/if}}
-    {{#if report.rank}}<div><span>Rank in section</span><strong>{{report.rank}} of {{report.sectionSize}}</strong></div>{{/if}}
-    {{#if report.classRank}}<div><span>Rank in class</span><strong>{{report.classRank}} of {{report.classSize}}</strong></div>{{/if}}
+    {{#if report.rank}}<div><span>Rank in section</span><strong>{{report.rank}} of {{report.sectionRanked}}</strong></div>{{/if}}
+    {{#if report.classRank}}<div><span>Rank in class</span><strong>{{report.classRank}} of {{report.classRanked}}</strong></div>{{/if}}
     {{#if report.sectionAverage}}<div><span>Section average</span><strong>{{report.sectionAverage}}%</strong></div>{{/if}}
-    <div class="result result-{{report.resultCode}}"><span>Result</span><strong>{{report.result}}</strong>{{#if report.compartmentIn}}<em>in {{report.compartmentIn}}</em>{{/if}}</div>
   </div>
   {{#if report.graceTotal}}<p class="note">Grace marks: {{report.graceTotal}} ({{report.graceDetails}})</p>{{/if}}
   {{#if report.policyName}}<p class="note">Assessed under: {{report.policyName}}</p>{{/if}}
@@ -105,11 +105,11 @@ h2 { margin: 5mm 0 1mm; font-size: 15pt; }
 .marks tr.part td.subject { padding-left: 7mm; }
 .marks tr.total td { font-weight: bold; border-top: 1pt solid #23408e; border-bottom: 1pt solid #23408e; }
 .co { margin-top: 5mm; }
-.summary { display: flex; flex-wrap: wrap; gap: 3mm; margin-top: 5mm; break-inside: avoid; }
-.summary div { flex: 1 1 28mm; border: 0.8pt solid #c8ccd4; border-radius: 2mm; padding: 2mm 3mm; text-align: center; line-height: 1.3; }
+.summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3mm; margin-top: 5mm; break-inside: avoid; }
+.summary div { min-width: 0; border: 0.8pt solid #c8ccd4; border-radius: 2mm; padding: 2mm 3mm; text-align: center; line-height: 1.3; }
 .summary span { display: block; font-size: 8pt; color: #555; text-transform: uppercase; letter-spacing: 0.5pt; }
-.summary strong { font-size: 13pt; }
-.summary em { display: block; font-size: 9pt; }
+.summary strong { display: block; font-size: 13pt; white-space: nowrap; }
+.summary em { display: block; min-height: 1.3em; font-size: 8.5pt; font-style: normal; color: #555; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .summary .result { border-color: #23408e; }
 .result-fail strong, .result-compartment strong { color: #b42318; }
 .note { font-size: 9pt; font-style: italic; margin: 3mm 0 0; color: #444; }

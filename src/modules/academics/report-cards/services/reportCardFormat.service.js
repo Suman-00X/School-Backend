@@ -25,6 +25,13 @@ const RESULT_LABEL = {
   COMPARTMENT: "COMPARTMENT",
   INCOMPLETE: "INCOMPLETE (marks pending)"
 };
+/* The result tile: one short word, and what qualifies it on a smaller second line (P4) */
+const resultNoteOf = report =>
+  report.result === "INCOMPLETE"
+    ? "Marks pending"
+    : report.compartmentSubjects?.length
+      ? `in ${report.compartmentSubjects.map(s => s.subjectName).join(", ")}`
+      : "";
 
 const shown = (flag, value) => (flag && value !== null && value !== undefined && value !== "" ? String(value) : "");
 
@@ -125,14 +132,18 @@ export const reportCardValues = ({ report, student, academicYear, footnote, issu
       gpa: shown(display.gradePoints, report.gpa),
       cgpa: shown(true, report.cgpa),
       result: RESULT_LABEL[report.result] ?? dash(report.result),
+      resultLabel: report.result ? String(report.result) : "-",
+      resultNote: resultNoteOf(report),
       resultCode: String(report.result ?? "").toLowerCase(),
       compartmentIn: (report.compartmentSubjects ?? []).map(s => s.subjectName).join(", "),
       graceTotal: report.graceTotal > 0 ? String(report.graceTotal) : "",
       graceDetails: graced.map(line => `${line.subject.subjectName} +${line.graceMarks}`).join(", "),
       rank: shown(display.rankToStudents, report.rank),
       sectionSize: dash(report.sectionSize),
+      sectionRanked: dash(report.sectionRanked ?? report.sectionSize),
       classRank: shown(display.rankToStudents, report.classRank),
       classSize: dash(report.classSize),
+      classRanked: dash(report.classRanked ?? report.classSize),
       sectionAverage: shown(display.marks, report.sectionAverage),
       footnote: footnote ?? "",
       issueDate: shortDate(issuedOn)
@@ -294,15 +305,19 @@ const GROUPS = [
       ["report.grade", "Overall grade (when shown)"],
       ["report.gpa", "GPA (when shown)"],
       ["report.cgpa", "CGPA"],
-      ["report.result", "Result (PASS, FAIL…)"],
+      ["report.result", "Result (PASS, FAIL…, INCOMPLETE (marks pending))"],
+      ["report.resultLabel", "Result in one word (PASS, FAIL…)"],
+      ["report.resultNote", "What qualifies the result (Marks pending, in Hindi)"],
       ["report.resultCode", "Result code, lowercase (for a CSS class)"],
       ["report.compartmentIn", "Compartment subjects"],
       ["report.graceTotal", "Grace marks in all"],
       ["report.graceDetails", "Grace marks by subject"],
       ["report.rank", "Rank in section (when shown)"],
       ["report.sectionSize", "Students in the section"],
+      ["report.sectionRanked", "Students ranked in the section (rank … of)"],
       ["report.classRank", "Rank in class (when shown)"],
       ["report.classSize", "Students in the class"],
+      ["report.classRanked", "Students ranked in the class (rank … of)"],
       ["report.sectionAverage", "Section average % (when shown)"],
       ["report.footnote", "Status (provisional, or when published)"],
       ["report.issueDate", "Date printed"]
