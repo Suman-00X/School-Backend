@@ -4,6 +4,7 @@ import { hashPassword, needsRehash, verifyPassword } from "../../../../common/cr
 import { generateTotpSecret, totpUri, verifyTotp } from "../../../../common/crypto/totp.js";
 import { conflict, unauthorized, unprocessable } from "../../../../common/http/errors.js";
 import { logger } from "../../../../common/logging/logger.js";
+import { qrSvgDataUrl } from "../../../../common/utils/qrCode.util.js";
 import { signInThrottle } from "../../../auth/index.js";
 import { BAD_CODE, BAD_CREDENTIALS, LOCKED } from "../../shared/constants/platform.constants.js";
 import { readChallenge, signChallenge } from "../../shared/utils/signInChallenge.util.js";
@@ -111,11 +112,13 @@ export const systemAdminService = {
     const secret = generateTotpSecret();
     await systemAdminRepository.update(admin.id, { totpPendingSecret: encryptField(secret) });
     const issuer = env.platform.totpIssuer;
+    const otpauthUri = totpUri({ secret, issuer, account: admin.email });
     return {
       admin: summary(admin),
       secondFactor: "ENROL",
       ...signChallenge(admin, "enrol"),
-      enrolment: { secret, issuer, account: admin.email, otpauthUri: totpUri({ secret, issuer, account: admin.email }) }
+      /* qrCode: the setup link as a QR code (an SVG data URL) for the app to scan (U15) */
+      enrolment: { secret, issuer, account: admin.email, otpauthUri, qrCode: qrSvgDataUrl(otpauthUri) }
     };
   },
 

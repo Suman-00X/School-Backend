@@ -82,6 +82,9 @@ describe("platform: the admin console onboards schools with modules", () => {
     assert.equal(login.headers.get("set-cookie"), null);
     assert.equal(login.body.data.secondFactor, "ENROL");
     const { challenge, enrolment } = login.body.data;
+    /* U15: the setup link also comes as a QR code to scan */
+    assert.match(enrolment.qrCode, /^data:image\/svg\+xml;base64,/);
+    assert.match(Buffer.from(enrolment.qrCode.split(",")[1], "base64").toString(), /^<svg [^>]*viewBox="0 0 \d+ \d+"/);
     const res = await consoleCall("POST", "/auth/totp/enrolment", {
       body: { challenge, code: await codeFor(enrolment.secret) }
     });
