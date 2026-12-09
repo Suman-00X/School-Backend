@@ -9,12 +9,14 @@ import portalCertificateRoutes from "./certificates/routes/certificate.routes.js
 import portalLeaveRoutes from "./leave-requests/routes/leaveRequest.routes.js";
 import portalHelpdeskRoutes from "./helpdesk/routes/helpdesk.routes.js";
 import portalPrivacyRoutes from "./privacy/routes/privacy.routes.js";
+import homeRoutes from "./home/routes/home.routes.js";
 import { inboxRoutes } from "../communication/index.js";
 
 /* Portal module (self-service), mounted at /api/v1/me */
 const router = createRouter();
 
 router.use("/", learningRoutes);
+router.use("/", homeRoutes);
 router.use("/", feesRoutes);
 router.use("/", portalHomeworkRoutes);
 router.use("/", portalBehaviourRoutes);

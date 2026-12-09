@@ -1,10 +1,14 @@
 import { sendFile } from "../../../../common/export/exporters.js";
 import { ok, paginated } from "../../../../common/http/responses.js";
 import { learningService } from "../services/learning.service.js";
+import { familyOverviewService } from "../services/familyOverview.service.js";
 import { plural } from "../../../../common/utils/format.util.js";
 
 export const learningController = {
   students: async (req, res) => ok(res, await learningService.students(req.context), "Students retrieved successfully"),
+
+  overview: async (req, res) =>
+    ok(res, await familyOverviewService.overview(req.context), "Family overview retrieved successfully"),
 
   attendanceAlerts: async (req, res) => {
     const result = await learningService.attendanceAlerts(req.context);

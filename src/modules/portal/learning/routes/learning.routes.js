@@ -6,12 +6,16 @@ import { resolveAcademicYear as inYear } from "../../../academics/academic-years
 import { learningController as controller } from "../controllers/learning.controller.js";
 import { LEARNING_PERMISSIONS as can } from "../permissions/learning.permissions.js";
 import { learningValidators as rules } from "../validators/learning.validator.js";
+import { overviewResponses } from "../validators/overview.responses.js";
 import { learningResponses as out } from "../validators/learning.responses.js";
 
 /* /api/v1/me: what a student, parent or teacher sees about their own school life */
 const router = createRouter();
 
 router.get("/students", authorize(can.students), responds(out.students), controller.students);
+/* The family home in one read: the students, their alerts and a summary card per child
+   (current year; each part only when the caller may see its page) */
+router.get("/overview", authorize(can.students), responds(overviewResponses.overview), controller.overview);
 /* Children (or the student) under the school's low-attendance threshold, for the home warning */
 router.get("/attendance-alerts", authorize(can.students), responds(out.attendanceAlerts), controller.attendanceAlerts);
 /* Year-bound pages: the year in X-Academic-Year-Id (one the student was enrolled in), else the current one */

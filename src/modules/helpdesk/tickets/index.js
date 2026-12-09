@@ -12,3 +12,5 @@ export {
   ticketService
 } from "./services/ticket.service.js";
 export { helpdeskTickets } from "./models/ticket.schema.js";
+/* The handlers' queue (the home page counts its unassigned tickets) */
+export { queueService } from "./services/queue.service.js";

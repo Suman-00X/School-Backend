@@ -132,6 +132,68 @@ describe("Low attendance", () => {
     await get(`${ME}/attendance-alerts`, { as: h.tokens.teacher }, 403);
   });
 
+  it("gives the family home in one read: the children, their alerts and what each child page shows (O2)", async () => {
+    const overview = (await get(`${ME}/overview`, { as: h.tokens.mother })).data;
+    assert.deepEqual(overview.students, await children());
+    assert.deepEqual(overview.attendanceAlerts, (await get(`${ME}/attendance-alerts`, { as: h.tokens.mother })).data);
+    assert.ok(overview.attendanceAlerts.students.length, "the 99% bar flags a child");
+    assert.deepEqual(
+      overview.summaries.map(s => s.studentId),
+      overview.students.map(s => s.id)
+    );
+
+    const { today } = overview;
+    const weekAgo = new Date(Date.parse(`${today}T00:00:00Z`) - 6 * 86_400_000).toISOString().slice(0, 10);
+    for (const [i, child] of overview.students.entries()) {
+      const summary = overview.summaries[i];
+      const fees = (await get(`${ME}/students/${child.id}/fees`, { as: h.tokens.mother })).data;
+      assert.deepEqual(summary.fees, {
+        currency: fees.currency,
+        balance: fees.totals.balance,
+        overdue: fees.totals.overdue,
+        invoices: fees.invoices.length,
+        payable: fees.invoices.some(inv => inv.balance > 0 && ["ISSUED", "PARTIALLY_PAID"].includes(inv.status)),
+        onlinePayments: fees.onlinePayments
+      });
+      if (!child.current) {
+        assert.deepEqual([summary.attendance, summary.homework, summary.diary], [null, null, null]);
+        continue;
+      }
+      const attendance = (await ownAttendance(child.id)).data;
+      const month = attendance.days.filter(d => d.date.startsWith(today.slice(0, 7)));
+      assert.deepEqual(summary.attendance, {
+        today: attendance.days.find(d => d.date === today)?.status ?? null,
+        month: {
+          present: month.filter(d => ["PRESENT", "LATE", "HALF_DAY"].includes(d.status)).length,
+          absent: month.filter(d => d.status === "ABSENT").length
+        },
+        percentage: attendance.percentage
+      });
+      const homework = await get(`${ME}/students/${child.id}/homework?status=pending&limit=1`, { as: h.tokens.mother });
+      assert.equal(summary.homework.pending, homework.meta.total);
+      assert.equal(summary.homework.next?.id ?? null, homework.data[0]?.id ?? null);
+      const days = (
+        await get(`${ME}/students/${child.id}/diary/days?from=${weekAgo}&to=${today}`, { as: h.tokens.mother })
+      ).data.filter(d => d.entries > 0);
+      assert.deepEqual(summary.diary, {
+        toSign: days.filter(d => !d.signedAt || d.changedSinceSigned).length,
+        latest:
+          days
+            .map(d => d.date)
+            .sort()
+            .at(-1) ?? null
+      });
+    }
+
+    /* The student sees only themselves; staff have no family home */
+    const self = (await get(`${ME}/overview`, { as: h.tokens.student1 })).data;
+    assert.deepEqual(
+      self.students.map(s => s.id),
+      [world.s1.id]
+    );
+    await get(`${ME}/overview`, { as: h.tokens.teacher }, 403);
+  });
+
   it("alerts parents and the class teacher once per fall, and again after a recovery", async () => {
     const before = { mother: (await alerts(h.tokens.mother)).length, teacher: (await alerts(h.tokens.teacher)).length };
     const low = (await get(`${ME}/attendance-alerts`, { as: h.tokens.mother })).data.students;

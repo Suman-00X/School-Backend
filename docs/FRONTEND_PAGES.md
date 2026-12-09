@@ -413,7 +413,8 @@ These pages are used by every role: signing in, setting and resetting a password
 | GET | `/academics/attendance/missing-registers?from=&to=` | ADMIN, PRINCIPAL, TEACHER (`academics.attendance.readMissingRegisters`): registers not taken |
 | GET | `/academics/attendance/cover` | ADMIN, PRINCIPAL, TEACHER (`academics.attendance.record`): sections to cover today (period-wise days) |
 | GET | `/academics/attendance/low-attendance` | TEACHER (`academics.attendance.readLowAttendance`): red highlight "N students are below 75% attendance", shown only when N > 0. It opens a dialog by section (role badge, roll, name, percentage bar, "N school days in a row to reach 75%"); a student opens the AC-09 student drawer (D-85) |
-| GET | `/me/attendance-alerts` | PARENT, STUDENT (`portal.learning.students`): amber warning box, one line per child below the threshold, each linking to PO-03 attendance; shown only when someone is below (D-85) |
+| GET | `/me/home-counts` | Everyone (`portal.home.counts`): the Get started card's counts (classes, sections, students, teachers, staff, subjects, grade scales, fee structures) and the Today figures (overdue invoices, payments today, overdue loans, leave to decide, items at reorder level, unassigned tickets) in one read. Each count is in `counts` only when the caller holds its list's permission (and the card's: `hr.leaveRequests.decide` for leave); sections, fee structures and overdue invoices are for the selected year (AUD-155) |
+| GET | `/me/overview` | PARENT, STUDENT (`portal.learning.students`): the family home in one read (O2): `students` (as `/me/students`), `attendanceAlerts` (as `/me/attendance-alerts`: the amber warning box, one line per child below the threshold, each linking to PO-03 attendance; shown only when someone is below, D-85) and `summaries`, one per child: attendance today and this month, fees due with Pay, homework pending, diary days to sign. A part is null when the person may not see that page, or the child is not enrolled this year. Current year always |
 | GET | `/finance/refunds?status=REQUESTED` | ADMIN (`finance.payments.approveRefund` to act; `finance.payments.read` to list): refunds waiting for approval |
 | GET | `/administration/imports?status=PROCESSING` | ADMIN, STAFF (`administration.imports.read`): imports running |
 | GET | `/hr/leave-requests?status=PENDING` | ADMIN, PRINCIPAL, HR_MANAGER (`hr.leaveRequests.read`; deciding is `hr.leaveRequests.decide`): leave to decide |
@@ -422,11 +423,7 @@ These pages are used by every role: signing in, setting and resetting a password
 | GET | `/me/teaching/timetable` | TEACHER (`portal.learning.teaching`): today's classes |
 | GET | `/me/teaching/sections` | TEACHER: my sections |
 | GET | `/hr/me/leave-balances` | Employees (`hr.leaveBalances.readOwn`): leave left |
-| GET | `/me/students` | STUDENT, PARENT (`portal.learning.students`): child cards |
 | GET | `/me/students/:studentId/timetable` | STUDENT, PARENT: today's timetable |
-| GET | `/me/students/:studentId/attendance?from=&to=` | STUDENT, PARENT: attendance percentage |
-| GET | `/me/students/:studentId/fees` | STUDENT, PARENT (`portal.fees.read`): amount due, next due date |
-| GET | `/me/students/:studentId/homework` | STUDENT, PARENT (`portal.homework.read`): homework due |
 | GET | `/me/calendar?from=&to=&eventType=` | Everyone (`portal.learning.calendar`): upcoming holidays and events |
 | GET | `/library/my-loans` | Everyone (`library.loans.readOwn`): books out, due dates |
 | GET | `/transport/my-transport` | STUDENT, PARENT (`transport.myTransport.read`): route and stop |
