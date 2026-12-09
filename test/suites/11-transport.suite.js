@@ -2,7 +2,19 @@ import assert from "node:assert/strict";
 import { before, describe, it } from "node:test";
 import { addDays, todayIn } from "../../src/common/utils/date.util.js";
 import { formatDay } from "../../src/common/utils/format.util.js";
-import { h, world, request, get, post, patch, del, person, settleJobs, uuid } from "../helpers/harness.js";
+import {
+  h,
+  world,
+  request,
+  get,
+  post,
+  patch,
+  del,
+  person,
+  settleJobs,
+  uuid,
+  waitForLockWaiters
+} from "../helpers/harness.js";
 import { moduleManagers } from "../helpers/fixtures.js";
 
 const T = "/api/v1/transport";
@@ -263,6 +275,7 @@ describe("transport: assignments", () => {
       { studentId: world.s1.id, routeId: world.r1.id, stopId: world.market.id, startDate: "2026-07-01" },
       asOffice()
     );
+    /* The bus's permit ran out 3 days ago: the seat is given, with a warning (U41) */
     assert.equal(
       assigned.message,
       "Transport assigned. Fstudent1 Lstudent1: Route R1, stop Market Road (pickup 07:10). " +

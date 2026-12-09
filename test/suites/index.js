@@ -124,6 +124,8 @@ export const suites = [
     id: "71-family-views",
     requires: ["02-users", "03-academics", "07-finance-communication", "09b-module-managers", "10-library"]
   },
+  /* Success paths of routes no other suite got a 2xx from (AUD-093, --route-coverage) */
+  { id: "73-route-success", requires: ["02-users", "03-academics", "16-auth", "40-helpdesk"] },
   /* keep last: every answer above was checked against its route's response schema (AUD-174) */
   { id: "97-response-contract" }
 ];

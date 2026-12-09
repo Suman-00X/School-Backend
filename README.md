@@ -64,6 +64,10 @@ docker compose run --rm api node scripts/create-school.js --name "Demo School" -
 | `npm test` | End-to-end suite on embedded PostgreSQL 18 + in-memory MongoDB (every suite; minutes) |
 | `npm run test:unit` | Unit tests of pure business logic (`test/unit/**/*.test.js`): fees, grading, attendance, permissions, formatting… No databases, a few seconds |
 | `npm run test:e2e -- --suite 55-fee-billing` | One end-to-end suite (or several: `--suite 55 --suite 61`, `SUITES=55,61`) after the suites it `requires` (`test/suites/index.js`); without `--suite`, the same as `npm test`. `-- --trace-deps` (a full run) fails when a suite reads another suite's `world` data without requiring it |
+| `npm run test:e2e -- --parallel 4` | Every end-to-end suite in 4 processes, each with its own in-memory databases: the suites that share data stay one chain, the self-contained ones run beside it (logs per process in the temp directory) |
+| `npm run test:e2e -- --today 2027-04-15` | The suites as if today were that day. Tests never read `.env` and only reach `127.0.0.1`; "today" is kept inside the suites' 2026-27 school year (`test/helpers/test-env.js`, `test/helpers/clock.js`) |
+| `npm run test:e2e -- --route-coverage` | A run, then the routes no test got a success from, writes first |
+| `npm run load-test` | Seeds a school of 1,500 students on in-memory databases and measures the busiest pages under load against the budget in `docs/PERFORMANCE.md` (`--students`, `--concurrency`, `--seconds`, `--check`) |
 | `npm run test:policy-snapshot` | After a deliberate change to who may call a route: rewrites `test/fixtures/policy.snapshot.json` for review (the API matrix and CI fail while it differs from the code) |
 | `npm run lint`, `npm run format` | ESLint, Prettier |
 | `npm run db:generate -- --name <change>` | Writes a SQL migration from school-table changes (`db:generate:platform` for the registry) |

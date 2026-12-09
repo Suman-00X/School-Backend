@@ -131,3 +131,38 @@ export const checkTracedDependencies = () => {
   fs.writeFileSync(file, JSON.stringify(report, null, 2));
   return { problems, file };
 };
+
+/* ---------- parallel processes (npm run test:e2e -- --parallel N, AUD-091) ----------
+
+   -> N lists of suite ids, one per process. The first is the shared chain: every suite that
+   requires another or is required by one, in run order. The suites that need nothing from
+   another suite are spread over the other N-1, kept together where they share something
+   costly or global: the seeded third school (60-63, built once per process) and one Redis
+   (43, 44: TEST_REDIS_URL may be the same server for every process). Every list ends with the
+   response-contract check (97), which covers the answers of its own process. */
+const CONTRACT = "97-response-contract";
+const TOGETHER = [
+  { ids: ["60-expected-access", "61-cross-family", "62-cross-school", "63-teacher-scope"], weight: 6 },
+  { ids: ["43-jobs-bullmq", "44-shared-state"], weight: 2 }
+];
+
+export const parallelGroups = processes => {
+  const required = new Set(suites.flatMap(suite => suite.requires ?? []));
+  const independent = suites
+    .filter(suite => !suite.requires?.length && !required.has(suite.id) && suite.id !== CONTRACT)
+    .map(suite => suite.id);
+  const chain = suites.map(suite => suite.id).filter(id => !independent.includes(id));
+  const units = [
+    ...TOGETHER.map(unit => ({ ...unit, ids: unit.ids.filter(id => independent.includes(id)) })),
+    ...independent.filter(id => !TOGETHER.some(unit => unit.ids.includes(id))).map(id => ({ ids: [id], weight: 1 }))
+  ].filter(unit => unit.ids.length);
+  const buckets = Array.from({ length: Math.max(1, processes - 1) }, () => ({ ids: [], weight: 0 }));
+  for (const unit of units.sort((a, b) => b.weight - a.weight)) {
+    const lightest = buckets.reduce((min, bucket) => (bucket.weight < min.weight ? bucket : min));
+    lightest.ids.push(...unit.ids);
+    lightest.weight += unit.weight;
+  }
+  const order = new Map(suites.map((suite, i) => [suite.id, i]));
+  const sorted = ids => [...ids].sort((a, b) => order.get(a) - order.get(b));
+  return [chain, ...buckets.filter(bucket => bucket.ids.length).map(bucket => [...sorted(bucket.ids), CONTRACT])];
+};

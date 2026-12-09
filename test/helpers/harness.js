@@ -6,6 +6,7 @@ import jwt from "jsonwebtoken";
 import pg from "pg";
 import { startInMemoryDatabases } from "../../scripts/lib/inMemoryDatabases.js";
 import { traceState } from "./suite-plan.js";
+import { assertLocalConnections } from "./test-env.js";
 
 /* One running API + databases shared by every suite (see test/e2e.test.js) */
 export const h = {
@@ -27,7 +28,13 @@ let databases;
 let server;
 let storageDir;
 
-export const startHarness = async () => {
+/* The databases and the environment, before anything loads src/common/config/env.config.js:
+   test/e2e.test.js awaits this before it imports the suites, since some suites import app
+   modules (and with them the configuration, read once) at load time (AUD-092) */
+let prepared = null;
+export const prepareHarness = () => (prepared ??= prepare());
+
+const prepare = async () => {
   databases = await startInMemoryDatabases();
   storageDir = fs.mkdtempSync(path.join(os.tmpdir(), "school-files-"));
 
@@ -67,6 +74,11 @@ export const startHarness = async () => {
     ABSENCE_ALERT_MAX_AGE_DAYS: "100000"
   });
   delete process.env.REDIS_URL;
+  assertLocalConnections();
+};
+
+export const startHarness = async () => {
+  await prepareHarness();
 
   const { startInfrastructure } = await import("../../src/bootstrap.js");
   await startInfrastructure();
@@ -94,6 +106,7 @@ export const startHarness = async () => {
 
   const app = (await import("../../src/app.js")).default;
   server = app.listen(0, "127.0.0.1");
+  if (process.env.ROUTE_COVERAGE) recordRoutes(server);
   await new Promise(resolve => server.once("listening", resolve));
   h.base = `http://127.0.0.1:${server.address().port}`;
 
@@ -132,7 +145,23 @@ export const startHarness = async () => {
   await h.modules.accountDirectory.rebuildAll();
 };
 
+/* ROUTE_COVERAGE=<file>: every answer's route template and status, written at the end
+   (npm run test:e2e -- --route-coverage; test/helpers/route-coverage.js reports the routes no
+   test ever got a success from, AUD-093) */
+const answered = new Map();
+const recordRoutes = httpServer =>
+  httpServer.prependListener("request", (req, res) =>
+    res.once("finish", () => {
+      const key = `${req.method} ${req.routePattern ?? "unmatched"}`;
+      const statuses = answered.get(key) ?? {};
+      statuses[res.statusCode] = (statuses[res.statusCode] ?? 0) + 1;
+      answered.set(key, statuses);
+    })
+  );
+
 export const stopHarness = async () => {
+  if (process.env.ROUTE_COVERAGE)
+    fs.writeFileSync(process.env.ROUTE_COVERAGE, JSON.stringify(Object.fromEntries(answered), null, 1));
   await (await import("./seeded-school.js")).closeSeededSchool();
   server?.close();
   await h.pool?.end();
@@ -194,3 +223,41 @@ export const person = key => ({ firstName: `F${key}`, lastName: `L${key}`, email
 
 /* Wait for background jobs queued by the requests so far */
 export const settleJobs = () => h.modules.jobs.drainJobs();
+
+/* Poll `check` until it returns something truthy, and return that; fail after `timeoutMs`.
+   Instead of a fixed sleep (AUD-090): waits exactly as long as the condition needs. */
+export const waitFor = async (check, { timeoutMs = 10_000, intervalMs = 10, message = "condition" } = {}) => {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await check();
+    if (value) return value;
+    if (Date.now() > until) assert.fail(`timed out after ${timeoutMs} ms waiting for ${message}`);
+    await new Promise(resolve => setTimeout(resolve, intervalMs));
+  }
+};
+
+/* The audit trail is written just after the response: the test school's entry matching
+   `filter`, once it is there */
+export const auditEntry = filter =>
+  waitFor(() => h.modules.AuditLog.findOne({ tenantId: h.tenant.id, ...filter }).lean(), {
+    message: `an audit entry ${JSON.stringify(filter)}`
+  });
+
+/* Connections of the test school's database waiting for a lock (a request queued behind a
+   row lock a test holds) */
+export const lockWaiters = async () =>
+  Number(
+    (
+      await h.pool.query(
+        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
+      )
+    ).rows[0].count
+  );
+
+/* Until `count` requests wait for a lock: as many as the school's connection pool lets reach
+   the database (TENANT_POOL_MAX), the rest wait for a connection */
+export const waitForLockWaiters = async count => {
+  const { default: env } = await import("../../src/common/config/env.config.js");
+  const reach = Math.min(count, env.tenancy.poolMaxPerTenant);
+  await waitFor(async () => (await lockWaiters()) >= reach, { message: `${reach} requests waiting for a lock` });
+};

@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { formatDay } from "../../src/common/utils/format.util.js";
 import { describe, it } from "node:test";
 import { addDays, isoWeekday } from "../../src/common/utils/date.util.js";
-import { h, world, request, get, post, del, person, settleJobs, tokenFor } from "../helpers/harness.js";
+import { h, world, request, get, post, patch, del, person, settleJobs, tokenFor } from "../helpers/harness.js";
 
 /* Substitution planning (D-79), in the current year (2026-27), on dates relative to today:
-   `target` is the next working day; the today block runs only when today is one.
+   `target` is the next working day. Today is made a working day when it is a weekly off (the
+   year's weekly off days are put back at the end), so the today block always runs (AUD-090).
      Class 9-S, 9-T (this suite's)
      tAbs   Subs Maths in 9-S, Periods 1 and 2: on (auto-approved) leave on `target`
      tAbs2  Subs Maths in 9-T, Period 1: on leave on `target`
@@ -31,9 +32,21 @@ const classFor = async level => {
 
 describe("substitutions: setup", () => {
   it("creates two sections, their lessons on the next working day, and the teachers", async () => {
-    const now = (await get(SUB)).data;
+    let now = (await get(SUB)).data;
+    if (now.closure === "WEEKLY_OFF") {
+      const year = (await get(`${A}/academic-years/current`)).data;
+      t.weeklyOff = { id: year.id, weeklyOffDays: year.weeklyOffDays, offSaturdays: year.offSaturdays };
+      const weekday = new Date(`${now.today}T00:00:00Z`).getUTCDay();
+      const week = Math.ceil(Number(now.today.slice(8, 10)) / 7);
+      await patch(`${A}/academic-years/${year.id}`, {
+        weeklyOffDays: year.weeklyOffDays.filter(day => day !== weekday),
+        offSaturdays: weekday === 6 ? year.offSaturdays.filter(n => n !== week) : year.offSaturdays
+      });
+      now = (await get(SUB)).data;
+    }
     t.today = now.today;
     t.todayWorking = now.workingDay;
+    assert.ok(t.todayWorking, `today (${t.today}) is a working day: ${now.closure}`);
     for (let i = 1; i <= 14 && !t.target; i++) {
       const date = addDays(t.today, i);
       if ((await planOn(date)).workingDay) t.target = date;
@@ -336,8 +349,7 @@ describe("substitutions: planning", () => {
 });
 
 describe("substitutions: today's registers", () => {
-  it("lets the planned substitute take the register; an unplanned lesson is leisure", async context => {
-    if (!t.todayWorking) return context.skip("today is not a working day");
+  it("lets the planned substitute take the register; an unplanned lesson is leisure", async () => {
     const today = t.slots[isoWeekday(t.today)];
     await post(`${HR}/staff-attendance`, { date: t.today, records: [{ userId: t.tAbs.userId, status: "ABSENT" }] });
     const planned = await put({
@@ -376,8 +388,7 @@ describe("substitutions: today's registers", () => {
     assert.match(leisure.free.reason, /^Leisure: .+ was away and nobody was planned to cover it$/);
   });
 
-  it("honours a plan only while it is needed: the teacher back takes their own lesson", async context => {
-    if (!t.todayWorking) return context.skip("today is not a working day");
+  it("honours a plan only while it is needed: the teacher back takes their own lesson", async () => {
     const today = t.slots[isoWeekday(t.today)];
     const as = h.tokens["subs-tOther"];
     const art = await put({
@@ -485,5 +496,13 @@ describe("substitutions: when the timetable changes", () => {
     assert.equal(await cancelledNotes(), before + expected);
     const mine = (await get(`${SUB}/mine?from=${t.today}&to=${t.target}`, { as: h.tokens["subs-tOther"] })).data;
     assert.deepEqual(mine.duties, []);
+  });
+});
+
+describe("substitutions: clean-up", () => {
+  it("puts back the year's weekly off days when the setup made today a working day", async () => {
+    if (!t.weeklyOff) return;
+    const { id, ...offDays } = t.weeklyOff;
+    await patch(`${A}/academic-years/${id}`, offDays);
   });
 });

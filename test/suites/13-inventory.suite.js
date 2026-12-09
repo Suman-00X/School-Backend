@@ -3,7 +3,19 @@ import ExcelJS from "exceljs";
 import { readableDates } from "../../src/common/utils/format.util.js";
 import { before, describe, it } from "node:test";
 import { addDays, todayIn } from "../../src/common/utils/date.util.js";
-import { h, world, request, get, post, patch, del, count, settleJobs, uuid } from "../helpers/harness.js";
+import {
+  h,
+  world,
+  request,
+  get,
+  post,
+  patch,
+  del,
+  count,
+  settleJobs,
+  uuid,
+  waitForLockWaiters
+} from "../helpers/harness.js";
 import { moduleManagers } from "../helpers/fixtures.js";
 
 const I = "/api/v1/inventory";
@@ -364,12 +376,10 @@ describe("inventory: stock movements", () => {
       await client.query("BEGIN");
       await client.query("SELECT id FROM inventory_items WHERE id = $1 FOR UPDATE", [world.paper.id]);
       const issue = () => move(world.paper.id, { type: "ISSUE", quantity: 3, issuedTo: "Exam cell" });
-      const both = Promise.all([issue(), issue()]);
-      const early = await Promise.race([
-        both.then(() => "finished"),
-        new Promise(resolve => setTimeout(() => resolve("waiting"), 300))
-      ]);
-      assert.equal(early, "waiting", "movements wait while another transaction holds the item");
+      let finished = 0;
+      const both = Promise.all([issue(), issue()].map(movement => movement.finally(() => finished++)));
+      await waitForLockWaiters(2);
+      assert.equal(finished, 0, "movements wait while another transaction holds the item");
       await client.query("ROLLBACK");
       results = await both;
     } finally {

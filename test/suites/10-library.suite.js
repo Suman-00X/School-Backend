@@ -2,7 +2,19 @@ import assert from "node:assert/strict";
 import { before, describe, it } from "node:test";
 import { addDays, daysBetween, todayIn } from "../../src/common/utils/date.util.js";
 import { formatDay, formatMoney, plural, readableDates } from "../../src/common/utils/format.util.js";
-import { h, world, request, get, post, patch, del, settleJobs, tokenFor, uuid } from "../helpers/harness.js";
+import {
+  h,
+  world,
+  request,
+  get,
+  post,
+  patch,
+  del,
+  settleJobs,
+  tokenFor,
+  uuid,
+  auditEntry
+} from "../helpers/harness.js";
 import { moduleManagers } from "../helpers/fixtures.js";
 
 const L = "/api/v1/library";
@@ -701,8 +713,7 @@ describe("library: circulation", () => {
     assert.equal(loan.data.fineIsFinal, false);
     lib.lateLoan = loan.data;
 
-    await new Promise(resolve => setTimeout(resolve, 50));
-    const audit = await h.modules.AuditLog.findOne({ tenantId: h.tenant.id, entityId: loan.data.id }).lean();
+    const audit = await auditEntry({ entityId: loan.data.id });
     assert.equal(audit.permission, "library.loans.circulate");
     /* The date is kept; the reason's words are not (AUD-016: no free text in the audit log) */
     assert.deepEqual([audit.payload.issuedOn, audit.payload.backdateReason], [issuedOn, "[redacted]"]);

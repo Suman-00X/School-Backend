@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import jwt from "jsonwebtoken";
-import { h, world, request, get, post, patch, del, settleJobs, tokenFor } from "../helpers/harness.js";
+import { h, world, request, get, post, patch, del, settleJobs, tokenFor, auditEntry } from "../helpers/harness.js";
 
 const AUTH = "/api/v1/auth";
 const PASSWORD = "Sunrise2026";
@@ -225,8 +225,7 @@ describe("auth: passwords", () => {
     assert.equal((await login(teacher.email, "Moonrise2027")).status, 201);
 
     /* The audit trail records the change, never the passwords */
-    await new Promise(resolve => setTimeout(resolve, 100));
-    const entry = await h.modules.AuditLog.findOne({ permission: "auth.credentials.changeOwn" }).lean();
+    const entry = await auditEntry({ permission: "auth.credentials.changeOwn" });
     assert.ok(entry);
     assert.doesNotMatch(JSON.stringify(entry), /Moonrise2027|Sunrise2026/);
   });

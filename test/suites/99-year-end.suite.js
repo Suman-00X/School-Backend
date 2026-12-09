@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { h, world, request, get, post, patch, person } from "../helpers/harness.js";
+import { h, world, request, get, post, patch, person, auditEntry } from "../helpers/harness.js";
 
 const A = "/api/v1/academics";
 
@@ -157,7 +157,7 @@ describe("year end", () => {
        and a deactivated account's tokens are refused on every request (AUD-042) */
     const leaver = (await post(`/api/v1/users/staff`, { role: "ACCOUNTANT", user: person("leaver-accountant") })).data;
     await request("DELETE", `/api/v1/users/${leaver.userId}`);
-    await new Promise(resolve => setTimeout(resolve, 300));
+    await auditEntry({ method: "DELETE", path: `/api/v1/users/${leaver.userId}` });
     const { AuditLog } = h.modules;
 
     const admission = await AuditLog.findOne({ permission: "users.students.admit" }).lean();

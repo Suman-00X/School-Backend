@@ -3,12 +3,17 @@
    through `world`; each declares the suites whose data it uses (`requires`), so one suite can
    run alone with its prerequisites: SUITES=55-fee-billing npm test, or
    npm run test:e2e -- --suite 55-fee-billing (test/helpers/suite-plan.js). */
+/* First: no .env, no inherited settings, loopback-only network (AUD-092) */
+import "./helpers/test-env.js";
+/* Then the test clock: "today" inside the suites' school year, whatever the date (AUD-090) */
+import { clockNote } from "./helpers/clock.js";
 import { after, before } from "node:test";
-import { startHarness, stopHarness } from "./helpers/harness.js";
+import { prepareHarness, startHarness, stopHarness } from "./helpers/harness.js";
 import { redisSkipReason, startTestRedis, stopTestRedis } from "./helpers/redis.js";
 import { checkTracedDependencies, planSuites, tracing } from "./helpers/suite-plan.js";
 
 const plan = planSuites();
+if (clockNote()) console.log(clockNote());
 if (process.env.SUITES) {
   const prerequisites = plan.filter(suite => !suite.selected).map(suite => suite.id);
   console.log(
@@ -23,6 +28,10 @@ if (process.env.SUITES) {
    redis-server when one is installed (set before the suites load: they read it then) */
 const redis = await startTestRedis();
 if (!redis.url) console.warn(`Redis suites skipped: ${redisSkipReason()}`);
+
+/* Databases up and the environment set before the suites load: some import app modules,
+   and with them the configuration, at load time */
+await prepareHarness();
 
 before(startHarness, { timeout: 240_000 });
 after(stopHarness);

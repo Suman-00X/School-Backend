@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { h, world, request, get, post, patch, del, person, settleJobs, tokenFor } from "../helpers/harness.js";
+import { h, world, request, get, post, patch, del, person, settleJobs, tokenFor, waitFor } from "../helpers/harness.js";
 
 /* helpdesk (categories, tickets, FAQs, reports) and portal/helpdesk: anyone raises a ticket in
    a category their role may use; the category's handlers work it. office and accountant handle
@@ -330,11 +330,15 @@ describe("Helpdesk", () => {
     );
     for (const note of notes) assertNoMother(note, "a notice");
 
-    /* Nothing the raiser did on it is in the audit trail; their named ticket is */
-    await new Promise(resolve => setTimeout(resolve, 300));
+    /* Nothing the raiser did on it is in the audit trail; their named ticket is. Entries are
+       written just after each response; hers on the anonymous ticket were sent a dozen
+       requests and a job run ago, so once the named ticket's entry is there, theirs would be */
+    await waitFor(
+      async () => (await h.modules.AuditLog.countDocuments({ userId: t.motherUserId, entityId: t.fees.id })) >= 1,
+      { message: "her named ticket's audit entry" }
+    );
     assert.equal(await h.modules.AuditLog.countDocuments({ userId: t.motherUserId, path: new RegExp(t.anon.id) }), 0);
     assert.equal(await h.modules.AuditLog.countDocuments({ userId: t.motherUserId, entityId: t.anon.id }), 0);
-    assert.ok((await h.modules.AuditLog.countDocuments({ userId: t.motherUserId, entityId: t.fees.id })) >= 1);
     const activity = await get(`${HD}/activity?limit=100`);
     assertNoMother(
       activity.data.filter(e => JSON.stringify(e).includes(t.anon.id)),

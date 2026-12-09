@@ -3,7 +3,22 @@ import { formatMoney } from "../../src/common/utils/format.util.js";
 import { describe, it } from "node:test";
 import { todayIn } from "../../src/common/utils/date.util.js";
 import { annualFees, lateFeeFor, splitByShares } from "../../src/modules/finance/shared/utils/invoiceMath.util.js";
-import { h, world, request, call, get, post, patch, del, person, settleJobs, tokenFor, count } from "../helpers/harness.js";
+import {
+  h,
+  world,
+  request,
+  call,
+  get,
+  post,
+  patch,
+  del,
+  person,
+  settleJobs,
+  tokenFor,
+  count,
+  waitForLockWaiters,
+  auditEntry
+} from "../helpers/harness.js";
 import { pdfText } from "../helpers/pdf.js";
 
 /* Installment plans (D-17), concessions (D-18), late-fee slabs and waivers (D-19),
@@ -38,7 +53,7 @@ const whileLocked = async (lockSql, params, requests) => {
     await holder.query(lockSql, params);
     let finished = 0;
     const pending = requests.map(fire => fire().finally(() => finished++));
-    await new Promise(resolve => setTimeout(resolve, 300));
+    await waitForLockWaiters(requests.length);
     assert.equal(finished, 0, "every request waits for the row lock");
     await holder.query("COMMIT");
     return await Promise.all(pending);
@@ -725,8 +740,7 @@ describe("finance: each school's own Razorpay keys (D-20)", () => {
     assert.match(row.key_secret, /^enc:v1:/);
     assert.ok(!row.key_secret.includes(keySecret) && !row.webhook_secret.includes(webhookSecret));
 
-    await new Promise(resolve => setTimeout(resolve, 200));
-    const audit = await h.modules.AuditLog.findOne({ permission: "finance.paymentSettings.manage" }).lean();
+    const audit = await auditEntry({ permission: "finance.paymentSettings.manage" });
     assert.equal(audit.payload.keyId, "rzp_test_School1Key");
     assert.ok(!("keySecret" in audit.payload) && !("webhookSecret" in audit.payload), "not in the audit trail");
 
