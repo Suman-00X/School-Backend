@@ -235,7 +235,14 @@ const config = {
        app signs out after the same time without a click or key press). Staff (every
        employee role) and families (students, parents) separately; 0 turns it off. */
     idleMinutesStaff: nonNegative("SESSION_IDLE_MINUTES_STAFF", 30),
-    idleMinutesFamily: nonNegative("SESSION_IDLE_MINUTES_FAMILY", 0)
+    idleMinutesFamily: nonNegative("SESSION_IDLE_MINUTES_FAMILY", 0),
+    /* Password hashes computed at once by this process (AUD-087): each takes a thread of
+       Node's pool (UV_THREADPOOL_SIZE, 4 by default), so file and DNS work keep some.
+       Default: the pool size less one, at least one. */
+    passwordHashConcurrency: positive(
+      "PASSWORD_HASH_CONCURRENCY",
+      Math.max(1, (Number(process.env.UV_THREADPOOL_SIZE) || 4) - 1)
+    )
   },
   /* The admin console (system admins, modules/platform) */
   platform: {

@@ -282,7 +282,7 @@ describe("auth: passwords", () => {
     assert.equal(locked.status, 429);
     assert.match(
       locked.body.message,
-      /^Too many sign-in attempts\. Try again in 1[45] minute\(s\), or reset your password\.$/
+      /^Too many sign-in attempts\. Try again in 1[45] minutes, or reset your password\.$/
     );
 
     /* Unknown accounts answer exactly the same way, so lockouts reveal nothing */
@@ -296,7 +296,7 @@ describe("auth: passwords", () => {
 
   it("stores only password hashes, never passwords", async () => {
     const { rows } = await h.pool.query("SELECT password_hash FROM users WHERE id = $1", [world.auth.mother.id]);
-    assert.match(rows[0].password_hash, /^scrypt\$32768\$8\$1\$/);
+    assert.match(rows[0].password_hash, /^scrypt\$16384\$8\$5\$/);
     assert.doesNotMatch(rows[0].password_hash, new RegExp(PASSWORD));
   });
 });

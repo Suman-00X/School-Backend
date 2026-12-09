@@ -50,6 +50,12 @@ const tokens = (user, session, secret) => ({
   idleTimeoutMinutes: idleMinutesFor(user.role)
 });
 
+/* Email-only sign-in checks the password in at most this many of the person's schools (each
+   check is one password hash); a person in more is asked to use the school's own link (AUD-131) */
+export const MAX_SIGN_IN_SCHOOLS = 20;
+const TOO_MANY_SCHOOLS =
+  "The email or password is incorrect. This email is used in many schools: sign in with the link in an email from your school (it names the school).";
+
 /* Two tabs refreshing at once: the loser presents the token the winner just rotated.
    Within this window that is refused without ending the session. */
 const ROTATION_GRACE_MS = 30_000;
@@ -59,7 +65,9 @@ const DISABLED = "This account is disabled. Please contact the school office.";
 /* One school's answer to an email (or username) and password, inside the school's databases.
    The attempt is claimed first (lockout), and there is always one hash check, so timing
    does not reveal unknown accounts
-   -> { outcome: MATCH | WRONG | DISABLED | NO_LOGIN | LOCKED | SUSPENDED, user?, reason? }.
+   -> { outcome: MATCH | WRONG | DISABLED | NO_LOGIN | LOCKED | SUSPENDED, user?, reason?, attempt }.
+   A WRONG answer is recorded by the caller (recordFailure), which knows whether the password
+   was right in another of the person's schools (then it is not a failure at all, AUD-046).
    A suspended school's database is opened for this check only: the right password hears that
    the school is suspended, a wrong one gets the usual answer. */
 const checkPassword = async (tenant, { email, username, password }, client) => {
@@ -77,20 +85,7 @@ const checkPassword = async (tenant, { email, username, password }, client) => {
       const ctx = { tenantId: tenant.id, role: "SYSTEM" };
       const user = await accountService.credentials.find(ctx, email ? { email } : { username });
       const valid = await verifyPassword(password, user?.passwordHash);
-      if (!user || !valid) {
-        if (user) {
-          auditAuth({
-            tenantId: tenant.id,
-            userId: user.id,
-            role: user.role,
-            actor: actorSnapshot(user),
-            event: "login.failed",
-            statusCode: 401,
-            ...client
-          });
-        }
-        return { outcome: "WRONG" };
-      }
+      if (!user || !valid) return { outcome: "WRONG", tenant, user, attempt };
       if (user.status !== "ACTIVE") return { outcome: "DISABLED" };
       await signInThrottle.clear(attempt);
       if (suspended) return { outcome: "SUSPENDED" };
@@ -101,6 +96,25 @@ const checkPassword = async (tenant, { email, username, password }, client) => {
     },
     { allowSuspended: suspended }
   );
+};
+
+/* A wrong password in one school: the security log of that school says so */
+const recordFailure = ({ tenant, user }, client) => {
+  if (!user) return;
+  runInTenant(
+    tenant.id,
+    () =>
+      auditAuth({
+        tenantId: tenant.id,
+        userId: user.id,
+        role: user.role,
+        actor: actorSnapshot(user),
+        event: "login.failed",
+        statusCode: 401,
+        ...client
+      }),
+    { allowSuspended: tenant.status === "SUSPENDED" }
+  ).catch(error => logger.warn({ err: error, tenantId: tenant.id }, "Could not record a failed sign-in"));
 };
 
 /* A new session for a checked account, inside its school's databases. password: to upgrade
@@ -150,7 +164,10 @@ const signInToSchool = async (tenant, unknownKey, credentials, client) => {
   }
   const result = await checkPassword(tenant, credentials, client);
   if (result.outcome === "LOCKED") throw result.error;
-  if (result.outcome === "WRONG") throw unauthorized(BAD_CREDENTIALS);
+  if (result.outcome === "WRONG") {
+    recordFailure(result, client);
+    throw unauthorized(BAD_CREDENTIALS);
+  }
   if (result.outcome === "DISABLED") throw forbidden(DISABLED);
   if (result.outcome === "SUSPENDED") throw schoolSuspended();
   if (result.outcome === "NO_LOGIN") throw forbidden(result.reason);
@@ -179,21 +196,32 @@ const schoolChoice = ({ tenant, user }) =>
     logoUrl: await settingsService.logoUrl({ tenantId: tenant.id, role: "SYSTEM" }).catch(() => null)
   }));
 
+/* Outcomes that mean the password itself was right in that school */
+const PASSWORD_RIGHT = new Set(["MATCH", "DISABLED", "SUSPENDED", "NO_LOGIN"]);
+
 /* Signed in by email alone: the password is checked in every school that has the email
-   (at most 20, side by side), and only schools where it is right are ever named.
+   (at most MAX_SIGN_IN_SCHOOLS, side by side), and only schools where it is right are ever named.
    - right in one school: signed in there
    - right in several: { chooseSchool, schools }; the client signs in again with schoolId
    - right nowhere: 403 when it was right for disabled accounts only; 429 when a school
-     could not be checked because of a lockout (500 when it could not answer); else 401.
-   Disabled or locked accounts in one school never block the others. */
+     could not be checked because of a lockout (500 when it could not answer); else 401
+     (which also says to use the school's link when the email is in more schools than checked).
+   Disabled or locked accounts in one school never block the others. Where the password was
+   wrong but right in another school, that school's attempt is taken back and nothing is
+   logged there: using one school never locks the person out of another (AUD-046). */
 const signInByEmail = async (credentials, client) => {
-  const schools = await accountService.credentials.schoolsFor(
+  const found = await accountService.credentials.schoolsFor(
     credentials.email ? { email: credentials.email } : { username: credentials.username },
-    { includeSuspended: true }
+    { includeSuspended: true, limit: MAX_SIGN_IN_SCHOOLS + 1 }
   );
-  if (!schools.length) return signInToSchool(null, "directory", credentials, client);
+  if (!found.length) return signInToSchool(null, "directory", credentials, client);
+  const schools = found.slice(0, MAX_SIGN_IN_SCHOOLS);
 
   const results = await Promise.all(schools.map(tenant => checkSafely(tenant, credentials, client)));
+  const wrong = results.filter(r => r.outcome === "WRONG" && r.attempt);
+  if (results.some(r => PASSWORD_RIGHT.has(r.outcome)))
+    await Promise.all(wrong.map(r => signInThrottle.refund(r.attempt)));
+  else wrong.forEach(r => recordFailure(r, client));
   const matches = results.filter(r => r.outcome === "MATCH");
   if (matches.length === 1) return startSession(matches[0].tenant, matches[0].user, credentials.password, client);
   if (matches.length > 1) return { chooseSchool: true, schools: await Promise.all(matches.map(schoolChoice)) };
@@ -204,7 +232,7 @@ const signInByEmail = async (credentials, client) => {
   if (noLogin) throw forbidden(noLogin.reason);
   const unchecked = results.find(r => r.outcome === "LOCKED") ?? results.find(r => r.outcome === "ERROR");
   if (unchecked) throw unchecked.error;
-  throw unauthorized(BAD_CREDENTIALS);
+  throw unauthorized(found.length > MAX_SIGN_IN_SCHOOLS ? TOO_MANY_SCHOOLS : BAD_CREDENTIALS);
 };
 
 /* Rotate a refresh token, inside the school's databases */

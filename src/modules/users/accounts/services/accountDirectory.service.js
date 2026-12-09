@@ -59,8 +59,9 @@ export const accountDirectory = {
     ),
 
   /* For sign-in: active schools with an account for this email, or { email } / { username }
-     (at most 20); { includeSuspended } adds suspended schools */
-  schoolsFor: (identifier, options = {}) => loginDirectory.schoolsFor(identifier, { ...options, limit: MAX_SCHOOLS }),
+     (at most 20 unless options.limit says otherwise; null: every one, for reset links, which
+     cost no password check, AUD-131); { includeSuspended } adds suspended schools */
+  schoolsFor: (identifier, options = {}) => loginDirectory.schoolsFor(identifier, { limit: MAX_SCHOOLS, ...options }),
 
   /* For sign-in by mobile number: [{ tenantId, code, name, userId }] in active schools */
   accountsForPhone: e164 => loginDirectory.accountsForPhone(e164, { limit: MAX_PHONE_ACCOUNTS }),

@@ -51,7 +51,7 @@ const sendResetIn = async (school, address) => {
 };
 
 /* Spend a link, inside its school's databases */
-const spendLink = async ({ token, password }) => {
+const spendLink = async ({ token, password }, client = {}) => {
   /* Cheap check first: no 32 MB hash for a link that cannot work */
   const known = await authTokenRepository.findUsable(digest(token));
   if (!known) throw unprocessable(LINK_INVALID);
@@ -68,9 +68,23 @@ const spendLink = async ({ token, password }) => {
     await accountService.credentials.setPasswordHash(ctx, user.id, passwordHash, { dbc: tx });
     await authTokenRepository.spendUnused(row.tenantId, user.id, { dbc: tx });
     await sessionService.revokeAllForUser(ctx, user.id, { reason: "PASSWORD_RESET", dbc: tx });
-    return { purpose: row.purpose, userId: user.id };
+    return {
+      purpose: row.purpose,
+      userId: user.id,
+      tenantId: row.tenantId,
+      email: user.email,
+      username: user.username
+    };
   });
   if (outcome.error) throw unprocessable(outcome.error);
+  /* A new password lifts the account's sign-in lockout (AUD-049): someone who kept it locked
+     with wrong guesses cannot keep the owner out once they reset */
+  const ip = client.ipAddress ?? "unknown";
+  await Promise.all(
+    [outcome.email, outcome.username && `username:${outcome.username}`]
+      .filter(Boolean)
+      .map(account => signInThrottle.clearAccount({ tenantKey: outcome.tenantId, email: account, ip }))
+  );
   /* A reset may follow a stolen password: tokens already issued stop working.
        (A first password from an invitation has nothing to end.) */
   if (outcome.purpose === "RESET") await revokeUserTokens(outcome.userId);
@@ -182,14 +196,14 @@ export const credentialService = {
   },
 
   /* The schools a reset request without a school code goes to */
-  resetSchools: address => accountService.credentials.schoolsFor(address),
+  resetSchools: address => accountService.credentials.schoolsFor(address, { limit: null }),
 
   /* Spend an invitation or reset link: set the password and end every session */
-  resetPassword: async ({ token, password }) => {
+  resetPassword: async ({ token, password }, client) => {
     const [tenantId] = String(token).split(".");
     if (!UUID.test(tenantId ?? "")) throw unprocessable(LINK_INVALID);
     try {
-      return await runInTenant(tenantId, () => spendLink({ token, password }));
+      return await runInTenant(tenantId, () => spendLink({ token, password }, client));
     } catch (error) {
       if (error.status === 404 || error.status === 403) throw unprocessable(LINK_INVALID);
       throw error;

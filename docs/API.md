@@ -70,9 +70,13 @@ A disabled or locked account in one school never blocks signing in to another. W
 
 `schoolId` (or, for older clients, `schoolCode`) names the school and skips the search; send one of them, not both (`400`).
 
-**Lockout and limits:**
-- After 5 failures the account is locked for 15 minutes (429).
+**Lockout and limits** (per school and account, AUD-046/AUD-049):
+- 5 failed sign-ins from one IP lock that IP out of that account for 15 minutes (429); its further attempts are refused without counting anywhere else.
+- From anywhere, past 5 failures each attempt waits a little longer (250 ms doubling, at most 4 s), and past 50 in the window new IPs are refused (429). IPs the account signed in from in the last 30 days are never refused for this, and resetting the password clears the count.
+- A password that is right in one of the person's schools never counts as a failure in another.
+- Sign-in by email alone checks at most 20 schools; a person in more gets a 401 that says to use the sign-in link from their school's email (it names the school).
 - Sign-in and reset requests are rate-limited per IP and email.
+- New passwords (reset, first sign-in, change) must be 8-128 characters with a letter and a digit, and not on the bundled list of common passwords (400 "password is too common and easy to guess…").
 
 **Revocation:** an access token stops working at once when you sign out, reset your password, or an administrator deactivates the account.
 

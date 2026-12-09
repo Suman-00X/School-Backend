@@ -220,7 +220,7 @@ describe("auth: sign-in without a school code", () => {
     assert.equal(locked.status, 429);
     assert.match(
       locked.body.message,
-      /^Too many sign-in attempts\. Try again in \d+ minute\(s\), or reset your password\.$/
+      /^Too many sign-in attempts\. Try again in \d+ minutes?, or reset your password\.$/
     );
 
     /* Unknown emails are limited the same way */
@@ -228,6 +228,60 @@ describe("auth: sign-in without a school code", () => {
     for (let i = 0; i < 6; i++)
       ghost.push((await login({ email: "ghost.directory@test.school", password: PASSWORD })).status);
     assert.deepEqual(ghost, [401, 401, 401, 401, 401, 429]);
+  });
+
+  it("never counts a password that is right in one school as a failure in another (AUD-046)", async () => {
+    const email = "split.person@test.school";
+    const failures = () =>
+      h.modules.AuditLog.countDocuments({ tenantId: h.tenant.id, permission: "auth.login.failed" });
+    const before = await failures();
+    /* More sign-ins to OTH than the lockout allows: TST's check of each is taken back */
+    for (let i = 0; i < 7; i++) assert.equal((await login({ email, password: OTHER_PASSWORD })).status, 201);
+    assert.equal((await login({ email, password: PASSWORD, schoolCode: "TST" })).status, 201, "TST is not locked");
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(await failures(), before, "and TST's security log shows no false failures");
+
+    /* Wrong in both: a failure in both, as before */
+    assert.equal((await login({ email, password: "Wrong2026x" })).status, 401);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(await failures(), before + 1);
+  });
+
+  it("keeps one address from locking an account for everyone, and a reset lifts a lockout (AUD-049)", async () => {
+    const email = "guarded.person@test.school";
+    await account({ school: "TST", email });
+    const { sessionService } = await import("../../src/modules/auth/sessions/index.js");
+    const { cache } = await import("../../src/common/cache/cache.js");
+    const from = (password, ip) =>
+      sessionService.login({ email, password, schoolCode: "TST" }, { ipAddress: ip, userAgent: "test" }).then(
+        () => 201,
+        error => error.status
+      );
+
+    /* One address guessing: refused after five, however many more it sends... */
+    for (let i = 0; i < 5; i++) assert.equal(await from("Wrong2026x", "203.0.113.9"), 401);
+    for (let i = 0; i < 60; i++) assert.equal(await from("Wrong2026x", "203.0.113.9"), 429);
+    /* ...and the refusals never reach the account-wide limit: the owner elsewhere signs in */
+    assert.equal(await from(PASSWORD, "198.51.100.20"), 201);
+
+    /* Distributed guessing up to the account-wide limit (50) locks out new addresses only:
+       the owner's recent address still signs in */
+    const accountKey = `auth:attempts:${h.tenant.id}:${email}`;
+    await cache.set(accountKey, 50, 900);
+    assert.equal(await from(PASSWORD, "192.0.2.44"), 429);
+    assert.equal(await from(PASSWORD, "198.51.100.20"), 201, "a trusted address is never locked out");
+
+    /* Locked again: resetting the password lifts it */
+    await cache.set(accountKey, 50, 900);
+    assert.equal(await from(PASSWORD, "192.0.2.45"), 429);
+    await request("POST", `${AUTH}/password-reset-requests`, { as: null, body: { email, schoolCode: "TST" } });
+    await settleJobs();
+    const reset = await request("POST", `${AUTH}/password-resets`, {
+      as: null,
+      body: { token: tokenIn(lastEmailTo(email)), password: PASSWORD }
+    });
+    assert.equal(reset.status, 200);
+    assert.equal(await from(PASSWORD, "192.0.2.45"), 201);
   });
 
   it("sends a reset link from every school when no school code is given", async () => {

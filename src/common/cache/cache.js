@@ -13,8 +13,31 @@ import { counter, gauge } from "../observability/metrics.js";
    this process's memory. Security state that must not degrade silently (revocation markers)
    reads and writes with { strict: true }, which throws instead. */
 
-const memoryStore = () => {
+/* In-process store (development, tests, and counters while Redis fails). Bounded (AUD-085):
+   expired keys are swept once a minute, and past MEMORY_MAX_ENTRIES the oldest keys are
+   dropped, so unauthenticated keys (sign-in counters for unknown emails, unknown school ids)
+   cannot grow the process without end. */
+export const MEMORY_SWEEP_MS = 60_000;
+export const MEMORY_MAX_ENTRIES = 100_000;
+
+export const memoryStore = ({ maxEntries = MEMORY_MAX_ENTRIES, sweepMs = MEMORY_SWEEP_MS } = {}) => {
   const entries = new Map();
+  const sweep = (now = Date.now()) => {
+    for (const [key, entry] of entries) if (entry.expiresAt < now) entries.delete(key);
+  };
+  /* Map keeps insertion order: a write moves its key to the end, so the first keys are the
+     least recently written */
+  const put = (key, entry) => {
+    entries.delete(key);
+    entries.set(key, entry);
+    if (entries.size <= maxEntries) return;
+    sweep();
+    for (const oldest of entries.keys()) {
+      if (entries.size <= maxEntries) break;
+      entries.delete(oldest);
+    }
+  };
+  if (sweepMs > 0) setInterval(() => sweep(), sweepMs).unref();
   return {
     get: async key => {
       const entry = entries.get(key);
@@ -26,7 +49,7 @@ const memoryStore = () => {
       return JSON.parse(entry.value);
     },
     set: async (key, value, ttlSeconds) => {
-      entries.set(key, { value: JSON.stringify(value), expiresAt: Date.now() + ttlSeconds * 1000 });
+      put(key, { value: JSON.stringify(value), expiresAt: Date.now() + ttlSeconds * 1000 });
     },
     del: async key => {
       entries.delete(key);
@@ -36,22 +59,24 @@ const memoryStore = () => {
       const entry = entries.get(key);
       const live = entry && entry.expiresAt >= Date.now();
       const value = (live ? JSON.parse(entry.value) : 0) + 1;
-      entries.set(key, {
-        value: JSON.stringify(value),
-        expiresAt: live ? entry.expiresAt : Date.now() + ttlSeconds * 1000
-      });
-      return {
-        value,
-        ttlSeconds: Math.ceil(((live ? entry.expiresAt : Date.now() + ttlSeconds * 1000) - Date.now()) / 1000)
-      };
+      const expiresAt = live ? entry.expiresAt : Date.now() + ttlSeconds * 1000;
+      put(key, { value: JSON.stringify(value), expiresAt });
+      return { value, ttlSeconds: Math.ceil((expiresAt - Date.now()) / 1000) };
+    },
+    /* Takes one back from a live counter (never below 0, never starts one) */
+    decrement: async key => {
+      const entry = entries.get(key);
+      if (!entry || entry.expiresAt < Date.now()) return;
+      entry.value = JSON.stringify(Math.max(0, JSON.parse(entry.value) - 1));
     },
     clear: async () => entries.clear(),
+    sweep,
     size: () => entries.size
   };
 };
 
 const failures = counter("cache_errors_total", "Shared cache (Redis) operations that failed and degraded", ["op"]);
-for (const op of ["get", "set", "del", "increment", "connection"]) failures.inc({ op }, 0);
+for (const op of ["get", "set", "del", "increment", "decrement", "connection"]) failures.inc({ op }, 0);
 
 /* One warning per kind of failure per 30 s: an outage must not flood the log */
 const WARN_EVERY_MS = 30_000;
@@ -88,6 +113,14 @@ export const createRedisStore = async (url, { commandTimeoutMs = env.redisComman
     increment: async (key, ttlSeconds) => {
       const [[, value], , [, ttl]] = await redis.multi().incr(key).expire(key, ttlSeconds, "NX").ttl(key).exec();
       return { value, ttlSeconds: ttl };
+    },
+    /* Only a counter that exists, and never below 0 (a plain DECR would start one at -1) */
+    decrement: async key => {
+      await redis.eval(
+        "local v = tonumber(redis.call('GET', KEYS[1])) if v and v > 0 then return redis.call('DECR', KEYS[1]) end return 0",
+        1,
+        key
+      );
     },
     clear: async () => {},
     up: () => redis.status === "ready",
@@ -150,6 +183,14 @@ export const cache = {
       "increment",
       () => store.increment(key, ttlSeconds),
       () => fallback.increment(key, ttlSeconds)
+    ),
+  /* Takes one back from a counter (an attempt that turned out not to count); a no-op when
+     the store fails */
+  decrement: key =>
+    degrade(
+      "decrement",
+      () => store.decrement(key),
+      () => fallback.decrement(key)
     ),
   clear: () => store.clear(),
 

@@ -101,9 +101,9 @@ export const loginDirectory = {
 
   /* Active schools with an account for this email, or { email } / { username }
      -> [{ id, code, name, status }], by name. includeSuspended: suspended schools too
-     (sign-in tells a right password that the school is suspended) */
-  schoolsFor: (identifier, { limit, includeSuspended = false }) =>
-    platformDb()
+     (sign-in tells a right password that the school is suspended); limit: null for all */
+  schoolsFor: (identifier, { limit, includeSuspended = false }) => {
+    const query = platformDb()
       .select({
         id: platformTenants.id,
         code: platformTenants.code,
@@ -121,8 +121,9 @@ export const loginDirectory = {
           includeSuspended ? undefined : eq(platformTenants.status, "ACTIVE")
         )
       )
-      .orderBy(platformTenants.name, platformTenants.code)
-      .limit(limit),
+      .orderBy(platformTenants.name, platformTenants.code);
+    return limit ? query.limit(limit) : query;
+  },
 
   /* Accounts in active schools that use this mobile number -> [{ tenantId, code, name, userId }] */
   accountsForPhone: (e164, { limit }) =>

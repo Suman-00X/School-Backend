@@ -18,7 +18,7 @@ export const credentialController = {
   },
 
   reset: async (req, res) => {
-    const { purpose } = await credentialService.resetPassword(req.body);
+    const { purpose } = await credentialService.resetPassword(req.body, clientInfo(req));
     return done(
       res,
       purpose === "INVITE" ? "Password set. You can now sign in." : "Password changed. Please sign in again."
