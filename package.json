@@ -32,6 +32,7 @@
     "test:unit": "node --test --test-reporter=spec \"test/unit/**/*.test.js\"",
     "test:e2e": "node test/run-e2e.js",
     "test:policy-snapshot": "node test/helpers/policy-snapshot.js --write",
+    "load-test": "node scripts/load-test.js",
     "worker": "node --import ./src/common/observability/tracing.register.js src/worker.js",
     "lint": "eslint .",
     "check:cycles": "node scripts/check-cycles.js",
