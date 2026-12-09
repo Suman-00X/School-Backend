@@ -171,6 +171,13 @@ export const seedDemoSchool = async ({ baseUrl, schoolCode, adminEmail, password
     return days;
   };
   const nextSchoolDay = from => schoolDaysFrom(from, 1)[0];
+  /* n school days from `from` inside one calendar year (a leave request can't cross 31 Dec):
+     when they would, they start on the first school day of the next year instead */
+  const leaveDaysFrom = (from, n) => {
+    const days = schoolDaysFrom(from, n);
+    if (days.at(-1)?.slice(0, 4) === days[0]?.slice(0, 4)) return days;
+    return schoolDaysFrom(nextSchoolDay(`${Number(days[0].slice(0, 4)) + 1}-01-01`), n);
+  };
 
   /* ================= school profile ================= */
   step("school profile");
@@ -1188,7 +1195,7 @@ export const seedDemoSchool = async ({ baseUrl, schoolCode, adminEmail, password
     })
   ).data;
   await hr.post(`/hr/leave-requests/${halfDay.id}/decision`, { decision: "APPROVED" });
-  const [sickFrom, sickTo] = schoolDaysFrom(addDays(today, 3), 2);
+  const [sickFrom, sickTo] = leaveDaysFrom(addDays(today, 3), 2);
   await (
     await as("sc2")
   ).post("/hr/leave-requests", {
@@ -1197,12 +1204,12 @@ export const seedDemoSchool = async ({ baseUrl, schoolCode, adminEmail, password
     toDate: sickTo,
     reason: "Minor medical procedure"
   });
-  const earnedFrom = nextSchoolDay(addDays(today, 10));
+  const earnedDays = leaveDaysFrom(nextSchoolDay(addDays(today, 10)), 5);
   const refused = (
     await accountant.post("/hr/leave-requests", {
       leaveTypeId: leaveTypes.EL.id,
-      fromDate: earnedFrom,
-      toDate: schoolDaysFrom(earnedFrom, 5).at(-1),
+      fromDate: earnedDays[0],
+      toDate: earnedDays.at(-1),
       reason: "Family trip"
     })
   ).data;
