@@ -1,5 +1,5 @@
 import { created, ok, paginated } from "../../../../common/http/responses.js";
-import { unprocessable } from "../../../../common/http/errors.js";
+import { AppError, ERROR_CODES, unprocessable } from "../../../../common/http/errors.js";
 import { messages } from "../../shared/templates/messages.js";
 import { recipients } from "../../shared/services/recipients.service.js";
 import { notificationService } from "../services/notification.service.js";
@@ -11,6 +11,24 @@ export const notificationController = {
     /* SMS and WhatsApp carry the registered "new message" template, pointing to the app */
     const problem = await notificationService.channelProblem(req.context, { type: "MESSAGE", channels });
     if (problem) throw unprocessable(problem);
+    /* Unknown or deactivated recipients are refused (422, the ids in details), never dropped
+       with a success that reached nobody (AUD-140) */
+    const unknown = await recipients.unknown(req.context, { userIds, studentIds });
+    if (unknown.userIds.length || unknown.studentIds.length) {
+      const named = [
+        unknown.userIds.length && plural(unknown.userIds.length, "person", "people"),
+        unknown.studentIds.length && plural(unknown.studentIds.length, "student")
+      ].filter(Boolean);
+      throw new AppError(
+        422,
+        ERROR_CODES.UNPROCESSABLE_ENTITY,
+        `Nothing was sent: ${named.join(" and ")} could not be found or no longer have an account`,
+        [
+          ...unknown.userIds.map(id => ({ location: "body", field: "userIds", message: `${id} is not an active account` })),
+          ...unknown.studentIds.map(id => ({ location: "body", field: "studentIds", message: `${id} is not a student` }))
+        ]
+      );
+    }
     const resolved = [
       ...userIds,
       ...(await recipients.forStudents(req.context, studentIds, { students: true, parents: includeParents }))
@@ -24,7 +42,8 @@ export const notificationController = {
       channels,
       data: { sentBy: req.context.userId }
     });
-    return created(res, { recipients: sent }, `Message sent to ${sent} recipient(s)`);
+    if (!sent) throw unprocessable("Nothing was sent: these people have no account to send to");
+    return created(res, { recipients: sent }, `Message sent to ${plural(sent, "recipient")}`);
   },
 
   inbox: async (req, res) =>

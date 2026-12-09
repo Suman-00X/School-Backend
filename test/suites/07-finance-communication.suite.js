@@ -532,6 +532,20 @@ describe("communication", () => {
       body: "Please see the office."
     });
     assert.equal(sent.data.recipients, 1);
+    /* An unknown recipient is refused, not dropped with a success (AUD-140); nothing is sent */
+    const unknownId = "00000000-0000-4000-8000-000000000000";
+    const refused = await post(
+      `${C}/messages`,
+      { studentIds: [world.s3.id, unknownId], title: "Hello", body: "Please see the office." },
+      {},
+      422
+    );
+    assert.match(refused.message, /^Nothing was sent: 1 student could not be found/);
+    assert.deepEqual(
+      refused.error.details.map(d => d.field),
+      ["studentIds"]
+    );
+    await post(`${C}/messages`, { userIds: [unknownId], title: "Hello", body: "x" }, {}, 422);
 
     /* An invoice due today gets one reminder per day */
     const once = (

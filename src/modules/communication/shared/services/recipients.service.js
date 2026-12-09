@@ -20,6 +20,14 @@ export const recipients = {
     return [...new Set(ids)];
   },
 
+  /* The ids that name no account or student of this school (deactivated and deleted ones
+     included): a direct message refuses them rather than dropping them (AUD-140) */
+  unknown: async (ctx, { userIds = [], studentIds = [] }) => {
+    const users = new Set((await accountService.findManyByIds(ctx, userIds)).map(u => u.id));
+    const students = new Set((await studentService.findManyByIds(ctx, studentIds)).map(s => s.id));
+    return { userIds: userIds.filter(id => !users.has(id)), studentIds: studentIds.filter(id => !students.has(id)) };
+  },
+
   /* Students currently enrolled in sections (all sections of the current year when none given) */
   studentsInSections: async (ctx, { sectionIds = [], classIds = [] } = {}) => {
     const year = await academicYearService.findCurrent(ctx);
