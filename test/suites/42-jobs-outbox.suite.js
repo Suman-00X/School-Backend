@@ -185,6 +185,33 @@ describe("jobs: in-process driver retries back off for the declared time (AUD-01
   });
 });
 
+describe("jobs: the in-process driver remembers a bounded number of job ids (AUD-085)", () => {
+  it("refuses a duplicate id while the job waits, and forgets the oldest finished ids past the cap", async () => {
+    const { createMemoryDriver } = await import("../../src/common/jobs/memory.driver.js");
+    const driver = createMemoryDriver({ finishedIdsKept: 3 });
+    let ran = 0;
+    const definition = { attempts: 1, backoffMs: 10, handler: async () => ran++ };
+    await driver.startWorker(new Map([["probe", definition]]), new Map(), { logger: { error() {}, info() {} } });
+    try {
+      assert.equal(
+        (await driver.add("probe", {}, { definition, jobId: "later", delayMs: 60_000 })).duplicate,
+        undefined
+      );
+      for (let i = 0; i < 10; i++) await driver.add("probe", {}, { definition, jobId: `job-${i}` });
+      await driver.drain();
+      assert.equal(ran, 10);
+      assert.equal(driver.rememberedIds(), 4, "the waiting job plus the 3 most recent finished ones");
+      assert.equal((await driver.add("probe", {}, { definition, jobId: "later" })).duplicate, true);
+      assert.equal((await driver.add("probe", {}, { definition, jobId: "job-9" })).duplicate, true);
+      assert.equal((await driver.add("probe", {}, { definition, jobId: "job-0" })).duplicate, undefined);
+      await driver.drain();
+      assert.equal(ran, 11);
+    } finally {
+      await driver.stop();
+    }
+  });
+});
+
 describe("jobs: delays longer than a 32-bit timer (AUD-010)", () => {
   it("the in-process driver does not run a job delayed 30 days early", async () => {
     const { createMemoryDriver } = await import("../../src/common/jobs/memory.driver.js");

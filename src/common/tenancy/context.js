@@ -98,8 +98,20 @@ export const mongoUrlFor = record =>
 
 /* ---- Connections ---- */
 
+/* useDb(name, { useCache: true }) keeps a handle in the shared connection's caches for ever,
+   so every school ever opened stayed in memory after its pool was closed (AUD-085). Closing
+   a school drops its handle from those caches. Whoever still holds the handle can go on
+   using it (the client is shared); the next open builds a fresh one. */
+export const forgetSharedMongoHandle = handle => {
+  const shared = mongoose.connection;
+  if (!handle || handle === shared) return;
+  if (shared.relatedDbs?.[handle.name] === handle) delete shared.relatedDbs[handle.name];
+  if (Array.isArray(shared.otherDbs)) shared.otherDbs = shared.otherDbs.filter(db => db !== handle);
+};
+
 const closeConnection = async open => {
   if (!open) return;
+  if (!open.ownMongo) forgetSharedMongoHandle(open.mongo);
   await Promise.allSettled([open.pool.end(), open.ownMongo ? open.mongo.close() : null]);
 };
 

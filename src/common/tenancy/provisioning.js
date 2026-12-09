@@ -13,6 +13,7 @@ import { defaultNumberGrouping, defaultTimeFormat, plural } from "../utils/forma
 import { adminUrlFor, platformAdminUrl, schoolAdminUrl } from "./adminUrls.js";
 import {
   databaseUrlFor,
+  forgetSharedMongoHandle,
   listTenantRecords,
   mongoUrlFor,
   platformDb,
@@ -426,7 +427,12 @@ export const dropTenantDatabases = async record => {
       await connection.close();
     }
   } else {
-    await mongoose.connection.useDb(record.mongoDatabaseName, { useCache: false }).dropDatabase();
+    const connection = mongoose.connection.useDb(record.mongoDatabaseName, { useCache: false });
+    try {
+      await connection.dropDatabase();
+    } finally {
+      forgetSharedMongoHandle(connection);
+    }
   }
   logger.warn({ tenant: record.code, postgres }, "School databases dropped");
   return { postgres, mongo: "dropped" };

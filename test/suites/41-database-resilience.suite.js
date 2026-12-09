@@ -537,6 +537,36 @@ describe("database: only idle schools' connections are closed over the cap (AUD-
   });
 });
 
+/* AUD-085: useDb(..., { useCache: true }) kept every school's MongoDB handle in the shared
+   connection's caches after its pool was closed */
+describe("database: a closed school's MongoDB handle is not kept (AUD-085)", () => {
+  it("drops the handle from the shared connection's caches and opens a fresh one next time", async () => {
+    await load();
+    const mongoose = (await import("mongoose")).default;
+    const saved = env.tenancy.maxOpenTenants;
+    env.tenancy.maxOpenTenants = 1;
+    try {
+      const first = await tenancy().runInTenant(h.tenant.id, () => tenancy().tenantMongo());
+      const second = await tenancy().runInTenant(other(), () => tenancy().tenantMongo());
+      await sleep(20);
+      const shared = mongoose.connection;
+      if (first !== shared) {
+        assert.ok(!Object.values(shared.relatedDbs).includes(first), "not in relatedDbs");
+        assert.ok(!shared.otherDbs.includes(first), "not in otherDbs");
+      }
+      assert.ok(Object.values(shared.relatedDbs).includes(second), "the open school's handle stays cached");
+      const again = await tenancy().runInTenant(h.tenant.id, async () => {
+        const handle = tenancy().tenantMongo();
+        await handle.db.collection("jobclaims").countDocuments();
+        return handle;
+      });
+      assert.notEqual(again, first, "a fresh handle after the school was closed");
+    } finally {
+      env.tenancy.maxOpenTenants = saved;
+    }
+  });
+});
+
 /* AUD-048: production runs with autoIndex off, so a school created between two
    `mongo:sync-indexes` runs had no MongoDB index at all, the unique ones included. */
 describe("provisioning: a new school gets its MongoDB indexes (AUD-048)", () => {

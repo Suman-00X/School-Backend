@@ -8,18 +8,26 @@ const detached = AsyncLocalStorage.snapshot();
 
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
+/* BullMQ keeps the last 1000 completed and 5000 failed jobs (bullmq.driver.js), so a job id
+   is refused as a duplicate while its job waits or runs, and for a while after. The memory
+   driver keeps the same window: ids of unfinished jobs, plus the most recent finished ones
+   up to this many (AUD-085: the set used to grow for ever). */
+export const FINISHED_IDS_KEPT = 6000;
+
 /* In-process job runner with retries and delays, for development and tests (production
    requires REDIS_URL). Jobs are lost on restart.
    Retries back off like BullMQ's exponential back-off: backoffMs, 2 x backoffMs, 4 x ...;
    maxBackoffMs caps the wait (tests). */
-export const createMemoryDriver = ({ maxBackoffMs = Infinity } = {}) => {
+export const createMemoryDriver = ({ maxBackoffMs = Infinity, finishedIdsKept = FINISHED_IDS_KEPT } = {}) => {
   let definitions = new Map();
   let log = console;
   let running = 0;
   /* token -> time the job becomes due */
   const pending = new Map();
   const timers = new Set();
-  const seenIds = new Set();
+  /* job ids of jobs waiting or running; of finished jobs, oldest first (bounded) */
+  const activeIds = new Set();
+  const finishedIds = new Set();
   let idleWaiters = [];
 
   /* Idle = nothing running and nothing due now (jobs delayed into the future do not count) */
@@ -32,10 +40,19 @@ export const createMemoryDriver = ({ maxBackoffMs = Infinity } = {}) => {
     }
   };
 
-  const run = async (name, data, attempt, definition) => {
+  const finish = jobId => {
+    if (!jobId) return;
+    activeIds.delete(jobId);
+    finishedIds.delete(jobId);
+    finishedIds.add(jobId);
+    if (finishedIds.size > finishedIdsKept) finishedIds.delete(finishedIds.values().next().value);
+  };
+
+  const run = async (name, data, attempt, definition, jobId) => {
     running++;
     try {
       await definition.handler(data, { attempt, jobName: name });
+      finish(jobId);
     } catch (error) {
       if (attempt < definition.attempts) {
         schedule(
@@ -43,10 +60,12 @@ export const createMemoryDriver = ({ maxBackoffMs = Infinity } = {}) => {
           data,
           attempt + 1,
           definition,
-          Math.min(definition.backoffMs * 2 ** (attempt - 1), maxBackoffMs)
+          Math.min(definition.backoffMs * 2 ** (attempt - 1), maxBackoffMs),
+          jobId
         );
       } else {
         log.error({ err: error, job: name }, "Job failed permanently");
+        finish(jobId);
       }
     } finally {
       running--;
@@ -56,7 +75,7 @@ export const createMemoryDriver = ({ maxBackoffMs = Infinity } = {}) => {
 
   /* setTimeout takes at most 2^31-1 ms (24.8 days); a longer delay would fire at once
      (AUD-010). Long delays sleep in steps until the job is due. */
-  const schedule = (name, data, attempt, definition, delayMs = 0) => {
+  const schedule = (name, data, attempt, definition, delayMs = 0, jobId) => {
     const token = {};
     const dueAt = Date.now() + delayMs;
     pending.set(token, dueAt);
@@ -67,7 +86,7 @@ export const createMemoryDriver = ({ maxBackoffMs = Infinity } = {}) => {
             timers.delete(timer);
             if (dueAt > Date.now()) return arm();
             pending.delete(token);
-            run(name, data, attempt, definition);
+            run(name, data, attempt, definition, jobId);
           },
           Math.min(Math.max(dueAt - Date.now(), 0), MAX_TIMER_MS)
         )
@@ -82,10 +101,10 @@ export const createMemoryDriver = ({ maxBackoffMs = Infinity } = {}) => {
 
     add: async (name, data, { delayMs = 0, jobId, definition }) => {
       if (jobId) {
-        if (seenIds.has(jobId)) return { id: jobId, duplicate: true };
-        seenIds.add(jobId);
+        if (activeIds.has(jobId) || finishedIds.has(jobId)) return { id: jobId, duplicate: true };
+        activeIds.add(jobId);
       }
-      schedule(name, data, 1, definition, delayMs);
+      schedule(name, data, 1, definition, delayMs, jobId);
       return { id: jobId ?? randomUUID() };
     },
 
@@ -104,6 +123,9 @@ export const createMemoryDriver = ({ maxBackoffMs = Infinity } = {}) => {
         log.info({ schedule: id, everyMs }, "Schedule registered");
       }
     },
+
+    /* How many job ids are remembered for de-duplication (tests) */
+    rememberedIds: () => activeIds.size + finishedIds.size,
 
     counts: async () => {
       const now = Date.now() + 1000;
@@ -124,6 +146,7 @@ export const createMemoryDriver = ({ maxBackoffMs = Infinity } = {}) => {
       timers.clear();
       const dropped = pending.size;
       pending.clear();
+      activeIds.clear();
       if (dropped) log.warn?.({ dropped }, "In-process jobs dropped at shutdown (not durable without Redis)");
       while (running > 0 && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 25));
       if (running > 0) log.warn?.({ running }, "In-process jobs still running at the shutdown deadline");
