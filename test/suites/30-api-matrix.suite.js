@@ -628,6 +628,7 @@ describe("API matrix", () => {
         .map(r => `${r.method} ${r.path}`)
         .sort();
       assert.deepEqual(open, [
+        "DELETE /api/v1/auth/refresh",
         "POST /api/v1/auth/first-sign-in",
         "POST /api/v1/auth/login",
         "POST /api/v1/auth/otp-requests",

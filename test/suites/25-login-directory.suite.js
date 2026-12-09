@@ -9,7 +9,11 @@ const PASSWORD = "Directory2026";
 const OTHER_PASSWORD = "Elsewhere2026";
 
 const lastEmailTo = address => h.modules.outbox.email.filter(m => m.to === address).at(-1);
-const tokenIn = message => new URL(/https?:\/\/\S+/.exec(message.text)[0]).searchParams.get("token");
+/* Links carry the token in the fragment (#token=, AUD-125) */
+const tokenIn = message => {
+  const url = new URL(/https?:\/\/\S+/.exec(message.text)[0]);
+  return new URLSearchParams(url.hash.slice(1)).get("token");
+};
 const schoolIn = message => new URL(/https?:\/\/\S+/.exec(message.text)[0]).searchParams.get("school");
 
 /* Accounts shared between the tests below */

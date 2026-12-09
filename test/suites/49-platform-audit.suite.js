@@ -111,7 +111,7 @@ describe("platform: an append-only audit trail, and links never reach the operat
     assert.ok(!JSON.stringify(res.body).includes("set-password"), "the link is not in the answer");
     assert.ok(!JSON.stringify(res.body).includes("token"), "nor the token");
     const [mail] = h.modules.outbox.email.filter(m => m.to === "ira@als.school");
-    assert.match(mail.text, /\/set-password\?token=/);
+    assert.match(mail.text, /\/set-password\?school=\S+#token=/);
     assert.equal(h.modules.outbox.sms.length, 1);
     assert.equal(h.modules.outbox.sms[0].to, "+919000011111");
     assert.equal(h.modules.outbox.sms[0].templateKey, "ACCOUNT_INVITE");

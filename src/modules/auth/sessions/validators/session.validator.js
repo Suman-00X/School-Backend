@@ -26,6 +26,7 @@ export const sessionValidators = {
         path: ["email"]
       })
   },
-  refresh: { body: z.object({ refreshToken: z.string().min(10).max(200) }) },
+  /* Without refreshToken the web app's cookie is used (X-Session-Cookie: 1) */
+  refresh: { body: z.object({ refreshToken: z.string().min(10).max(200).optional() }) },
   revoke: { params: idParams("sessionId") }
 };

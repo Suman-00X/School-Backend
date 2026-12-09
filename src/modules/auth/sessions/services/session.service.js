@@ -8,6 +8,7 @@ import { forbidden, notFound, schoolSuspended, unauthorized } from "../../../../
 import { logger } from "../../../../common/logging/logger.js";
 import { runInTenant } from "../../../../common/tenancy/context.js";
 import { signInSchoolByCode, signInSchoolById } from "../../../../common/tenancy/tenant.service.js";
+import { ROLE_GROUPS } from "../../../../common/auth/roles.js";
 import { settingsService } from "../../../administration/settings/index.js";
 import { accountService } from "../../../users/accounts/index.js";
 import { BAD_CREDENTIALS } from "../../shared/constants/auth.constants.js";
@@ -31,13 +32,22 @@ const summary = user => ({
 /* The throttle key of a sign-in: the email, or the username (never both) */
 const throttleKey = ({ email, username }) => email ?? `username:${username}`;
 
-/* Access token + rotated refresh token for a session */
+/* Inactivity sign-out (AUD-128): minutes without use after which a session of this role
+   ends; 0 = never (until the refresh token expires) */
+export const idleMinutesFor = role =>
+  ROLE_GROUPS.ALL_EMPLOYEES.includes(role) ? env.auth.idleMinutesStaff : env.auth.idleMinutesFamily;
+
+const idleMessage = minutes => `You were signed out after ${minutes} minutes without activity. Please sign in again.`;
+
+/* Access token + rotated refresh token for a session. idleTimeoutMinutes: the web app signs
+   out after this long without a click or key press (0: no limit) */
 const tokens = (user, session, secret) => ({
   tokenType: "Bearer",
   accessToken: signAccessToken({ userId: user.id, tenantId: user.tenantId, role: user.role, sessionId: session.id }),
   expiresIn: env.auth.accessTokenTtlSeconds,
   refreshToken: `${user.tenantId}.${session.id}.${secret}`,
-  refreshTokenExpiresAt: session.expiresAt
+  refreshTokenExpiresAt: session.expiresAt,
+  idleTimeoutMinutes: idleMinutesFor(user.role)
 });
 
 /* Two tabs refreshing at once: the loser presents the token the winner just rotated.
@@ -198,7 +208,7 @@ const signInByEmail = async (credentials, client) => {
 };
 
 /* Rotate a refresh token, inside the school's databases */
-const rotate = async (sessionId, secret, client) => {
+const rotate = async (tenantId, sessionId, secret, client) => {
   const outcome = await transaction(async tx => {
     const session = await authSessionRepository.lockById(sessionId, { dbc: tx });
     if (!session || session.revokedAt || new Date(session.expiresAt) <= new Date()) return { error: SESSION_ENDED };
@@ -220,6 +230,17 @@ const rotate = async (sessionId, secret, client) => {
 
     const ctx = { tenantId: session.tenantId, role: "SYSTEM" };
     const [user] = await accountService.findManyByIds(ctx, [session.userId], { dbc: tx });
+    /* Not used for longer than the role's inactivity limit (AUD-128): ended */
+    const idle = user && idleMinutesFor(user.role);
+    if (idle && Date.now() - new Date(session.lastUsedAt ?? session.createdAt).getTime() > idle * 60_000) {
+      await authSessionRepository.update(
+        session.tenantId,
+        session.id,
+        { revokedAt: new Date(), revokedReason: "IDLE" },
+        { dbc: tx }
+      );
+      return { error: idleMessage(idle), revoke: session.id };
+    }
     if (!user || user.status !== "ACTIVE") {
       await authSessionRepository.update(
         session.tenantId,
@@ -255,6 +276,11 @@ const rotate = async (sessionId, secret, client) => {
     );
     return { result: { ...tokens(user, updated, next), user: summary(user) } };
   });
+  /* The school too, so a browser that only has the cookie knows where it is signed in */
+  if (outcome.result) {
+    const school = await signInSchoolById(tenantId);
+    if (school) outcome.result.school = { id: school.id, name: school.name, code: school.code };
+  }
 
   /* Revocations and errors happen after commit, so the session row change sticks */
   if (outcome.revoke) await revokeSession(outcome.revoke);
@@ -290,9 +316,39 @@ export const sessionService = {
     const [tenantId, sessionId, secret] = String(refreshToken).split(".");
     if (!UUID.test(tenantId ?? "") || !UUID.test(sessionId ?? "") || !secret) throw unauthorized(SESSION_ENDED);
     try {
-      return await runInTenant(tenantId, () => rotate(sessionId, secret, client));
+      return await runInTenant(tenantId, () => rotate(tenantId, sessionId, secret, client));
     } catch (error) {
       if (error.status === 404 || error.status === 403) throw unauthorized(SESSION_ENDED);
+      throw error;
+    }
+  },
+
+  /* Sign out the device a refresh token belongs to (the web app's cookie, which reaches only
+     /auth/refresh). A token that is the session's current one, or the one just replaced, ends
+     it; anything else changes nothing. -> true when a session ended */
+  logoutByRefreshToken: async refreshToken => {
+    const [tenantId, sessionId, secret] = String(refreshToken ?? "").split(".");
+    if (!UUID.test(tenantId ?? "") || !UUID.test(sessionId ?? "") || !secret) return false;
+    try {
+      const ended = await runInTenant(tenantId, () =>
+        transaction(async tx => {
+          const session = await authSessionRepository.lockById(sessionId, { dbc: tx });
+          const presented = digest(secret);
+          if (!session || session.revokedAt) return false;
+          if (presented !== session.refreshHash && presented !== session.previousRefreshHash) return false;
+          await authSessionRepository.update(
+            session.tenantId,
+            session.id,
+            { revokedAt: new Date(), revokedReason: "LOGOUT" },
+            { dbc: tx }
+          );
+          return true;
+        })
+      );
+      if (ended) await revokeSession(sessionId);
+      return ended;
+    } catch (error) {
+      if (error.status === 404 || error.status === 403) return false;
       throw error;
     }
   },

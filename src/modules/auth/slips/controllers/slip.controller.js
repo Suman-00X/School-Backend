@@ -1,4 +1,5 @@
 import { created } from "../../../../common/http/responses.js";
+import { deliverSession } from "../../shared/utils/refreshCookie.util.js";
 import { clientInfo } from "../../shared/utils/request.util.js";
 import { slipService } from "../services/slip.service.js";
 import { plural } from "../../../../common/utils/format.util.js";
@@ -16,6 +17,10 @@ export const slipController = {
 
   spend: async (req, res) => {
     const session = await slipService.spend(req.body, clientInfo(req));
-    return created(res, session, `Password set. Signed in as ${session.user.firstName} ${session.user.lastName}`);
+    return created(
+      res,
+      deliverSession(req, res, session),
+      `Password set. Signed in as ${session.user.firstName} ${session.user.lastName}`
+    );
   }
 };

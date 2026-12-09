@@ -8,7 +8,11 @@ const PASSWORD = "Sunrise2026";
 
 /* The newest email to an address, and the token in its link */
 const lastEmailTo = address => h.modules.outbox.email.filter(m => m.to === address).at(-1);
-const tokenIn = message => new URL(/https?:\/\/\S+/.exec(message.text)[0]).searchParams.get("token");
+/* Links carry the token in the fragment (#token=, AUD-125) */
+const tokenIn = message => {
+  const url = new URL(/https?:\/\/\S+/.exec(message.text)[0]);
+  return new URLSearchParams(url.hash.slice(1)).get("token");
+};
 
 const login = (email, password = PASSWORD, schoolCode = "TST") =>
   request("POST", `${AUTH}/login`, { as: null, body: { schoolCode, email, password } });
@@ -38,7 +42,9 @@ describe("auth: invitations and first password", () => {
     const invite = lastEmailTo(mother.email);
     assert.equal(invite.subject, `Your ${world.auth.school} account`);
     assert.match(invite.text, /School code: TST/);
-    assert.match(invite.text, /set-password\?token=/);
+    /* The token is in the fragment, never in the query (AUD-125) */
+    assert.match(invite.text, /set-password\?school=TST#token=/);
+    assert.doesNotMatch(invite.text, /\?token=/);
 
     /* A new invitation replaces the old link */
     const firstLink = tokenIn(lastEmailTo(teacher.email));
@@ -372,5 +378,111 @@ describe("auth: account lifecycle and records", () => {
     const doc = (await request("GET", "/api/v1/openapi.json", { as: null })).body;
     assert.deepEqual(doc.paths["/api/v1/auth/login"].post.security, []);
     assert.equal(doc.paths["/api/v1/auth/logout"].post.security, undefined);
+  });
+});
+
+describe("auth: the web app keeps its refresh token in an httpOnly cookie (AUD-044)", () => {
+  const COOKIE_MODE = { "x-session-cookie": "1" };
+  const cookieOf = res => res.headers.getSetCookie().find(c => c.startsWith("school_refresh="));
+  const pair = setCookie => setCookie.split(";")[0];
+  const state = {};
+
+  it("sets the cookie on sign-in and leaves the refresh token out of the body", async () => {
+    const { mother } = world.auth;
+    const res = await request("POST", `${AUTH}/login`, {
+      as: null,
+      headers: COOKIE_MODE,
+      body: { schoolCode: "TST", email: mother.email, password: PASSWORD }
+    });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.ok(res.body.data.accessToken);
+    assert.equal(res.body.data.refreshToken, undefined, "never readable by page scripts");
+    const set = cookieOf(res);
+    assert.match(set, /HttpOnly/i);
+    assert.match(set, /SameSite=Strict/i);
+    assert.match(set, /Path=\/api\/v1\/auth\/refresh/);
+    assert.doesNotMatch(set, /Secure/i, "plain http in a test environment (https or staging/production: Secure)");
+    state.cookie = pair(set);
+  });
+
+  it("refreshes from the cookie only with the header, and rotates it", async () => {
+    const bare = await request("POST", `${AUTH}/refresh`, { as: null, headers: { cookie: state.cookie }, body: {} });
+    assert.equal(bare.status, 403, "the cookie alone refreshes nothing (CSRF)");
+
+    const res = await request("POST", `${AUTH}/refresh`, {
+      as: null,
+      headers: { ...COOKIE_MODE, cookie: state.cookie },
+      body: {}
+    });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.data.refreshToken, undefined);
+    assert.deepEqual(res.body.data.school, { id: h.tenant.id, name: world.auth.school, code: "TST" });
+    assert.equal(res.body.data.idleTimeoutMinutes, 0, "families: no inactivity limit by default");
+    const next = pair(cookieOf(res));
+    assert.notEqual(next, state.cookie);
+    await get("/api/v1/me/students", { as: res.body.data.accessToken });
+
+    /* No cookie at all: the session has ended (the browser then shows sign-in) */
+    assert.equal((await request("POST", `${AUTH}/refresh`, { as: null, headers: COOKIE_MODE, body: {} })).status, 401);
+    state.cookie = next;
+  });
+
+  it("signs out with the cookie and clears it", async () => {
+    const bare = await request("DELETE", `${AUTH}/refresh`, { as: null, headers: { cookie: state.cookie } });
+    assert.equal(bare.status, 403, "the cookie alone signs nobody out");
+    const out = await request("DELETE", `${AUTH}/refresh`, {
+      as: null,
+      headers: { ...COOKIE_MODE, cookie: state.cookie }
+    });
+    assert.equal(out.status, 200);
+    assert.match(cookieOf(out), /^school_refresh=;/);
+    const after = await request("POST", `${AUTH}/refresh`, {
+      as: null,
+      headers: { ...COOKIE_MODE, cookie: state.cookie },
+      body: {}
+    });
+    assert.equal(after.status, 401);
+    assert.match(cookieOf(after), /^school_refresh=;/, "a dead cookie is dropped");
+  });
+
+  it("keeps the body flow for API clients, and moves an older stored token into the cookie", async () => {
+    const old = (await login(world.auth.mother.email)).body.data;
+    assert.ok(old.refreshToken, "without the header the token is in the body, as before");
+    const moved = await request("POST", `${AUTH}/refresh`, {
+      as: null,
+      headers: COOKIE_MODE,
+      body: { refreshToken: old.refreshToken }
+    });
+    assert.equal(moved.status, 200);
+    assert.equal(moved.body.data.refreshToken, undefined);
+    assert.ok(cookieOf(moved));
+  });
+});
+
+describe("auth: inactivity sign-out (AUD-128)", () => {
+  const sessionIdOf = session => session.refreshToken.split(".")[1];
+  const idleFor = (session, interval) =>
+    h.pool.query(`UPDATE auth_sessions SET last_used_at = now() - interval '${interval}' WHERE id = $1`, [
+      sessionIdOf(session)
+    ]);
+
+  it("ends a staff session not used for longer than the limit, but not a family one", async () => {
+    const teacher = (await login(world.auth.teacher.email)).body.data;
+    assert.equal(teacher.idleTimeoutMinutes, 30);
+    await idleFor(teacher, "31 minutes");
+    const res = await request("POST", `${AUTH}/refresh`, { as: null, body: { refreshToken: teacher.refreshToken } });
+    assert.equal(res.status, 401);
+    assert.equal(res.body.message, "You were signed out after 30 minutes without activity. Please sign in again.");
+    assert.equal((await request("GET", "/api/v1/me", { as: teacher.accessToken })).status, 401, "its access token too");
+
+    /* Used within the limit: refreshed as usual */
+    const active = (await login(world.auth.teacher.email)).body.data;
+    await idleFor(active, "20 minutes");
+    await post(`${AUTH}/refresh`, { refreshToken: active.refreshToken }, { as: null }, 200);
+
+    const mother = (await login(world.auth.mother.email)).body.data;
+    assert.equal(mother.idleTimeoutMinutes, 0);
+    await idleFor(mother, "2 days");
+    await post(`${AUTH}/refresh`, { refreshToken: mother.refreshToken }, { as: null }, 200);
   });
 });

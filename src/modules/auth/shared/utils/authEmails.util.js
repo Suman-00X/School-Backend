@@ -1,9 +1,12 @@
 import env from "../../../../common/config/env.config.js";
 import { plural } from "../../../../common/utils/format.util.js";
 
-/* Links point at the web app, which posts the token back to /auth/password-resets */
+/* Links point at the web app, which posts the token back to /auth/password-resets. The token
+   is in the fragment (#token=), which browsers never send to a server, so it stays out of
+   access logs and proxies; the page also removes it from the address bar and history as it
+   opens (AUD-125). Links sent before used ?token=, which the page still accepts. */
 const link = (path, token, schoolCode) =>
-  `${env.webAppUrl.replace(/\/$/, "")}/${path}?token=${encodeURIComponent(token)}&school=${encodeURIComponent(schoolCode)}`;
+  `${env.webAppUrl.replace(/\/$/, "")}/${path}?school=${encodeURIComponent(schoolCode)}#token=${encodeURIComponent(token)}`;
 
 export const authEmails = {
   invite: ({ user, school, token, hours }) => ({

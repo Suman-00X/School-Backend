@@ -203,6 +203,12 @@ const config = {
 
   jwtSecret: str("JWT_SECRET"),
 
+  /* Cookies that carry a session (the school app's refresh cookie, the admin console's
+     session) are Secure unless this is a development or test environment served over plain
+     http (AUD-044, AUD-166): staging behind https, or a production image with
+     APP_ENV=development on http://localhost, each get the right answer */
+  secureCookies: str("APP_URL", "").startsWith("https:") || !["development", "test"].includes(appEnv),
+
   auth: {
     /* Access tokens are short; refresh tokens rotate on every use */
     accessTokenTtlSeconds: positive("ACCESS_TOKEN_TTL_SECONDS", 15 * 60),
@@ -224,7 +230,12 @@ const config = {
     otpMaxSends: positive("OTP_MAX_SENDS", 5),
     otpResendSeconds: nonNegative("OTP_RESEND_SECONDS", 30),
     /* First sign-in slips (a username and a one-time code printed by the office) */
-    slipTtlDays: positive("FIRST_SIGN_IN_SLIP_DAYS", 14)
+    slipTtlDays: positive("FIRST_SIGN_IN_SLIP_DAYS", 14),
+    /* Inactivity sign-out (AUD-128): a session not used for this many minutes ends (the web
+       app signs out after the same time without a click or key press). Staff (every
+       employee role) and families (students, parents) separately; 0 turns it off. */
+    idleMinutesStaff: nonNegative("SESSION_IDLE_MINUTES_STAFF", 30),
+    idleMinutesFamily: nonNegative("SESSION_IDLE_MINUTES_FAMILY", 0)
   },
   /* The admin console (system admins, modules/platform) */
   platform: {

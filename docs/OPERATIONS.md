@@ -289,7 +289,7 @@ npm run school:create -- --name "Green Valley School" --code GVS \
 
 Before it creates anything it checks that the target databases are not the platform's or another school's, and that they are empty. An existing database that already holds data is refused unless you pass `--adopt` (a database holding another school is always refused). If a run stops after the school was registered (for example the email could not be sent), run the same command again with `--resume`: it finishes the remaining steps, creates the admin if needed and sends a new invitation (the earlier link stops working). A run that stopped before registering is simply run again.
 
-It emails the admin, and prints, a 7-day set-password link: `WEB_APP_URL/set-password?token=…`. The web app posts the token to `POST /api/v1/auth/password-resets`. The admin then signs in with their email and password (the script lists the admin in the login directory), and invites everyone else (`POST /api/v1/auth/invitations`).
+It emails the admin, and prints, a 7-day set-password link: `WEB_APP_URL/set-password?school=CODE#token=…` (the token is in the fragment, which browsers never send to a server or proxy log). The web app posts the token to `POST /api/v1/auth/password-resets`. The admin then signs in with their email and password (the script lists the admin in the login directory), and invites everyone else (`POST /api/v1/auth/invitations`).
 
 ## The admin console: system admins and school lifecycle
 
@@ -799,6 +799,8 @@ A school with its own DLT registration (or its own WhatsApp number) enters it un
 ## Security checklist
 
 - [ ] `JWT_SECRET` is 32+ random bytes, stored in a secret manager. Rotating it signs out every access token; refresh tokens keep working, because they are opaque and checked in the database.
+- [ ] The web app is served over https: its refresh cookie (`school_refresh`, httpOnly, SameSite=Strict, path `/api/v1/auth/refresh`) is `Secure` whenever `APP_URL` is https or `APP_ENV` is staging or production. With the web app on another origin than the API, list it in `ALLOWED_ORIGINS` (cookies are only accepted from those origins). The access token lives in the page's memory only.
+- [ ] Inactivity sign-out: `SESSION_IDLE_MINUTES_STAFF` (30) for employee roles, `SESSION_IDLE_MINUTES_FAMILY` (0, off) for students and parents. The web app signs out after that long without a click or key press, and the API refuses to refresh a session unused for longer.
 - [ ] `WEB_APP_URL` points at the real web app, so invitation and reset links work. Email (SMTP) is configured.
 - [ ] `REDIS_URL` is set (required in production). Sign-out and revocation markers, sign-in throttles and every rate-limit counter live in Redis, shared by all instances; each request also checks the account's stored status and role (cached `ACCOUNT_STATE_TTL_SECONDS`, 30 s), so a role or status changed directly in the database reaches live tokens within that time.
 - [ ] `ALLOWED_ORIGINS` lists only the real frontends; `TRUST_PROXY_HOPS` matches the load balancer.

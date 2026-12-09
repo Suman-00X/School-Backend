@@ -181,7 +181,7 @@ describe("database: concurrent payments and refreshes in one school (AUD-001)", 
     const staff = (await post("/api/v1/users/staff", { role: "STAFF", user: account })).data;
     await post(`${AUTH}/invitations`, { userIds: [staff.userId] }, {}, 200);
     const link = h.modules.outbox.email.filter(m => m.to === account.email).at(-1);
-    const token = new URL(/https?:\/\/\S+/.exec(link.text)[0]).searchParams.get("token");
+    const token = new URLSearchParams(new URL(/https?:\/\/\S+/.exec(link.text)[0]).hash.slice(1)).get("token");
     await post(`${AUTH}/password-resets`, { token, password: "Sunrise2026" }, { as: null }, 200);
     const sessions = [];
     for (let i = 0; i < 10; i++) {
@@ -775,7 +775,7 @@ describe("provisioning: checks before creating anything, and a run that can be f
     const finished = await run("--resume");
     assert.equal(finished.code, 0, finished.stderr);
     assert.match(finished.stdout, /^School finished: Half Made School \(HLF\)/m);
-    assert.match(finished.stdout, /set-password\?token=/);
+    assert.match(finished.stdout, /set-password\?school=HLF#token=/);
     /* Again (e.g. the email did not arrive): a new link replaces the first */
     assert.equal((await run("--resume")).code, 0);
     const tokens = await onDatabase(

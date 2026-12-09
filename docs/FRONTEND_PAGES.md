@@ -64,7 +64,7 @@ Operator roles (named permission sets given to individual users) exist only in t
 | **Generated files** (report cards, receipts, refund receipts, payslips, exports) | The `…/pdf` and export endpoints return the file itself and need the bearer token, so a plain link or new tab won't work. Fetch the file with the token, then open or save the blob. The file name comes from `Content-Disposition` |
 | **Exports** | `?format=xlsx` (default) or `?format=csv` |
 | **Destructive actions** | Cancel, revoke, archive, deactivate, delete and finalize all need a confirm dialog that names the record |
-| **Sessions** | The access token lasts 15 minutes. On 401, call `POST /auth/refresh` once, store the **new** refresh token, then retry. If the refresh fails, go to sign-in |
+| **Sessions** | The access token lasts 15 minutes and is kept in page memory only. The refresh token is an httpOnly cookie (send `X-Session-Cookie: 1` on sign-in and refresh; see SH-04). On 401, call `POST /auth/refresh` once, then retry. If the refresh fails, go to sign-in |
 
 ---
 
@@ -242,7 +242,7 @@ These pages are used by every role: signing in, setting and resetting a password
 
 **Layout**
 - Single centred card: email, password (show/hide toggle), "Sign in" button, links "Forgot password?" and "First time here?".
-- On 201: store both tokens and `school` (name and code for the header; see SH-04), then go to the page the person was sent from, else Home (SH-05).
+- On 201: keep the access token and `school` in memory (name and code for the header; see SH-04); the refresh token is set as a cookie when the request carried `X-Session-Cookie: 1`. Then go to the page the person was sent from, else Home (SH-05).
 - On 200 with `chooseSchool`: replace the form with the school list (keep the email and password in memory only, never on the device); a click signs in with that `schoolId`; "Back" returns to the form and forgets the password. Only schools where the password was right are listed.
 - 401: show "The email or password is incorrect" (the same for every kind of mistake; do not hint which field).
 - 403: "This account is disabled. Please contact the school office." (no retry).
@@ -261,7 +261,7 @@ These pages are used by every role: signing in, setting and resetting a password
 ---
 
 ### SH-02 · Forgot and reset password
-**Route:** `/forgot-password` and `/reset-password?token=&school=` (link from email) · **Type:** Shared · **Who:** public (no token)
+**Route:** `/forgot-password` and `/reset-password?school=#token=` (link from email; older links `?token=&school=`) · **Type:** Shared · **Who:** public (no token)
 
 **Data shown**
 - Request form: `email` only
@@ -291,7 +291,7 @@ These pages are used by every role: signing in, setting and resetting a password
 ---
 
 ### SH-03 · Accept invitation (set first password)
-**Route:** `/set-password?token=&school=` (link from the invitation email) · **Type:** Shared · **Who:** public (no token)
+**Route:** `/set-password?school=#token=` (link from the invitation email; older links `?token=&school=`). The page reads the token from the fragment (or the older query), keeps it in memory and removes it from the address bar and history at once (AUD-125) · **Type:** Shared · **Who:** public (no token)
 
 **Data shown**
 - School code (from `school`), read-only
@@ -348,7 +348,7 @@ These pages are used by every role: signing in, setting and resetting a password
 |---|---|---|
 | Load my profile and role | `portal.profile.read` (everyone) | `GET /me` |
 | Load my access (menu, buttons) | `administration.access.readOwn` (everyone) | `GET /administration/access/me/access` |
-| Keep the session alive | Public (refresh token) | `POST /auth/refresh` |
+| Keep the session alive | Public (refresh cookie) | `POST /auth/refresh` with `X-Session-Cookie: 1` |
 | Switch academic year | Employees (`academics.academicYears.read`) | `GET /academics/academic-years` + header `X-Academic-Year-Id` |
 | Sign out | `auth.sessions.manageOwn` (everyone) | `POST /auth/logout` |
 | Open inbox | `communication.notifications.inbox` | `GET /me/notifications/unread-count` (badge), SH-06 |
@@ -358,8 +358,9 @@ These pages are used by every role: signing in, setting and resetting a password
 |---|---|---|
 | GET | `/me` | `{ role, account, profile }`: name, email, role for the header and SH-07; `profile` is the role profile (student, parent, teacher or staff member) or null |
 | GET | `/administration/access/me/access?module=` | Every permission the person holds now, with its source (`ROLE`, `OPERATOR`, `OWNER`); `assignments` (live and upcoming); `asOf` |
-| POST | `/auth/refresh` | `{ refreshToken }` → new `accessToken` and a **new** `refreshToken` |
-| POST | `/auth/logout` | End this device's session |
+| POST | `/auth/refresh` | Header `X-Session-Cookie: 1`, no body: the cookie → new `accessToken`, `expiresIn`, `user`, `school`, `idleTimeoutMinutes`, and a new cookie. API clients: `{ refreshToken }` → the same plus a **new** `refreshToken` |
+| DELETE | `/auth/refresh` | Header `X-Session-Cookie: 1`: sign out the cookie's session and clear the cookie |
+| POST | `/auth/logout` | End this device's session (bearer token) |
 | GET | `/academics/academic-years` | Years for the switcher |
 | GET | `/administration/settings` | `name`, `logoUrl` (staff roles only; see Gap) |
 | GET | `/me/notifications/unread-count` | Badge (`unread`) |
@@ -370,8 +371,10 @@ These pages are used by every role: signing in, setting and resetting a password
 - **Menu rules:** a resource item appears when the person holds any key of that resource (normally `<module>.<resource>.read`). Inside pages, `read` shows the page and `manage`/`create`/`update`/action keys show the buttons; check exact keys from the access result, never the role name. A module group with `owner: true` also shows its "Access" (AD-04/AD-05, filtered to the module) and "Activity" items. Self-service keys (`portal.*`, `library.loans.readOwn`, `hr.*` "own" keys, `transport.myTransport.*`, `hostel.myHostel.*`) go in a "My" group at the top.
 - **Suggested groups:** Home, My (portal and self-service), People (users), Academics, Finance, Communication, Reports, Files, Library, Transport, Hostel, HR, Inventory, Administration. Hide empty groups.
 - **Access changes apply on the next request.** Re-fetch `me/access` when the window regains focus (at most every few minutes) and after any 403, then redraw the menu.
-- **Token refresh rotation:** the access token lasts `expiresIn` seconds (15 min). Refresh shortly before expiry, or on a 401 from any call, then retry that call once. Only one refresh may run at a time across all tabs (single-flight with a cross-tab lock, e.g. BroadcastChannel or a storage lock); store the new refresh token at once and drop the old one.
-  - 401 "This refresh token was just replaced. Use the newest one.": another tab won the race; read the newest token from shared storage and retry.
+- **Token refresh rotation:** the access token lasts `expiresIn` seconds (15 min) and lives in page memory; after a reload the page refreshes once from the cookie. Refresh shortly before expiry, or on a 401 from any call, then retry that call once. Only one refresh may run at a time across all tabs (single-flight with a cross-tab lock); the browser keeps the newest cookie.
+  - 401 "This refresh token was just replaced. Use the newest one.": another tab won the race; retry once (the cookie is now the newest).
+  - A browser that still has a refresh token in `localStorage` from before (key `school.session`) sends it once in the body with `X-Session-Cookie: 1`; the answer moves it into the cookie, and the stored copy is deleted.
+- **Inactivity:** `idleTimeoutMinutes` (sign-in and refresh answers; 30 for employees, 0 = off for families by default). After that long without a click, key press or scroll in any tab, sign out with "You were signed out after N minutes without activity." While the person is active, refresh at least every few minutes so the API does not end the session as unused.
   - 401 "This sign-in was ended for your security…" or "Your session has ended…": clear tokens and go to SH-01 with that message.
   - Also go to SH-01 when any call returns 401 after a successful refresh (signed out remotely, password changed, account deactivated).
 - **Academic year:** shown to employees only. Default is the school's current year (`isCurrent`). Picking another year stores its id per device and sends `X-Academic-Year-Id: <id>` on every request; reset to current on sign-out. An archived year shows a yellow bar "2025-26 is archived and read-only" and hides write buttons on year-scoped pages; if a write still returns 409, show the message. STUDENT and PARENT do not get the switcher (their portal endpoints take their own `academicYearId` query where offered).
@@ -382,11 +385,10 @@ These pages are used by every role: signing in, setting and resetting a password
   - 400 `VALIDATION_ERROR`: map `details[].field` to form fields.
   - 429: toast with the message; back off until `Retry-After`.
   - 500: "Something went wrong" with `error.requestId` and a copy button.
-- **Sign out** (avatar menu): `POST /auth/logout`, clear tokens, go to SH-01.
+- **Sign out** (avatar menu): `DELETE /auth/refresh` (cookie), forget the access token and the device's traces (last school code, chosen academic year, remembered child), go to SH-01.
 
 **Notes / Gap:**
 - **Gap:** `GET /administration/settings` is limited to staff roles, so teachers, students and parents cannot get the school logo (or settings changes after sign-in). The header falls back to the `school.name` from the sign-in response.
-- **Gap:** the refresh response returns `user` but not `school`; keep `school` from sign-in.
 
 ---
 
@@ -4691,7 +4693,7 @@ Collected from the **Gap** notes on the pages above, and checked against the cod
 | 6 | **Module owners can't pick people.** LIBRARIAN, HR_MANAGER, HOSTEL_MANAGER, INVENTORY_MANAGER and ACCOUNTANT can't list staff or teachers. That blocks adding operators, handovers, the warden picker, staff borrowers, payroll employee pickers and inventory issues to staff | AD-05, HO-01, LB-04, HR-02, HR-05, IN-04 |
 | 7 | **Sections show only the class teacher's `employeeCode`**, not the name, and teachers can't call `/users/teachers` to look names up | AC-02, AC-09, PO-10 |
 | 8 | **Account lifecycle is incomplete:** deactivated accounts disappear from every read (`?status=INACTIVE` lists nothing). There is no reactivate endpoint, no role change, and nobody can edit their own profile. `PATCH /users/:userId` is ADMIN only, so STAFF can admit a student but can't fix a typo afterwards | AD-06, PE-02, SH-07 |
-| 9 | **School name and logo are closed to teachers, students and parents.** `GET /administration/settings` allows staff roles only. `POST /auth/refresh` also leaves out `school`, so the app has to keep it from sign-in | SH-04 |
+| 9 | **School name and logo are closed to teachers, students and parents.** `GET /administration/settings` allows staff roles only. (`POST /auth/refresh` now returns `school { id, name, code }`) | SH-04 |
 
 ### Has a workaround, but worth adding
 

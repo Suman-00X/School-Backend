@@ -217,7 +217,7 @@ describe("platform: the admin console onboards schools with modules", () => {
     assert.ok(!("link" in invitation));
     assert.ok(!JSON.stringify(data).includes("set-password"), "no set-password link in the answer");
     const emailed = lastEmailTo("principal@gvs.school").text;
-    const link = /(http\S+\/set-password\?token=\S+&school=GVS)/.exec(emailed)[1];
+    const link = /(http\S+\/set-password\?school=GVS#token=\S+)/.exec(emailed)[1];
     /* The SMS is the registered template: it says where the link went, never the link */
     const texted = h.modules.outbox.sms.filter(m => m.to === "+919876543210" && m.templateKey === "ACCOUNT_INVITE");
     assert.equal(texted.length, 1, "and an SMS to the admin's phone");
