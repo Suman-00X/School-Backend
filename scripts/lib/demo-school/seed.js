@@ -264,7 +264,8 @@ export const seedDemoSchool = async ({ baseUrl, schoolCode, adminEmail, password
   const classes = {};
   for (const cls of (
     await principal.post("/academics/classes/bulk", {
-      classes: GRADES.map(grade => ({ level: `GRADE_${grade}`, description: `Grade ${grade}` }))
+      /* Middle school: the students sign in themselves (homework submissions below) */
+      classes: GRADES.map(grade => ({ level: `GRADE_${grade}`, description: `Grade ${grade}`, studentLogin: true }))
     })
   ).data)
     classes[Number(cls.level.replace("GRADE_", ""))] = cls;

@@ -41,10 +41,11 @@ describe("academics: structure", () => {
   });
 
   it("creates classes and subjects (bulk is all-or-nothing)", async () => {
+    /* Their students sign in themselves in later suites (new classes have it off by default) */
     const created = await post(`${A}/classes/bulk`, {
       classes: [
-        { className: "Class 1", classOrder: 1 },
-        { className: "Class 2", classOrder: 2 }
+        { className: "Class 1", classOrder: 1, studentLogin: true },
+        { className: "Class 2", classOrder: 2, studentLogin: true }
       ]
     });
     assert.equal(created.message, "2 classes created successfully");

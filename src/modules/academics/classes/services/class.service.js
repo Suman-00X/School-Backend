@@ -32,8 +32,10 @@ const sectionCount = async (ctx, classId) => {
 export const classService = {
   ...base,
 
-  /* A new class takes its level's default place in the subject codes (subject-codes) */
-  create: async (ctx, { level, description, studentLogin }) => {
+  /* A new class takes its level's default place in the subject codes (subject-codes). Its
+     students have no own sign-in unless the school turns it on (young children are followed
+     through a parent; the school enables it for the higher classes). */
+  create: async (ctx, { level, description, studentLogin = false }) => {
     const row = await classRepository.create(ctx.tenantId, { ...fromLevel(level), description, studentLogin });
     await subjectCodeService.assignDefaults(ctx, [row]);
     return row;
@@ -42,7 +44,7 @@ export const classService = {
   createMany: async (ctx, items) => {
     const rows = await classRepository.createMany(
       ctx.tenantId,
-      items.map(({ level, description, studentLogin }) => ({ ...fromLevel(level), description, studentLogin }))
+      items.map(({ level, description, studentLogin = false }) => ({ ...fromLevel(level), description, studentLogin }))
     );
     await subjectCodeService.assignDefaults(ctx, rows);
     return rows;
