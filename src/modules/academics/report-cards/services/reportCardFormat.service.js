@@ -6,7 +6,7 @@ import { certificateDataService, shortDate } from "../../certificates/index.js";
 import { examService } from "../../exams/index.js";
 import { defaultReportCardFormat } from "../templates/defaultReportCard.js";
 import { forFamilies, reportCardService } from "./reportCard.service.js";
-import { dash, fullName } from "../../../../common/utils/format.util.js";
+import { dash, fullNameWithMiddle } from "../../../../common/utils/format.util.js";
 
 /* The report card as a school's HTML format (stored with the certificate formats, type
    REPORT_CARD): the values its placeholders are filled with, and what the format editor
@@ -84,7 +84,7 @@ const subjectValues = (report, flags) => line => ({
     : []
 });
 
-/* report: a report body as families see it (forFamilies); student: { firstName, lastName,
+/* report: a report body as families see it (forFamilies); student: { firstName, middleName?, lastName,
    admissionNumber, rollNumber, section: { name } } */
 export const reportCardValues = ({ report, student, academicYear, footnote, issuedOn, school }) => {
   const display = report.display ?? {};
@@ -100,7 +100,8 @@ export const reportCardValues = ({ report, student, academicYear, footnote, issu
   return {
     school,
     student: {
-      name: fullName(student),
+      /* The registered name, middle name included (AUD-138) */
+      name: fullNameWithMiddle(student),
       firstName: student?.firstName ?? "",
       lastName: student?.lastName ?? "",
       admissionNumber: dash(student?.admissionNumber),
@@ -405,11 +406,12 @@ const studentValues = async (ctx, studentId) => {
     const card = await reportCardService.forStudent(ctx, studentId, { examId: exam.id }).catch(() => null);
     const report = card?.reports[0];
     if (!report) continue;
-    const [person] = await studentService.findManyByIds(ctx, [studentId]);
+    const [person] = await studentService.findManyByIds(ctx, [studentId], { withMiddleName: true });
     return buildReportCardValues(ctx, {
       report,
       student: {
         firstName: person?.user?.firstName,
+        middleName: person?.user?.middleName,
         lastName: person?.user?.lastName,
         admissionNumber: person?.admissionNumber,
         rollNumber: card.student.rollNumber,

@@ -48,7 +48,7 @@ const cachedPdf = async (ctx, snapshot, html) => {
 
 /* A printable report card. Shows what the policy shows students and parents (ranks hidden when it says so). */
 export const reportCardPdfService = {
-  /* report: a report body; student: { firstName, lastName, admissionNumber, rollNumber, section };
+  /* report: a report body; student: { firstName, middleName?, lastName, admissionNumber, rollNumber, section };
      publishedAt: a published card's moment (picks the format version of then);
      snapshot: { id, version } of a published card (its PDF is kept, see cachedPdf) */
   renderReport: async (ctx, { report, student, academicYearId, footnote, publishedAt, snapshot }) => {
@@ -69,12 +69,13 @@ export const reportCardPdfService = {
     const card = await reportCardService.forStudent(ctx, studentId, { examId });
     const report = card.reports[0];
     if (!report) throw notFound("Report card");
-    const [person] = await studentService.findManyByIds(ctx, [studentId]);
+    const [person] = await studentService.findManyByIds(ctx, [studentId], { withMiddleName: true });
     return reportCardPdfService.renderReport(ctx, {
       report,
       student: {
         id: studentId,
         firstName: person?.user?.firstName,
+        middleName: person?.user?.middleName,
         lastName: person?.user?.lastName,
         admissionNumber: person?.admissionNumber,
         rollNumber: card.student.rollNumber,
@@ -85,11 +86,21 @@ export const reportCardPdfService = {
     });
   },
 
-  /* A published snapshot, exactly as it was published (dated in the school's time zone) */
+  /* A published snapshot, exactly as it was published (dated in the school's time zone). Snapshots
+     keep the first and last name only, so the middle name is today's (AUD-138). */
   renderSnapshot: async (ctx, snapshot) =>
     reportCardPdfService.renderReport(ctx, {
       report: snapshot.report,
-      student: snapshot.student,
+      student: {
+        ...snapshot.student,
+        middleName:
+          snapshot.student?.middleName ??
+          (
+            await studentService.findManyByIds(ctx, [snapshot.studentId ?? snapshot.student?.id].filter(Boolean), {
+              withMiddleName: true
+            })
+          )[0]?.user?.middleName
+      },
       academicYearId: snapshot.academicYearId,
       publishedAt: snapshot.publishedAt,
       snapshot,

@@ -229,11 +229,12 @@ export const studentService = {
       with: { user: { columns: USER_SUMMARY_COLUMNS } }
     }),
 
-  findManyByIds: (ctx, studentIds) =>
+  /* withMiddleName: the user summary plus the middle name (printed documents, AUD-138) */
+  findManyByIds: (ctx, studentIds, { withMiddleName = false } = {}) =>
     studentIds.length
       ? studentRepository.findMany(ctx.tenantId, {
           conditions: [inArray(students.id, studentIds)],
-          with: { user: { columns: USER_SUMMARY_COLUMNS } }
+          with: { user: { columns: withMiddleName ? { ...USER_SUMMARY_COLUMNS, middleName: true } : USER_SUMMARY_COLUMNS } }
         })
       : []
 };
