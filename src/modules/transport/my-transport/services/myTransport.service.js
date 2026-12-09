@@ -35,7 +35,9 @@ const transportView = assignment => {
       landmark: stop.landmark,
       pickupTime: direction === "DROP_ONLY" ? null : stop.pickupTime,
       dropTime: direction === "PICKUP_ONLY" ? null : stop.dropTime,
-      monthlyFee: stop.monthlyFee
+      /* What the stop is billed at a month: its fee slab's fee when it has one */
+      monthlyFee: stop.effectiveMonthlyFee,
+      feeSlabName: stop.feeSlab?.name ?? null
     },
     vehicle: vehicle && {
       registrationNumber: vehicle.registrationNumber,

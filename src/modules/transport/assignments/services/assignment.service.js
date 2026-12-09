@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from "drizzle-orm";
+import { asc, eq, gte, inArray, isNull, or } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
 import { publish } from "../../../../common/events/events.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
@@ -8,6 +8,7 @@ import { academicYearService } from "../../../academics/academic-years/index.js"
 import { enrollmentService } from "../../../academics/enrollments/index.js";
 import { studentService } from "../../../users/students/index.js";
 import { routeService } from "../../routes/index.js";
+import { stopMonthlyFee, withFee } from "../../shared/utils/fees.util.js";
 import { routeLabel } from "../../shared/utils/format.util.js";
 import { vehicleService } from "../../vehicles/index.js";
 import { transportAssignments as assignments } from "../models/assignment.schema.js";
@@ -24,14 +25,20 @@ const STOP_COLUMNS = {
   monthlyFee: true
 };
 
+/* The stop with its fee slab, so a read can show what the stop is billed at */
+const STOP = { columns: STOP_COLUMNS, with: { feeSlab: { columns: { id: true, name: true, monthlyFee: true } } } };
+
 const withDetails = {
   student: {
     columns: { id: true, studentCode: true, admissionNumber: true },
     with: { user: { columns: { firstName: true, lastName: true } } }
   },
   route: { columns: { id: true, name: true, code: true } },
-  stop: { columns: STOP_COLUMNS }
+  stop: STOP
 };
+
+/* An assignment read with its stop's effectiveMonthlyFee (the slab's fee when it has one) */
+const priced = assignment => ({ ...assignment, stop: withFee(assignment.stop) });
 
 const active = () => eq(assignments.status, "ACTIVE");
 
@@ -80,6 +87,27 @@ const assertNoActive = async (ctx, student, year, dbc) => {
   }
 };
 
+/* One seat per student per day, so a day is never billed twice: refuse a new seat from
+   `from` (open-ended) that shares a day with another of the student's assignments in the
+   year, ended ones included (billing counts them for the days they cover) */
+const assertNoOverlap = async (ctx, student, year, { from }, dbc) => {
+  const other = await assignmentRepository.findOne(
+    ctx.tenantId,
+    [
+      eq(assignments.academicYearId, year.id),
+      eq(assignments.studentId, student.id),
+      or(isNull(assignments.endDate), gte(assignments.endDate, from))
+    ],
+    { dbc, with: { route: { columns: { name: true, code: true } } } }
+  );
+  if (!other) return;
+  const until = other.endDate ? `until ${other.endDate}` : "with no end date";
+  throw conflict(
+    `${fullName(student.user)} uses ${routeLabel(other.route)} from ${other.startDate} ${until}; ` +
+      `a new assignment must start after ${other.endDate ?? "that one ends"}`
+  );
+};
+
 /* Lock the route and claim a seat on it: the stop must be on the route and the
    route's vehicle must have a free seat in the year. Concurrent requests for the
    last seat queue on the route lock, so exactly one of them gets it. */
@@ -105,8 +133,8 @@ const takeSeat = async (ctx, { routeId, stopId, academicYearId }, dbc) => {
 
 export const assignmentService = {
   /* Year-scoped */
-  list: (ctx, { page, limit, routeId, stopId, studentId, status }) =>
-    assignmentRepository.list(ctx.tenantId, {
+  list: async (ctx, { page, limit, routeId, stopId, studentId, status }) => {
+    const result = await assignmentRepository.list(ctx.tenantId, {
       page,
       limit,
       with: withDetails,
@@ -117,12 +145,14 @@ export const assignmentService = {
         studentId && eq(assignments.studentId, studentId),
         status && eq(assignments.status, status)
       ].filter(Boolean)
-    }),
+    });
+    return { ...result, rows: result.rows.map(priced) };
+  },
 
   getById: async (ctx, assignmentId) => {
     const assignment = await assignmentRepository.findById(ctx.tenantId, assignmentId, { with: withDetails });
     if (!assignment) throw notFound("Transport assignment");
-    return assignment;
+    return priced(assignment);
   },
 
   /* A student starts using a route in the request's academic year */
@@ -135,6 +165,7 @@ export const assignmentService = {
 
     const id = await transaction(async tx => {
       await assertNoActive(ctx, student, year, tx);
+      await assertNoOverlap(ctx, student, year, { from: start }, tx);
       await takeSeat(ctx, { routeId, stopId, academicYearId: year.id }, tx);
       const created = await assignmentRepository.create(
         ctx.tenantId,
@@ -176,7 +207,9 @@ export const assignmentService = {
   },
 
   /* Move a student to another route/stop in one transaction: the current assignment
-     ends the day before effectiveDate and a new one starts on it */
+     ends the day before effectiveDate and a new one starts on it. A seat replaced on its
+     first day was never used: it is removed (not billed) rather than left as a one-day
+     seat on the new one's first day, and the new one links to what it replaced. */
   change: async (ctx, assignmentId, { routeId, stopId, direction, effectiveDate }) => {
     const id = await transaction(async tx => {
       const current = await assignmentRepository.lockForUpdate(ctx.tenantId, assignmentId, { dbc: tx });
@@ -195,12 +228,17 @@ export const assignmentService = {
       }
       assertInYear("effectiveDate", start, year);
 
+      const unused = start === current.startDate;
       await assignmentRepository.update(
         ctx.tenantId,
         assignmentId,
-        { status: "ENDED", endDate: maxDate(addDays(start, -1), current.startDate), endedAt: new Date() },
+        unused
+          ? { status: "ENDED", endDate: start, endedAt: new Date(), isActive: false }
+          : { status: "ENDED", endDate: addDays(start, -1), endedAt: new Date() },
         { dbc: tx }
       );
+      const [student] = await studentService.findManyByIds(ctx, [current.studentId]);
+      await assertNoOverlap(ctx, student, year, { from: start }, tx);
       await takeSeat(ctx, { routeId, stopId, academicYearId: year.id }, tx);
       const created = await assignmentRepository.create(
         ctx.tenantId,
@@ -211,7 +249,7 @@ export const assignmentService = {
           stopId,
           direction: nextDirection,
           startDate: start,
-          previousAssignmentId: current.id,
+          previousAssignmentId: unused ? current.previousAssignmentId : current.id,
           notes: current.notes
         },
         { dbc: tx }
@@ -262,19 +300,21 @@ export const assignmentService = {
     }),
 
   /* Active assignments of these students in a year, with route, vehicle and stop */
-  activeForStudents: (ctx, studentIds, academicYearId) =>
+  activeForStudents: async (ctx, studentIds, academicYearId) =>
     studentIds.length
-      ? assignmentRepository.findMany(ctx.tenantId, {
-          conditions: [
-            inArray(assignments.studentId, studentIds),
-            eq(assignments.academicYearId, academicYearId),
-            active()
-          ],
-          with: {
-            route: { columns: { id: true, name: true, code: true }, with: { vehicle: true } },
-            stop: { columns: STOP_COLUMNS }
-          }
-        })
+      ? (
+          await assignmentRepository.findMany(ctx.tenantId, {
+            conditions: [
+              inArray(assignments.studentId, studentIds),
+              eq(assignments.academicYearId, academicYearId),
+              active()
+            ],
+            with: {
+              route: { columns: { id: true, name: true, code: true }, with: { vehicle: true } },
+              stop: STOP
+            }
+          })
+        ).map(priced)
       : [],
 
   /* For transport billing (AUD-032): every assignment of the year (ended ones too, not
@@ -298,7 +338,7 @@ export const assignmentService = {
       studentId: row.studentId,
       from: row.startDate,
       to: row.endDate,
-      monthlyFee: row.stop.feeSlab ? row.stop.feeSlab.monthlyFee : row.stop.monthlyFee,
+      monthlyFee: stopMonthlyFee(row.stop),
       label: `${row.route.name}, ${row.stop.name}`
     }));
   }

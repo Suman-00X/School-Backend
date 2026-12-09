@@ -269,6 +269,42 @@ describe("fee billing: transport and hostel from assignments and allocations (AU
     assert.equal(rest.data.invoices[0].total, 9000);
     assert.equal((await invoiceOf(t.bus.id, t.b1.id)).length, 1);
 
+    /* A seat changed on its first day bills only the new stop: 1 October is not charged at
+       both stops (B19). Term 2 is six months at the slab's 1000. */
+    const mover = (
+      await post("/api/v1/users/students", {
+        user: { firstName: "Rider4", lastName: "Billing", email: "rider4@test.school" },
+        parents: [],
+        enrollment: { academicYearId: world.y1.id, sectionId: world.s1A.id }
+      })
+    ).data;
+    const farSeat = (
+      await post(`${T}/assignments`, {
+        studentId: mover.id,
+        routeId: t.route.id,
+        stopId: t.far.id,
+        startDate: "2026-10-01"
+      })
+    ).data;
+    const nearSeat = (
+      await post(`${T}/assignments/${farSeat.id}/change`, {
+        routeId: t.route.id,
+        stopId: t.near.id,
+        effectiveDate: "2026-10-01"
+      })
+    ).data;
+    assert.equal(nearSeat.stop.effectiveMonthlyFee, 1000);
+    const seats = (await get(`${T}/assignments?studentId=${mover.id}`)).data;
+    assert.deepEqual(
+      seats.map(a => [a.stop.name, a.startDate, a.endDate]),
+      [["Near", "2026-10-01", null]]
+    );
+    await post(`${F}/invoices/generation`, { feeStructureId: t.bus.id, studentIds: [mover.id] });
+    assert.deepEqual(
+      (await invoiceOf(t.bus.id, mover.id)).map(i => i.total),
+      [6000]
+    );
+
     /* Only students with transport are billed */
     const stranger = await request("POST", `${F}/invoices/generation`, {
       body: { feeStructureId: t.bus.id, studentIds: [t.b3.id] }

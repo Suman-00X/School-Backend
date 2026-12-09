@@ -7,6 +7,7 @@ import { academicYearService } from "../../../academics/academic-years/index.js"
 import { assignmentService } from "../../assignments/index.js";
 import { routeLabel } from "../../shared/utils/format.util.js";
 import { feeSlabService } from "../../fee-slabs/index.js";
+import { withFee } from "../../shared/utils/fees.util.js";
 import { vehicleService } from "../../vehicles/index.js";
 import { transportRouteStops as stops, transportRoutes as routes } from "../models/route.schema.js";
 import { routeRepository } from "../repositories/route.repository.js";
@@ -33,9 +34,6 @@ const withDetails = {
     with: { feeSlab: { columns: { id: true, name: true, monthlyFee: true } } }
   }
 };
-
-/* What riding from a stop costs a month: its slab's fee when it has one, else its own (AUD-032) */
-const withFee = stop => ({ ...stop, effectiveMonthlyFee: stop.feeSlab ? stop.feeSlab.monthlyFee : stop.monthlyFee });
 
 /* The year occupancy is counted in: the request's year (X-Academic-Year-Id) or the current one */
 const yearFor = async ctx => ctx.academicYear ?? (await academicYearService.findCurrent(ctx));

@@ -370,8 +370,21 @@ describe("transport: assignments", () => {
       effectiveDate: "2026-07-01"
     });
     assert.equal(lake.data.stop.name, "Lake View");
-    const firstRow = await get(`${T}/assignments/${world.a1.id}`);
-    assert.equal(firstRow.data.endDate, "2026-07-01", "a same-day change never ends before it started");
+    /* A seat replaced on its first day was never used: it is removed, not left as a one-day
+       seat sharing 2026-07-01 with the new one (that day would be billed twice) */
+    await get(`${T}/assignments/${world.a1.id}`, {}, 404);
+    assert.equal(
+      lake.data.previousAssignmentId,
+      world.a1.previousAssignmentId,
+      "links to what the removed seat replaced"
+    );
+    const live = (
+      await h.pool.query(
+        "SELECT start_date::text AS start, end_date::text AS end FROM transport_assignments WHERE student_id = $1 AND is_active",
+        [world.s1.id]
+      )
+    ).rows;
+    assert.deepEqual(live, [{ start: "2026-07-01", end: null }]);
     world.a1 = (
       await post(
         `${T}/assignments/${lake.data.id}/change`,
@@ -402,15 +415,21 @@ describe("transport: assignments", () => {
     await post(`${T}/assignments/${uuid()}/end`, {}, {}, 404);
     await post(`${T}/assignments/not-an-id/end`, {}, {}, 400);
 
-    /* With the old one ended, the student may be assigned again in the year */
+    /* With the old one ended, the student may be assigned again in the year, from the day
+       after its last day: an earlier start would bill the days both seats cover twice */
+    const rejoin = { studentId: world.moved.studentId, routeId: world.r2.id, stopId: world.temple.id };
+    for (const startDate of ["2026-12-20", "2026-09-01"]) {
+      const overlap = await request("POST", `${T}/assignments`, { body: { ...rejoin, startDate } });
+      assert.equal(overlap.status, 409);
+      assert.match(
+        overlap.body.message,
+        /^F\S+ L\S+ uses Route RT-001 from 1 Sep 2026 until 20 Dec 2026; a new assignment must start after 20 Dec 2026$/
+      );
+    }
     world.rejoined = (
-      await post(`${T}/assignments`, {
-        studentId: world.moved.studentId,
-        routeId: world.r2.id,
-        stopId: world.temple.id,
-        direction: "DROP_ONLY"
-      })
+      await post(`${T}/assignments`, { ...rejoin, direction: "DROP_ONLY", startDate: "2026-12-21" })
     ).data;
+    assert.equal(world.rejoined.startDate, "2026-12-21");
   });
 
   it("lists assignments by route, stop and student", async () => {
@@ -422,8 +441,9 @@ describe("transport: assignments", () => {
       [world.loser.id]
     );
     const history = await get(`${T}/assignments?studentId=${world.s1.id}`);
-    assert.equal(history.meta.total, 3);
-    assert.deepEqual(history.data.map(a => a.status).sort(), ["ACTIVE", "ENDED", "ENDED"]);
+    /* Lake View (ended), Market Road (active); the seat replaced on its first day is gone */
+    assert.equal(history.meta.total, 2);
+    assert.deepEqual(history.data.map(a => a.status).sort(), ["ACTIVE", "ENDED"]);
     await get(`${T}/assignments?routeId=x`, {}, 400);
     await get(`${T}/assignments`, { as: h.tokens.mother }, 403);
   });
@@ -611,6 +631,34 @@ describe("transport: roster and self-service", () => {
 
     await get(`${T}/my-transport`, { as: h.tokens.teacher }, 403);
     await get(`${T}/my-transport`, { as: h.tokens.admin }, 403);
+  });
+
+  it("shows the fee a stop is billed at: its fee slab's when it has one (B17)", async () => {
+    const slab = (await post(`${T}/fee-slabs`, { name: "Zone A", monthlyFee: 850 })).data;
+    const route = (await get(`${T}/routes/${world.r1.id}`)).data;
+    await patch(`${T}/routes/${world.r1.id}`, {
+      stops: route.stops.map(({ id, name, pickupTime, dropTime, monthlyFee }) => ({
+        id,
+        name,
+        pickupTime,
+        ...(dropTime && { dropTime }),
+        monthlyFee,
+        ...(id === world.market.id && { feeSlabId: slab.id })
+      }))
+    });
+
+    const seat = (await get(`${T}/assignments/${world.a1.id}`)).data;
+    assert.equal(seat.stop.name, "Market Road");
+    assert.deepEqual([seat.stop.effectiveMonthlyFee, seat.stop.feeSlab?.name], [850, "Zone A"]);
+    const listed = (await get(`${T}/assignments?studentId=${world.s1.id}&status=ACTIVE`)).data[0];
+    assert.equal(listed.stop.effectiveMonthlyFee, 850);
+
+    const family = await get(`${T}/my-transport`, { as: h.tokens.mother });
+    const s1Entry = family.data.find(e => e.student.id === world.s1.id);
+    assert.deepEqual([s1Entry.transport.stop.monthlyFee, s1Entry.transport.stop.feeSlabName], [850, "Zone A"]);
+    /* A stop with its own fee shows that, and no slab */
+    const other = family.data.find(e => e.student.id !== world.s1.id && e.transport);
+    if (other) assert.equal(other.transport.stop.feeSlabName, null);
   });
 });
 

@@ -278,3 +278,42 @@ describe("a year of transport billing", () => {
     });
   });
 });
+
+describe("periodCharge: overlapping segments never bill a month twice", () => {
+  const april = { from: "2026-04-01", to: "2026-04-30" };
+
+  it("two seats covering the same days charge one month's fee, under every rule", () => {
+    const twice = [seg("2026-04-01", null, 1000), seg("2026-04-01", null, 1000)];
+    assert.deepEqual(byRule(twice, april), {
+      FULL_MONTH: 100000,
+      HALF_MONTH: 100000,
+      DAILY: 100000,
+      NO_CHARGE: 100000
+    });
+  });
+
+  it("a one-day seat on the first day of its replacement adds nothing beyond the dearer fee", () => {
+    /* B19: the old seat ended on the day the new one began */
+    const sameDay = [seg("2026-04-01", "2026-04-01", 1500), seg("2026-04-01", null, 1000)];
+    for (const rule of RULES) assert.ok(periodCharge(sameDay, april, rule).minor <= 150000, rule);
+  });
+
+  it("charges at most the dearest monthly fee for any month, however many segments overlap", () => {
+    const fees = [700, 1000, 1500, 2200];
+    const starts = ["2026-04-01", "2026-04-05", "2026-04-12", "2026-04-20", "2026-04-30"];
+    const ends = [null, "2026-04-10", "2026-04-25", "2026-04-30", "2026-05-15"];
+    let combos = 0;
+    for (const a of starts)
+      for (const b of starts)
+        for (const end of ends) {
+          const segments = fees.map((fee, i) => seg(i % 2 ? a : b, i === 3 ? end : null, fee));
+          for (const rule of RULES) {
+            for (const month of periodCharge(segments, Q1, rule).months) {
+              assert.ok(month.minor <= 220000, `${rule} ${month.month}: ${month.minor}`);
+              combos++;
+            }
+          }
+        }
+    assert.ok(combos > 100);
+  });
+});
