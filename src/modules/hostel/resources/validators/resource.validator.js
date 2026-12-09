@@ -4,13 +4,15 @@ import {
   DEFAULT_RESOURCE_CAPACITY,
   MAX_RESOURCE_CAPACITY,
   RESOURCE_STATUSES,
-  RESOURCE_TYPES
+  RESOURCE_TYPES,
+  UNCAPPED_RESOURCE_TYPES
 } from "../../shared/constants/hostel.constants.js";
 
 const fields = z.object({
   name: name(100),
-  /* How many students may hold it on one day. Defaults to 1 for lockers, cupboards and study tables. */
-  capacity: z.number().int().min(1).max(MAX_RESOURCE_CAPACITY),
+  /* How many students may hold it on one day. Defaults to 1 for lockers, cupboards and study
+     tables; null is no cap, for plans and custom resources only (U34). */
+  capacity: z.number().int().min(1).max(MAX_RESOURCE_CAPACITY).nullable(),
   monthlyFee: z.number().min(0).max(10_000_000).multipleOf(0.01).optional(),
   status: z.enum(RESOURCE_STATUSES).optional(),
   /* What a CUSTOM resource is ("Bicycle stand") */
@@ -32,7 +34,14 @@ export const resourceValidators = {
       })
       .superRefine((body, issues) => {
         if (body.capacity === undefined && !DEFAULT_RESOURCE_CAPACITY[body.resourceType]) {
-          issues.addIssue({ code: "custom", path: ["capacity"], message: `is required for ${body.resourceType}` });
+          issues.addIssue({
+            code: "custom",
+            path: ["capacity"],
+            message: `is required for ${body.resourceType} (a number, or null for no cap)`
+          });
+        }
+        if (body.capacity === null && !UNCAPPED_RESOURCE_TYPES.includes(body.resourceType)) {
+          issues.addIssue({ code: "custom", path: ["capacity"], message: `can't be null for ${body.resourceType}` });
         }
         if ((body.resourceType === "CUSTOM") !== (body.customType !== undefined)) {
           issues.addIssue({

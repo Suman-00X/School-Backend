@@ -3868,7 +3868,7 @@ The hostel module manages boarding: hostels (with a warden), rooms and beds, bed
 **Route:** `/hostel/resources` · **Type:** Setup · **Who:** ADMIN, HOSTEL_MANAGER, PRINCIPAL, ACCOUNTANT, hostel owners and operators holding `hostel.resources.read`. Edit buttons: `hostel.resources.manage`.
 
 **Data shown**
-- `name`, `resourceType` (`LOCKER`, `CUPBOARD`, `STUDY_TABLE`, `MESS_PLAN`, `LAUNDRY_PLAN`, `CUSTOM`), `customType`, hostel, room (blank means hostel-wide), `capacity`, `inUse` (holders today), `available` (capacity left today; the list's `?on=` counts another day, used by Give resource for a stay that starts later), `monthlyFee`, `status` (`AVAILABLE`, `OUT_OF_SERVICE`), `description`
+- `name`, `resourceType` (`LOCKER`, `CUPBOARD`, `STUDY_TABLE`, `MESS_PLAN`, `LAUNDRY_PLAN`, `CUSTOM`), `customType`, hostel, room (blank means hostel-wide), `capacity` (null: no cap, plans and custom types only, shown "No cap"; the drawer's **No cap** switch, U34), `inUse` (holders today), `available` (capacity left today, null without a cap; the list's `?on=` counts another day, used by Give resource for a stay that starts later), `monthlyFee`, `status` (`AVAILABLE`, `OUT_OF_SERVICE`), `description`
 
 **Actions**
 | Action | Permission / roles | API |

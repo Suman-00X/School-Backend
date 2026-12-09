@@ -15228,7 +15228,10 @@
             "type": "string"
           },
           "capacity": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "monthlyFee": {
             "type": "number"
@@ -15293,7 +15296,10 @@
             "type": "integer"
           },
           "available": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -15501,7 +15507,10 @@
                 ]
               },
               "capacity": {
-                "type": "integer"
+                "type": [
+                  "integer",
+                  "null"
+                ]
               },
               "monthlyFee": {
                 "type": "number"
@@ -90607,9 +90616,16 @@
                     "maxLength": 100
                   },
                   "capacity": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 10000
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 10000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "monthlyFee": {
                     "type": "number",
@@ -90974,9 +90990,16 @@
                     "maxLength": 100
                   },
                   "capacity": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 10000
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 10000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "monthlyFee": {
                     "type": "number",

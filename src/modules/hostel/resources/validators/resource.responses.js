@@ -10,9 +10,9 @@ export const HostelResource = named(
     hostel: z.object({ id: wire.id(), name: z.string(), code: z.string() }),
     /* null: a hostel-wide resource */
     room: z.object({ id: wire.id(), roomNumber: z.string() }).nullable(),
-    /* Holders today (or on the list's ?on= day), and the capacity left that day */
+    /* Holders today (or on the list's ?on= day), and the capacity left that day (null: no cap) */
     inUse: z.number().int(),
-    available: z.number().int()
+    available: z.number().int().nullable()
   })
 );
 

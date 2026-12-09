@@ -15,7 +15,8 @@ export const resourceController = {
     return created(
       res,
       resource,
-      `${resourceLabel(resource)} added to ${place(resource)} for ${plural(resource.capacity, "student")}`
+      `${resourceLabel(resource)} added to ${place(resource)} ` +
+        (resource.capacity === null ? "with no cap" : `for ${plural(resource.capacity, "student")}`)
     );
   },
 

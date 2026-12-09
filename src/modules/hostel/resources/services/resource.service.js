@@ -9,7 +9,8 @@ import { roomService } from "../../rooms/index.js";
 import {
   DEFAULT_RESOURCE_CAPACITY,
   PLAN_TYPES,
-  RESOURCE_TYPE_LABELS
+  RESOURCE_TYPE_LABELS,
+  UNCAPPED_RESOURCE_TYPES
 } from "../../shared/constants/hostel.constants.js";
 import { resourceLabel } from "../../shared/utils/hostel.util.js";
 import { hostelResources as resources } from "../models/hostelResource.schema.js";
@@ -21,7 +22,8 @@ const withPlace = {
   room: { columns: { id: true, roomNumber: true } }
 };
 
-/* Adds a day's usage (default today): inUse (holders that day) and available (capacity left) */
+/* Adds a day's usage (default today): inUse (holders that day) and available (capacity left
+   that day; null when the resource has no cap) */
 const withUsage = async (ctx, rows, day) => {
   const usage = await resourceAssignmentService.holdersOn(
     ctx,
@@ -30,7 +32,7 @@ const withUsage = async (ctx, rows, day) => {
   );
   return rows.map(row => {
     const inUse = usage.get(row.id) ?? 0;
-    return { ...row, inUse, available: Math.max(row.capacity - inUse, 0) };
+    return { ...row, inUse, available: row.capacity === null ? null : Math.max(row.capacity - inUse, 0) };
   });
 };
 
@@ -96,7 +98,11 @@ export const resourceService = {
         throw unprocessable("customType is only for CUSTOM resources");
       }
       if (data.name && data.name !== resource.name) await assertNameFree(ctx, resource.hostelId, data.name, resourceId);
-      if (data.capacity !== undefined && data.capacity < resource.capacity) {
+      if (data.capacity === null && !UNCAPPED_RESOURCE_TYPES.includes(resource.resourceType)) {
+        throw unprocessable(`A ${RESOURCE_TYPE_LABELS[resource.resourceType].toLowerCase()} needs a capacity`);
+      }
+      /* null (no cap) is above every number */
+      if (typeof data.capacity === "number" && (resource.capacity === null || data.capacity < resource.capacity)) {
         const day = await tenantToday(ctx.tenantId);
         const { peak, day: busiest } = await resourceAssignmentService.peakFrom(ctx, resource.id, day, { dbc: tx });
         if (peak > data.capacity) {

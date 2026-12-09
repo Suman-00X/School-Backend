@@ -28,6 +28,8 @@ export const PLAN_TYPES = ["MESS_PLAN", "LAUNDRY_PLAN"];
 /* Capacity when none is given: one person per locker, cupboard or table. Plans and custom types must say. */
 export const DEFAULT_RESOURCE_CAPACITY = { LOCKER: 1, CUPBOARD: 1, STUDY_TABLE: 1 };
 export const MAX_RESOURCE_CAPACITY = 10_000;
+/* Types that may have no cap (capacity null, U34): plans and custom resources */
+export const UNCAPPED_RESOURCE_TYPES = [...PLAN_TYPES, "CUSTOM"];
 
 /* Readable resource types: "Mess plan" */
 export const RESOURCE_TYPE_LABELS = {

@@ -725,7 +725,37 @@ describe("hostel: resources", () => {
       body: { hostelId: t.boys.id, resourceType: "MESS_PLAN", name: "Jain" }
     });
     assert.equal(noCapacity.status, 400);
-    assert.equal(noCapacity.body.message, "Invalid request: capacity is required for MESS_PLAN");
+    assert.equal(
+      noCapacity.body.message,
+      "Invalid request: capacity is required for MESS_PLAN (a number, or null for no cap)"
+    );
+
+    /* U34: plans and custom resources may have no cap (null); lockers, cupboards and tables may not */
+    const uncapped = await post(`${HS}/resources`, {
+      hostelId: t.boys.id,
+      resourceType: "CUSTOM",
+      customType: "Common room",
+      name: "TV room",
+      capacity: null
+    });
+    assert.equal(uncapped.message, "TV room (common room) added to Boys Hostel with no cap");
+    assert.deepEqual([uncapped.data.capacity, uncapped.data.inUse, uncapped.data.available], [null, 0, null]);
+    const nullLocker = await request("POST", `${HS}/resources`, {
+      body: { hostelId: t.boys.id, resourceType: "LOCKER", name: "No-cap locker", capacity: null }
+    });
+    assert.equal(nullLocker.status, 400);
+    assert.equal(nullLocker.body.message, "Invalid request: capacity can't be null for LOCKER");
+    const uncapLocker = await request("PATCH", `${HS}/resources/${t.locker101.id}`, { body: { capacity: null } });
+    assert.equal(uncapLocker.status, 422);
+    assert.equal(uncapLocker.body.message, "A locker needs a capacity");
+    const watching = await post(`${HS}/resource-assignments`, { resourceId: uncapped.data.id, studentId: t.kabir.id });
+    const used = await get(`${HS}/resources/${uncapped.data.id}`);
+    assert.deepEqual([used.data.inUse, used.data.available], [1, null]);
+    const capped = await patch(`${HS}/resources/${uncapped.data.id}`, { capacity: 5 });
+    assert.deepEqual([capped.data.capacity, capped.data.available], [5, 4]);
+    assert.equal((await patch(`${HS}/resources/${uncapped.data.id}`, { capacity: null })).data.capacity, null);
+    await post(`${HS}/resource-assignments/${watching.data.id}/cancellation`, {}, {}, 200);
+    await request("DELETE", `${HS}/resources/${uncapped.data.id}`);
     await post(`${HS}/resources`, { hostelId: t.boys.id, resourceType: "CUSTOM", name: "Thing" }, {}, 400);
     await post(
       `${HS}/resources`,

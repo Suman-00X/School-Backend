@@ -58,7 +58,7 @@ const except = ids => ids.length && notInArray(assignments.id, ids);
 /* Why `student` cannot hold `resource` for `range` (null when they can):
    - they already hold it on one of those days (409)
    - they are already on another plan of the same kind (409)
-   - it is taken (capacity 1, 409) or full on some day (422) */
+   - it is taken (capacity 1, 409) or full on some day (422); a null capacity has no cap */
 export const problemWith = async (ctx, { resource, student, range, exceptIds = [] }, { dbc }) => {
   const label = resourceLabel(resource);
   const overlapping = [isActive, overlapsRange(assignments, range.fromDate, range.toDate), except(exceptIds)].filter(
@@ -81,6 +81,7 @@ export const problemWith = async (ctx, { resource, student, range, exceptIds = [
     if (plan) return conflict(`${student.name} is already on ${resourceLabel(plan.resource)} ${describeRange(plan)}`);
   }
 
+  if (resource.capacity === null) return null;
   const holders = await repository.findMany(ctx.tenantId, {
     dbc,
     conditions: [eq(assignments.resourceId, resource.id), ...overlapping],
