@@ -333,7 +333,7 @@ describe("HPC and UDISE+ results: the published report card, else provisional", 
 
   it("is the published card again once re-published (marks restored)", async () => {
     await setEnglish(t.english);
-    const republished = await post(publication(), {}, {}, 200);
+    const republished = await post(publication(), { allowIncomplete: true }, {}, 200); /* two cards still wait for marks */
     const academic = (await get(card())).data.academic;
     assert.deepEqual(
       [academic.resultSource, academic.publishedVersion, academic.percentage],

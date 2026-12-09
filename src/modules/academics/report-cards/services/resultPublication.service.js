@@ -3,7 +3,7 @@ import { plainJson, seal, sealMatches } from "../../../../common/crypto/integrit
 import { eq } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
 import { publish } from "../../../../common/events/events.js";
-import { conflict, notFound } from "../../../../common/http/errors.js";
+import { AppError, conflict, ERROR_CODES, notFound } from "../../../../common/http/errors.js";
 import { EXAM_RESULTS_PUBLISHED, examService } from "../../exams/index.js";
 import { teachingScope } from "../../teacher-assignments/index.js";
 import { resultPublications } from "../models/resultPublication.schema.js";
@@ -82,16 +82,56 @@ const snapshotDocs = (sheets, { kind, sourceId, sourceName, academicYearId, repo
     })
   );
 
+/* Report cards still waiting for marks, section by section: a student with no mark at all, or
+   with some pending (INCOMPLETE). -> [{ sectionId, sectionName, students, incomplete, noMarks }] */
+export const incompleteBySection = sheets =>
+  sheets
+    .map(sheet => {
+      const incomplete = sheet.students.filter(row => row.result === "INCOMPLETE");
+      const noMarks = incomplete.filter(row =>
+        row.subjects?.length ? row.subjects.every(line => line.status === "NOT_RECORDED") : false
+      ).length;
+      return {
+        sectionId: sheet.section.id,
+        sectionName: sheet.section.name,
+        students: sheet.students.length,
+        incomplete: incomplete.length,
+        noMarks
+      };
+    })
+    .filter(section => section.incomplete > 0);
+
+/* Families are told once, so publishing results with marks missing must be a choice (B7):
+   refused with RESULTS_INCOMPLETE, the sections in `details`, unless allowIncomplete */
+const assertComplete = (sheets, sourceName) => {
+  const sections = incompleteBySection(sheets);
+  if (!sections.length) return;
+  const total = sections.reduce((n, s) => n + s.incomplete, 0);
+  const of = sheets.reduce((n, sheet) => n + sheet.students.length, 0);
+  const parts = sections.map(s =>
+    s.noMarks === s.students
+      ? `${s.sectionName}: no marks entered`
+      : `${s.sectionName}: ${s.incomplete} of ${s.students} with marks pending`
+  );
+  throw new AppError(
+    409,
+    ERROR_CODES.RESULTS_INCOMPLETE,
+    `${total} of ${of} report cards of ${sourceName} are incomplete (${parts.join("; ")}). Enter the missing marks, or publish anyway.`,
+    sections.map(s => ({ field: "sectionId", message: parts[sections.indexOf(s)], ...s }))
+  );
+};
+
 /* Generic publish/revise of an exam or scheme.
    lock(tx) -> locked source row (throws 404/409); compute(source) -> { sheets, sourceName, academicYearId, reportFor };
    after(tx, source, publishedAt) -> updated source row.
    Snapshots are inserted before the PostgreSQL commit, under the new publication's id. If the
    commit fails they stay behind as orphans: nothing reads them (every read starts from a
    committed publication) and they never block a later attempt, so nothing is ever deleted. */
-const publishVersion = async (ctx, { kind, sourceId, lock, compute, after }) =>
+const publishVersion = async (ctx, { kind, sourceId, lock, compute, after, allowIncomplete = false }) =>
   transaction(async tx => {
     const source = await lock(tx);
     const { sheets, sourceName, academicYearId, reportFor } = await compute(source);
+    if (!allowIncomplete) assertComplete(sheets, sourceName);
     const docs = snapshotDocs(sheets, { kind, sourceId, sourceName, academicYearId, reportFor });
 
     const version = (await resultPublicationRepository.latestVersion(ctx.tenantId, kind, sourceId, { dbc: tx })) + 1;
@@ -305,10 +345,11 @@ const computeExam = ctx => async exam => ({
 
 export const resultPublicationService = {
   /* Exams: POST /exams/:examId/result-publication */
-  publishExam: async (ctx, examId) => {
+  publishExam: async (ctx, examId, { allowIncomplete = false } = {}) => {
     const result = await publishVersion(ctx, {
       kind: "EXAM",
       sourceId: examId,
+      allowIncomplete,
       lock: async tx => {
         const exam = await lockExam(ctx, examId, tx);
         if (exam.resultsPublishedAt) {
@@ -328,10 +369,11 @@ export const resultPublicationService = {
   },
 
   /* POST /exams/:examId/result-publication/versions: re-publish while published */
-  reviseExam: (ctx, examId) =>
+  reviseExam: (ctx, examId, { allowIncomplete = false } = {}) =>
     publishVersion(ctx, {
       kind: "EXAM",
       sourceId: examId,
+      allowIncomplete,
       lock: async tx => {
         const exam = await lockExam(ctx, examId, tx);
         if (!exam.resultsPublishedAt) {

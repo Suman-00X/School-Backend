@@ -65,7 +65,7 @@ const integrityMessage = report =>
 /* /exams/:examId/result-publication */
 export const resultPublicationController = {
   publish: async (req, res) => {
-    const { source, publication } = await resultPublicationService.publishExam(req.context, req.params.examId);
+    const { source, publication } = await resultPublicationService.publishExam(req.context, req.params.examId, req.body ?? {});
     return ok(
       res,
       { ...source, publication },
@@ -97,7 +97,7 @@ export const resultPublicationController = {
     ),
 
   revise: async (req, res) => {
-    const { source, publication } = await resultPublicationService.reviseExam(req.context, req.params.examId);
+    const { source, publication } = await resultPublicationService.reviseExam(req.context, req.params.examId, req.body ?? {});
     return created(
       res,
       publication,

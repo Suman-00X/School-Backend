@@ -13,4 +13,4 @@ export { reportCardPdfService } from "./services/reportCardPdf.service.js";
 export { reportSnapshotService } from "./services/reportSnapshot.service.js";
 export { resultPreviewService } from "./services/resultPreview.service.js";
 export { resultPublicationService } from "./services/resultPublication.service.js";
-export { onePolicy, previewPolicy } from "./validators/reportCard.validator.js";
+export { onePolicy, previewPolicy, publishBody } from "./validators/reportCard.validator.js";

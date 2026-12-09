@@ -287,7 +287,13 @@ describe("roll numbers", () => {
       {},
       200
     );
-    await post(`${A}/exams/${exam.id}/result-publication`, {}, { as }, 200);
+    /* One student has no marks: publishing needs an explicit "publish anyway" (B7) */
+    const refused = await request("POST", `${A}/exams/${exam.id}/result-publication`, { as, body: {} });
+    assert.equal(refused.status, 409);
+    assert.equal(refused.body.error.code, "RESULTS_INCOMPLETE");
+    assert.match(refused.body.message, /^1 of \d+ report cards of .+ are incomplete/);
+    assert.equal(refused.body.error.details[0].incomplete, 1);
+    await post(`${A}/exams/${exam.id}/result-publication`, { allowIncomplete: true }, { as }, 200);
 
     /* Into an empty section: numbered best first */
     await post(`${A}/enrollments/promotions/bulk`, {

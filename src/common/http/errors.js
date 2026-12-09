@@ -22,6 +22,8 @@ export const ERROR_CODES = Object.freeze({
   UNPROCESSABLE_ENTITY: "UNPROCESSABLE_ENTITY",
   TOO_MANY_REQUESTS: "TOO_MANY_REQUESTS",
   SERVICE_UNAVAILABLE: "SERVICE_UNAVAILABLE",
+  /* 409: results have report cards still waiting for marks; publish again with allowIncomplete */
+  RESULTS_INCOMPLETE: "RESULTS_INCOMPLETE",
   /* 403: the school's access is suspended by the platform (AUD-038) */
   SCHOOL_SUSPENDED: "SCHOOL_SUSPENDED",
   INTERNAL_ERROR: "INTERNAL_ERROR"

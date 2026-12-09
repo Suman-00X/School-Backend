@@ -72,7 +72,7 @@ export const assessmentSchemeController = {
   },
 
   publish: async (req, res) => {
-    const { source, publication } = await schemeResultService.publish(req.context, req.params.schemeId);
+    const { source, publication } = await schemeResultService.publish(req.context, req.params.schemeId, req.body ?? {});
     return ok(
       res,
       { ...source, publication },
@@ -99,7 +99,7 @@ export const assessmentSchemeController = {
     ),
 
   revise: async (req, res) => {
-    const { source, publication } = await schemeResultService.revise(req.context, req.params.schemeId);
+    const { source, publication } = await schemeResultService.revise(req.context, req.params.schemeId, req.body ?? {});
     return created(
       res,
       publication,

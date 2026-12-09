@@ -39,7 +39,7 @@ export const examPublicationRoutes = createRouter();
 examPublicationRoutes.post(
   "/:examId/result-publication",
   authorize(canPublish.publish),
-  validate(rules.publication),
+  validate(rules.publish),
   publication.publish
 );
 examPublicationRoutes.delete(
@@ -57,7 +57,7 @@ examPublicationRoutes.get(
 examPublicationRoutes.post(
   "/:examId/result-publication/versions",
   authorize(canPublish.publish),
-  validate(rules.publication),
+  validate(rules.publish),
   publication.revise
 );
 /* Are the published report cards of a version exactly as published? */

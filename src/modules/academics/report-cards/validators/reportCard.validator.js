@@ -17,6 +17,9 @@ export const onePolicy = [
 
 const examParams = idParams("examId");
 
+/* Publishing (or a new version): allowIncomplete publishes even with marks still missing */
+export const publishBody = z.object({ allowIncomplete: z.boolean().optional() });
+
 export const reportCardValidators = {
   section: { params: idParams("sectionId"), query: z.object({ examId: id() }) },
   pdf: { params: idParams("studentId"), query: z.object({ examId: id() }) },
@@ -40,6 +43,7 @@ export const reportCardValidators = {
 
   /* /exams/:examId/result-publication */
   publication: { params: examParams },
+  publish: { params: examParams, body: publishBody },
   versions: { params: examParams, query: listQuery() },
   integrity: { params: examParams.extend({ version: version() }) },
   comparison: {

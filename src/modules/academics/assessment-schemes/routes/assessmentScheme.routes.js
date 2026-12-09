@@ -22,7 +22,7 @@ router.get("/:schemeId/students/:studentId/pdf", authorize(can.read), validate(r
 router.post("/:schemeId/previews", authorize(can.preview), validate(rules.preview), controller.preview);
 
 /* Publication: create to publish, delete to withdraw; every publication is a version with report snapshots */
-router.post("/:schemeId/result-publication", authorize(can.publish), validate(rules.publication), controller.publish);
+router.post("/:schemeId/result-publication", authorize(can.publish), validate(rules.publish), controller.publish);
 router.delete(
   "/:schemeId/result-publication",
   authorize(can.publish),
@@ -38,7 +38,7 @@ router.get(
 router.post(
   "/:schemeId/result-publication/versions",
   authorize(can.publish),
-  validate(rules.publication),
+  validate(rules.publish),
   controller.revise
 );
 router.get(

@@ -93,10 +93,11 @@ export const schemeResultService = {
     };
   },
 
-  publish: async (ctx, schemeId) =>
+  publish: async (ctx, schemeId, { allowIncomplete = false } = {}) =>
     resultPublicationService.publishVersion(ctx, {
       kind: "SCHEME",
       sourceId: schemeId,
+      allowIncomplete,
       lock: async tx => {
         const row = await lockScheme(ctx, schemeId, tx);
         if (row.resultsPublishedAt) {
@@ -109,10 +110,11 @@ export const schemeResultService = {
         assessmentSchemeService.setResultsPublishedAt(ctx, row.id, publishedAt, { dbc: tx })
     }),
 
-  revise: (ctx, schemeId) =>
+  revise: (ctx, schemeId, { allowIncomplete = false } = {}) =>
     resultPublicationService.publishVersion(ctx, {
       kind: "SCHEME",
       sourceId: schemeId,
+      allowIncomplete,
       lock: async tx => {
         const row = await lockScheme(ctx, schemeId, tx);
         if (!row.resultsPublishedAt) throw conflict(`Results for ${row.name} are not published. Publish them first.`);

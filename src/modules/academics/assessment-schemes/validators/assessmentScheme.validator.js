@@ -1,6 +1,6 @@
 import { z } from "../../../../common/validation/zod.js";
 import { id, idParams, listQuery, name, optionalText, patchBody } from "../../../../common/validation/schemas.js";
-import { onePolicy, previewPolicy } from "../../report-cards/index.js";
+import { onePolicy, previewPolicy, publishBody } from "../../report-cards/index.js";
 
 const exams = z
   .array(z.object({ examId: id(), weight: z.number().positive().max(100) }))
@@ -51,6 +51,7 @@ export const assessmentSchemeValidators = {
     body: z.object({ sectionId: id().optional(), ...previewPolicy }).refine(...onePolicy)
   },
   publication: { params },
+  publish: { params, body: publishBody },
   versions: { params, query: listQuery() },
   integrity: { params: params.extend({ version: version() }) },
   comparison: { params, query: z.object({ sectionId: id().optional(), version: version().optional() }) }
