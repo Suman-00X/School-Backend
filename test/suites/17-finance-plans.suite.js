@@ -961,6 +961,12 @@ describe("finance: partial online payments and overpayment (D-21)", () => {
     for (const text of ["Fee Receipt", "Tuition (Year)", "Concessions applied", "Sibling 3", "Late fee", "₹5,000.00"]) {
       assert.ok(part.includes(text), `receipt shows "${text}"`);
     }
+    /* P2: a value is laid out across the page, not wrapped in a 160 pt column with its label */
+    const lines = part.split("\n");
+    assert.ok(
+      lines.some(line => /^\S+ \([^()]+, due [^()]+\)$/.test(line)),
+      "the invoice, what it bills and its due date on one line"
+    );
     const excess = (await request("GET", `${ME}/payments/${t.excessPayment.id}/receipt`, { as: t.parent })).buffer;
     assert.ok(pdfText(excess).includes("Kept as credit for later fees"));
   });
