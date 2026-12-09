@@ -561,10 +561,10 @@ export const BUS_ROUTES = [
       model: "Starbus 41",
       capacity: 41,
       driverName: "Mohan Lal",
-      driverPhone: "+91 98450 11111",
+      driverPhone: "+91 11 0900 0001",
       driverLicenseNumber: "KA0120110012345",
       attendantName: "Savitri Bai",
-      attendantPhone: "+91 98450 22222"
+      attendantPhone: "+91 11 0900 0002"
     },
     stops: [
       {
@@ -610,10 +610,10 @@ export const BUS_ROUTES = [
       model: "Lynx Smart",
       capacity: 32,
       driverName: "Abdul Rahim",
-      driverPhone: "+91 98450 33333",
+      driverPhone: "+91 11 0900 0003",
       driverLicenseNumber: "KA0520130067890",
       attendantName: "Lalitha",
-      attendantPhone: "+91 98450 44444"
+      attendantPhone: "+91 11 0900 0004"
     },
     stops: [
       {
@@ -788,7 +788,7 @@ export const INVENTORY = {
       key: "kalpana",
       name: "Kalpana Stationers",
       contactPerson: "Kalpana Rao",
-      phone: "+91 80 2222 1111",
+      phone: "+91 11 0800 0001",
       email: "orders@kalpana.example",
       taxId: "29ABCDE1234F1Z5",
       address: "Avenue Road, Bengaluru"
@@ -797,7 +797,7 @@ export const INVENTORY = {
       key: "scientific",
       name: "Bangalore Scientific Co.",
       contactPerson: "M. Iqbal",
-      phone: "+91 80 2333 4444",
+      phone: "+91 11 0800 0002",
       email: "sales@bscientific.example",
       taxId: "29PQRSX5678K1Z2",
       address: "Lalbagh Road, Bengaluru"
@@ -806,7 +806,7 @@ export const INVENTORY = {
       key: "sportsworld",
       name: "Sports World",
       contactPerson: "Rohit Nanda",
-      phone: "+91 80 2444 5555",
+      phone: "+91 11 0800 0003",
       email: "hello@sportsworld.example",
       taxId: "29LMNOP9012Q1Z8",
       address: "Brigade Road, Bengaluru"

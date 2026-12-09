@@ -198,14 +198,17 @@ export const seedDemoSchool = async ({ baseUrl, schoolCode, adminEmail, password
   await admin.patch("/administration/settings", {
     address: "Sunrise Campus, 12th Main Road, Indiranagar, Bengaluru 560038",
     contactEmail: `office@${domain}`,
-    contactPhone: "+91 80 4123 4567",
+    contactPhone: "+91 11 0123 4567",
     description: "A CBSE-affiliated co-educational day and boarding school for Classes 6 to 8 (demo data)"
   });
 
   /* ================= people: staff and teachers ================= */
   step(`${STAFF.length} staff accounts and ${TEACHERS.length} teachers`);
-  let phone = 98_860_00_000;
-  const nextPhone = () => `+91 ${String(phone++).replace(/(\d{5})(\d{5})/, "$1 $2")}`;
+  /* Fictional numbers (AUD-142): Delhi (011) numbers whose subscriber part starts with 0, which
+     no line can have, and which are not mobile numbers, so no SMS or WhatsApp can ever reach a
+     stranger even if this school later runs with live drivers: "+91 11 0000 0001" */
+  let phone = 1;
+  const nextPhone = () => `+91 11 ${`0${String(phone++).padStart(7, "0")}`.replace(/(\d{4})(\d{4})/, "$1 $2")}`;
   const dobFor = age =>
     `${Number(yearStart.slice(0, 4)) - age}-${String(1 + Math.floor(rand() * 12)).padStart(2, "0")}-${String(1 + Math.floor(rand() * 28)).padStart(2, "0")}`;
 

@@ -285,7 +285,7 @@ Schools are created by an operator (self-service sign-up is not built). The scri
 
 ```sh
 npm run school:create -- --name "Green Valley School" --code GVS \
-  --admin-email principal@gvs.edu --admin-first Asha --admin-last Rao --timezone Asia/Kolkata
+  --admin-email principal@gvs.example --admin-first Asha --admin-last Rao --timezone Asia/Kolkata
 # its own servers: add --database-url "postgres://…" --mongo-url "mongodb+srv://…"
 # docker compose run --rm api node scripts/create-school.js …   (same flags)
 ```

@@ -44,7 +44,7 @@ await runInTenant(tenant.id, async () =>
     tenantId: tenant.id,
     firstName: "Demo",
     lastName: "Admin",
-    email: "admin@demo.school",
+    email: "admin@demo.example",
     role: "ADMIN",
     passwordHash: await hashPassword(DEV_PASSWORD)
   })
@@ -64,15 +64,15 @@ if (seed) {
   const result = await seedDemoSchool({
     baseUrl: `http://127.0.0.1:${port}`,
     schoolCode: tenant.code,
-    adminEmail: "admin@demo.school",
+    adminEmail: "admin@demo.example",
     password: DEV_PASSWORD,
-    domain: "demo.school",
+    domain: "demo.example",
     log: console.log
   });
   const sheet = {
     ...result,
     school: tenant,
-    admin: { name: "Demo Admin", email: "admin@demo.school", ...result.admin },
+    admin: { name: "Demo Admin", email: "admin@demo.example", ...result.admin },
     password: DEV_PASSWORD,
     databases: "In-memory databases (npm run dev:demo): the accounts exist only while that server runs."
   };
@@ -80,7 +80,7 @@ if (seed) {
   printAccounts(sheet);
   const file = writeAccountsFile(new URL("../docs/DEMO_ACCOUNTS.md", import.meta.url).pathname, sheet);
   console.log(`Every account with its ids: ${file}`);
-} else console.log(`Sign in: POST /api/v1/auth/login {"email":"admin@demo.school","password":"${DEV_PASSWORD}"}`);
+} else console.log(`Sign in: POST /api/v1/auth/login {"email":"admin@demo.example","password":"${DEV_PASSWORD}"}`);
 
 const shutdown = async () => {
   server.close();

@@ -1,7 +1,7 @@
 /* Operator CLI: onboard a school (tenant) with its first admin.
 
      npm run school:create -- --name "Green Valley School" --code GVS \
-       --admin-email principal@gvs.edu --admin-first Asha --admin-last Rao [--timezone Asia/Kolkata] [--currency INR]
+       --admin-email principal@gvs.example --admin-first Asha --admin-last Rao [--timezone Asia/Kolkata] [--currency INR]
 
    The school gets its own PostgreSQL and MongoDB databases: school_<code> on the servers of
    DATABASE_URL / MONGO_URI, or --database-url / --mongo-url for databases of its own.

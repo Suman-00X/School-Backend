@@ -4,7 +4,7 @@
 #   cp .env.example .env   # set JWT_SECRET and DATA_ENCRYPTION_KEY at least (openssl rand -hex 32)
 #   docker compose up -d --build
 #   docker compose run --rm api node scripts/create-school.js --name "Demo School" --code DEMO \
-#     --admin-email admin@demo.school --admin-first Demo --admin-last Admin
+#     --admin-email admin@demo.example --admin-first Demo --admin-last Admin
 
 x-app: &app
   build: .

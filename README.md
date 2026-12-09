@@ -22,7 +22,7 @@ npm install
 npm run dev:memory
 ```
 
-It seeds a demo school (code `DEMO`) and an admin who can sign in: `POST /api/v1/auth/login {"email":"admin@demo.school","password":"Admin12345"}` (no school code: the school is found from the email; see [API.md](docs/API.md#signing-in-without-a-school-code)). It also prints a 12-hour admin token. Send the access token as `Authorization: Bearer <token>`.
+It seeds a demo school (code `DEMO`) and an admin who can sign in: `POST /api/v1/auth/login {"email":"admin@demo.example","password":"Admin12345"}` (no school code: the school is found from the email; see [API.md](docs/API.md#signing-in-without-a-school-code)). It also prints a 12-hour admin token. Send the access token as `Authorization: Bearer <token>`.
 
 **A full demo school** (same throwaway databases, about 10 seconds to fill): `npm run dev:demo` adds every kind of account, linked the way a real school is, and a term of history. It prints a sign-in sheet and writes every account (role, user ID, profile ID, code, password) to `docs/DEMO_ACCOUNTS.md`, rewritten each run since the IDs change; every account uses the password `Admin12345`.
 
@@ -42,7 +42,7 @@ node scripts/db-roles.js --create         # once: the API's least-privilege role
 npm run db:migrate       # create/upgrade the platform database and every school's
 npm run db:environment -- --set development   # once: mark these databases as development
 npm run school:create -- --name "Demo School" --code DEMO \
-  --admin-email admin@demo.school --admin-first Demo --admin-last Admin   # creates school_demo
+  --admin-email admin@demo.example --admin-first Demo --admin-last Admin   # creates school_demo
 npm run dev              # or: npm start
 ```
 
@@ -54,7 +54,7 @@ Requires Node 22+, PostgreSQL 13+ (18 in CI and compose) and MongoDB 6+.
 cp .env.example .env     # set JWT_SECRET (and DATA_ENCRYPTION_KEY for production)
 docker compose up -d --build
 docker compose run --rm api node scripts/create-school.js --name "Demo School" --code DEMO \
-  --admin-email admin@demo.school --admin-first Demo --admin-last Admin
+  --admin-email admin@demo.example --admin-first Demo --admin-last Admin
 ```
 
 `school:create` prints and emails a set-password invitation for the school's first admin.
