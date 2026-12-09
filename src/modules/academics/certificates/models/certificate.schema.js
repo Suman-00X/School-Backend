@@ -1,6 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import { index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
+import { trigramIndex } from "../../../../common/database/search.js";
 import { users } from "../../../users/accounts/models/index.js";
 import { students } from "../../../users/students/models/index.js";
 import { academicYears } from "../../academic-years/models/academicYear.schema.js";
@@ -62,7 +63,9 @@ export const certificates = pgTable(
       .on(t.tenantId, t.studentId)
       .where(sql`${t.type} = 'TRANSFER' AND ${t.status} = 'ISSUED' AND ${activeRows(t)}`),
     index("certificates_issued_at_idx").on(t.tenantId, t.issuedAt),
-    index("certificates_student_idx").on(t.studentId)
+    index("certificates_student_idx").on(t.studentId),
+    /* ?search= by part of the certificate number (AUD-086) */
+    trigramIndex("certificates_serial_number_trgm_idx", t.serialNumber)
   ]
 );
 

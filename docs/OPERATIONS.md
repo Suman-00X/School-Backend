@@ -257,7 +257,7 @@ None of these workflows has run yet (they run on the first push).
   - `migrations-platform/` holds the registry, applied to the platform database.
 - `npm run db:generate` (school tables) or `npm run db:generate:platform` (registry) creates SQL from model changes; commit the file. Hand-written SQL (triggers, backfills): `npx drizzle-kit generate --custom --name <name>`.
 - New schools get every migration when they are created.
-- The school migrations need the `btree_gist` extension (hostel bed bookings), which Neon supports.
+- The school migrations need the `btree_gist` extension (hostel bed bookings), which Neon supports, and use `pg_trgm` (search indexes, migration 0084, AUD-086). Both are trusted extensions: the database owner creates them. Where `pg_trgm` can't be created, 0084 still succeeds with a WARNING and skips its indexes (the searches then scan); install it as a superuser (`CREATE EXTENSION pg_trgm;` in that school's database) and run the last `DO $$ … $$` block of `migrations/0084_trigram_search.sql` there by hand: its `CREATE INDEX IF NOT EXISTS` statements are safe to repeat.
 
 ### Running them: `npm run db:migrate`
 

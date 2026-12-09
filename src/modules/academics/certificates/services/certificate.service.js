@@ -1,4 +1,4 @@
-import { and, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, eq, ilike, inArray, or } from "drizzle-orm";
 import { db, transaction } from "../../../../common/database/postgres.js";
 import { conflict, notFound, unprocessable } from "../../../../common/http/errors.js";
 import { nextSequence, pad } from "../../../../common/sequences/sequence.service.js";
@@ -16,6 +16,7 @@ import { certificateFormatService } from "./certificateFormat.service.js";
 import { certificateRenderService } from "./certificateRender.service.js";
 import { asSectionLabel } from "../../shared/utils/section.util.js";
 import { fullNameWithMiddle } from "../../../../common/utils/format.util.js";
+import { searchName } from "../../../../common/database/search.js";
 
 const WITH = {
   student: {
@@ -93,8 +94,8 @@ const searchCondition = (tenantId, search) => {
             eq(students.tenantId, tenantId),
             or(
               ilike(students.admissionNumber, pattern),
-              ilike(sql`concat_ws(' ', ${users.firstName}, ${users.middleName}, ${users.lastName})`, pattern),
-              ilike(sql`concat_ws(' ', ${users.firstName}, ${users.lastName})`, pattern)
+              ilike(searchName(users.firstName, users.middleName, users.lastName), pattern),
+              ilike(searchName(users.firstName, users.lastName), pattern)
             )
           )
         )

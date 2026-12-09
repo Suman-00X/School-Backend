@@ -1,6 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import { check, index, integer, pgEnum, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns } from "../../../../common/database/columns.js";
+import { searchList, trigramIndex } from "../../../../common/database/search.js";
 import { subjects } from "../../../academics/subjects/models/index.js";
 import { ITEM_TYPES } from "../../shared/constants/library.constants.js";
 
@@ -40,7 +41,11 @@ export const libraryBooks = pgTable(
     index("library_books_tenant_category_idx").on(t.tenantId, t.category),
     index("library_books_subject_idx").on(t.subjectId),
     check("library_books_year_chk", sql`${t.publishedYear} IS NULL OR ${t.publishedYear} BETWEEN 1000 AND 9999`),
-    check("library_books_isbn_chk", sql`${t.isbn} IS NULL OR ${t.isbn} ~ '^([0-9]{9}[0-9X]|[0-9]{13})$'`)
+    check("library_books_isbn_chk", sql`${t.isbn} IS NULL OR ${t.isbn} ~ '^([0-9]{9}[0-9X]|[0-9]{13})$'`),
+    /* ?q= by part of the title, an author or the ISBN (AUD-086, common/database/search.js) */
+    trigramIndex("library_books_title_trgm_idx", t.title),
+    trigramIndex("library_books_authors_trgm_idx", searchList(t.authors)),
+    trigramIndex("library_books_isbn_trgm_idx", t.isbn)
   ]
 );
 

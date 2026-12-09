@@ -1,6 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import { date, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
+import { trigramIndex } from "../../../../common/database/search.js";
 import { users } from "../../accounts/models/user.schema.js";
 import { STUDENT_LOGIN_MODES } from "../../shared/constants/user.constants.js";
 
@@ -47,7 +48,10 @@ export const students = pgTable(
       .where(sql`${t.penDigest} IS NOT NULL`),
     uniqueIndex("students_tenant_apaar_id_digest_uq")
       .on(t.tenantId, t.apaarIdDigest)
-      .where(sql`${t.apaarIdDigest} IS NOT NULL`)
+      .where(sql`${t.apaarIdDigest} IS NOT NULL`),
+    /* ?search= by part of the admission number or student code (AUD-086) */
+    trigramIndex("students_admission_number_trgm_idx", t.admissionNumber),
+    trigramIndex("students_student_code_trgm_idx", t.studentCode)
   ]
 );
 

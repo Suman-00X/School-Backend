@@ -1,6 +1,7 @@
-import { and, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, eq, ilike, inArray, or } from "drizzle-orm";
 import { db } from "../../../../common/database/postgres.js";
 import { users } from "../../accounts/models/user.schema.js";
+import { searchName } from "../../../../common/database/search.js";
 
 /* A LIKE pattern for part of a value, any case; % and _ typed by a person match literally */
 export const containsPattern = search => `%${search.replace(/[\\%_]/g, char => `\\${char}`)}%`;
@@ -12,8 +13,8 @@ export const accountMatches = (tenantId, search) => {
   return and(
     eq(users.tenantId, tenantId),
     or(
-      ilike(sql`concat_ws(' ', ${users.firstName}, ${users.middleName}, ${users.lastName})`, pattern),
-      ilike(sql`concat_ws(' ', ${users.firstName}, ${users.lastName})`, pattern),
+      ilike(searchName(users.firstName, users.middleName, users.lastName), pattern),
+      ilike(searchName(users.firstName, users.lastName), pattern),
       ilike(users.email, pattern),
       ilike(users.phone, pattern)
     )

@@ -15,6 +15,7 @@ import { studentFields } from "./studentFields.service.js";
 import { personNameSort } from "../../shared/utils/sort.util.js";
 import { viewConflict } from "../../shared/utils/fields.util.js";
 import { lowerOf } from "../../../../common/database/sorting.js";
+import { searchName } from "../../../../common/database/search.js";
 
 /* ?sort= fields (the validator lists the same) */
 export const STUDENT_SORTS = {
@@ -92,8 +93,8 @@ const searchCondition = (tenantId, search, { contact }) => {
           and(
             eq(users.tenantId, tenantId),
             or(
-              ilike(sql`concat_ws(' ', ${users.firstName}, ${users.middleName}, ${users.lastName})`, pattern),
-              ilike(sql`concat_ws(' ', ${users.firstName}, ${users.lastName})`, pattern),
+              ilike(searchName(users.firstName, users.middleName, users.lastName), pattern),
+              ilike(searchName(users.firstName, users.lastName), pattern),
               ...(contact ? [ilike(users.email, pattern), ilike(users.phone, pattern)] : [])
             )
           )

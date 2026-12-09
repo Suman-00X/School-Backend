@@ -1,6 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import { boolean, check, index, pgEnum, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { activeRows, baseColumns, money } from "../../../../common/database/columns.js";
+import { trigramIndex } from "../../../../common/database/search.js";
 import { inventoryCategories } from "../../categories/models/category.schema.js";
 import { UNITS } from "../../shared/constants/inventory.constants.js";
 import { quantity } from "../../shared/models/inventory.columns.js";
@@ -34,7 +35,10 @@ export const inventoryItems = pgTable(
     index("inventory_items_category_idx").on(t.tenantId, t.categoryId),
     check("inventory_items_stock_chk", sql`${t.stockOnHand} >= 0`),
     check("inventory_items_reorder_chk", sql`${t.reorderLevel} >= 0`),
-    check("inventory_items_cost_chk", sql`${t.averageUnitCost} >= 0`)
+    check("inventory_items_cost_chk", sql`${t.averageUnitCost} >= 0`),
+    /* ?q= by part of the SKU or name (AUD-086) */
+    trigramIndex("inventory_items_sku_trgm_idx", t.sku),
+    trigramIndex("inventory_items_name_trgm_idx", t.name)
   ]
 );
 

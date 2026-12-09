@@ -1,4 +1,4 @@
-import { and, asc, count, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, ilike, inArray, or } from "drizzle-orm";
 import { createRepository, scoped } from "../../../../common/database/repository.js";
 import { db } from "../../../../common/database/postgres.js";
 import { libraryCopies } from "../../copies/models/copy.schema.js";
@@ -6,6 +6,7 @@ import { libraryHolds } from "../../holds/models/hold.schema.js";
 import { libraryLoans } from "../../loans/models/loan.schema.js";
 import { normalizeIsbn } from "../../shared/utils/isbn.util.js";
 import { libraryBooks } from "../models/book.schema.js";
+import { searchList } from "../../../../common/database/search.js";
 
 /* User text inside a LIKE pattern matches literally */
 const likePattern = text => `%${text.replace(/[\\%_]/g, char => `\\${char}`)}%`;
@@ -29,7 +30,7 @@ export const bookRepository = {
     const pattern = likePattern(q);
     return or(
       ilike(libraryBooks.title, pattern),
-      sql`array_to_string(${libraryBooks.authors}, ' ') ILIKE ${pattern}`,
+      ilike(searchList(libraryBooks.authors), pattern),
       ilike(libraryBooks.isbn, likePattern(normalizeIsbn(q)))
     );
   },

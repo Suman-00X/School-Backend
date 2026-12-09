@@ -36,6 +36,7 @@ The backend uses two kinds of database, each for the kind of data it handles bes
   - **Marks** use `numeric(6,2)`, returned as numbers.
   - **Money** is `numeric(12,2)`, returned as numbers in rupees. Arithmetic is done in integer paise (`common/money`).
 - **Invariants in the database:** CHECK constraints (dates in order, amounts positive, pass ≤ max), generated columns (`invoices.balance`) and triggers (archived years are read-only).
+- **Search indexes:** list searches by part of a value (`ILIKE '%…%'`) have GIN trigram indexes (`pg_trgm`, `gin_trgm_ops`; migration 0084, AUD-086): users' names, email and phone, students' admission number and code, certificate numbers, library titles, authors and ISBNs, inventory items, categories and vendors. Names and author lists are indexed and searched as `school_search_name(first, [middle,] last)` and `school_search_list(authors)`, IMMUTABLE SQL functions of the migration (`common/database/search.js`).
 - **Concurrency:** rows whose invariants span requests are locked with `SELECT … FOR UPDATE`. Examples: invoices when paying, academic years when archiving.
 - **Generated codes** (`STU26-000001`, `ADM26-0001`, `INV26-000001`, `RCPT26-000001`) come from `serial_counters`. They are gapless, because the counter increment rolls back with the transaction. Roll numbers (`1A-001`) count per section (`ROLL-<yy>-<class><section>`); renumbering a section restarts its counter after the last number it re-issued.
 - **Naming:** `snake_case` in SQL, `camelCase` in the API (`class_order` ↔ `classOrder`).

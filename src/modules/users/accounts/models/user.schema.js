@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { check, date, index, pgEnum, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { baseColumns } from "../../../../common/database/columns.js";
+import { searchName, trigramIndex } from "../../../../common/database/search.js";
 import { ALL_ROLES } from "../../../../common/auth/roles.js";
 import { GENDERS, USER_STATUSES } from "../../shared/constants/user.constants.js";
 
@@ -52,6 +53,11 @@ export const users = pgTable(
     uniqueIndex("users_tenant_username_uq").on(t.tenantId, t.username),
     index("users_tenant_phone_e164_idx").on(t.tenantId, t.phoneE164),
     index("users_tenant_role_idx").on(t.tenantId, t.role),
-    check("users_staff_email_chk", sql`${t.email} IS NOT NULL OR ${t.role} IN ('STUDENT', 'PARENT')`)
+    check("users_staff_email_chk", sql`${t.email} IS NOT NULL OR ${t.role} IN ('STUDENT', 'PARENT')`),
+    /* ?search= by part of the name, email or phone (AUD-086, common/database/search.js) */
+    trigramIndex("users_full_name_trgm_idx", searchName(t.firstName, t.middleName, t.lastName)),
+    trigramIndex("users_short_name_trgm_idx", searchName(t.firstName, t.lastName)),
+    trigramIndex("users_email_trgm_idx", t.email),
+    trigramIndex("users_phone_trgm_idx", t.phone)
   ]
 );
