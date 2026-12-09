@@ -12,6 +12,11 @@
    The school gets its own databases (school_<code>), like any other; the code must be new.
    For a throwaway copy in memory instead: npm run dev:demo. Refused in production. */
 import { parseArgs } from "node:util";
+import dotenv from "dotenv";
+
+/* .env first (AUD-154): a host that sets NODE_ENV=production only there must be refused too.
+   Values already in the environment win, as in src/common/config/env.config.js. */
+dotenv.config({ quiet: true });
 
 const { values: args } = parseArgs({
   options: {
@@ -28,7 +33,8 @@ const fail = message => {
   console.error(`seed-demo-school: ${message}`);
   process.exit(1);
 };
-if (process.env.NODE_ENV === "production") fail("refused in production: demo data does not belong there");
+if (process.env.NODE_ENV === "production" || ["staging", "production"].includes(process.env.APP_ENV))
+  fail("refused in production: demo data does not belong there");
 if (!/^[A-Z0-9-]{2,20}$/i.test(args.code)) fail("--code must be 2-20 letters, digits or dashes");
 if (!(args.password.length >= 8 && /[A-Za-z]/.test(args.password) && /\d/.test(args.password)))
   fail("--password must be at least 8 characters with a letter and a digit");
