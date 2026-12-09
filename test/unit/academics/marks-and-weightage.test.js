@@ -89,9 +89,14 @@ describe("marks entry: marks papers", () => {
   });
 
   it("saves an absence with no marks and no grade (reason ABSENT unless given)", async () => {
-    const saved = await row({ isAbsent: true, marksObtained: 50 });
+    const saved = await row({ isAbsent: true });
     assert.deepEqual([saved.marksObtained, saved.grade, saved.absenceReason], [null, null, "ABSENT"]);
     assert.equal((await row({ isAbsent: true, absenceReason: "MEDICAL" })).absenceReason, "MEDICAL");
+  });
+
+  it("refuses marks or a grade sent with an absence (AUD-137)", async () => {
+    await assert.rejects(row({ isAbsent: true, marksObtained: 50 }), /An absent student has no marks or grade/);
+    await assert.rejects(row({ isAbsent: true, grade: "A1" }), /An absent student has no marks or grade/);
   });
 
   it("keeps a teacher's own grade over the scale", async () => {

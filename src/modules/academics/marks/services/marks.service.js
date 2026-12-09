@@ -91,6 +91,10 @@ const gradeOnly = async (entry, paper, load) => {
 
 /* Check one entry against its paper and build the row to save */
 export const buildRow = async (ctx, entry, evaluatedBy, load) => {
+  /* AUD-137: marks or a grade with an absence used to be dropped silently; refused (422) */
+  if (entry.isAbsent && ((entry.marksObtained !== undefined && entry.marksObtained !== null) || (entry.grade !== undefined && entry.grade !== null))) {
+    throw unprocessable("An absent student has no marks or grade: send marks or isAbsent: true, not both");
+  }
   const paper = await load.paper(entry.examPaperId);
   if (!paper) throw unprocessable("examPaperId does not refer to an existing exam paper");
 

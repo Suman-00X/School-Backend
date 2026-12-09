@@ -92,6 +92,14 @@ describe("exams and marks", () => {
   it("records marks in bulk", async () => {
     const dup = [1, 2].map(() => ({ studentId: world.s1.id, examPaperId: world.paper.id, marksObtained: 50 }));
     await post(`${A}/marks/bulk`, { marks: dup }, {}, 400);
+    /* Marks with an absence are refused, not dropped (AUD-137) */
+    const both = await post(
+      `${A}/marks`,
+      { studentId: world.s2.id, examPaperId: world.paper.id, marksObtained: 10, isAbsent: true },
+      {},
+      422
+    );
+    assert.match(both.message, /An absent student has no marks or grade/);
 
     const bulk = await post(
       `${A}/marks/bulk`,

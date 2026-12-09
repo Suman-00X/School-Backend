@@ -22,6 +22,7 @@ const entry = z
     message: "is required unless isAbsent is true or a grade is given"
   })
   .refine(e => !e.absenceReason || e.isAbsent, { path: ["absenceReason"], message: "requires isAbsent: true" });
+/* Marks or a grade sent with isAbsent: true are refused with 422 by the service (AUD-137) */
 
 const uniquePairs = body => {
   const keys = body.marks.map(m => `${m.studentId}:${m.examPaperId}`);
