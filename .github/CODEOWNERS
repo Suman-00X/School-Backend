@@ -1,0 +1,4 @@
+# Code owners: requested for review on every pull request (branch protection does not
+# require their approval: see docs/RELEASE.md in School-Backend). Add a second maintainer
+# here, by GitHub account, when there is one.
+* @Suman-00X
