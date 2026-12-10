@@ -4140,7 +4140,7 @@ HR covers staff attendance, leave and payroll for every employee (accounts with 
   - Payslips table: columns: employee, code, designation, paid days, LOP days, gross, deductions, net, payslip number (blank on drafts). A row opens HR-06. Each row has a PDF icon.
   - A FINALIZED run is read-only.
 - Workflow hint on DRAFT runs: "Check attendance (HR-03) and leave (HR-04) for the month, recalculate, then finalize."
-- Errors: 409 "A payroll run for … already exists" (link to it); 422 "… cannot be run yet: the month has not started"; 422 "… has no payslips to finalize"; 409 "… is finalized; it can no longer be recalculated".
+- Errors: 409 "A payroll run for … already exists" (link to it); 422 "… cannot be run yet: the month has not started"; 422 "… has no one to pay: the first salary starts in …" (a month before any salary takes effect); 422 "… has no payslips to finalize"; 409 "… is finalized; it can no longer be recalculated".
 
 **Gap:** the run's payslip list has no search or sort (only `page`, `limit`). With a large staff, search on the client after loading all pages (max 100 per page).
 
