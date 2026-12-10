@@ -2527,7 +2527,7 @@ Communication sends school news and direct messages to people. Every message lan
 - Preview card on the right: title and body as the inbox will show them.
 - Send button with a confirmation showing how many people were picked. After success, toast "Message sent to N recipient(s)" and clear the form.
 - 400 "userIds: or studentIds must name at least one recipient": block Send until someone is picked.
-- 422 "Nothing was sent: N students could not be found or no longer have an account": an id names no active account or student (removed since it was picked). `error.details` lists each id under `userIds` or `studentIds`; nothing is sent to anyone (AUD-140).
+- 422 "Nothing was sent: N students could not be found or no longer have accounts" ("1 student … no longer has an account"): an id names no active account or student (removed since it was picked). `error.details` lists each id under `userIds` or `studentIds`; nothing is sent to anyone (AUD-140).
 - Notification types and delivery: messages are type `MESSAGE`. Recipients read them in their inbox.
 
 **Notes / Gap:**
