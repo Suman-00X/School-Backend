@@ -737,6 +737,7 @@ describe("AUD-052 deleting records created by mistake", () => {
     const draft = await post(`${P}/payroll-runs`, { month: "2026-07" }, { as: h.tokens.accountant });
     const deleted = await request("DELETE", `${P}/payroll-runs/${draft.data.id}`, { as: h.tokens.accountant });
     assert.equal(deleted.status, 200, JSON.stringify(deleted.body));
+    assert.equal(deleted.body.message, "Draft payroll run for July 2026 deleted");
     await get(`${P}/payroll-runs/${draft.data.id}`, { as: h.tokens.accountant }, 404);
     const finalized = (await get(`${P}/payroll-runs?status=FINALIZED&limit=1`, { as: h.tokens.accountant })).data[0];
     if (finalized) {

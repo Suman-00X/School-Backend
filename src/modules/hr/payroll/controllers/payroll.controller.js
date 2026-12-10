@@ -7,6 +7,7 @@ import { payrollRunService } from "../services/payrollRun.service.js";
 import { payslipService } from "../services/payslip.service.js";
 import { salaryComponentService } from "../services/salaryComponent.service.js";
 import { fullName, plural } from "../../../../common/utils/format.util.js";
+import { monthLabel } from "../../shared/utils/period.util.js";
 
 /* Amounts in messages as the school writes them ("₹11,66,900.00", D-90) */
 const moneyFor = async ctx => (await schoolFormat(ctx.tenantId)).money;
@@ -56,7 +57,7 @@ export const employeeSalaryController = {
 export const payrollRunController = {
   remove: async (req, res) => {
     const run = await payrollRunService.remove(req.context, req.params.runId);
-    return done(res, `Draft payroll run for ${run.month} deleted`);
+    return done(res, `Draft payroll run for ${monthLabel(run.month)} deleted`);
   },
 
   create: async (req, res) => {
