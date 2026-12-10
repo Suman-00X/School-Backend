@@ -295,13 +295,13 @@ describe("CSV student import", () => {
     const {
       rows: [neha]
     } = await h.pool.query(
-      "SELECT u.middle_name, s.category, s.religion, s.description FROM students s JOIN users u ON u.id = s.user_id WHERE u.first_name = 'Neha' AND u.last_name = 'Bose'"
+      "SELECT u.middle_name, s.category, s.religion, s.no_guardian_reason FROM students s JOIN users u ON u.id = s.user_id WHERE u.first_name = 'Neha' AND u.last_name = 'Bose'"
     );
     assert.deepEqual(
       [neha.middle_name, decryptField(neha.category), decryptField(neha.religion)],
       ["Rani", "OBC", "HINDU"]
     );
-    assert.match(neha.description, /No parent or guardian on record: Ward of the state, papers pending/);
+    assert.equal(neha.no_guardian_reason, "Ward of the state, papers pending");
   });
 
   it("matches the school's own column names to the form fields", async () => {
