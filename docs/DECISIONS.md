@@ -994,6 +994,7 @@ With managed databases, their **automatic backups and point-in-time recovery are
 - Leaving mid-term: assignment and allocation changes publish an event; finance re-prices the student's unpaid invoices of that year (the current year for hostel stays) under the plan lock, and cancels one whose period is no longer used. Paid or part-paid invoices are never changed: the school refunds or credits by hand. *Option:* a credit note for the unused part of a paid term.
 - Concessions: percentage concessions apply when they cover the structure's fee head (all heads when none are chosen); fixed ones are annual amounts and do not fit monthly charges, so they are left out.
 - A transport or hostel structure covers every student with an assignment or allocation in the year, enrolled or not (a leaver still owes the months used); with a class, only that class's active students.
+- **Gap:** a hostel structure bills the room only. Hostel resource fees (mess and laundry plans, lockers) are stored but never invoiced (D-64).
 
 ### AR-W2D-8 (AUD-032): Arrears move as one invoice per student, linked line by line, with no new income
 - Year end carries each student's open balances into one `ARREARS` invoice of the later year ("Previous dues"), a `PREVIOUS_DUES` line per old invoice with `carried_from_invoice_id`; the old invoices become `CARRIED_FORWARD` with `carried_forward_to_invoice_id`. Money already paid stays on the old invoice (its receipts stay true); only the balance moves.
