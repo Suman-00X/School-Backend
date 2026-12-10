@@ -17,6 +17,8 @@ export const invoiceController = {
   generate: async (req, res) => {
     const result = await invoiceIssuingService.generate(req.context, req.body);
     if (result.dryRun) {
+      /* A preview writes nothing: no audit entry (N8: it read as "Issue invoices") */
+      res.locals.skipAudit = true;
       const money = await moneyOf(req);
       return ok(
         res,
@@ -69,6 +71,8 @@ export const invoiceController = {
     const money = await moneyOf(req);
     const result = await carryForwardService.carry(req.context, req.body);
     const what = `${plural(result.invoices, "invoice")} of ${plural(result.students, "student")}, ${money(result.total)} in all`;
+    /* A preview writes nothing: no audit entry */
+    if (result.dryRun) res.locals.skipAudit = true;
     return result.dryRun
       ? ok(res, result, `Dry run: ${what} would be carried forward`)
       : created(res, result, `Carried forward ${what}`);

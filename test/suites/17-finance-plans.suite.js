@@ -470,6 +470,16 @@ describe("finance: concessions on invoices (D-18)", () => {
     );
     const again = await post(`${F}/invoices/generation`, { feeStructureId: t.structure.id, throughDate: "2026-09-30" });
     assert.deepEqual([again.data.created, again.data.skipped], [0, 9]);
+    /* The issue is audited; the dry run before it, which wrote nothing, is not (N8) */
+    await auditEntry({ path: `${F}/invoices/generation`, "payload.dryRun": { $exists: false } });
+    assert.equal(
+      await h.modules.AuditLog.countDocuments({
+        tenantId: h.tenant.id,
+        path: `${F}/invoices/generation`,
+        "payload.dryRun": true
+      }),
+      0
+    );
 
     /* Annual: 18000 less 10% */
     const [year] = await live(t.st31.id);

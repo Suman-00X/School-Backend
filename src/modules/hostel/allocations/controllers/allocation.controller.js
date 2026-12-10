@@ -69,6 +69,8 @@ export const allocationController = {
     const message =
       `${plural(continued.length, "resident")} ${result.dryRun ? "would continue" : "continued"} into ${toAcademicYear.yearName}` +
       (skipped.length ? ` (${skipped.length} skipped)` : "");
+    /* A preview writes nothing: no audit entry */
+    if (result.dryRun) res.locals.skipAudit = true;
     return !result.dryRun && continued.length ? created(res, result, message) : ok(res, result, message);
   }
 };

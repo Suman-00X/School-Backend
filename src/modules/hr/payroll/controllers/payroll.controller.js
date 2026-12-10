@@ -35,7 +35,11 @@ export const employeeSalaryController = {
     const owed = arrears
       ? `; arrears of ${money(arrears.amount)} for ${arrears.label} go with the next payroll run`
       : "";
-    if (salary.dryRun) return ok(res, salary, `The revision can be saved${owed}`);
+    if (salary.dryRun) {
+      /* A check writes nothing: no audit entry */
+      res.locals.skipAudit = true;
+      return ok(res, salary, `The revision can be saved${owed}`);
+    }
     return created(
       res,
       salary,
