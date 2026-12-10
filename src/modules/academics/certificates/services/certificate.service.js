@@ -14,6 +14,7 @@ import { certificateRepository } from "../repositories/certificate.repository.js
 import { certificateDataService } from "./certificateData.service.js";
 import { certificateFormatService } from "./certificateFormat.service.js";
 import { certificateRenderService } from "./certificateRender.service.js";
+import { asSectionLabel } from "../../shared/utils/section.util.js";
 import { fullNameWithMiddle } from "../../../../common/utils/format.util.js";
 
 const WITH = {
@@ -35,7 +36,8 @@ const view = certificate => ({
     id: certificate.studentId,
     name: certificate.details.values.student.name,
     admissionNumber: certificate.details.values.student.admissionNumber,
-    classSection: certificate.details.values.class.classSection ?? ""
+    /* Issued before U25: "Class 8 – B", listed as "Class 8-B" (the certificate itself stays as issued) */
+    classSection: asSectionLabel(certificate.details.values.class.classSection)
   },
   academicYearId: certificate.academicYearId,
   formatVersion: certificate.formatVersion ?? { id: certificate.formatVersionId },

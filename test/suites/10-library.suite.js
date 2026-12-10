@@ -1605,7 +1605,7 @@ describe("library: reports", () => {
     assert.equal(current.data.count, open);
     assert.equal(current.message, `${open} items on loan, 1 overdue`);
     const overdueRow = current.data.loans.find(l => l.loanId === lib.overdueLoan.id);
-    assert.equal(overdueRow.className, "Class 1 A");
+    assert.equal(overdueRow.className, "Class 1-A");
 
     const overdue = await get(`${L}/reports/overdue`, { as: h.tokens.librarian });
     assert.deepEqual(

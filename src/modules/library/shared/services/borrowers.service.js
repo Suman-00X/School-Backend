@@ -4,6 +4,7 @@ import { buildPageMeta } from "../../../../common/utils/pagination.util.js";
 import { academicYearService } from "../../../academics/academic-years/index.js";
 import { enrollmentService } from "../../../academics/enrollments/index.js";
 import { sectionService } from "../../../academics/sections/index.js";
+import { sectionLabel } from "../../../academics/shared/index.js";
 import { accountService } from "../../../users/accounts/index.js";
 import { parentService } from "../../../users/parents/index.js";
 import { studentParentService, studentService } from "../../../users/students/index.js";
@@ -48,7 +49,7 @@ export const borrowers = {
     return { id: user.id, name: fullName(user), role: user.role, status: user.status };
   },
 
-  /* Student account id -> { className: "Class 1 A", admissionNumber } for this year's rosters */
+  /* Student account id -> { className: "Class 1-A", admissionNumber } for this year's rosters */
   rosterIndex: async ctx => {
     const index = new Map();
     const year = await academicYearService.findCurrent(ctx);
@@ -58,7 +59,7 @@ export const borrowers = {
     sections.forEach((section, i) => {
       for (const enrollment of rosters[i]) {
         index.set(enrollment.student.userId, {
-          className: `${section.class?.className ?? ""} ${section.sectionName}`.trim(),
+          className: sectionLabel(section),
           admissionNumber: enrollment.student.admissionNumber ?? null
         });
       }
@@ -66,7 +67,7 @@ export const borrowers = {
     return index;
   },
 
-  /* Student account id -> "Class 1 A" for this year's rosters (for reports) */
+  /* Student account id -> "Class 1-A" for this year's rosters (for reports) */
   classNames: async ctx =>
     new Map([...(await borrowers.rosterIndex(ctx))].map(([userId, entry]) => [userId, entry.className])),
 

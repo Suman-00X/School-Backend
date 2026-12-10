@@ -196,7 +196,7 @@ export const LibraryBorrower = named(
     userId: wire.id(),
     name: z.string(),
     role: z.enum(BORROWER_ROLES),
-    /* Students enrolled this year: "Class 1 A" */
+    /* Students enrolled this year: "Class 1-A" */
     className: z.string().nullable(),
     admissionNumber: z.string().nullable()
   })

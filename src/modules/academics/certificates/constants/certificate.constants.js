@@ -137,7 +137,7 @@ export const PLACEHOLDER_GROUPS = [
     fields: [
       ["class.name", "Class", "Class 5"],
       ["class.section", "Section", "A"],
-      ["class.classSection", "Class and section", "Class 5 – A"],
+      ["class.classSection", "Class and section", "Class 5-A"],
       ["class.rollNumber", "Roll number", "12"],
       ["class.academicYear", "Academic year", "2026-27"],
       ["class.admittedClass", "Class at admission", "Class 1"],
