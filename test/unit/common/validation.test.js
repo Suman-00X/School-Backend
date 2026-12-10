@@ -315,6 +315,11 @@ describe("birthDate (clock mocked)", () => {
   it("refuses an impossible date before the range checks", () => {
     assert.equal(error(birthDate(), "2010-02-29"), ": must be a valid date (YYYY-MM-DD)");
   });
+
+  it("gives a date in another format only the valid-date message, not 'in the future' too", () => {
+    assert.deepEqual(errors(birthDate(), "31/02/2015"), [": must be a valid date (YYYY-MM-DD)"]);
+    assert.deepEqual(errors(birthDate(), "12/05/2013"), [": must be a valid date (YYYY-MM-DD)"]);
+  });
 });
 
 describe("zod messages (zod.js customError)", () => {

@@ -43,8 +43,9 @@ export const phone = () =>
     .trim()
     .regex(/^[+0-9 ()-]{5,20}$/, "must be a valid phone number");
 
-/* "2026-06-01" */
-export const date = () => z.iso.date();
+/* "2026-06-01". A value that is no date stops there: checks added after it ("cannot be in the
+   future") never run on it, so "31/02/2015" gets the one message that applies */
+export const date = () => z.iso.date({ abort: true });
 
 /* A time of day, "09:30" or "09:30:00"; `example` is shown in the error message */
 export const timeOfDay = (example = "09:30") =>

@@ -77,11 +77,8 @@ describe("personSchema (staff and teachers)", () => {
     assert.equal(ok(personSchema, { ...base, gender: "OTHER" }).gender, "OTHER");
   });
 
-  it("refuses a DD-MM-YYYY date of birth (both the format and the range rule report it)", () => {
-    assert.deepEqual(errors(personSchema, { ...base, dob: "15-04-2015" }), [
-      "dob: must be a valid date (YYYY-MM-DD)",
-      "dob: must be on or after 1900-01-01"
-    ]);
+  it("refuses a DD-MM-YYYY date of birth with the format message alone (no range rule on a non-date)", () => {
+    assert.deepEqual(errors(personSchema, { ...base, dob: "15-04-2015" }), ["dob: must be a valid date (YYYY-MM-DD)"]);
     assert.equal(ok(personSchema, { ...base, dob: "2015-04-15" }).dob, "2015-04-15");
   });
 });
