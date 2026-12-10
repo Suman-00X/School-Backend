@@ -455,7 +455,7 @@ Every error has a stable `error.code` and field-level details. Localising server
 ### 🟡 D-53: Transport capacity rules
 - A route with no vehicle takes no assignments, because capacity is unknown.
 - Pick-up-only and drop-only riders take a full seat.
-- Ending an assignment frees the seat at once, even with a future end date.
+- An ended seat stays taken until its last day: it counts against the vehicle's seats, stays on the roster and in the "Active" list, and keeps its route and stop from being removed. A last day still ahead can be moved earlier, not later.
 - Registration numbers are compared without spaces or hyphens.
 - Stop fees are stored but **do not create invoices**. Linking them to finance's Transport fee head is a natural next step.
 

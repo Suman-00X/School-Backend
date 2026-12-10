@@ -169,10 +169,14 @@ export const routeService = {
     const route = await routeRepository.findById(ctx.tenantId, routeId, { with: withDetails });
     if (!route) throw notFound("Route");
     const [year, today] = await Promise.all([yearFor(ctx), tenantToday(ctx.tenantId)]);
-    const perStop = year
-      ? await assignmentService.activeCountsByStop(ctx, routeId, { academicYearId: year.id })
-      : new Map();
-    const assigned = [...perStop.values()].reduce((total, n) => total + n, 0);
+    const [perStop, perRoute] = year
+      ? await Promise.all([
+          assignmentService.activeCountsByStop(ctx, routeId, { academicYearId: year.id }),
+          assignmentService.activeCountsByRoute(ctx, [routeId], year.id)
+        ])
+      : [new Map(), new Map()];
+    /* Most seats taken on a day from today: a student moving stop from a later day is at both stops */
+    const assigned = perRoute.get(routeId) ?? 0;
     return {
       ...route,
       vehicle: withExpired(route.vehicle, today),
@@ -230,7 +234,7 @@ export const routeService = {
       const assigned = await assignmentService.peakActiveCount(ctx, routeId, { dbc: tx });
       if (assigned) {
         throw conflict(
-          `${routeLabel(route)} has ${plural(assigned, "active assignment")}; end or move them before removing it`
+          `${routeLabel(route)} still has ${plural(assigned, "student")} on it; move them, or remove it after their last day`
         );
       }
       return routeRepository.softDelete(ctx.tenantId, routeId, { dbc: tx });

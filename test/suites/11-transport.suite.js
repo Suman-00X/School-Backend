@@ -472,31 +472,32 @@ describe("transport: assignments", () => {
     assert.equal(early.status, 422);
     assert.equal(early.body.message, "endDate must be on or after the start date (1 Sep 2026)");
 
-    const ended = await post(`${T}/assignments/${world.moved.id}/end`, { endDate: "2026-12-20" }, asOffice(), 200);
-    assert.match(ended.message, /^Transport ended for F\S+ L\S+\. Last day 20 Dec 2026$/);
-    assert.deepEqual([ended.data.status, ended.data.endDate], ["ENDED", "2026-12-20"]);
+    /* A last day already past (the test clock's today is after mid-November) */
+    const ended = await post(`${T}/assignments/${world.moved.id}/end`, { endDate: "2026-11-10" }, asOffice(), 200);
+    assert.match(ended.message, /^Transport ended for F\S+ L\S+\. Last day 10 Nov 2026$/);
+    assert.deepEqual([ended.data.status, ended.data.endDate], ["ENDED", "2026-11-10"]);
 
     const again = await request("POST", `${T}/assignments/${world.moved.id}/end`, { body: {} });
     assert.equal(again.status, 409);
-    assert.equal(again.body.message, "This assignment already ended on 20 Dec 2026");
+    assert.equal(again.body.message, "This assignment already ended on 10 Nov 2026");
     await post(`${T}/assignments/${uuid()}/end`, {}, {}, 404);
     await post(`${T}/assignments/not-an-id/end`, {}, {}, 400);
 
     /* With the old one ended, the student may be assigned again in the year, from the day
        after its last day: an earlier start would bill the days both seats cover twice */
     const rejoin = { studentId: world.moved.studentId, routeId: world.r2.id, stopId: world.temple.id };
-    for (const startDate of ["2026-12-20", "2026-09-01"]) {
+    for (const startDate of ["2026-11-10", "2026-09-01"]) {
       const overlap = await request("POST", `${T}/assignments`, { body: { ...rejoin, startDate } });
       assert.equal(overlap.status, 409);
       assert.match(
         overlap.body.message,
-        /^F\S+ L\S+ uses Route RT-001 from 1 Sep 2026 until 20 Dec 2026; a new assignment must start after 20 Dec 2026$/
+        /^F\S+ L\S+ uses Route RT-001 from 1 Sep 2026 until 10 Nov 2026; a new assignment must start after 10 Nov 2026$/
       );
     }
     world.rejoined = (
-      await post(`${T}/assignments`, { ...rejoin, direction: "DROP_ONLY", startDate: "2026-12-21" })
+      await post(`${T}/assignments`, { ...rejoin, direction: "DROP_ONLY", startDate: "2026-11-11" })
     ).data;
-    assert.equal(world.rejoined.startDate, "2026-12-21");
+    assert.equal(world.rejoined.startDate, "2026-11-11");
   });
 
   it("lists assignments by route, stop and student", async () => {
@@ -729,6 +730,114 @@ describe("transport: roster and self-service", () => {
   });
 });
 
+describe("transport: a seat with a later last day (N1)", () => {
+  it("keeps the seat taken, on the roster and its route in use until the last day", async () => {
+    const vehicle = (await post(`${T}/vehicles`, { registrationNumber: "KA09ZZ0101", capacity: 1 })).data;
+    const route = (
+      await post(`${T}/routes`, {
+        name: "Late Loop",
+        vehicleId: vehicle.id,
+        stops: [{ name: "Gate" }, { name: "Mill" }]
+      })
+    ).data;
+    const [gate, mill] = route.stops;
+    const pupil = async tag =>
+      (
+        await post("/api/v1/users/students", {
+          user: person(tag),
+          parents: [],
+          noGuardianReason: "Test pupil",
+          enrollment: { academicYearId: world.y1.id, sectionId: world.s2A.id }
+        })
+      ).data;
+    const riya = await pupil("lateA");
+    const myra = await pupil("lateB");
+    const last = addDays(today, 10);
+    const seat = (
+      await post(
+        `${T}/assignments`,
+        { studentId: riya.id, routeId: route.id, stopId: gate.id, startDate: today },
+        asOffice()
+      )
+    ).data;
+    const ended = await post(`${T}/assignments/${seat.id}/end`, { endDate: last }, asOffice(), 200);
+    assert.deepEqual([ended.data.status, ended.data.endDate], ["ACTIVE", last], "she rides until her last day");
+
+    /* The 1-seat van stays full until then */
+    const full = await request("POST", `${T}/assignments`, {
+      body: { studentId: myra.id, routeId: route.id, stopId: mill.id, startDate: today }
+    });
+    assert.equal(full.status, 422);
+    assert.equal(full.body.message, `Route ${route.code} is full (1 of 1 seats)`);
+
+    const detail = await get(`${T}/routes/${route.id}`, asOffice());
+    assert.deepEqual([detail.data.occupancy.assigned, detail.data.stops.map(s => s.assignedCount)], [1, [1, 0]]);
+    const active = await get(`${T}/assignments?routeId=${route.id}&status=ACTIVE`, asOffice());
+    assert.deepEqual(
+      active.data.map(a => a.id),
+      [seat.id]
+    );
+    assert.equal((await get(`${T}/assignments?routeId=${route.id}&status=ENDED`, asOffice())).meta.total, 0);
+    const roster = await get(`${T}/routes/${route.id}/roster`, asOffice());
+    assert.deepEqual(
+      roster.data.stops.map(s => s.students.map(r => r.studentId)),
+      [[riya.id], []]
+    );
+
+    /* Her route and stop are still in use */
+    const remove = await request("DELETE", `${T}/routes/${route.id}`, {});
+    assert.equal(remove.status, 409);
+    assert.equal(
+      remove.body.message,
+      `Route ${route.code} still has 1 student on it; move them, or remove it after their last day`
+    );
+    const dropGate = await request("PATCH", `${T}/routes/${route.id}`, {
+      body: { stops: [{ id: mill.id, name: "Mill" }] }
+    });
+    assert.equal(dropGate.status, 409);
+
+    /* The last day can move earlier, not later */
+    const later = await request("POST", `${T}/assignments/${seat.id}/end`, { body: { endDate: addDays(last, 1) } });
+    assert.equal(later.status, 422);
+    assert.equal(later.body.message, `endDate must be on or before ${formatDay(last)}, the last day already set`);
+
+    /* The seat is free from the day after it */
+    const myraSeat = (
+      await post(
+        `${T}/assignments`,
+        { studentId: myra.id, routeId: route.id, stopId: mill.id, startDate: addDays(last, 1) },
+        asOffice()
+      )
+    ).data;
+    assert.equal(myraSeat.status, "ACTIVE");
+    assert.equal((await get(`${T}/routes/${route.id}`, asOffice())).data.occupancy.assigned, 1);
+
+    /* A stop change before her last day keeps that day (and needs no second seat) */
+    const tooLate = await request("POST", `${T}/assignments/${seat.id}/change`, {
+      body: { routeId: route.id, stopId: mill.id, effectiveDate: addDays(last, 1) }
+    });
+    assert.equal(tooLate.status, 422);
+    assert.equal(tooLate.body.message, `effectiveDate must be on or before ${formatDay(last)}, the seat's last day`);
+    const moved = await post(
+      `${T}/assignments/${seat.id}/change`,
+      { routeId: route.id, stopId: mill.id, effectiveDate: addDays(today, 5) },
+      asOffice()
+    );
+    assert.deepEqual(
+      [moved.data.status, moved.data.startDate, moved.data.endDate],
+      ["ACTIVE", addDays(today, 5), last]
+    );
+    const after = await get(`${T}/routes/${route.id}`, asOffice());
+    assert.equal(after.data.occupancy.assigned, 1, "one student, at Gate until the change and Mill after it");
+    const rosterAfter = await get(`${T}/routes/${route.id}/roster`, asOffice());
+    assert.deepEqual(
+      rosterAfter.data.stops.map(s => s.students.map(r => r.studentId)),
+      [[riya.id], [myra.id]],
+      "each student once, on the seat in use today or the next one"
+    );
+  });
+});
+
 describe("transport: students who leave", () => {
   it("releases the seat of a student who leaves the school (D-52)", async () => {
     const vehicle = (await post(`${T}/vehicles`, { registrationNumber: "KA09ZZ0909", capacity: 5 })).data;
@@ -751,11 +860,13 @@ describe("transport: students who leave", () => {
       )
     ).data;
     assert.equal(seat.status, "ACTIVE");
+    /* A last day ahead of the leaving day is brought forward */
+    await post(`${T}/assignments/${seat.id}/end`, { endDate: addDays(today, 20) }, asOffice(), 200);
 
     await patch(`/api/v1/academics/enrollments/${student.enrollment.id}`, { status: "LEFT" });
     await settleJobs();
     const after = await get(`${T}/assignments/${seat.id}`, { as: h.tokens.transportManager });
-    assert.equal(after.data.status, "ENDED");
-    assert.ok(after.data.endDate);
+    /* Today is the last day: the seat is free from tomorrow */
+    assert.deepEqual([after.data.status, after.data.endDate], ["ACTIVE", today]);
   });
 });

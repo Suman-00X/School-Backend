@@ -3696,7 +3696,7 @@ The transport module runs school buses: vehicles and their compliance dates, rou
   2. Route select showing "12 of 40 seats free" from `occupancy`.
   3. Stop select with times and monthly fee.
   4. Direction, start date (inside the academic year), notes.
-- Row actions on active rows: **Change** (new route and stop, effective date) and **End** (end date). Ending frees the seat at once, even with a future end date (D-53). Confirm End.
+- Row actions on active rows: **Change** (new route and stop, effective date) and **End** (end date). An ended seat stays taken and listed as active until its last day; a last day still ahead can only be moved earlier (D-53). Confirm End.
 - Errors to show as they are: 422 "Route R1 is full (40 of 40 seats)", "has no vehicle yet", "is not enrolled in 2026-27", date outside the year; 409 "already uses route …; change or end that assignment instead", "This assignment already ended …".
 - When an archived year is selected, hide the write buttons.
 
