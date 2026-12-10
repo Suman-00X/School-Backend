@@ -159,6 +159,13 @@ describe("evaluateStudent: absent, medical, exempt and missing marks", () => {
     assert.equal(result.result, "INCOMPLETE");
   });
 
+  it("lists a subject with marks pending as pending, not under failed subjects", () => {
+    const result = run([single("ENG", scored(10)), single("MATH", null)]);
+    assert.equal(line(result, "MATH").passed, null);
+    assert.deepEqual(result.failedSubjects, [subject("ENG")]);
+    assert.deepEqual(run([single("ENG", scored(80)), single("MATH", null)]).failedSubjects, []);
+  });
+
   it("is INCOMPLETE with no subjects at all", () => {
     assert.equal(run([]).result, "INCOMPLETE");
   });

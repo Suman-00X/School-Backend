@@ -98,6 +98,22 @@ describe("a card with marks pending", () => {
     assert.deepEqual([values(card()).rank, values(card()).sectionRanked], ["2", "4"]);
   });
 
+  it("prints a subject with marks pending as Pending, not Failed, even on a card frozen with passed: false", () => {
+    const report = card({
+      result: "INCOMPLETE",
+      subjects: [
+        line("ENG", 20, { passed: false }),
+        line("MAT", null, { status: "NOT_RECORDED", passed: false }),
+        line("SCI", null, { status: "NOT_RECORDED", passed: null })
+      ]
+    });
+    const subjects = reportCardValues({ report, student: {}, school: {} }).report.subjects;
+    assert.deepEqual(
+      subjects.map(s => s.result),
+      ["Failed", "Pending", "Pending"]
+    );
+  });
+
   it("prints the registered name with the middle name (AUD-138)", () => {
     const nameOf = student => reportCardValues({ report: card(), student, school: {} }).student.name;
     assert.equal(nameOf({ firstName: "Asha", middleName: "Devi", lastName: "Rao" }), "Asha Devi Rao");

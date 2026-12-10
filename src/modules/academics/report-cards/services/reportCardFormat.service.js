@@ -43,14 +43,18 @@ const marksCell = line => {
   return line.graceMarks ? `${dash(line.marksObtained)} (+${line.graceMarks})` : dash(line.marksObtained);
 };
 
+/* A subject with marks pending is "Pending", never "Failed" (cards frozen before this kept
+   passed: false on such lines) */
 const passCell = line =>
   line.status === "EXEMPT"
     ? "Exempt"
-    : line.passed === null || line.passed === undefined
-      ? "-"
-      : line.passed
-        ? "Passed"
-        : "Failed";
+    : line.status === "NOT_RECORDED"
+      ? "Pending"
+      : line.passed === null || line.passed === undefined
+        ? "-"
+        : line.passed
+          ? "Passed"
+          : "Failed";
 
 /* One row of the marks table. Every key is set on parts too, so a part's blank never
    shows its subject's value (a loop item's missing key is looked up outside it). */

@@ -146,7 +146,8 @@ export const scholasticLine = (ctx, group) => {
     parts
   };
 
-  if (parts.some(c => c.status === "NOT_RECORDED")) return { ...line, status: "NOT_RECORDED" };
+  /* Marks pending: neither passed nor failed, so never under "Failed in" */
+  if (parts.some(c => c.status === "NOT_RECORDED")) return { ...line, status: "NOT_RECORDED", passed: null };
 
   const counted = parts.filter(c => !c.excluded);
   if (!counted.length) {
