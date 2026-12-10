@@ -21,12 +21,12 @@ const withPlace = {
   room: { columns: { id: true, roomNumber: true } }
 };
 
-/* Adds today's usage: inUse (holders today) and available (capacity left today) */
-const withUsage = async (ctx, rows) => {
+/* Adds a day's usage (default today): inUse (holders that day) and available (capacity left) */
+const withUsage = async (ctx, rows, day) => {
   const usage = await resourceAssignmentService.holdersOn(
     ctx,
     rows.map(row => row.id),
-    await tenantToday(ctx.tenantId)
+    day ?? (await tenantToday(ctx.tenantId))
   );
   return rows.map(row => {
     const inUse = usage.get(row.id) ?? 0;
@@ -44,7 +44,7 @@ const assertNameFree = async (ctx, hostelId, name, exceptId) => {
 };
 
 export const resourceService = {
-  list: async (ctx, { page, limit, hostelId, roomId, resourceType, status }) => {
+  list: async (ctx, { page, limit, hostelId, roomId, resourceType, status, on }) => {
     const result = await hostelResourceRepository.list(ctx.tenantId, {
       page,
       limit,
@@ -56,7 +56,7 @@ export const resourceService = {
         status && eq(resources.status, status)
       ].filter(Boolean)
     });
-    return { ...result, rows: await withUsage(ctx, result.rows) };
+    return { ...result, rows: await withUsage(ctx, result.rows, on) };
   },
 
   getById: async (ctx, resourceId) => {

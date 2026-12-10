@@ -1,5 +1,5 @@
 import { z } from "../../../../common/validation/zod.js";
-import { id, idParams, listQuery, name, optionalText, patchBody } from "../../../../common/validation/schemas.js";
+import { date, id, idParams, listQuery, name, optionalText, patchBody } from "../../../../common/validation/schemas.js";
 import {
   DEFAULT_RESOURCE_CAPACITY,
   MAX_RESOURCE_CAPACITY,
@@ -48,7 +48,9 @@ export const resourceValidators = {
       hostelId: id().optional(),
       roomId: id().optional(),
       resourceType: z.enum(RESOURCE_TYPES).optional(),
-      status: z.enum(RESOURCE_STATUSES).optional()
+      status: z.enum(RESOURCE_STATUSES).optional(),
+      /* inUse and available on this day instead of today (a stay that starts later) */
+      on: date().optional()
     })
   },
   getById: { params },

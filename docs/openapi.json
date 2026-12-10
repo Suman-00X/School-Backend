@@ -90752,6 +90752,15 @@
                 "OUT_OF_SERVICE"
               ]
             }
+          },
+          {
+            "name": "on",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           }
         ],
         "responses": {

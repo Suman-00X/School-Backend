@@ -879,6 +879,16 @@ describe("hostel: resources", () => {
 
     const usage = await get(`${HS}/resources/${t.veg.id}`);
     assert.deepEqual([usage.data.inUse, usage.data.available], [1, 1]);
+    /* The list counts use on another day with ?on= (a stay that starts later, N5) */
+    const vegOn = async day =>
+      (await get(`${HS}/resources?hostelId=${t.boys.id}&limit=100${day ? `&on=${day}` : ""}`)).data.find(
+        r => r.id === t.veg.id
+      );
+    assert.deepEqual(
+      [(await vegOn()).available, (await vegOn(tomorrow)).inUse, (await vegOn(tomorrow)).available],
+      [1, 2, 0]
+    );
+    await get(`${HS}/resources?on=tomorrow`, {}, 400);
     const lowered = await request("PATCH", `${HS}/resources/${t.veg.id}`, { body: { capacity: 1 } });
     assert.equal(lowered.status, 409);
     assert.equal(
