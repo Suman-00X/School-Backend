@@ -19,13 +19,22 @@ export const notificationController = {
         unknown.userIds.length && plural(unknown.userIds.length, "person", "people"),
         unknown.studentIds.length && plural(unknown.studentIds.length, "student")
       ].filter(Boolean);
+      const one = unknown.userIds.length + unknown.studentIds.length === 1;
       throw new AppError(
         422,
         ERROR_CODES.UNPROCESSABLE_ENTITY,
-        `Nothing was sent: ${named.join(" and ")} could not be found or no longer have an account`,
+        `Nothing was sent: ${named.join(" and ")} could not be found or no longer ${one ? "has an account" : "have accounts"}`,
         [
-          ...unknown.userIds.map(id => ({ location: "body", field: "userIds", message: `${id} is not an active account` })),
-          ...unknown.studentIds.map(id => ({ location: "body", field: "studentIds", message: `${id} is not a student` }))
+          ...unknown.userIds.map(id => ({
+            location: "body",
+            field: "userIds",
+            message: `${id} is not an active account`
+          })),
+          ...unknown.studentIds.map(id => ({
+            location: "body",
+            field: "studentIds",
+            message: `${id} is not a student`
+          }))
         ]
       );
     }

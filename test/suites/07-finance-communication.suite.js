@@ -555,12 +555,16 @@ describe("communication", () => {
       {},
       422
     );
-    assert.match(refused.message, /^Nothing was sent: 1 student could not be found/);
+    assert.equal(refused.message, "Nothing was sent: 1 student could not be found or no longer has an account");
     assert.deepEqual(
       refused.error.details.map(d => d.field),
       ["studentIds"]
     );
-    await post(`${C}/messages`, { userIds: [unknownId], title: "Hello", body: "x" }, {}, 422);
+    const person = await post(`${C}/messages`, { userIds: [unknownId], title: "Hello", body: "x" }, {}, 422);
+    assert.equal(person.message, "Nothing was sent: 1 person could not be found or no longer has an account");
+    const otherId = "00000000-0000-4000-8000-000000000001";
+    const people = await post(`${C}/messages`, { userIds: [unknownId, otherId], title: "Hello", body: "x" }, {}, 422);
+    assert.equal(people.message, "Nothing was sent: 2 people could not be found or no longer have accounts");
 
     /* An invoice due today gets one reminder per day */
     const once = (
