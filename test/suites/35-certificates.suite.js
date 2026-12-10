@@ -357,7 +357,8 @@ describe("transfer certificates and promotion", () => {
 
     await settleJobs();
     const after = await get(`${T}/assignments/${seat.id}`, { as: h.tokens.transportManager });
-    assert.equal(after.data.status, "ENDED");
+    /* Ended today, the day it started: today is its last day */
+    assert.equal(after.data.endDate, seat.startDate);
   });
 
   it("doesn't promote a student with a TC in force, and says why", async () => {
