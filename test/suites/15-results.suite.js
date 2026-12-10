@@ -735,7 +735,21 @@ describe("results: publication and report snapshots", () => {
   it("tells only the families whose card changed in version 2, once (U24)", async () => {
     const before = (await inbox(h.tokens.rbo, "RESULTS_PUBLISHED")).length;
     const others = (await inbox(h.tokens.rana, "RESULTS_PUBLISHED")).length;
+    const notified = async () =>
+      (await get(`${A}/exams/${t.term1.id}/result-publication/versions`)).data.map(v => [
+        v.version,
+        v.familiesNotified
+      ]);
+    assert.deepEqual(await notified(), [
+      [2, false],
+      [1, false]
+    ]);
     const told = await post(`${A}/exams/${t.term1.id}/result-publication/versions/2/notifications`, {}, {}, 200);
+    /* The versions list says so, and the page can stop offering it */
+    assert.deepEqual(await notified(), [
+      [2, true],
+      [1, false]
+    ]);
     assert.equal(told.message, "The families of 1 student are being told about version 2 of Term 1");
     assert.deepEqual(told.data, { examId: t.term1.id, version: 2, students: 1 });
     const again = await request("POST", `${A}/exams/${t.term1.id}/result-publication/versions/2/notifications`);

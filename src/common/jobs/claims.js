@@ -37,5 +37,8 @@ export const claimOnce = async key => {
   }
 };
 
+/* Has someone claimed the key (and not released it)? For showing that a once-only action was done */
+export const isClaimed = async key => Boolean(await JobClaim.exists({ key }));
+
 /* Release a claim (e.g. when the side effect failed and should be retried) */
 export const releaseClaim = key => JobClaim.deleteOne({ key });

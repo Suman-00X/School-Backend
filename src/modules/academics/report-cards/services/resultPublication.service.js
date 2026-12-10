@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { plainJson, seal, sealMatches } from "../../../../common/crypto/integrity.js";
-import { claimOnce, releaseClaim } from "../../../../common/jobs/claims.js";
+import { claimOnce, isClaimed, releaseClaim } from "../../../../common/jobs/claims.js";
 import { eq } from "drizzle-orm";
 import { transaction } from "../../../../common/database/postgres.js";
 import { publish } from "../../../../common/events/events.js";
@@ -50,6 +50,9 @@ const statusOf = publication =>
   publication.withdrawnAt ? "WITHDRAWN" : publication.supersededAt ? "SUPERSEDED" : "CURRENT";
 
 export const publicationView = publication => publication && { ...publication, status: statusOf(publication) };
+
+/* The once-only claim of telling families about a corrected version (U24) */
+const revisionNoticeKey = (tenantId, examId, version) => `results-revised:${tenantId}:${examId}:${version}`;
 
 const sourceKey = kind => (kind === "EXAM" ? "examId" : "schemeId");
 
@@ -403,7 +406,7 @@ export const resultPublicationService = {
     if (version === 1) throw conflict(`Families were told when ${exam.examName} results were first published`);
     const studentIds = await changedStudents(ctx, "EXAM", examId, publication);
     if (!studentIds.length) return { exam, version, students: 0 };
-    const claim = `results-revised:${ctx.tenantId}:${examId}:${version}`;
+    const claim = revisionNoticeKey(ctx.tenantId, examId, version);
     if (!(await claimOnce(claim))) throw conflict(`Families were already told about version ${version}`);
     try {
       await publish(EXAM_RESULTS_REVISED, { tenantId: ctx.tenantId, examId, version, studentIds });
@@ -451,9 +454,18 @@ export const resultPublicationService = {
     return resultPublicationService.integrity(ctx, "EXAM", examId, version);
   },
 
+  /* familiesNotified: the families were told about this corrected version (U24), so it can't be
+     sent again */
   examVersions: async (ctx, examId, query) => {
     await reportCardService.loadExam(ctx, examId);
-    return resultPublicationService.versions(ctx, "EXAM", examId, query);
+    const result = await resultPublicationService.versions(ctx, "EXAM", examId, query);
+    const rows = await Promise.all(
+      result.rows.map(async row => ({
+        ...row,
+        familiesNotified: row.version > 1 && (await isClaimed(revisionNoticeKey(ctx.tenantId, examId, row.version)))
+      }))
+    );
+    return { ...result, rows };
   },
 
   compareExam: async (ctx, examId, { sectionId, version }) => {
