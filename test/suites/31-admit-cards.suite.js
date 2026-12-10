@@ -91,6 +91,9 @@ describe("admit cards", () => {
     assert.equal(s1.eligible, false);
     assert.equal(s1.attendance.met, false);
     assert.match(s1.reasons[0], /^Attendance [\d.]+% is below the required 100%$/);
+    /* The same figure as the student's attendance over the same range (D-30: marked days only) */
+    const own = await get(`${A}/attendance/students/${world.s1.id}?to=${verdict.data.attendanceThrough}`, inYear());
+    assert.equal(s1.attendance.percentage, own.data.percentage, "eligibility matches the attendance summary");
 
     /* Generating issues no card to s1; the family sees none */
     const generated = await post(`${A}/exams/${exam}/admit-cards`, { sectionId: world.s1A.id }, inYear(), 200);

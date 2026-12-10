@@ -43,8 +43,8 @@ export const judgedOn = (exam, today) => ({
 const shortfallText = (percentage, exact, required) =>
   percentage < required ? percentage : Math.floor(exact * 100 + 1e-9) / 100;
 
-/* One student against the policy. attendance: the summary's percentage (null when no
-   working day has passed yet, which never blocks), shown rounded to one decimal but compared
+/* One student against the policy. attendance: the summary's percentage, over the marked days
+   only (D-30; null when no day was marked yet, which never blocks), shown rounded to one decimal but compared
    unrounded (exactPercentage, AR-INT3-1: 74.95% is below 75%); overdue: amount owed past due.
    format: the school's formatter, for amounts in the reasons (D-90; India's when not given) */
 export const judge = (policy, { percentage, exactPercentage = percentage, overdue, exemption }, format = INDIA) => {

@@ -20,8 +20,8 @@ import { registerKey } from "./attendanceCalculation.service.js";
 import { attendanceModeService } from "./attendanceMode.service.js";
 import { fullName } from "../../../../common/utils/format.util.js";
 
-/* Registers nobody took (D-66). An untaken session still counts against the students;
-   on a working day someone answers for it:
+/* Registers nobody took (D-66). An untaken register doesn't lower the students' percentages
+   (D-30), but on a working day someone answers for it:
    - DAY, FORENOON, AFTERNOON: the class teacher;
    - PERIOD: the substitute planned for it when the timetabled teacher is away, else the
      teacher timetabled in the slot, else (their account is no longer active) the teacher

@@ -284,7 +284,7 @@ describe("attendance modes: policy", () => {
 
     /* Registers already taken keep their meaning */
     const july = await get(`${A}/attendance/summary?sectionId=${world.s1A.id}&from=2026-07-06&to=2026-07-11`);
-    assert.equal(july.data.students[0].percentage, 40);
+    assert.equal(july.data.students[0].percentage, 100);
     assert.deepEqual(july.data.modes, [{ mode: "DAILY", from: "2026-07-06", to: "2026-07-11" }]);
     /* Every class follows the school's modes, date by date (working days: Thu 30 July to Fri 7 August) */
     const across = await get(`${A}/attendance/summary?sectionId=${world.s1A.id}&from=2026-07-30&to=2026-08-07`);
@@ -395,35 +395,36 @@ describe("attendance modes: two sessions a day (Class 5)", () => {
   });
 
   it("counts each session as half a day", async () => {
-    /* a5: Mon FN P + AN A = 0.5 (HALF_DAY); Tue L + P = 1 (LATE); Wed FN EXCUSED, AN not taken = 0 of 0.5
-       -> 1.5 / 2.5 = 60%. b5: Mon A + A = 0; Tue EXCUSED + P = 0.5 of 0.5; Wed P + not taken = 0.5 of 1
-       -> 1 / 2.5 = 40% */
+    /* A session not taken counts against nothing (D-30).
+       a5: Mon FN P + AN A = 0.5 (HALF_DAY); Tue L + P = 1 (LATE); Wed FN EXCUSED, AN not taken = 0 of 0
+       (EXCUSED) -> 1.5 / 2 = 75%. b5: Mon A + A = 0; Tue EXCUSED + P = 0.5 of 0.5; Wed P + not taken
+       = 0.5 of 0.5 -> 1 / 2 = 50% */
     const summary = await get(`${A}/attendance/summary?sectionId=${t.s5A.id}&from=2026-08-03&to=2026-08-05`);
     assert.equal(summary.data.basis, "DAYS");
     assert.deepEqual(summary.data.modes, [{ mode: "TWO_SESSIONS", from: "2026-08-03", to: "2026-08-05" }]);
     const [a5, b5] = summary.data.students;
     assert.deepEqual(
       [a5.attendedDays, a5.countableDays, a5.percentage, a5.counts],
-      [1.5, 2.5, 60, { PRESENT: 0, ABSENT: 1, LATE: 1, HALF_DAY: 1, EXCUSED: 0 }]
+      [1.5, 2, 75, { PRESENT: 0, ABSENT: 0, LATE: 1, HALF_DAY: 1, EXCUSED: 1 }]
     );
     assert.deepEqual(
       [b5.attendedDays, b5.countableDays, b5.percentage, b5.counts],
-      [1, 2.5, 40, { PRESENT: 1, ABSENT: 1, LATE: 0, HALF_DAY: 1, EXCUSED: 0 }]
+      [1, 2, 50, { PRESENT: 2, ABSENT: 1, LATE: 0, HALF_DAY: 0, EXCUSED: 0 }]
     );
-    assert.equal(summary.data.averagePercentage, 50);
+    assert.equal(summary.data.averagePercentage, 62.5);
     assert.equal(a5.periods, null);
   });
 
   it("shows families the day breakdown", async () => {
     const mine = await get(`${ME}/students/${t.a5.id}/attendance?from=2026-08-03&to=2026-08-05`, { as: h.tokens.p5 });
     assert.equal(mine.data.mode, "TWO_SESSIONS");
-    assert.equal(mine.data.percentage, 60);
+    assert.equal(mine.data.percentage, 75);
     assert.deepEqual(
       mine.data.days.map(d => [d.date, d.status, d.attended]),
       [
         ["2026-08-03", "HALF_DAY", 0.5],
         ["2026-08-04", "LATE", 1],
-        ["2026-08-05", "ABSENT", 0]
+        ["2026-08-05", "EXCUSED", 0]
       ]
     );
     assert.deepEqual(
@@ -579,7 +580,7 @@ describe("attendance modes: period by period (Class 6)", () => {
     /* Thu 6: a6 P P, b6 A A, c6 L H(0.5). Thu 13: a6 A P, b6 E E, c6 P A.
        a6 3/4 = 75%; b6 0/(4 - 2 excused) = 0%; c6 2.5/4 = 62.5%.
        Days (threshold 50%): a6 present both Thursdays; c6 present (75%, 50%); b6 absent, then excused.
-       7 working days from 6 to 13 August. */
+       7 working days from 6 to 13 August, 2 of them marked. */
     const summary = await get(`${A}/attendance/summary?sectionId=${t.s6A.id}&from=2026-08-06&to=2026-08-13`);
     assert.equal(summary.data.basis, "PERIODS");
     assert.equal(summary.data.workingDays, 7);
@@ -587,10 +588,10 @@ describe("attendance modes: period by period (Class 6)", () => {
     assert.deepEqual(a6.periods, { held: 4, attended: 3, excused: 0, percentage: 75 });
     assert.deepEqual(
       [a6.percentage, a6.counts.PRESENT, a6.unmarked, a6.attendedDays, a6.countableDays, a6.dayPercentage],
-      [75, 2, 5, 2, 7, 28.6]
+      [75, 2, 5, 2, 2, 100]
     );
     assert.deepEqual(b6.periods, { held: 4, attended: 0, excused: 2, percentage: 0 });
-    assert.deepEqual([b6.counts.ABSENT, b6.counts.EXCUSED, b6.countableDays, b6.dayPercentage], [1, 1, 6, 0]);
+    assert.deepEqual([b6.counts.ABSENT, b6.counts.EXCUSED, b6.countableDays, b6.dayPercentage], [1, 1, 1, 0]);
     assert.deepEqual(c6.periods, { held: 4, attended: 2.5, excused: 0, percentage: 62.5 });
     assert.equal(c6.counts.PRESENT, 2);
     assert.equal(summary.data.averagePercentage, 45.8);
@@ -626,8 +627,9 @@ describe("attendance modes: period by period (Class 6)", () => {
   it("splits a range at the school's switch, counting in days when it is not all period-wise", async () => {
     /* Mon 3 to Fri 7 August, 5 working days: 3 to 5 two sessions (6-A took no register),
        6 and 7 period by period (Thursday's two periods; nothing on Friday).
-       a6 present on the 6th (2 of 2 periods): 1 of 5 days = 20%; b6 absent in both: 0%;
-       c6 1.5 of 2 periods (75%, above the 50% threshold) is present: 20%. */
+       Only the marked day counts (D-30): a6 present on the 6th (2 of 2 periods): 1 of 1 day =
+       100%; b6 absent in both: 0%; c6 1.5 of 2 periods (75%, above the 50% threshold) is
+       present: 100%. */
     const summary = await get(`${A}/attendance/summary?sectionId=${t.s6A.id}&from=2026-08-03&to=2026-08-07`);
     assert.deepEqual(summary.data.modes, [
       { mode: "TWO_SESSIONS", from: "2026-08-03", to: "2026-08-05" },
@@ -637,14 +639,14 @@ describe("attendance modes: period by period (Class 6)", () => {
     const [a6, b6, c6] = summary.data.students;
     assert.deepEqual(
       [a6.attendedDays, a6.countableDays, a6.percentage, a6.unmarked],
-      [1, 5, 20, 4],
-      "untaken sessions count against the student"
+      [1, 1, 100, 4],
+      "untaken sessions count against nothing"
     );
     assert.deepEqual(a6.periods, { held: 2, attended: 2, excused: 0, percentage: 100 });
-    assert.deepEqual([b6.percentage, c6.percentage, c6.periods.percentage], [0, 20, 75]);
+    assert.deepEqual([b6.percentage, c6.percentage, c6.periods.percentage], [0, 100, 75]);
 
     const portal = await get(`${ME}/students/${t.a6.id}/attendance?from=2026-08-03&to=2026-08-07`, { as: h.tokens.p6 });
-    assert.deepEqual([portal.data.mode, portal.data.basis, portal.data.percentage], ["PERIOD_WISE", "DAYS", 20]);
+    assert.deepEqual([portal.data.mode, portal.data.basis, portal.data.percentage], ["PERIOD_WISE", "DAYS", 100]);
   });
 
   it("alerts parents once a day, on the first period missed", async () => {
@@ -1024,7 +1026,7 @@ describe("attendance modes: period-wise attendance per subject (Class 6)", () =>
         [64.3, 64.3]
       ]
     );
-    assert.deepEqual([a6.counts.PRESENT, a6.counts.ABSENT, a6.dayPercentage], [3, 1, 21.4]);
+    assert.deepEqual([a6.counts.PRESENT, a6.counts.ABSENT, a6.dayPercentage], [3, 1, 75]);
   });
 
   it("shows the same breakdown to staff and in the portal", async () => {
@@ -1038,7 +1040,7 @@ describe("attendance modes: period-wise attendance per subject (Class 6)", () =>
       ["English", 2, 0.5, 0, 25, 1],
       ["Science", 5, 4, 0, 80, 4]
     ]);
-    assert.deepEqual([portal.data.basis, portal.data.percentage, portal.data.dayPercentage], ["PERIODS", 64.3, 28.6]);
+    assert.deepEqual([portal.data.basis, portal.data.percentage, portal.data.dayPercentage], ["PERIODS", 64.3, 100]);
   });
 
   it("has no subject breakdown where no period was taken", async () => {

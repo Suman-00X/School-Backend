@@ -134,7 +134,7 @@ describe("portal (/me)", () => {
     const attendance = await get(`${ME}/students/${world.s2.id}/attendance?from=2026-07-06&to=2026-07-11`, {
       as: h.tokens.mother
     });
-    assert.equal(attendance.data.percentage, 10);
+    assert.equal(attendance.data.percentage, 25);
 
     const timetable = await get(`${ME}/students/${world.s1.id}/timetable`, { as: h.tokens.student1 });
     assert.equal(timetable.data.section.name, "Class 1-A");

@@ -11,16 +11,17 @@ import { round2 } from "../../../../common/utils/number.util.js";
 /* Low attendance (D-85): a student whose attendance for the year so far is under the school's
    threshold (default 75%) once they have at least `lowAttendanceMinDays` counted days, so
    one absence in the first week does not count. Only days the student was marked count: a
-   register nobody took is the school's gap, not the child's absence (the summary pages still
-   count it against them, D-07). In a period-wise year it is the period percentage, which
+   register nobody took is the school's gap, not the child's absence (D-30, as on every
+   other attendance page). In a period-wise year it is the period percentage, which
    already counts only the periods taken. Teachers see it for their sections, families for
    their children, and both are alerted once when a student falls below. */
 
 const ruleOf = policy => ({ threshold: policy.lowAttendanceThreshold, minDays: policy.lowAttendanceMinDays });
 
-/* A summary's totals over the marked days only. An unmarked day adds credit 0 and countable 1. */
+/* A summary's totals over the marked days (its countable days: an unmarked day adds credit 0
+   and countable 0, D-30) */
 export const markedTotals = totals => {
-  const countedDays = round2(totals.countableDays - totals.unmarked);
+  const countedDays = round2(totals.countableDays);
   const [unit, attended, countable] =
     totals.basis === "PERIODS"
       ? ["PERIODS", totals.periods.attended, totals.periods.held - totals.periods.excused]

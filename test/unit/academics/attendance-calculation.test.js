@@ -90,8 +90,8 @@ describe("dayOf: one register a day", () => {
     assert.deepEqual(daily("EXCUSED"), { status: "EXCUSED", credit: 0, countable: 0 });
   });
 
-  it("counts an unmarked day against the student (credit 0, countable 1)", () => {
-    assert.deepEqual(daily(null), { status: null, credit: 0, countable: 1 });
+  it("counts an unmarked day against nothing (credit 0, countable 0, D-30)", () => {
+    assert.deepEqual(daily(null), { status: null, credit: 0, countable: 0 });
   });
 });
 
@@ -103,9 +103,14 @@ describe("dayOf: forenoon and afternoon", () => {
     assert.deepEqual(session({ FN: "PRESENT", AN: "LATE" }), { status: "LATE", credit: 1, countable: 1 });
   });
 
-  it("is a half day with one half absent or not taken", () => {
+  it("is a half day with one half absent", () => {
     assert.deepEqual(session({ FN: "PRESENT", AN: "ABSENT" }), { status: "HALF_DAY", credit: 0.5, countable: 1 });
-    assert.deepEqual(session({ FN: "PRESENT" }), { status: "HALF_DAY", credit: 0.5, countable: 1 });
+  });
+
+  it("counts a session not taken against nothing (D-30)", () => {
+    assert.deepEqual(session({ FN: "PRESENT" }), { status: "PRESENT", credit: 0.5, countable: 0.5 });
+    assert.deepEqual(session({ AN: "ABSENT" }), { status: "ABSENT", credit: 0, countable: 0.5 });
+    assert.deepEqual(session({ FN: "EXCUSED" }), { status: "EXCUSED", credit: 0, countable: 0 });
   });
 
   it("counts a half-day mark in a session as a quarter day", () => {
@@ -179,9 +184,12 @@ describe("summariseDays", () => {
     assert.equal(totals.basis, "DAYS");
   });
 
-  it("counts unmarked working days in the denominator", () => {
-    const totals = summariseDays(days({ PRESENT: 15, UNMARKED: 5 }));
-    assert.deepEqual([totals.marked, totals.unmarked, totals.countableDays, totals.percentage], [15, 5, 20, 75]);
+  it("leaves unmarked working days out of the denominator, and reports them apart", () => {
+    const totals = summariseDays(days({ PRESENT: 15, ABSENT: 5, UNMARKED: 5 }));
+    assert.deepEqual(
+      [totals.workingDays, totals.marked, totals.unmarked, totals.countableDays, totals.percentage],
+      [25, 20, 5, 20, 75]
+    );
   });
 
   it("has no percentage with no countable day (every day excused, or none)", () => {
@@ -230,9 +238,9 @@ describe("summariseTotals (database totals)", () => {
       assert.deepEqual(fromTotals[key], fromDays[key], key);
   });
 
-  it("counts every working day as unmarked with no totals", () => {
+  it("counts every working day as unmarked with no totals, and has no percentage", () => {
     const totals = summariseTotals(undefined, 10);
-    assert.deepEqual([totals.marked, totals.unmarked, totals.countableDays, totals.percentage], [0, 10, 10, 0]);
+    assert.deepEqual([totals.marked, totals.unmarked, totals.countableDays, totals.percentage], [0, 10, 0, null]);
     assert.deepEqual(totals.counts, emptyCounts());
   });
 
@@ -263,11 +271,12 @@ const RULE = { threshold: 75, minDays: 10 };
 const markedOf = counts => markedTotals(summariseDays(days(counts)));
 
 describe("low attendance: marked days only", () => {
-  it("leaves unmarked days out of the denominator (unlike the summary)", () => {
+  it("leaves unmarked days out of the denominator, as the summary does", () => {
     const summary = summariseDays(days({ PRESENT: 15, ABSENT: 5, UNMARKED: 10 }));
-    assert.equal(summary.percentage, 50);
+    assert.equal(summary.percentage, 75);
     const marked = markedTotals(summary);
     assert.deepEqual([marked.countedDays, marked.attended, marked.percentage, marked.unit], [20, 15, 75, "DAYS"]);
+    assert.equal(marked.exactPercentage, exactPercentageOf(summary));
   });
 
   it("uses the periods taken in a period-wise year", () => {
@@ -275,7 +284,7 @@ describe("low attendance: marked days only", () => {
       basis: "PERIODS",
       periods: { held: 40, attended: 29, excused: 2 },
       attendedDays: 4,
-      countableDays: 6,
+      countableDays: 5,
       unmarked: 1
     });
     assert.deepEqual([marked.unit, marked.attended, marked.countable, marked.percentage], ["PERIODS", 29, 38, 76.3]);

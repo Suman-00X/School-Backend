@@ -221,21 +221,22 @@ describe("attendance", () => {
     assert.equal(blank.data.taken, false);
     assert.ok(blank.data.students.every(s => s.status === null));
 
-    /* 5 working days: s1 present + late = 2/5; s2 absent + half day = 0.5/5 */
+    /* 5 working days, 2 marked: s1 present + late = 2/2; s2 absent + half day = 0.5/2. The 3
+       days nobody marked count against nothing (D-30) and are reported as unmarked */
     const summary = await get(`${A}/attendance/summary?sectionId=${world.s1A.id}&from=2026-07-06&to=2026-07-11`);
     assert.equal(summary.data.workingDays, 5);
     const [one, two] = summary.data.students;
-    assert.equal(one.percentage, 40);
+    assert.equal(one.percentage, 100);
     assert.equal(one.unmarked, 3);
-    assert.equal(two.percentage, 10);
-    assert.equal(summary.data.averagePercentage, 25);
+    assert.equal(two.percentage, 25);
+    assert.equal(summary.data.averagePercentage, 62.5);
 
     const mine = await get(`${A}/attendance/students/${world.s1.id}?from=2026-07-06&to=2026-07-11`);
     assert.deepEqual(
       mine.data.days.map(d => d.status),
       ["PRESENT", "LATE"]
     );
-    assert.equal(mine.data.percentage, 40);
+    assert.equal(mine.data.percentage, 100);
   });
 
   it("names who took a register and who overrode its lock", async () => {

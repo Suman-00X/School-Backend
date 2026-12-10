@@ -176,7 +176,8 @@ export const attendanceRecordRepository = {
   /* Per section and student, the totals of their marked days among `days` (AUD-020): the
      same day rules as attendanceCalculation.dayOf, worked out in PostgreSQL so a school-wide
      page reads one row per student instead of every mark of the year.
-     A day counts when the student has a mark in one of the section's registers that day; its
+     A day counts when the student has a mark in one of the section's registers that day (a day
+     or session nobody marked counts against nothing, D-30); its
      kind is the section's registers': periods if any period register was taken, else
      forenoon/afternoon if one was, else the day register.
      -> [{ sectionId, studentId, marked, credit, countable, present, absent, late, halfDay,
@@ -231,7 +232,8 @@ export const attendanceRecordRepository = {
                coalesce(sum(${WEIGHT}) FILTER (WHERE r.kind = 'PERIOD'), 0) AS p_attended,
                count(*) FILTER (WHERE r.kind = 'PERIOD' AND r.status = 'EXCUSED')::int AS p_excused,
                coalesce(sum(${WEIGHT} / 2.0) FILTER (WHERE r.kind IN ('FORENOON', 'AFTERNOON')), 0) AS s_credit,
-               count(*) FILTER (WHERE r.kind IN ('FORENOON', 'AFTERNOON') AND r.status = 'EXCUSED')::int AS s_excused,
+               /* half a day per session marked and not excused (a session not taken counts 0) */
+               0.5 * count(*) FILTER (WHERE r.kind IN ('FORENOON', 'AFTERNOON') AND r.status <> 'EXCUSED') AS s_countable,
                coalesce(bool_or(r.status = 'LATE') FILTER (WHERE r.kind IN ('FORENOON', 'AFTERNOON')), false) AS s_late,
                max(r.status::text) FILTER (WHERE r.kind = 'DAY') AS d_status,
                max(${WEIGHT}) FILTER (WHERE r.kind = 'DAY') AS d_weight
@@ -247,9 +249,9 @@ export const attendanceRecordRepository = {
                         WHEN m.p_attended * 100 >= ${threshold} * (m.periods - m.p_excused) THEN 'PRESENT'
                         ELSE 'ABSENT' END
                  WHEN m.sessions THEN
-                   CASE WHEN 1 - 0.5 * m.s_excused = 0 THEN 'EXCUSED'
+                   CASE WHEN m.s_countable = 0 THEN 'EXCUSED'
                         WHEN m.s_credit = 0 THEN 'ABSENT'
-                        WHEN m.s_credit = 1 - 0.5 * m.s_excused THEN CASE WHEN m.s_late THEN 'LATE' ELSE 'PRESENT' END
+                        WHEN m.s_credit = m.s_countable THEN CASE WHEN m.s_late THEN 'LATE' ELSE 'PRESENT' END
                         ELSE 'HALF_DAY' END
                  ELSE m.d_status
                END AS status,
@@ -262,7 +264,7 @@ export const attendanceRecordRepository = {
                END AS credit,
                CASE
                  WHEN m.periods > 0 THEN CASE WHEN m.periods - m.p_excused = 0 THEN 0 ELSE 1 END
-                 WHEN m.sessions THEN 1 - 0.5 * m.s_excused
+                 WHEN m.sessions THEN m.s_countable
                  ELSE CASE WHEN m.d_status = 'EXCUSED' THEN 0 ELSE 1 END
                END AS countable
         FROM marks m

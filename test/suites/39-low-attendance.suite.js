@@ -14,17 +14,17 @@ const LOW = `${A}/attendance/low-attendance`;
 const ME = "/api/v1/me";
 
 const t = {};
-/* Over the days the student was marked (an untaken register is not their absence);
-   period-wise years: the period percentage */
+/* Over the days the student was marked (an untaken register is not their absence, D-30), as
+   every summary counts them; period-wise years: the period percentage */
 const markedPercentage = totals =>
   totals.basis === "PERIODS"
     ? totals.periods.percentage
-    : totals.countableDays > totals.unmarked
-      ? Math.round((totals.attendedDays / (totals.countableDays - totals.unmarked)) * 1000) / 10
+    : totals.countableDays > 0
+      ? Math.round((totals.attendedDays / totals.countableDays) * 1000) / 10
       : null;
 const isLow = (totals, { threshold, minDays }) => {
   const percentage = markedPercentage(totals);
-  return percentage !== null && totals.countableDays - totals.unmarked >= minDays && percentage < threshold;
+  return percentage !== null && totals.countableDays >= minDays && percentage < threshold;
 };
 const alerts = async token => (await get(`${ME}/notifications?limit=100&type=ATTENDANCE_LOW`, { as: token })).data;
 const runAlerts = async () => {
@@ -67,11 +67,12 @@ describe("Low attendance", () => {
     assert.equal(own.role, "CLASS_TEACHER");
     assert.equal(own.section.name, "Class 1-A");
     assert.deepEqual(own.students.map(s => s.studentId).sort(), [...t.expected].sort());
-    /* Each one's percentage is over their marked days, not the summary's */
+    /* Each one's percentage is over their marked days: the summary's own figure (D-30) */
     for (const student of own.students) {
       const totals = summary.students.find(s => s.studentId === student.studentId);
       assert.equal(student.percentage, markedPercentage(totals));
-      assert.equal(student.countedDays, Math.round((totals.countableDays - totals.unmarked) * 100) / 100);
+      assert.equal(student.percentage, totals.percentage, "the list and the summary agree");
+      assert.equal(student.countedDays, Math.round(totals.countableDays * 100) / 100);
     }
     const percentages = own.students.map(s => s.percentage);
     assert.deepEqual(
@@ -137,6 +138,11 @@ describe("Low attendance", () => {
     assert.deepEqual(overview.students, await children());
     assert.deepEqual(overview.attendanceAlerts, (await get(`${ME}/attendance-alerts`, { as: h.tokens.mother })).data);
     assert.ok(overview.attendanceAlerts.students.length, "the 99% bar flags a child");
+    /* The warning and the child card give one figure for a child (D-30: marked days only) */
+    for (const warned of overview.attendanceAlerts.students) {
+      const card = overview.summaries.find(s => s.studentId === warned.studentId);
+      assert.equal(warned.percentage, card.attendance.percentage, "the warning matches the child card");
+    }
     assert.deepEqual(
       overview.summaries.map(s => s.studentId),
       overview.students.map(s => s.id)

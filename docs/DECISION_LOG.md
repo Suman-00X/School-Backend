@@ -91,7 +91,7 @@ The Sentry path itself is untested (no DSN here). Try it once on staging.
 | `EXCUSED` | left out of the denominator (doesn't count against the student) |
 | `ABSENT` | absent |
 
-Working days are the days in the range, minus weekly off days and HOLIDAY/VACATION calendar events. Days with no register taken are reported as `unmarked`. They stay in the denominator with no credit, so an untaken day lowers the percentage like an absence. (Corrected in round 5; this was always the code's behaviour.) Two-session and period-wise attendance are in D-66.
+Working days are the days in the range, minus weekly off days and HOLIDAY/VACATION calendar events. Days with no register taken are reported as `unmarked` and left out of the denominator, so an untaken day never lowers the percentage (D-30). The same holds for a forenoon or afternoon session nobody took. Two-session and period-wise attendance are in D-66.
 
 The weights live in one constant (`ATTENDANCE_WEIGHT`). They can become a per-school setting next to the attendance lock (D-08) if schools differ, for example counting LATE as half. Say if you want that.
 
@@ -272,7 +272,7 @@ Fix: `common/jobs/claims.js` `claimOnce(key)`, an atomic insert on a unique inde
 ---
 
 ### 🟢 D-30: Two attendance percentages, measured differently
-- **Per student** (academics, portal): attended ÷ *working days* in the range. Days nobody marked count against nothing, but they're reported as `unmarked`.
+- **Per student** (academics, portal, exam eligibility, low-attendance alerts): attended ÷ *days marked* in the range (excused days left out). Days nobody marked count against nothing, but they're reported as `unmarked`. The summary tab, the student's page, the parent's card and warning, and exam eligibility all give the same figure for the same student and range.
 - **Dashboards** (per section, daily trend): attended ÷ *registers taken*. This reflects how attendance actually went where it was recorded.
 
 Both use the same status weights (D-07).
@@ -444,7 +444,7 @@ You decided, and it is built:
 
 ### ✅ D-66: Three attendance systems (round 7)
 1. **Mode changes only start tomorrow or later.** They can be made on any day, never back-dated; a database trigger enforces it.
-2. **Registers nobody took count against the student, and the responsible person is held to account.** This is the class teacher for daily and half-day registers; for a period, the timetabled teacher, else the subject teacher. It works through an evening notice and a missed-registers report per teacher (`GET /academics/attendance/missing-registers`).
+2. **Registers nobody took are held against the responsible person, not the student** (D-30: they don't lower the student's percentage). This is the class teacher for daily and half-day registers; for a period, the timetabled teacher, else the subject teacher. It works through an evening notice and a missed-registers report per teacher (`GET /academics/attendance/missing-registers`).
 3. **Period-wise attendance per subject:** each subject has its own percentage and days attended.
 4. **No hard timetable rule:** whoever takes the class takes the register; substitutes are marked as such.
 5. **Deputy class teacher per section.**

@@ -103,7 +103,8 @@ const academicOf = async (ctx, studentId, examId) => {
   };
 };
 
-/* Attendance from the start of the year to the end of the exam (or today) */
+/* Attendance from the start of the year to the end of the exam (or today). countedDays: the
+   days marked (excused ones left out), which the percentage is over (D-30) */
 const attendanceOf = async (ctx, studentId, exam) => {
   const today = await tenantToday(ctx.tenantId);
   const summary = await attendanceService.studentAttendance(ctx, studentId, {
@@ -115,6 +116,7 @@ const attendanceOf = async (ctx, studentId, exam) => {
     to: summary.to,
     workingDays: summary.workingDays,
     attendedDays: summary.attendedDays,
+    countedDays: summary.countableDays,
     percentage: summary.percentage
   };
 };

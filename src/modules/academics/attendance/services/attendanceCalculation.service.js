@@ -7,13 +7,15 @@ import { round2 } from "../../../../common/utils/number.util.js";
    A day of a student is { status, credit, countable }:
    - DAY register: credit = weight of the mark; countable = 0 when EXCUSED, else 1.
    - FORENOON / AFTERNOON: each session is half a day. credit = Σ 0.5 × weight;
-     countable = Σ 0.5 per session not EXCUSED (a session not taken counts 0.5, credit 0).
+     countable = Σ 0.5 per session marked and not EXCUSED (a session not taken counts
+     against nothing, like an unmarked day).
    - PERIOD registers: the day is PRESENT (credit 1) when attended periods ÷ periods
      held (minus EXCUSED) reaches the school's threshold, else ABSENT (credit 0);
      every period EXCUSED -> EXCUSED (countable 0). The periods themselves are summed
      separately for the period percentage, and per subject (each with its own
      percentage, and the days with at least one attended period of it).
-   - No mark at all: unmarked (status null, credit 0, countable 1), as before. */
+   - No mark at all: unmarked (status null, credit 0, countable 0). A day nobody marked
+     counts against nothing (D-30); summaries report it apart as `unmarked`. */
 
 const KEYS = { DAY: "DAY", FORENOON: "FN", AFTERNOON: "AN" };
 const SESSIONS = ["FORENOON", "AFTERNOON"];
@@ -61,7 +63,7 @@ const withPercentage = tally => {
    student's marks that day */
 export const dayOf = (registers, marks, threshold) => {
   const statusIn = register => marks.get(registerKey(register))?.status;
-  if (!registers.some(statusIn)) return { status: null, credit: 0, countable: 1 };
+  if (!registers.some(statusIn)) return { status: null, credit: 0, countable: 0 };
 
   const periods = registers.filter(register => register.kind === "PERIOD");
   if (periods.length) {
@@ -86,7 +88,7 @@ export const dayOf = (registers, marks, threshold) => {
   if (registers.some(register => SESSIONS.includes(register.kind))) {
     const halves = SESSIONS.map(kind => statusIn({ kind }));
     const credit = halves.reduce((total, status) => total + (status ? WEIGHT[status] / 2 : 0), 0);
-    const countable = halves.reduce((total, status) => total + (status === "EXCUSED" ? 0 : 0.5), 0);
+    const countable = halves.reduce((total, status) => total + (status && status !== "EXCUSED" ? 0.5 : 0), 0);
     let status = "HALF_DAY";
     if (!countable) status = "EXCUSED";
     else if (!credit) status = "ABSENT";
@@ -116,7 +118,8 @@ const summariseSubjects = days => {
 };
 
 /* Totals over the working days of a range (one dayOf per working day).
-   percentage: the day percentage, or the period percentage when every working
+   percentage: over the marked days only (D-30; `unmarked` counts the others), the day
+   percentage, or the period percentage when every working
    day of the range was period-wise (basis PERIODS). Wherever periods were taken,
    `periods` sums them and `subjects` breaks them down per subject. */
 export const summariseDays = (days, { periodWise = false } = {}) => {
@@ -170,7 +173,8 @@ export const summariseTotals = (totals, workingDays, { periodWise = false } = {}
     counts.EXCUSED = totals.excused;
   }
   const attendedDays = totals?.credit ?? 0;
-  const countableDays = (totals?.countable ?? 0) + unmarked;
+  /* Marked days only (D-30): an unmarked day counts against nothing */
+  const countableDays = totals?.countable ?? 0;
   const periods = totals?.periodDays
     ? withPercentage({ held: totals.periodsHeld, attended: totals.periodsAttended, excused: totals.periodsExcused })
     : null;

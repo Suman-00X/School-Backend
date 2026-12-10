@@ -44,7 +44,7 @@ const draw = (doc, { tenant, logo, card }) => {
   doc.text(`APAAR id: ${dash(s.apaarId)}    PEN: ${dash(s.pen)}`);
   if (card.attendance)
     doc.text(
-      `Attendance (${formatDay(card.attendance.from)} to ${formatDay(card.attendance.to)}): ${card.attendance.attendedDays} of ${card.attendance.workingDays} working days${card.attendance.percentage === null ? "" : ` (${card.attendance.percentage}%)`}`
+      `Attendance (${formatDay(card.attendance.from)} to ${formatDay(card.attendance.to)}): ${card.attendance.attendedDays} of ${card.attendance.countedDays ?? card.attendance.workingDays} days marked${card.attendance.percentage === null ? "" : ` (${card.attendance.percentage}%)`}`
     );
   if (card.interests) doc.text(`My interests: ${card.interests}`);
 
