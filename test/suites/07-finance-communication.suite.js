@@ -377,7 +377,9 @@ describe("finance: payments", () => {
     const entry = await h.modules.AuditLog.findOne({ entityId: order.data.paymentId, userId: "SYSTEM" }).lean();
     assert.equal(entry?.module, "finance");
     assert.equal(entry.actor.name, "Payment gateway (webhook)");
-    assert.match(entry.summary, /^Online payment of .+ settled\. Receipt /);
+    /* The amount as the school writes it; the path names the source, not the order's provider (N6) */
+    assert.match(entry.summary, /^Online payment of ₹4,000\.00 settled\. Receipt RCPT/);
+    assert.equal(entry.path, "webhook:payment-gateway");
     assert.equal(entry.payload.source, "WEBHOOK");
     assert.equal(entry.payload.orderId, order.data.orderId);
   });

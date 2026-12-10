@@ -5,7 +5,7 @@ import { transaction } from "../../../../common/database/postgres.js";
 import { publish } from "../../../../common/events/events.js";
 import { fromMinor, toMinor } from "../../../../common/money/money.js";
 import { logger } from "../../../../common/logging/logger.js";
-import { getTenant } from "../../../../common/tenancy/tenant.service.js";
+import { getTenant, schoolFormat } from "../../../../common/tenancy/tenant.service.js";
 import { creditService } from "../../credits/index.js";
 import { invoiceService } from "../../invoices/index.js";
 import { financePostings } from "../../ledger/index.js";
@@ -32,18 +32,18 @@ export const announce = payment =>
 
 /* No signed-in request records a payment the gateway's webhook or the reconciliation job
    settles (or flags), so the settlement writes its own audit entry (AUD-064). A confirmation
-   from the payer's browser is a request: the audit middleware records that one. */
+   from the payer's browser is a request: the audit middleware records that one. The path names
+   the source, not a route: the order's provider need not be the gateway whose webhook called (N6). */
 const VIA = {
-  WEBHOOK: {
-    actor: "Payment gateway (webhook)",
-    path: provider => `/api/v1/public/payments/${provider}/:tenantId/webhook`
-  },
-  RECONCILIATION: { actor: "Payment reconciliation (job)", path: () => "job:finance.reconcilePaymentOrders" }
+  WEBHOOK: { actor: "Payment gateway (webhook)", path: "webhook:payment-gateway" },
+  RECONCILIATION: { actor: "Payment reconciliation (job)", path: "job:finance.reconcilePaymentOrders" }
 };
-const auditSettlement = (via, { tenantId, provider, orderId, gatewayPaymentId }, settled) => {
+const auditSettlement = async (via, { tenantId, orderId, gatewayPaymentId }, settled) => {
   const how = VIA[via];
   if (!how || !(settled?.fresh || settled?.freshFlag)) return undefined;
   const { payment } = settled;
+  /* As the school writes amounts ("₹3,000.00") */
+  const amount = (await schoolFormat(tenantId)).money(payment.amount);
   return recordAudit({
     tenantId,
     userId: "SYSTEM",
@@ -53,11 +53,11 @@ const auditSettlement = (via, { tenantId, provider, orderId, gatewayPaymentId },
     permission: "finance.payments.collect",
     action: settled.fresh ? "Online payment settled" : "Online payment flagged for review",
     summary: settled.fresh
-      ? `Online payment of ${amountText(payment.amount)} settled${payment.receiptNumber ? `. Receipt ${payment.receiptNumber}` : ""}`
-      : `Online payment of ${amountText(payment.amount)} flagged for review: the gateway reported a different amount or currency`,
+      ? `Online payment of ${amount} settled${payment.receiptNumber ? `. Receipt ${payment.receiptNumber}` : ""}`
+      : `Online payment of ${amount} flagged for review: the gateway reported a different amount or currency`,
     entityId: payment.id,
     method: "POST",
-    path: how.path(provider),
+    path: how.path,
     statusCode: 200,
     payload: { source: via, orderId, gatewayPaymentId, invoiceId: payment.invoiceId }
   });
@@ -152,7 +152,7 @@ export const settleGatewayPayment = async ({
     return { payment: updated, fresh: true };
   });
 
-  await auditSettlement(via, { tenantId, provider, orderId, gatewayPaymentId }, settled);
+  await auditSettlement(via, { tenantId, orderId, gatewayPaymentId }, settled);
   if (settled?.fresh) await announce(settled.payment);
   if (settled?.freshFlag) {
     await publish(PAYMENT_NEEDS_REVIEW, {
