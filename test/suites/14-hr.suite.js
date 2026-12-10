@@ -687,6 +687,19 @@ describe("hr: payroll", () => {
     world.augustRun = racing.find(r => r.status === 201).body.data;
   });
 
+  it("counts a running month's unmarked days only up to today (N4)", async () => {
+    const today = todayIn("Asia/Kolkata");
+    const run = (await post(`${P}/payroll-runs`, { month: today.slice(0, 7) }, { as: h.tokens.accountant })).data;
+    const elapsed = Number(today.slice(8, 10));
+    assert.ok(run.employeeCount > 0);
+    /* Days still ahead can't be marked, so they are not "unmarked" */
+    assert.ok(
+      run.unmarked.days <= run.employeeCount * elapsed,
+      `${run.unmarked.days} unmarked days for ${run.employeeCount} employees by day ${elapsed}`
+    );
+    await request("DELETE", `${P}/payroll-runs/${run.id}`, { as: h.tokens.accountant });
+  });
+
   it("recalculates a draft in place", async () => {
     const before = (await get(`${P}/payroll-runs/${world.run.id}/payslips`)).data.find(s => s.userId === teacherId());
     await mark("2026-09-07", [{ userId: teacherId(), status: "ABSENT" }]);

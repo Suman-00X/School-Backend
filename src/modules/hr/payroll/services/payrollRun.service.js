@@ -141,16 +141,19 @@ const computeRun = async (ctx, run, tx) => {
   return { withoutSalary };
 };
 
-/* U17: working days of the run's month its payslips have no attendance mark for. A day with no
-   mark is paid, so finalizing pays for it. -> { workingDays, days, employees } (days: summed over
-   payslips; employees: payslips with at least one such day) */
+/* U17: working days of the run's month, up to today, its payslips have no attendance mark for.
+   A day with no mark is paid, so finalizing pays for it. Days still ahead can't be marked yet,
+   so they are not counted (N4). -> { workingDays, days, employees } (workingDays: the month's;
+   days: summed over payslips; employees: payslips with at least one such day) */
 const unmarkedOf = async (ctx, run) => {
   const month = monthBounds(run.month);
-  const [calendar, slips] = await Promise.all([
+  const [calendar, slips, today] = await Promise.all([
     workCalendar.workingDays(ctx, month.start, month.end),
-    payslipRepository.attendanceInRun(ctx.tenantId, run.id)
+    payslipRepository.attendanceInRun(ctx.tenantId, run.id),
+    tenantToday(ctx.tenantId)
   ]);
   const workingDays = calendar.days.length;
+  const markable = calendar.days.filter(day => day <= today).length;
   let days = 0;
   let employees = 0;
   for (const slip of slips) {
@@ -158,7 +161,7 @@ const unmarkedOf = async (ctx, run) => {
       (total, status) => total + Number(slip.attendance?.[status] ?? 0),
       0
     );
-    const missing = Math.max(0, workingDays - marked);
+    const missing = Math.max(0, markable - marked);
     days += missing;
     if (missing) employees++;
   }
