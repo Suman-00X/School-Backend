@@ -41,6 +41,15 @@ export const employeeSalaryRepository = {
       )
       .orderBy(employeeSalaries.userId, desc(employeeSalaries.effectiveFrom), desc(employeeSalaries.createdAt)),
 
+  /* The earliest day any salary takes effect ("YYYY-MM-DD"), or null when there is none */
+  firstEffectiveFrom: async tenantId => {
+    const [row] = await db
+      .select({ first: sql`min(${employeeSalaries.effectiveFrom})::text` })
+      .from(employeeSalaries)
+      .where(scoped(employeeSalaries, tenantId));
+    return row?.first ?? null;
+  },
+
   insertLines: (tenantId, salaryId, lines, { dbc = db } = {}) =>
     lines.length ? dbc.insert(employeeSalaryLines).values(lines.map(line => ({ ...line, salaryId, tenantId }))) : null,
 

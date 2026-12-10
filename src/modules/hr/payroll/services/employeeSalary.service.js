@@ -220,6 +220,9 @@ export const employeeSalaryService = {
         })
       : [],
 
+  /* The first month any salary takes effect ("YYYY-MM"), or null when no one has a salary */
+  firstMonth: async ctx => (await employeeSalaryRepository.firstEffectiveFrom(ctx.tenantId))?.slice(0, 7) ?? null,
+
   effectiveOn: async (ctx, date, { dbc } = {}) => {
     const revisions = await employeeSalaryRepository.findMany(ctx.tenantId, {
       conditions: [lte(employeeSalaries.effectiveFrom, date)],

@@ -154,7 +154,10 @@ const unmarkedOf = async (ctx, run) => {
   let days = 0;
   let employees = 0;
   for (const slip of slips) {
-    const marked = STAFF_ATTENDANCE_STATUSES.reduce((total, status) => total + Number(slip.attendance?.[status] ?? 0), 0);
+    const marked = STAFF_ATTENDANCE_STATUSES.reduce(
+      (total, status) => total + Number(slip.attendance?.[status] ?? 0),
+      0
+    );
     const missing = Math.max(0, workingDays - marked);
     days += missing;
     if (missing) employees++;
@@ -183,6 +186,17 @@ export const payrollRunService = {
   create: async (ctx, { month, notes }) => {
     if (month > monthOf(await tenantToday(ctx.tenantId))) {
       throw unprocessable(`Payroll for ${monthLabel(month)} cannot be run yet: the month has not started`);
+    }
+    /* A run pays each employee by the salary in force on the 1st, so a month before the first
+       salary pays no one (N3: a run for long before the school existed was accepted) */
+    const first = await employeeSalaryService.firstMonth(ctx);
+    if (!first) {
+      throw unprocessable(`Payroll for ${monthLabel(month)} has no one to pay: no employee has a salary yet`);
+    }
+    if (month < first) {
+      throw unprocessable(
+        `Payroll for ${monthLabel(month)} has no one to pay: the first salary starts in ${monthLabel(first)}`
+      );
     }
     if (await payrollRunRepository.exists(ctx.tenantId, [eq(payrollRuns.month, month)])) {
       throw conflict(`A payroll run for ${monthLabel(month)} already exists`);

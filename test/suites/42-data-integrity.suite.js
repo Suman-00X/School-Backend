@@ -725,7 +725,16 @@ describe("AUD-052 deleting records created by mistake", () => {
 
   it("deletes a draft payroll run, never a finalized one", async () => {
     const P = "/api/v1/hr";
-    const draft = await post(`${P}/payroll-runs`, { month: "2025-01" }, { as: h.tokens.accountant });
+    /* A month with a salary in force (14-hr's, or one made here when that suite didn't run) */
+    const salaries = await get(`${P}/employee-salaries?limit=100`, { as: h.tokens.accountant });
+    if (!salaries.data.some(s => s.effectiveFrom <= "2026-07-01")) {
+      await post(`${P}/employee-salaries`, {
+        userId: world.teacher.userId,
+        effectiveFrom: "2026-06-01",
+        monthlyBasic: 1000
+      });
+    }
+    const draft = await post(`${P}/payroll-runs`, { month: "2026-07" }, { as: h.tokens.accountant });
     const deleted = await request("DELETE", `${P}/payroll-runs/${draft.data.id}`, { as: h.tokens.accountant });
     assert.equal(deleted.status, 200, JSON.stringify(deleted.body));
     await get(`${P}/payroll-runs/${draft.data.id}`, { as: h.tokens.accountant }, 404);

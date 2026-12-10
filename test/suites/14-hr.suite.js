@@ -672,6 +672,10 @@ describe("hr: payroll", () => {
     assert.equal(duplicate.status, 409);
     assert.equal(duplicate.body.message, "A payroll run for September 2026 already exists");
     await post(`${P}/payroll-runs`, { month: "2099-01" }, {}, 422);
+    /* N3: a month before the first salary pays no one */
+    const early = await request("POST", `${P}/payroll-runs`, { body: { month: "2026-03" } });
+    assert.equal(early.status, 422);
+    assert.equal(early.body.message, "Payroll for March 2026 has no one to pay: the first salary starts in April 2026");
     await post(`${P}/payroll-runs`, { month: "2026-13" }, {}, 400);
     await post(`${P}/payroll-runs`, { month: "2026-08" }, { as: h.tokens.principal }, 403);
 
