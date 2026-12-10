@@ -169,7 +169,8 @@ describe("CSV student import", () => {
     const template = await request("GET", "/api/v1/administration/imports/students/template", { as: h.tokens.office });
     assert.equal(template.status, 200);
     const text = template.buffer.toString();
-    assert.match(text, /^firstName,lastName,email/);
+    assert.match(text, /^firstName,middleName,lastName,email/);
+    assert.match(text.split("\r\n")[0], /,category,religion,.*,noGuardianReason$/);
 
     /* As many cells as columns, and the row passes the row validator (empty cells are left out, as on import) */
     const [header, sample, end] = text.split("\r\n");
@@ -195,20 +196,20 @@ describe("CSV student import", () => {
 
   it("imports good rows and reports bad ones", async () => {
     const csv = [
-      "First Name,Last Name,Email,Admission Number,Class Name,Section Name,Parent First Name,Parent Last Name,Parent Email,Parent Relation,PEN,APAAR ID",
-      "Ira,Shah,ira@test.school,ADM-100,Class 1,a,Neel,Shah,neel@test.school,father,2024 0000 901,",
-      "Kabir,Rao,kabir@test.school,ADM-101,Class 1,A,Meera,Rao,mother@test.school,MOTHER,,123400009012",
-      "Bad,Email,not-an-email,ADM-102,Class 1,A,,,,,,",
-      "No,Section,nosection@test.school,ADM-103,Class 9,Z,,,,,,",
+      "First Name,Last Name,Email,Admission Number,Class Name,Section Name,Parent First Name,Parent Last Name,Parent Email,Parent Relation,PEN,APAAR ID,No Guardian Reason",
+      "Ira,Shah,ira@test.school,ADM-100,Class 1,a,Neel,Shah,neel@test.school,father,2024 0000 901,,",
+      "Kabir,Rao,kabir@test.school,ADM-101,Class 1,A,Meera,Rao,mother@test.school,MOTHER,,123400009012,",
+      "Bad,Email,not-an-email,ADM-102,Class 1,A,,,,,,,Records pending",
+      "No,Section,nosection@test.school,ADM-103,Class 9,Z,,,,,,,Records pending",
       /* Ira's email, admitted two rows up */
-      "Dup,Email,ira@test.school,ADM-104,Class 1,A,,,,,,"
+      "Dup,Email,ira@test.school,ADM-104,Class 1,A,,,,,,,Records pending"
     ].join("\n");
 
     const uploaded = await upload(csv);
     assert.equal(uploaded.status, 201);
     assert.equal(
       uploaded.body.message,
-      "students.csv: 5 rows, 12 columns. 11 of 22 fields matched to columns; all required fields are mapped. Review the mapping, then start the import."
+      "students.csv: 5 rows, 13 columns. 12 of 26 fields matched to columns; all required fields are mapped. Review the mapping, then start the import."
     );
     assert.equal(uploaded.body.data.status, "MAPPING");
     /* The preview checks the first rows before anything is written: the last repeats the
@@ -257,6 +258,50 @@ describe("CSV student import", () => {
     const list = await get("/api/v1/administration/imports?status=COMPLETED", { as: h.tokens.office });
     assert.equal(list.meta.total, 1);
     assert.equal(list.data[0].rowErrors, undefined);
+  });
+
+  it("needs a parent or the reason there is none (AUD-136), and takes middle name, category and religion", async () => {
+    const csv = [
+      "First Name,Middle Name,Last Name,Email,Date of Birth,Category,Religion,Class,Section,Parent Email,Why No Guardian",
+      /* no parent and no reason */
+      "Tara,,Sen,,2020-05-10,,,Class 1,A,,",
+      /* a reason and a parent: one or the other */
+      "Uma,,Sen,,2020-05-10,,,Class 1,A,mother@test.school,Ward of the state",
+      /* not a date: one message, not "in the future" too */
+      "Vani,,Sen,,31/02/2015,,,Class 1,A,,Ward of the state",
+      'Neha,Rani,Bose,neha.bose@test.school,2019-05-10,obc,Hindu,Class 2,A,,"Ward of the state, papers pending"',
+      "Bad,,Code,,2020-05-10,Backward,Pagan,Class 1,A,,Ward of the state"
+    ].join("\n");
+    const uploaded = await upload(csv);
+    assert.equal(uploaded.status, 201);
+    const { preview } = uploaded.body.data;
+    assert.deepEqual(
+      preview.map(r => r.ok),
+      [false, false, false, true, false]
+    );
+    assert.match(preview[0].message, /noGuardianReason is required when the row names no parent/);
+    assert.match(preview[1].message, /noGuardianReason must be empty when the row names a parent/);
+    assert.match(preview[2].message, /dob must be a valid date \(YYYY-MM-DD\)/);
+    assert.doesNotMatch(preview[2].message, /future/);
+    assert.match(preview[4].message, /category/);
+    assert.match(preview[4].message, /religion/);
+
+    const accepted = await startImport(uploaded.body.data.id);
+    assert.equal(accepted.status, 202);
+    await settleJobs();
+    const job = await get(`/api/v1/administration/imports/${accepted.body.data.id}`, { as: h.tokens.office });
+    assert.equal(job.data.succeeded, 1);
+    const { decryptField } = await import("../../src/common/crypto/fieldEncryption.js");
+    const {
+      rows: [neha]
+    } = await h.pool.query(
+      "SELECT u.middle_name, s.category, s.religion, s.description FROM students s JOIN users u ON u.id = s.user_id WHERE u.first_name = 'Neha' AND u.last_name = 'Bose'"
+    );
+    assert.deepEqual(
+      [neha.middle_name, decryptField(neha.category), decryptField(neha.religion)],
+      ["Rani", "OBC", "HINDU"]
+    );
+    assert.match(neha.description, /No parent or guardian on record: Ward of the state, papers pending/);
   });
 
   it("matches the school's own column names to the form fields", async () => {
@@ -316,8 +361,12 @@ describe("CSV student import", () => {
     assert.equal(retired.body.message, 'This import has no field "admissionNumber"');
 
     const fixed = await patch(path, { mapping: { sectionName: "Div", parentEmail: null } }, { as: h.tokens.office });
-    assert.equal(fixed.message, "Mapping updated: 5 of 22 fields matched to columns; all required fields are mapped");
-    assert.deepEqual(fixed.data.preview, [{ row: 2, ok: true }]);
+    assert.equal(fixed.message, "Mapping updated: 5 of 26 fields matched to columns; all required fields are mapped");
+    /* No parent and no reason (AUD-136): the Notes column has to say why there is none */
+    assert.equal(fixed.data.preview[0].ok, false);
+    assert.match(fixed.data.preview[0].message, /noGuardianReason is required when the row names no parent/);
+    const reasoned = await patch(path, { mapping: { noGuardianReason: "Notes" } }, { as: h.tokens.office });
+    assert.deepEqual(reasoned.data.preview, [{ row: 2, ok: true }]);
 
     /* Not wanted after all */
     const cancelled = await del(path, { as: h.tokens.office });

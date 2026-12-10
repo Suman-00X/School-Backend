@@ -490,8 +490,9 @@ describe("communication", () => {
     const { outbox } = h.modules;
     assert.ok(outbox.email.some(m => m.to === "mother@test.school" && /invoice/i.test(m.subject)));
 
+    /* The two student imports run in suite 06 */
     const importer = await inbox(h.tokens.office, "IMPORT_COMPLETED");
-    assert.equal(importer.length, 1);
+    assert.equal(importer.length, 2);
   });
 
   it("manages the inbox", async () => {

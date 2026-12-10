@@ -16,7 +16,8 @@ const download = async (url, as = h.tokens.admin) => {
 describe("reports: dashboards", () => {
   it("summarises the school on one screen", async () => {
     const { data } = await get(`${R}/dashboards/overview`);
-    assert.equal(data.headcounts.students, 5);
+    /* s1, s2, s3 and the three imported in suite 06 */
+    assert.equal(data.headcounts.students, 6);
     assert.equal(data.headcounts.teachers, 2);
     assert.equal(data.headcounts.staff, 3);
     assert.equal(data.headcounts.sections, 2);
@@ -77,7 +78,7 @@ describe("reports: exports", () => {
     const lines = csv.trim().split("\r\n");
     assert.ok(csv.startsWith("\uFEFF"), "BOM so Excel reads UTF-8");
     assert.match(lines[0], /^Class,Section,Roll no\.,Student code/);
-    assert.equal(lines.length, 6, "header + 5 students");
+    assert.equal(lines.length, 7, "header + 6 students");
     assert.ok(lines.some(l => l.includes("Fmother Lmother")));
   });
 

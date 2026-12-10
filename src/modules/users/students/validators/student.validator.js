@@ -17,7 +17,7 @@ const clearable = schema =>
 
 /* A code of a fixed list (social category, religion: AUD-143). The code or its label in any
    case is taken ("obc", "Hindu" -> "HINDU"); "" or null clears. */
-const coded = labels => {
+export const coded = labels => {
   const byName = new Map(
     Object.entries(labels).flatMap(([code, label]) => [
       [code, code],

@@ -970,7 +970,7 @@ describe("Privacy: bulk-import files and rows do not outlive the import (AUD-066
     const csv = [
       "First Name,Last Name,Email,Class Name,Section Name,Parent First Name,Parent Last Name,Parent Email,Parent Relation",
       "Orla,Import,orla.import@test.school,Class 1,A,Pia,Import,pia.import@test.school,MOTHER",
-      "Dup,Import,orla.import@test.school,Class 1,A,,,,"
+      "Dup,Import,orla.import@test.school,Class 1,A,Pia,Import,pia.import@test.school,MOTHER"
     ].join("\n");
     const form = new FormData();
     form.append("file", new Blob([csv], { type: "text/csv" }), "admissions.csv");

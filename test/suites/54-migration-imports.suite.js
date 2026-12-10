@@ -40,17 +40,17 @@ describe("migration imports: students with their old numbers (AUD-031)", () => {
   });
 
   const header =
-    "Admission No,First Name,Last Name,Email,Class,Section,Roll No,Parent First Name,Parent Last Name,Parent Email,Parent Phone,Parent Relation,Second Parent Phone,Second Parent Relation";
+    "Admission No,First Name,Last Name,Email,Class,Section,Roll No,Parent First Name,Parent Last Name,Parent Email,Parent Phone,Parent Relation,Second Parent Phone,Second Parent Relation,No Guardian Reason";
   const rows = [
-    "2019/0457,Anil,Kapoor,anil.k@test.school,Class 1,A,41,Sunita,Kapoor,sunita.k@test.school,+91 90000 11111,MOTHER,,",
+    "2019/0457,Anil,Kapoor,anil.k@test.school,Class 1,A,41,Sunita,Kapoor,sunita.k@test.school,+91 90000 11111,MOTHER,,,",
     /* A sibling: the mother found by her phone alone, written differently */
-    "2019/0458,Bina,Kapoor,bina.k@test.school,Class 1,A,42,,,,090000-11111,MOTHER,,",
+    "2019/0458,Bina,Kapoor,bina.k@test.school,Class 1,A,42,,,,090000-11111,MOTHER,,,",
     /* A second parent: the existing mother of the earlier suites, by phone */
-    "2019/0460,Charu,Lal,charu.l@test.school,Class 1,A,,Ravi,Lal,ravi.l@test.school,,FATHER,+91 99999 00001,MOTHER",
+    "2019/0460,Charu,Lal,charu.l@test.school,Class 1,A,,Ravi,Lal,ravi.l@test.school,,FATHER,+91 99999 00001,MOTHER,",
     /* Taken number (row 2's) and a new student */
-    "2019/0457,Dev,Nair,dev.n@test.school,Class 1,A,,,,,,,,",
+    "2019/0457,Dev,Nair,dev.n@test.school,Class 1,A,,,,,,,,,Old records list no parent",
     /* No number: the next of the school's series */
-    ",Esha,Pillai,esha.p@test.school,Class 1,A,,,,,,,,"
+    ",Esha,Pillai,esha.p@test.school,Class 1,A,,,,,,,,,Old records list no parent"
   ];
   const csv = [header, ...rows].join("\n");
 

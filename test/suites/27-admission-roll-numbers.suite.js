@@ -103,7 +103,7 @@ describe("admission numbers", () => {
       "file",
       new Blob(
         [
-          "First Name,Last Name,Email,Admission No,Class,Section\nBela,Roy,bela@rolls.test.school,OLD-77,Class 11,B\nArjun,Nair,arjun@rolls.test.school,OLD-78,Class 11,B"
+          "First Name,Last Name,Email,Admission No,Class,Section,No Guardian Reason\nBela,Roy,bela@rolls.test.school,OLD-77,Class 11,B,Hostel ward\nArjun,Nair,arjun@rolls.test.school,OLD-78,Class 11,B,Hostel ward"
         ],
         { type: "text/csv" }
       ),

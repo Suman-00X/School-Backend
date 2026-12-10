@@ -9,8 +9,8 @@ import { sectionService } from "../../../academics/sections/index.js";
 import { accountService, phoneKey } from "../../../users/accounts/index.js";
 import { parentService } from "../../../users/parents/index.js";
 import { admissionService } from "../../../users/admissions/index.js";
-import { studentService } from "../../../users/students/index.js";
-import { GENDERS, PARENT_RELATIONS } from "../../../users/shared/index.js";
+import { coded, studentService } from "../../../users/students/index.js";
+import { GENDERS, PARENT_RELATIONS, RELIGIONS, SOCIAL_CATEGORIES } from "../../../users/shared/index.js";
 import { flag, sameName } from "./shared.js";
 
 /* Students with their parents and sections (AUD-031). The admission number is generated
@@ -19,7 +19,9 @@ import { flag, sameName } from "./shared.js";
    the highest one (enrollment policy CONTINUOUS). Email is optional for students and parents
    (AUD-013). Parents are found by email, else by phone, else created (a new parent needs an
    email or a phone, names and relation). A student already in the school (same email and
-   name, or the same kept admission number and name) is skipped. */
+   name, or the same kept admission number and name) is skipped. Like the admission form
+   (AUD-136), a row names a parent or says in noGuardianReason why there is none. Category and
+   religion take the code or the label of their lists (AUD-143). */
 
 const relation = () => z.string().trim().toUpperCase().pipe(z.enum(PARENT_RELATIONS));
 
@@ -58,6 +60,11 @@ const FIELDS = [
     synonyms: ["first name", "student first name", "given name", "forename", "name"]
   },
   {
+    field: "middleName",
+    label: "Middle name",
+    synonyms: ["middle name", "student middle name", "second name"]
+  },
+  {
     field: "lastName",
     label: "Last name",
     required: true,
@@ -92,6 +99,18 @@ const FIELDS = [
   /* Government ids (D-82), kept on the student profile */
   { field: "pen", label: "PEN", synonyms: ["pen", "pen number", "permanent education number", "udise pen"] },
   { field: "apaarId", label: "APAAR ID", synonyms: ["apaar", "apaar id", "apaar number", "abc id"] },
+  {
+    field: "category",
+    label: "Category",
+    synonyms: ["category", "social category", "caste category"],
+    hint: `One of ${Object.values(SOCIAL_CATEGORIES).join(", ")}`
+  },
+  {
+    field: "religion",
+    label: "Religion",
+    synonyms: ["religion"],
+    hint: `One of ${Object.values(RELIGIONS).join(", ")}`
+  },
   { field: "className", label: "Class", required: true, synonyms: ["class", "class name", "grade", "standard", "std"] },
   {
     field: "sectionName",
@@ -118,8 +137,17 @@ const FIELDS = [
     Email: ["second parent email", "parent 2 email", "guardian 2 email"],
     Phone: ["second parent phone", "parent 2 phone", "guardian 2 phone", "parent 2 mobile"],
     Relation: ["second parent relation", "parent 2 relation", "guardian 2 relation"]
-  })
+  }),
+  {
+    field: "noGuardianReason",
+    label: "Why no parent or guardian",
+    synonyms: ["no guardian reason", "no parent reason", "why no guardian", "why no parent", "reason no guardian"],
+    hint: "Needed when the row names no parent: why there is none. Leave empty when it names one"
+  }
 ];
+
+/* The row names a parent (an email or a phone, first or second) */
+const namesParent = row => Boolean(row.parentEmail || row.parentPhone || row.parent2Email || row.parent2Phone);
 
 /* A parent linked by phone alone still needs the relation (every link has one) */
 const relationForPhone = prefix => row => !row[`${prefix}Phone`] || row[`${prefix}Email`] || row[`${prefix}Relation`];
@@ -131,6 +159,7 @@ const newParentNamed = (row, prefix) =>
 export const studentRowSchema = z
   .object({
     firstName: text(100),
+    middleName: optionalText(100),
     lastName: text(100),
     /* Optional (AUD-013): a student needs no email */
     email: email().optional(),
@@ -157,6 +186,8 @@ export const studentRowSchema = z
       .transform(v => v.replace(/\s/g, ""))
       .pipe(z.string().regex(/^\d{12}$/, "must be the 12-digit APAAR id"))
       .optional(),
+    category: coded(SOCIAL_CATEGORIES),
+    religion: coded(RELIGIONS),
     className: text(50),
     sectionName: z.string().trim().toUpperCase().min(1).max(5),
     rollNumber: z
@@ -174,7 +205,17 @@ export const studentRowSchema = z
     parent2LastName: optionalText(100),
     parent2Email: email().optional(),
     parent2Phone: phone().optional(),
-    parent2Relation: relation().optional()
+    parent2Relation: relation().optional(),
+    noGuardianReason: optionalText(500)
+  })
+  /* AUD-136, as on the admission form */
+  .refine(row => namesParent(row) || row.noGuardianReason, {
+    path: ["noGuardianReason"],
+    message: "is required when the row names no parent: give a parent's email or phone, or say why there is none"
+  })
+  .refine(row => !(namesParent(row) && row.noGuardianReason), {
+    path: ["noGuardianReason"],
+    message: "must be empty when the row names a parent"
   })
   .refine(row => !row.parentEmail || newParentNamed(row, "parent"), {
     path: ["parentEmail"],
@@ -253,6 +294,7 @@ export const studentsImport = {
      year: the admission age rule) admitted today; PEN, APAAR id and roll number left empty */
   template: [
     ["firstName", () => "Asha"],
+    ["middleName", () => ""],
     ["lastName", () => "Rao"],
     ["email", () => "asha.rao@example.com"],
     ["phone", () => "+91 98765 43210"],
@@ -262,6 +304,8 @@ export const studentsImport = {
     ["admissionNumber", () => "2019/0457"],
     ["pen", () => ""],
     ["apaarId", () => ""],
+    ["category", () => "General"],
+    ["religion", () => "Hindu"],
     ["className", () => "Class 1"],
     ["sectionName", () => "A"],
     ["rollNumber", () => ""],
@@ -274,7 +318,8 @@ export const studentsImport = {
     ["parent2LastName", () => ""],
     ["parent2Email", () => ""],
     ["parent2Phone", () => ""],
-    ["parent2Relation", () => ""]
+    ["parent2Relation", () => ""],
+    ["noGuardianReason", () => ""]
   ],
 
   uploadOptions: z.object({
@@ -383,13 +428,21 @@ export const studentsImport = {
       {
         user: {
           firstName: row.firstName,
+          middleName: row.middleName,
           lastName: row.lastName,
           email: row.email,
           phone: row.phone,
           gender: row.gender,
           dob: row.dob
         },
-        profile: { admissionDate: row.admissionDate, pen: row.pen, apaarId: row.apaarId },
+        profile: {
+          admissionDate: row.admissionDate,
+          pen: row.pen,
+          apaarId: row.apaarId,
+          category: row.category,
+          religion: row.religion
+        },
+        noGuardianReason: row.noGuardianReason,
         parents: plan.parents.map(parent =>
           parentId(parent)
             ? { parentId: parentId(parent), relation: parent.relation, isPrimaryContact: parent.primary }
