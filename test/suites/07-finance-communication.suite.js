@@ -382,6 +382,19 @@ describe("finance: payments", () => {
     assert.equal(entry.path, "webhook:payment-gateway");
     assert.equal(entry.payload.source, "WEBHOOK");
     assert.equal(entry.payload.orderId, order.data.orderId);
+
+    /* The gateway's payment id is on the receipt and in the collections export (N7) */
+    const receipt = await request("GET", `${F}/payments/${order.data.paymentId}/receipt`);
+    assert.match(pdfPlainText(receipt.buffer), /Gateway payment ID\s*pay_2/);
+    const csv = (
+      await request("GET", "/api/v1/reports/exports/fee-collections?format=csv&from=2026-01-01&to=2027-12-31", {
+        as: h.tokens.accountant
+      })
+    ).buffer.toString();
+    const [header, ...rows] = csv.replace(/^\uFEFF/, "").split("\r\n");
+    const column = header.split(",").indexOf("Gateway payment ID");
+    assert.ok(column > header.split(",").indexOf("Reference"));
+    assert.equal(rows.find(r => r.includes(entry.summary.split("Receipt ")[1])).split(",")[column], "pay_2");
   });
 
   it("produces receipts, statements and payment lists", async () => {

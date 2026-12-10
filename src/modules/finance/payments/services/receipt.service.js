@@ -66,6 +66,10 @@ export const drawReceiptLines = (doc, lines, format) => {
   doc.font("Helvetica").fillColor("#000");
 };
 
+/* "UPI (UPI-0001)": the method, with the payer's reference when there is one */
+const methodText = payment =>
+  (PAYMENT_METHOD_LABELS[payment.method] ?? payment.method) + (payment.reference ? ` (${payment.reference})` : "");
+
 /* A printable receipt for a successful payment: what the invoice charged (with the
    concessions applied and any late fee or waiver), and what this payment paid. A voided
    payment's receipt is still printable, marked VOID with when and why. */
@@ -129,8 +133,9 @@ export const receiptService = {
       field("Admission number", student?.admissionNumber);
       field("Invoice", `${invoice.invoiceNumber} (${invoiceLabel(invoice)}, due ${school.date(invoice.dueDate)})`);
       if (invoice.kind === "STRUCTURE" || !invoice.kind) field("Installment plan", invoice.plan?.name);
-      const method = PAYMENT_METHOD_LABELS[payment.method] ?? payment.method;
-      field("Payment method", method + (payment.reference ? ` (${payment.reference})` : ""));
+      field("Payment method", methodText(payment));
+      /* An online payment: the gateway's id, to match it with the gateway's records (N7) */
+      if (payment.gatewayPaymentId) field("Gateway payment ID", payment.gatewayPaymentId);
 
       doc.moveDown();
       drawReceiptLines(doc, invoice.lines, format);

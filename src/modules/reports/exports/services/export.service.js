@@ -169,6 +169,8 @@ export const exportService = {
         { key: "studentName", header: "Student", width: 24 },
         { key: "method", header: "Method", labels: PAYMENT_METHOD_LABELS },
         { key: "reference", header: "Reference", width: 18 },
+        /* Online payments: the gateway's id, to match them with its records (N7) */
+        { key: "gatewayPaymentId", header: "Gateway payment ID", width: 22 },
         { key: "amount", header: "Amount" },
         { key: "keptAsCredit", header: "Kept as credit", width: 14 },
         /* Paid back from the receipt so far (its refunds have their own receipts and dates) */
