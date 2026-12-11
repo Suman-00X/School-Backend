@@ -185,7 +185,7 @@ export const resourceAssignmentFollow = {
         fromDate: row.fromDate,
         toDate: previous.status === "CANCELLED" ? earlierEnd(row.toDate, restored.toDate) : restored.toDate
       };
-      let reason = null;
+      let reason;
       if (!resource) reason = "The resource no longer exists";
       else if (resource.status !== "AVAILABLE") reason = `${resourceLabel(resource)} is out of service`;
       else if (range.toDate !== null && range.toDate < range.fromDate) reason = "It falls outside the bed's dates";

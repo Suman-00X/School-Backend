@@ -158,7 +158,7 @@ export const startFakeHttp = async handler => {
   const sockets = new Set();
   const server = http.createServer(async (req, res) => {
     const raw = await readBody(req);
-    let json = null;
+    let json;
     try {
       json = raw.length ? JSON.parse(raw.toString()) : null;
     } catch {

@@ -173,7 +173,7 @@ const takeLock = () => {
     fs.mkdirSync(lockDir);
   } catch {
     let pid = 0;
-    let alive = false;
+    let alive;
     try {
       pid = Number(fs.readFileSync(path.join(lockDir, "pid"), "utf8").trim());
       alive = pid > 0 && process.kill(pid, 0);

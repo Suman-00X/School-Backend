@@ -108,8 +108,8 @@ export const buildRow = async (ctx, entry, evaluatedBy, load) => {
   );
   if (!enrolled) throw unprocessable("The student is not enrolled in this paper's section");
 
-  let grade = null;
-  let gradeIsManual = false;
+  let grade;
+  let gradeIsManual;
   if (paper.gradingType === "GRADE") {
     grade = await gradeOnly(entry, paper, load);
     gradeIsManual = grade !== null;

@@ -10,7 +10,7 @@ export const callProvider = async (url, { method = "POST", headers = {}, body })
     signal: AbortSignal.timeout(env.messaging.httpTimeoutMs)
   });
   const text = await response.text();
-  let parsed = null;
+  let parsed;
   try {
     parsed = text ? JSON.parse(text) : null;
   } catch {
